@@ -1,0 +1,1234 @@
+/* Hearing lane: the hearing page (#/hearing/:id), the hearings record (#/hearings) and the calendar
+   (#/calendar). Every value is a token. Shared sg- components are placed here (size, place, margin)
+   but never restyled: colour, type and borders sit on hearing- classes only.
+   Colour owners: teal = on air now, ink = the cited passage, the line at the playhead, what just landed
+   and the now line (no brass here: brass is only the pulse, the 27-6 result, the new row and the replay pill), ink on paper for the record itself; the record bar is cream on the photo field. The room video sits on the photo field.
+   Phone below 1024: the stage sticks under the header; head, what is up, then Transcript, Speakers,
+   Chapters as tabs, with find sticking under the stage. Desktop from 1024: the stage column (head,
+   stage, now, speakers, chapters) beside a sticky transcript column with its own scroll. */
+
+/* ---------- shared ---------- */
+.hearing-vh {
+  position: absolute; width: var(--line); height: var(--line); margin: calc(-1 * var(--line)); padding: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.hearing-sep { display: inline-block; flex: none; width: 3px; height: 3px; border-radius: var(--r-pill); background: currentColor; opacity: .55; }
+.hearing-quiet { margin: 0; padding: var(--s-2) 0; font-size: var(--t-14); line-height: var(--lh-body); color: var(--ink3); }
+/* rule 24: one label at the head of the running transcript */
+.hearing-link {
+  display: inline; padding: 0; font-size: inherit; font-weight: var(--w-semi); color: var(--ink);
+  text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: var(--s-1);
+}
+.hearing-link:hover { text-decoration-color: currentColor; }
+.hearing-sub { margin: var(--s-4) 0 var(--s-2); font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink2); }
+.hearing-sub:first-child { margin-top: 0; }
+.hearing-kit { display: flex; flex-direction: column; gap: var(--s-4); }
+.hearing-title {
+  margin: 0; font-size: var(--t-30); font-family: var(--display-font); font-stretch: var(--display-stretch); font-weight: var(--display-weight);
+  letter-spacing: var(--display-track); line-height: var(--lh-head); color: var(--ink);
+  text-wrap: balance; overflow-wrap: break-word;
+}
+.hearing-meta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin: var(--s-2) 0 0;
+  font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2);
+}
+.hearing-meta--dots { column-gap: var(--s-2); margin-left: calc(-1 * (var(--s-2) + 3px)); clip-path: inset(-4px -4px -4px calc(var(--s-2) + 3px)); }
+.hearing-mb { display: inline-flex; align-items: center; gap: var(--s-2); min-width: 0; }
+/* the rest of a sentence the recognition cut after "Mr." reads on under the same time */
+.hearing-seg[data-cont] { margin-top: calc(-1 * var(--s-2)); }
+.hearing-seg[data-cont] .hearing-seg-t { visibility: hidden; }
+
+/* ---------- hearing page ---------- */
+.hearing-page { --hearing-gl: calc(var(--gutter) + var(--safe-l)); --hearing-gr: calc(var(--gutter) + var(--safe-r)); display: flex; flex-direction: column; min-width: 0; }
+ .hearing-main { min-width: 0; }
+/* the head (B): the kicker (the day) with Share and Sources at the end of its row, the room's name under them, then when
+   it ran. Back is the shell's (rule 39) */
+.hearing-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s-3); row-gap: var(--s-1); align-items: center; min-width: 0; }
+.hearing-head > .pg-kick { grid-column: 1; grid-row: 1; }
+.hearing-head > .hearing-head-top { grid-column: 2; grid-row: 1; }
+.hearing-head > .hearing-title { grid-column: 1 / -1; grid-row: 2; }
+.hearing-head > .hearing-meta { grid-column: 1 / -1; grid-row: 3; }
+.hearing-head-top { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-2); margin: 0; }
+.hearing-head-acts { display: inline-flex; align-items: center; gap: var(--s-2); }
+.hearing-acts-p { display: none; }
+.hearing-head-air { display: flex; margin: 0 0 var(--s-2); }
+.hearing-kicker { margin: 0; font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink2); }
+.hearing-head .hearing-title { font-size: var(--t-26); }
+.hearing-head .hearing-meta { margin-top: var(--s-1); }
+
+/* the stage: the room on the photo field (the hearing's recording, or its stills), cropped above the broadcast's caption band */
+.hearing-stage {
+  position: relative; isolation: isolate; overflow: hidden; aspect-ratio: 16 / 9;
+  background: var(--field-photo); color: var(--on-field);
+}
+.hearing-stage[data-mode="pending"] {
+  display: flex; align-items: center; gap: var(--s-3); aspect-ratio: auto;
+  padding: var(--s-5); background: var(--raised); color: var(--ink2); font-weight: var(--w-medium);
+}
+.hearing-stage[data-mode="pending"]::after { content: none; }
+.hearing-media { position: absolute; inset: 0; overflow: hidden; }
+.hearing-media > img, .hearing-media > video {
+  position: absolute; left: 0; top: 0; width: 100%; height: calc(100% / (1 - var(--crop, 0)));
+  max-width: none; object-fit: cover; object-position: 50% 0%; filter: var(--photo-grade);
+}
+/* the vote board (OWN-O1, r6): a grid of names in columns shows whole, never cut through a column; where the frame is
+   not 16:9 it letterboxes on the photo field */
+.hearing-media > img[data-board], .sg-photo.hearing-board > img {
+  height: 100%; object-fit: contain; object-position: 50% 50%;
+}
+.hearing-stage::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 58%; z-index: var(--z-base);
+  background: var(--scrim); pointer-events: none;
+}
+/* the whole picture is a play and pause target; the visible control is the round button in the foot */
+.hearing-big { position: absolute; inset: 0; z-index: var(--z-base); display: block; width: 100%; height: 100%; cursor: pointer; }
+.hearing-stage-foot {
+  position: absolute; left: 0; right: 0; bottom: var(--s-4h); z-index: var(--z-raise);
+  display: flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-3);
+}
+.hearing-play {
+  display: grid; place-items: center; flex: none; width: var(--control-h); height: var(--control-h); border-radius: var(--r-pill);
+  background: var(--on-field); color: var(--field-photo); box-shadow: var(--shadow-object);
+  transition: transform var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
+}
+.hearing-play .sg-i { width: var(--icon-md); height: var(--icon-md); }
+.hearing-play:hover { background: var(--on-field-2); }
+.hearing-play:active { transform: scale(var(--press-btn)); }
+.hearing-stage-txt { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: var(--s-0); }
+.hearing-pos {
+  font-size: var(--t-15); font-weight: var(--w-semi); line-height: var(--lh-tight); color: var(--on-field);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.hearing-cap { display: flex; flex-wrap: wrap; column-gap: var(--s-1h); min-width: 0; overflow-wrap: break-word; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--on-field-2);
+  /* each bit leads with its dot; the dot that starts a line is clipped, so no line ends on "·" (rule 28) */
+  margin-left: calc(-1 * (var(--s-1h) + 3px)); clip-path: inset(-4px -4px -4px calc(var(--s-1h) + 3px)); }
+/* rule 52: a bit never splits ("Senate floor", "9:11 AM"); only whole bits wrap, and the phone foot leaves room for one line */
+.hearing-cb { display: inline-flex; align-items: center; gap: var(--s-1h); min-width: 0; white-space: nowrap; }
+.hearing-pos[hidden] + .hearing-cap { font-size: var(--t-15); font-weight: var(--w-semi); color: var(--on-field); }
+.hearing-skip, .hearing-jump {
+  display: inline-flex; align-items: center; gap: var(--s-1); flex: none; min-height: var(--control-h);
+  padding: var(--s-1) var(--s-2) var(--s-1) var(--s-2h); border-radius: var(--r-row);
+  background: var(--on-field-glass); color: var(--on-field); box-shadow: var(--ring-field);
+  -webkit-backdrop-filter: var(--blur-glass); backdrop-filter: var(--blur-glass);
+  font-size: var(--t-13); font-weight: var(--w-semi); line-height: var(--lh-snug);
+  transition: transform var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
+}
+.hearing-skip:hover, .hearing-jump:hover { background: var(--on-field-glass-2); }
+.hearing-skip:active, .hearing-jump:active { transform: scale(var(--press-btn)); }
+.hearing-skip .sg-i, .hearing-jump .sg-i { width: var(--icon-sm); height: var(--icon-sm); }
+/* the Latest control plays the newest moment: the play mark leads, so it never reads as a sort menu */
+.hearing-jump { flex-direction: row; text-align: left; padding-left: var(--s-2); padding-right: var(--s-2h); }
+.hearing-jump-k { display: block; font-size: var(--t-13); font-weight: var(--w-medium); color: var(--on-field-2); }
+.hearing-jump-t { display: block; font-variant-numeric: tabular-nums; }
+.hearing-jump > .hearing-jump-k + .hearing-jump-t { margin-left: var(--s-1); }
+.hearing-page[data-playing] .hearing-jump { display: none; }
+
+/* the record bar: solid cream where a confirmed speaker talks (not brass, rule 14), a tick for each vote or action, the playhead */
+.hearing-bar {
+  position: absolute; left: var(--s-3); right: var(--s-3); bottom: 0; z-index: var(--z-raise);
+  display: flex; align-items: center; height: var(--s-4h); cursor: pointer; touch-action: none;
+}
+.hearing-bar:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: var(--s-0); border-radius: var(--r-small); }
+.hearing-bar-track { position: relative; flex: 1; height: var(--s-1); border-radius: var(--r-pill); background: var(--on-field-rule); }
+.hearing-bar-fill { position: absolute; left: 0; top: 0; bottom: 0; width: var(--p); border-radius: var(--r-pill); background: var(--on-field-3); }
+.hearing-bar-clip {
+  position: absolute; top: 0; bottom: 0; left: var(--a); width: var(--w); min-width: var(--line-strong); z-index: var(--z-base);
+  border-radius: var(--r-bar); background: var(--on-field-2);
+}
+.hearing-bar-tick {
+  position: absolute; top: calc(-1 * var(--s-1)); bottom: calc(-1 * var(--s-1)); left: var(--a); width: var(--line-strong); z-index: var(--z-raise);
+  border-radius: var(--r-bar); background: var(--on-field-2);
+}
+.hearing-bar-tick[data-kind="vote"] { top: calc(-1 * var(--s-1h)); bottom: calc(-1 * var(--s-1h)); background: var(--on-field); }
+.hearing-bar-head {
+  position: absolute; left: var(--p); top: 50%; z-index: var(--z-raise); width: var(--s-3); height: var(--s-3);
+  margin: calc(var(--s-3) / -2) 0 0 calc(var(--s-3) / -2); border-radius: var(--r-pill);
+  background: var(--on-field); box-shadow: var(--shadow-object);
+  transition: transform var(--dur-1) var(--ease-out);
+}
+/* the playhead answers the pointer: it grows a step under hover and focus, and a step more while held */
+.hearing-bar:hover .hearing-bar-head, .hearing-bar:focus-visible .hearing-bar-head { transform: scale(1.25); }
+.hearing-bar:active .hearing-bar-head { transform: scale(1.4); }
+.hearing-bar[data-live] .hearing-bar-track::after {
+  content: ""; position: absolute; right: calc(var(--s-1) / -2); top: 50%; width: var(--s-2); height: var(--s-2);
+  margin-top: calc(var(--s-2) / -2); border-radius: var(--r-pill); background: var(--teal); box-shadow: var(--halo-live);
+}
+
+/* what is up in the room now */
+.hearing-now-w:empty { display: none; }
+.hearing-now {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-1) var(--s-3);
+  padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4); border-radius: var(--r-card);
+  background: var(--raised); box-shadow: var(--edge-object);
+}
+.hearing-now-k { display: inline-flex; align-items: center; gap: var(--s-1h); align-self: start; padding-top: var(--s-0); font-size: var(--t-13); font-weight: var(--w-bold); letter-spacing: var(--track-meta); color: var(--ink); }
+.hearing-now[data-kind="done"] .hearing-now-k, .hearing-now[data-kind="unknown"] .hearing-now-k { color: var(--ink3); }
+.hearing-now-b { display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; }
+/* OWN-O32: the button sizes to its label; a card with no "Now" label keeps the text in the wide column (it had
+   landed in the auto column, so the button stretched to 255 px at 1440 and collided at 390); a narrow card puts the
+   button under the text */
+.hearing-now-w, .hearing-live-b { container: hearing-nowbox / inline-size; }
+.hearing-now-btn { justify-self: start; }
+.hearing-now:not(:has(> .hearing-now-k)) { grid-template-columns: minmax(0, 1fr) auto; }
+@container hearing-nowbox (width < 22rem) {
+  .hearing-now { grid-template-columns: auto minmax(0, 1fr); }
+  .hearing-now:not(:has(> .hearing-now-k)) { grid-template-columns: minmax(0, 1fr); }
+  .hearing-now > .hearing-now-btn { grid-column: 1 / -1; }
+  .hearing-now:has(> .hearing-now-k) > .hearing-now-btn { grid-column: 2; }
+}
+.hearing-now-t { font-size: var(--t-17); font-weight: var(--w-bold); word-spacing: normal; line-height: var(--lh-snug); color: var(--ink); text-wrap: balance; }
+.hearing-now[data-kind="done"] .hearing-now-t { font-size: var(--t-15); font-weight: var(--w-semi); }
+.hearing-now[data-kind="action"] .hearing-now-t, .hearing-now[data-kind="vote"] .hearing-now-t { font-size: var(--t-15); }
+.hearing-now-m { display: flex; flex-wrap: wrap; gap: var(--s-0) var(--s-2); font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink2); }
+.hearing-now-s { color: var(--ink); }
+.hearing-now-when { font-variant-numeric: tabular-nums; }
+
+/* other rooms on air */
+.hearing-also { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin: 0; font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2); }
+.hearing-also-k { display: inline-flex; align-items: center; gap: var(--s-2); font-weight: var(--w-semi); color: var(--ink); }
+.hearing-also-k::before { content: ""; width: var(--dot); height: var(--dot); border-radius: var(--r-pill); background: var(--teal); box-shadow: var(--halo-live); }
+.hearing-also a { font-weight: var(--w-semi); color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: var(--s-1); }
+.hearing-also a:hover { text-decoration-color: currentColor; }
+.hearing-also-w { margin-left: var(--s-1); color: var(--ink3); font-variant-numeric: tabular-nums; }
+
+/* panels: speakers and chapters */
+/* one grid for the whole list, so every row's bar starts and ends at the same place */
+.hearing-spks { container: hearing-spks / inline-size; }
+.hearing-spk-l { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--s-3); }
+.hearing-spk {
+  grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center;
+  padding: var(--s-2h) 0; box-shadow: var(--hair-b);
+}
+.hearing-spk:last-child { box-shadow: none; }
+.hearing-spk-face { display: block; border-radius: var(--r-portrait); }
+.hearing-spk-b { display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; }
+.hearing-spk-name {
+  /* OWN-O31: a name wraps only between its words. With overflow-wrap set, the pretty wrap tried widths narrower
+     than "Richardson" and split it ("Richar / dson" at 360); names are short words, so no emergency break */
+  min-width: 0; overflow-wrap: normal; text-wrap: pretty;
+  font-size: var(--t-15); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-snug); color: var(--ink);
+}
+.hearing-spk-name:hover { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: var(--s-1); }
+.hearing-spk-m { font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink2); }
+.hearing-spk-n { font-weight: var(--w-semi); color: var(--ink); font-variant-numeric: tabular-nums; }
+.hearing-spk-bar { position: relative; display: block; height: var(--s-1); margin-top: var(--s-1); border-radius: var(--r-pill); background: var(--rule); overflow: hidden; }
+.hearing-spk-bar::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--share); border-radius: var(--r-pill); background: var(--ink3); }
+.hearing-spk-go {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--s-1); min-height: var(--control-h); padding: 0 var(--s-2h) 0 var(--s-2);
+  border-radius: var(--r-chip); font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2);
+  font-variant-numeric: tabular-nums; box-shadow: var(--ring);
+  transition: transform var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+.hearing-spk-go .sg-i { width: var(--icon-xs); height: var(--icon-xs); }
+.hearing-spk-go:hover { color: var(--ink); box-shadow: var(--ring-hover); }
+.hearing-spk-go:active { transform: scale(var(--press-btn)); background: var(--hover); }
+/* a narrow list (the phone, the rail): the name takes the row's full width on one line ("Rep. R. Scott Richardson"
+   at 360) and the play chip drops under it, in the name's column */
+@container hearing-spks (width < 400px) {
+  .hearing-spk { grid-template-rows: auto auto; row-gap: var(--s-1); }
+  .hearing-spk-face { grid-row: 1 / span 2; align-self: start; }
+  .hearing-spk-b { grid-column: 2 / -1; }
+  .hearing-spk-go { grid-row: 2; grid-column: 2; justify-self: start; }
+}
+
+.hearing-ch-l { display: flex; flex-direction: column; }
+.hearing-ch {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: var(--s-3);
+  padding: var(--s-2) var(--s-2); margin: 0 calc(-1 * var(--s-2)); border-radius: var(--r-row);
+  position: relative; transition: background-color var(--dur-2) var(--ease-out);
+}
+/* the rule between rows is a straight line at the text edges (an inset shadow on a rounded row curls at its ends) */
+.hearing-ch + .hearing-ch::before { content: ""; position: absolute; left: var(--s-2); right: var(--s-2); top: 0; height: var(--line); background: var(--rule); }
+.hearing-ch[data-landed]::before, .hearing-ch[data-landed] + .hearing-ch::before { content: none; }
+.hearing-ch[data-landed] { background: var(--hover); }
+.hearing-ch-go {
+  min-width: calc(var(--s-8) + var(--s-2)); min-height: var(--btn-h-sm); padding: 0 var(--s-2); border-radius: var(--r-small);
+  font-size: var(--t-13); color: var(--ink2); text-align: left; font-variant-numeric: tabular-nums;
+  box-shadow: var(--ring);
+  transition: transform var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+.hearing-ch-go:hover { color: var(--ink); box-shadow: var(--ring-hover); }
+.hearing-ch-go:active { transform: scale(var(--press-btn)); background: var(--hover); }
+.hearing-ch[data-kind="vote"] .hearing-ch-go { color: var(--ink); font-weight: var(--w-semi); box-shadow: var(--ring-strong); }
+.hearing-ch-t { font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink); }
+.hearing-ch[data-kind="vote"] .hearing-ch-t { font-weight: var(--w-semi); }
+.hearing-ch-t a { color: inherit; text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: var(--s-1); }
+.hearing-ch-t a:hover { text-decoration-color: currentColor; }
+.hearing-ag { margin-top: var(--s-4); }
+/* rule 58: a hyphenated word in an agenda line ("Out-of-State") never breaks at its hyphen */
+.hearing-ag-nw { white-space: nowrap; }
+.hearing-chs > .hearing-ag:first-child { margin-top: 0; }
+.hearing-ag-l { display: flex; flex-direction: column; gap: var(--s-2); counter-reset: none; }
+.hearing-ag-l > li { display: grid; grid-template-columns: var(--s-5) minmax(0, 1fr); column-gap: var(--s-2); font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink); }
+.hearing-ag-k { font-weight: var(--w-bold); color: var(--ink3); }
+.hearing-ag-sub { display: flex; flex-direction: column; gap: var(--s-1); margin: var(--s-2) 0 0; padding-left: var(--s-4); list-style: decimal; color: var(--ink2); font-size: var(--t-13); }
+.hearing-ag + .hearing-quiet, .hearing-ag .hearing-quiet { font-size: var(--t-13); padding-bottom: 0; }
+
+/* stills: each opens or plays the hearing at that second */
+.hearing-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }
+.hearing-still { display: flex; flex-direction: column; gap: var(--s-1); width: 100%; min-width: 0; text-align: left; border-radius: var(--r-small); }
+.hearing-still-ph { display: block; overflow: hidden; border-radius: var(--r-small); box-shadow: var(--ring); transition: box-shadow var(--dur-1) var(--ease-out); }
+.hearing-still:hover .hearing-still-ph { box-shadow: var(--ring-hover), var(--shadow-object); }
+.hearing-still-t { font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink2); font-variant-numeric: tabular-nums; }
+
+/* the transcript */
+.hearing-tx { min-width: 0; }
+.hearing-tools { display: flex; align-items: center; gap: var(--s-1); padding: var(--s-2) 0; }
+.hearing-find {
+  position: relative; display: flex; align-items: center; flex: 1; min-width: 0; height: var(--control-h);
+  border-radius: var(--r-row); background: var(--raised2); box-shadow: var(--ring-strong);
+}
+.hearing-find:focus-within { box-shadow: inset 0 0 0 var(--line-strong) var(--focus); }
+.hearing-find-i { position: absolute; left: var(--s-2h); width: var(--icon-sm); height: var(--icon-sm); color: var(--ink3); pointer-events: none; }
+.hearing-find input {
+  flex: 1; min-width: 0; height: 100%; padding: 0 var(--s-2) 0 calc(var(--s-2h) + var(--icon-sm) + var(--s-2));
+  border: 0; background: none; outline: none; -webkit-appearance: none; appearance: none;
+  font-size: var(--t-15); color: var(--ink);
+}
+.hearing-find input::placeholder { color: var(--ink3); }
+.hearing-find input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+.hearing-find-n { flex: none; padding: 0 var(--s-1); font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hearing-find-n:empty { display: none; }
+.hearing-ib { display: grid; place-items: center; flex: none; width: var(--control-h); height: var(--control-h); border-radius: var(--r-row); color: var(--ink2); }
+.hearing-ib:hover { background: var(--hover); color: var(--ink); }
+.hearing-ib:active { background: var(--pressed); }
+.hearing-ib .sg-i { width: var(--icon-md); height: var(--icon-md); }
+.hearing-ib--down .sg-i { transform: rotate(180deg); }
+.hearing-page:not([data-finding]) .hearing-ib { display: none; }
+.hearing-latest {
+  display: inline-flex; align-items: center; gap: var(--s-1); flex: none; height: var(--control-h); padding: 0 var(--s-2h) 0 var(--s-2);
+  border-radius: var(--r-row); font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); box-shadow: var(--ring);
+  white-space: nowrap; transition: transform var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+.hearing-latest .sg-i { width: var(--icon-sm); height: var(--icon-sm); }
+.hearing-latest:hover { color: var(--ink); box-shadow: var(--ring-hover); }
+.hearing-latest:active { transform: scale(var(--press-btn)); background: var(--hover); }
+.hearing-page[data-finding] .hearing-latest { display: none; }
+
+.hearing-ahead {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin: var(--s-2) 0;
+  padding: var(--s-3) var(--s-4); border-radius: var(--r-card); background: var(--raised2); box-shadow: inset 3px 0 0 var(--ink3), var(--ring);
+  font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink);
+}
+.hearing-ahead p { flex: 1 1 14em; margin: 0; }
+.hearing-ahead b { font-weight: var(--w-bold); }
+
+.hearing-tx-l, .hearing-tx-early, .hearing-list-x { display: flex; flex-direction: column; }
+.hearing-early-b {
+  display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: var(--hit); padding: 0 var(--s-2);
+  position: relative; border-radius: var(--r-row); font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink2);
+}
+.hearing-early-b::after { content: ""; position: absolute; left: var(--s-2); right: var(--s-2); bottom: 0; height: var(--line); background: var(--rule); }
+.hearing-early-b:hover { color: var(--ink); background: var(--hover); }
+.hearing-early-b:active { background: var(--pressed); }
+.hearing-early[data-open] .hearing-early-b { display: none; }
+.hearing-seg {
+  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; column-gap: var(--s-2h);
+  padding: var(--s-2) var(--s-1) var(--s-2) var(--s-2); margin: 0 calc(-1 * var(--s-1)) 0 calc(-1 * var(--s-2));
+  border-radius: var(--r-row); cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+.hearing-seg:has(> span.hearing-seg-t) { cursor: text; }
+.hearing-seg:where(:has(> button.hearing-seg-t)):hover { background: var(--hover); }
+.hearing-seg-t {
+  min-width: calc(var(--s-8) + var(--s-3)); padding: var(--s-0) 0; text-align: left;
+  font-size: var(--t-13); line-height: var(--lh-body); color: var(--ink3); font-variant-numeric: tabular-nums;
+}
+:where(button).hearing-seg-t:hover { color: var(--ink); text-decoration: underline; text-underline-offset: var(--s-1); }
+.hearing-seg-b { display: flex; flex-direction: column; gap: var(--s-1h); min-width: 0; }
+.hearing-seg-x { margin: 0; font-size: var(--t-15); line-height: var(--lh-body); color: var(--ink); overflow-wrap: break-word; text-wrap: pretty; }
+.hearing-para { display: block; height: var(--s-2); }
+.hearing-seg .sg-more { align-self: start; margin-top: calc(-1 * var(--s-1)); }
+.hearing-who { display: inline-flex; align-items: center; gap: var(--s-2); max-width: 100%; align-self: flex-start; border-radius: var(--r-row); }
+.hearing-who-n { min-width: 0; overflow-wrap: normal; text-wrap: pretty; line-height: var(--lh-snug); font-size: var(--t-14); font-weight: var(--w-semi); letter-spacing: var(--track-tight); color: var(--ink); }
+.hearing-who--plain:hover .hearing-who-n { text-decoration: none; }
+.hearing-spk-name--plain:hover { text-decoration: none; }
+.hearing-who:hover .hearing-who-n { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: var(--s-1); }
+.hearing-seg[data-active] { background: var(--hover); }
+.hearing-seg[data-active] .hearing-seg-t { color: var(--ink); font-weight: var(--w-semi); }
+.hearing-seg[data-cite] { background: var(--hover); box-shadow: inset 3px 0 0 var(--ink); }
+.hearing-seg[data-cite] .hearing-seg-t { color: var(--ink); font-weight: var(--w-semi); }
+/* the vote record's roll call beside the machine-heard one: plain rows, the count first */
+.hearing-roll { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); margin: var(--s-2) 0 var(--s-3); padding: var(--s-3) var(--s-4); border-radius: var(--r-card); background: var(--raised2); box-shadow: var(--ring); }
+.hearing-roll-h { margin: 0; font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink2); }
+.hearing-roll-g { margin: 0; font-size: var(--t-14); line-height: var(--lh-body); color: var(--ink); text-wrap: pretty; }
+.hearing-roll-g > b { font-weight: var(--w-semi); font-variant-numeric: tabular-nums; margin-right: var(--s-1); }
+/* a name data corrected from the recording: shown as corrected, marked with a dotted underline; a tap opens Sources */
+.hearing-fix {
+  display: inline; padding: 0; margin: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer;
+  text-decoration: underline dotted var(--ink3); text-decoration-thickness: var(--line-strong); text-underline-offset: 3px;
+}
+.hearing-fix:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-tick); }
+.hearing-hit { padding: 0 var(--s-0); margin: 0 calc(-1 * var(--s-0)); border-radius: var(--r-tick); background: var(--rule-strong); color: inherit; box-shadow: inset 0 calc(-1 * var(--line-strong)) 0 var(--ink); }
+.hearing-hit[data-on] { background: var(--ink); color: var(--ground); box-shadow: none; }
+/* the tapped word: where the playhead now stands. Ink, as the cited passage's rule; a ring, not padding, so the line
+   never reflows (the transcript column does not move under the reader's finger). It lands with a short settle */
+.hearing-word {
+  border-radius: var(--r-tick); background: var(--ink); color: var(--ground); box-shadow: 0 0 0 2px var(--ink);
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  animation: hearing-word-in var(--dur-2) var(--ease-out);
+}
+.hearing-hit .hearing-word { box-shadow: 0 0 0 2px var(--ink); }
+@keyframes hearing-word-in { from { background: transparent; color: inherit; box-shadow: 0 0 0 6px transparent; } }
+@media (prefers-reduced-motion: reduce) { .hearing-word { animation: none; } }
+.hearing-tail {
+  display: flex; align-items: baseline; gap: var(--s-1) var(--s-3); margin: 0; padding: var(--s-4) 0 var(--s-2);
+  font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3);
+}
+.hearing-tail-t { flex: 1; min-width: 0; }
+/* rule 49: the panel foot, said once: "Uncorrected transcript through 9:11:57 AM", quiet like the Generated mark */
+.hearing-tail-t { font-size: var(--t-15); font-variant-numeric: tabular-nums; }
+.hearing-tail-n { font-size: .8em; font-weight: var(--w-medium); color: var(--ink2); white-space: nowrap; }
+.hearing-tail .hearing-link { flex: none; margin-left: auto; font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink2); white-space: nowrap; }
+.hearing-tail .hearing-link:hover { color: var(--ink); }
+
+/* not on air yet */
+/* a room not on air yet: paper, not walnut (walnut is Local's field; OWN-E39) */
+.hearing-up { display: flex; flex-direction: column; gap: var(--s-2); margin: var(--s-4) 0; padding: var(--s-5); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); color: var(--ink); }
+.hearing-up-k { margin: 0; font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink2); }
+.hearing-up-k + .hearing-up-t { margin-top: calc(-1 * var(--s-1)); }
+.hearing-up-t { margin: 0; font-size: var(--t-40); font-family: var(--display-font); font-stretch: var(--display-stretch); font-weight: var(--display-weight); letter-spacing: var(--display-track); line-height: var(--lh-display); color: var(--ink); font-variant-numeric: tabular-nums; }
+.hearing-up-s { margin: 0; font-size: var(--t-15); color: var(--ink2); }
+.hearing-await { display: flex; flex-direction: column; gap: var(--s-1); margin: 0 0 var(--s-1); }
+.hearing-await > li { display: flex; align-items: center; gap: var(--s-2); font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink); }
+.hearing-await > li::before { content: ""; flex: none; width: 3px; height: var(--s-3); border-radius: var(--r-bar); background: var(--ink3); }
+.hearing-page[data-status="upcoming"] .hearing-panel { margin-top: var(--s-2); }
+
+/* ---------- the record and the calendar: shared heads and sections ---------- */
+.hearing-list, .hearing-cal { display: flex; flex-direction: column; min-width: 0; }
+.hearing-who-f { margin-top: var(--s-3); }
+/* room for the week line (components/weekline.js) between the head and the days */
+.hearing-cal-wl { min-width: 0; margin-top: var(--s-4); }
+.hearing-cal-wl[hidden] { display: none; }
+.hearing-cal-wl:not([hidden]) + .hearing-days { margin-top: var(--s-1); }
+.hearing-sec { min-width: 0; margin-top: var(--s-6); }
+.hearing-sec-h { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); margin: 0 0 var(--s-2); }
+.hearing-sec-h .sg-sec { margin: 0; }
+.hearing-sec .sg-sec { margin-top: 0; }
+.hearing-sec-link {
+  display: inline-flex; align-items: center; min-height: var(--btn-h-sm); padding: 0 var(--s-2); margin-right: calc(-1 * var(--s-2));
+  border-radius: var(--r-small); font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink2);
+}
+.hearing-sec-link:hover { background: var(--hover); color: var(--ink); }
+.hearing-sec-link:active { background: var(--pressed); }
+
+/* live band */
+.hearing-lives { display: flex; flex-direction: column; gap: var(--s-4); }
+.hearing-live { container-type: inline-size; container-name: hearing-live; min-width: 0; }
+.hearing-live-in {
+  display: grid; grid-template-columns: minmax(0, 1fr); overflow: hidden; border-radius: var(--r-hero);
+  background: var(--raised); box-shadow: var(--shadow-object), var(--ring);
+}
+.hearing-live-ph { position: relative; display: block; min-width: 0; }
+.hearing-live-ph::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 40%; background: var(--scrim); pointer-events: none; }
+.hearing-live-b { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; padding: var(--s-4); }
+
+.hearing-live-t { font-size: var(--t-22); font-weight: var(--w-bold); letter-spacing: var(--track-tight); line-height: var(--lh-head); color: var(--ink); text-wrap: balance; }
+.hearing-live-t:hover { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: var(--s-1); }
+.hearing-live-b > .hearing-card-m { margin-top: calc(-1 * var(--s-2)); }
+/* what is up reads as a ruled row of the live card, never a card inside it */
+.hearing-live .hearing-now { padding: var(--s-3) 0; border-radius: 0; background: none; box-shadow: var(--hair-t), var(--hair-b); }
+.hearing-live-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
+.hearing-live-clip { display: inline-flex; align-items: center; gap: var(--s-2); min-width: 0; padding: var(--s-1) var(--s-2) var(--s-1) var(--s-1); border-radius: var(--r-row); }
+.hearing-live-clip:hover { background: var(--hover); }
+.hearing-live-clip-t { display: flex; flex-direction: column; min-width: 0; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink); }
+.hearing-live-clip-k { font-size: var(--t-13); color: var(--ink3); }
+@container hearing-live (min-width: 620px) {
+  .hearing-live-in { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+  .hearing-live-ph > .sg-photo { height: 100%; min-height: calc(var(--row-h) * 2.6); aspect-ratio: auto; }
+  .hearing-live-b { padding: var(--s-5); justify-content: center; }
+}
+.hearing-off {
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); padding: var(--s-4);
+  border-radius: var(--r-card); background: var(--raised); box-shadow: var(--shadow-object), var(--ring);
+}
+.hearing-off-t { margin: 0; font-size: var(--t-17); font-weight: var(--w-bold); color: var(--ink); }
+.hearing-off-n { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-2); margin: 0; font-size: var(--t-14); color: var(--ink2); }
+.hearing-off-n a { font-weight: var(--w-semi); color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: var(--s-1); }
+
+/* a hearing in the record */
+.hearing-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
+.hearing-card {
+  display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; padding: var(--s-3) var(--s-4) var(--s-4);
+  border-radius: var(--r-card); background: var(--raised); box-shadow: var(--shadow-object), var(--ring);
+}
+.hearing-card-h { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: var(--btn-h-sm); }
+.hearing-card-t { font-size: var(--t-17); font-weight: var(--w-bold); letter-spacing: var(--track-tight); line-height: var(--lh-snug); color: var(--ink); }
+.hearing-card-h:hover .hearing-card-t { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: var(--s-1); }
+.hearing-card-i { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: var(--ink3); }
+.hearing-card-m { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin: 0; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink2); font-variant-numeric: tabular-nums; }
+.hearing-card .hearing-strip { margin-top: var(--s-1); }
+.hearing-card .hearing-quiet { padding: 0; font-size: var(--t-13); }
+
+.hearing-cal-hrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); margin-bottom: var(--s-1); }
+.hearing-cal-hrow > .hearing-cal-h { margin: 0; }
+/* calendar items */
+/* the time column and its gap, shared by every row and the now line so the clock sits in the column of times */
+.hearing-cal-l { --hearing-when: calc(var(--s-8) + var(--s-4)); --hearing-when-gap: var(--s-3); display: flex; flex-direction: column; }
+.hearing-cal-i {
+  position: relative; display: grid; grid-template-columns: var(--hearing-when) minmax(0, 1fr); column-gap: var(--hearing-when-gap);
+  padding: var(--s-3) var(--s-2); margin: 0 calc(-1 * var(--s-2)); border-radius: var(--r-row); cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+/* the rule between rows is a straight line at the text edges (an inset shadow on a rounded row curls at its ends) */
+.hearing-cal-i + .hearing-cal-i::before { content: ""; position: absolute; left: var(--s-2); right: var(--s-2); top: 0; height: var(--line); background: var(--rule); }
+.hearing-cal-i:hover { background: var(--hover); }
+.hearing-cal-i:active { background: var(--pressed); }
+.hearing-cal-when { padding-top: var(--s-0); font-size: var(--t-14); font-weight: var(--w-semi); line-height: var(--lh-snug); color: var(--ink); font-variant-numeric: tabular-nums; }
+.hearing-cal-when .sg-unknown { align-items: flex-start; }
+.hearing-cal-i[data-status="done"] .hearing-cal-when { color: var(--ink3); }
+/* a posted label that is not a clock time ("Upon adjournment", "Time not posted") reads as a line above the title */
+.hearing-cal-i[data-when="text"] > .hearing-cal-when { grid-column: 2; grid-row: 1; padding-top: 0; padding-bottom: var(--s-1); font-size: var(--t-13); color: var(--ink2); }
+.hearing-cal-i[data-when="text"] > .hearing-cal-what { grid-column: 2; grid-row: 2; }
+.hearing-cal-what { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; }
+.hearing-cal-t { font-size: var(--t-15); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-snug); color: var(--ink); }
+.hearing-cal-t:hover { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: var(--s-1); }
+.hearing-cal-sub { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-0) var(--s-2); font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink2); }
+.hearing-cal-on { display: inline-flex; align-items: center; gap: var(--s-2); font-weight: var(--w-semi); color: var(--ink); }
+.hearing-cal-now, .hearing-cal-await {
+  display: flex; align-items: center; gap: var(--s-2); font-size: var(--t-13); font-weight: var(--w-semi); line-height: var(--lh-snug); color: var(--ink);
+}
+.hearing-cal-now::before, .hearing-cal-await::before { content: ""; flex: none; width: 3px; height: var(--s-3); border-radius: var(--r-bar); background: var(--teal); }
+.hearing-cal-await { color: var(--ink2); }
+.hearing-cal-await::before { background: var(--rule-strong); }
+.hearing-cal-vote {
+  display: inline-flex; align-items: center; gap: var(--s-2); align-self: flex-start; font-size: var(--t-13); font-weight: var(--w-semi); line-height: var(--lh-snug); color: var(--ink2);
+  text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: var(--s-1); font-variant-numeric: tabular-nums;
+}
+.hearing-cal-vote::before { content: ""; flex: none; width: 3px; height: var(--s-3); border-radius: var(--r-bar); background: var(--slate); }
+.hearing-cal-vote:hover { color: var(--ink); text-decoration-color: currentColor; }
+.hearing-cal-vote .hearing-nw { white-space: nowrap; }
+.hearing-cal-l--card {
+  padding: var(--s-1) var(--s-4); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--shadow-object), var(--ring);
+}
+.hearing-cal-l--card > .hearing-cal-i { margin: 0 calc(-1 * var(--s-2)); }
+
+/* the now line at the clock */
+/* calm: the clock in ink in the column of times, then a hairline in ink from a small dot; no filled tag */
+.hearing-nowline { position: relative; display: flex; align-items: center; gap: var(--hearing-when-gap); margin: var(--s-2) 0; list-style: none; }
+.hearing-nowline-t {
+  flex: none; min-width: var(--hearing-when); color: var(--ink);
+  font-size: var(--t-14); font-weight: var(--w-bold); font-variant-numeric: tabular-nums; line-height: var(--lh-snug);
+}
+.hearing-nowline > i { position: relative; flex: 1; height: var(--line); background: var(--ink); }
+.hearing-nowline > i::before { content: ""; position: absolute; left: 0; top: 50%; width: var(--dot-sm); height: var(--dot-sm); margin-top: calc(var(--dot-sm) / -2); border-radius: var(--r-pill); background: var(--ink); }
+
+/* calendar page */
+.hearing-days { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s-1h); margin: var(--s-4) 0 var(--s-2); }
+.hearing-day {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-0);
+  min-height: calc(var(--hit) + var(--s-3)); border-radius: var(--r-row); color: var(--ink2); box-shadow: var(--ring);
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out);
+}
+.hearing-day:hover { background: var(--hover); color: var(--ink); }
+.hearing-day:active { transform: scale(var(--press-btn)); }
+.hearing-day-w { font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); }
+.hearing-day-n { font-size: var(--t-19); font-weight: var(--w-bold); line-height: var(--lh-tight); font-variant-numeric: tabular-nums; color: var(--ink); }
+.hearing-day[aria-pressed="true"] { background: var(--raised); color: var(--ink); box-shadow: var(--shadow-object), inset 0 0 0 var(--line-strong) var(--ink); }
+.hearing-day[aria-pressed="true"] .hearing-day-n { color: var(--ink); }
+/* today says "Today" in ink (the sidebar's day initial does the same); the one framed tile is always the day in
+   view, so picking Tue never leaves two tiles that both read as chosen. No fill, no brass. */
+.hearing-day[data-today] { color: var(--calm-today); }
+.hearing-day[data-today] .hearing-day-w { font-weight: var(--w-bold); }
+.hearing-dayview { display: flex; flex-direction: column; min-width: 0; }
+.hearing-dayview > .sg-sec { margin-top: var(--s-4); }
+.hearing-cal-sec { min-width: 0; margin-top: var(--s-4); }
+.hearing-cal-h { margin: 0 0 var(--s-1); font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink3); }
+.hearing-cal-sec[data-when="now"] .hearing-cal-h { color: var(--ink); }
+.hearing-cal-rest { margin-top: var(--s-6); }
+.hearing-cal-rest > .sg-sec { margin: 0 0 var(--s-2); }
+.hearing-cal-rest .hearing-cal-h { margin-top: var(--s-3); }
+.hearing-week { display: none; }
+
+/* ---------- phone, below 1024 ---------- */
+@container shell (width < 1024px) {
+  .hearing-head-acts { margin-left: auto; }
+  /* OWN-O33: the title and icon-only Share and Sources share one row, so the transcript's first words reach the first screen */
+  .hearing-acts-d { display: none; }
+  .hearing-acts-p { display: inline-flex; }
+  .hearing-main > .hearing-head > .hearing-head-top { grid-row: 1 / span 2; }
+  .hearing-main > .hearing-head > .hearing-title { grid-column: 1; }
+  .hearing-main { display: contents; }
+  .hearing-main > .hearing-head, .hearing-now-w, .hearing-also {
+    margin-left: var(--hearing-gl); margin-right: var(--hearing-gr);
+  }
+  .hearing-main > .hearing-head { margin-top: var(--s-3); }
+  /* a room not on air yet has no full-bleed stage: the page gutter already insets the head, as it does the card under it */
+  .hearing-page[data-status="upcoming"] .hearing-main > .hearing-head { margin-left: 0; margin-right: 0; }
+  .hearing-now-w, .hearing-also { margin-top: var(--s-3); }
+  /* the transcript reads at body size on a phone, not the 15 of the desk column */
+  .hearing-seg-x { font-size: var(--t-17); line-height: 1.5; }
+  .hearing-find { height: var(--hit); }
+  .hearing-ib { width: var(--hit); height: var(--hit); }
+  .hearing-latest { height: var(--hit); }
+  .hearing-skip > span { display: none; }
+}
+@container shell (width < 420px) {
+  .hearing-head .hearing-title { font-size: var(--t-22); }
+  .hearing-jump { padding-left: var(--s-2); }
+  .hearing-jump-x { display: none; }
+  .hearing-up-t { font-size: var(--t-30); }
+  .hearing-cal-l { --hearing-when: calc(var(--s-7) + var(--s-4)); }
+}
+
+/* ---------- desktop, 1024 up ---------- */
+@container shell (width >= 1024px) {
+  /* at the tail there is nothing to jump to: the button folds away in place and the find field takes its room */
+  .hearing-latest {
+    max-width: calc(var(--s-8) * 2); overflow: hidden;
+    transition: max-width var(--dur-2) var(--ease-out), padding var(--dur-2) var(--ease-out), margin var(--dur-2) var(--ease-out), opacity var(--dur-1) var(--ease-out), visibility var(--dur-0) var(--ease-linear), transform var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+  }
+  .hearing-tx[data-tail] .hearing-latest {
+    max-width: 0; padding-left: 0; padding-right: 0; margin-left: calc(-1 * var(--s-1)); opacity: 0; visibility: hidden;
+    transition: max-width var(--dur-2) var(--ease-out), padding var(--dur-2) var(--ease-out), margin var(--dur-2) var(--ease-out), opacity var(--dur-1) var(--ease-out), visibility var(--dur-0) var(--ease-linear) var(--dur-2);
+  }
+  .hearing-main { display: flex; flex-direction: column; gap: var(--s-4); }
+  .hearing-head { margin-bottom: var(--s-1); }
+  .hearing-head .hearing-title { font-size: var(--t-30); }
+  .hearing-stage { border-radius: var(--r-hero); box-shadow: var(--shadow-lift); }
+  .hearing-stage-foot { padding: 0 var(--s-4); bottom: var(--s-5); }
+  .hearing-bar { left: var(--s-4); right: var(--s-4); bottom: var(--s-1); }
+  .hearing-pos { font-size: var(--t-17); }
+  .hearing-cap { font-size: var(--t-13); }
+  .hearing-play { width: var(--btn-h); height: var(--btn-h); }
+  .hearing-seg .sg-more { opacity: 0; transition: opacity var(--dur-1) var(--ease-out); }
+  .hearing-seg:hover .sg-more, .hearing-seg:focus-within .sg-more, .hearing-seg[data-active] .sg-more, .hearing-seg[data-cite] .sg-more { opacity: 1; }
+  .hearing-page[data-status="upcoming"] { max-width: none; }
+  .hearing-up { padding: var(--s-6); }
+
+  .hearing-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4); }
+
+  /* the week grid: Mon to Fri, today's column wider and marked, the now line in it */
+  .hearing-cal { --hearing-today-fr: 2fr; }
+  .hearing-days, .hearing-dayview { display: none; }
+  .hearing-cal-wl { margin-top: var(--s-5); }
+  .hearing-cal-wl:not([hidden]) ~ .hearing-week { margin-top: var(--s-3); }
+  .hearing-week {
+    display: grid; grid-template-columns: var(--hearing-cols, repeat(5, minmax(0, 1fr))); gap: var(--s-2); align-items: stretch;
+    margin-top: var(--s-5);
+  }
+  .hearing-col {
+    display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; min-height: calc(var(--row-h) * 2);
+    padding: var(--s-3) var(--s-3) var(--s-4); border-radius: var(--r-card); background: var(--raised2); box-shadow: var(--ring);
+  }
+  .hearing-col[data-past] { background: none; }
+  /* a past day or one with no known schedule stops at its content; only today runs to the foot of the week */
+  .hearing-col[data-unknown], .hearing-col[data-past] { align-self: start; min-height: 0; }
+  .hearing-col[data-today] { background: var(--raised); box-shadow: var(--shadow-object), var(--ring); }
+  .hearing-col-h { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-2); padding: 0 0 var(--s-2); box-shadow: var(--hair-b); margin-bottom: var(--s-1); }
+  .hearing-col-w { font-size: var(--t-15); font-weight: var(--w-bold); letter-spacing: var(--track-tight); color: var(--ink); }
+  .hearing-col[data-past] .hearing-col-w { color: var(--ink2); }
+  .hearing-col-d { font-size: var(--t-13); color: var(--ink3); font-variant-numeric: tabular-nums; }
+  /* today is the raised, wider column and says "Today" in ink: no filled tag */
+  .hearing-col[data-today] .hearing-col-w { color: var(--calm-today); }
+  .hearing-col:not([data-today]):not([data-past]) .hearing-col-w { color: var(--ink2); }
+  /* a day with nothing in it yet is open paper under its head: no box around one line */
+  .hearing-col[data-empty] { background: none; box-shadow: none; }
+  .hearing-col-none { margin: 0; padding: var(--s-2) 0; font-size: var(--t-13); color: var(--ink3); }
+  .hearing-col .hearing-cal-i { row-gap: var(--s-0); padding: var(--s-2) var(--s-2); }
+  .hearing-col:not([data-today]) .hearing-cal-i { grid-template-columns: minmax(0, 1fr); }
+  .hearing-col .hearing-cal-when { padding-top: 0; font-size: var(--t-13); }
+  .hearing-col .hearing-cal-t { font-size: var(--t-14); }
+  .hearing-col .hearing-cal-sub, .hearing-col .hearing-cal-vote, .hearing-col .hearing-cal-now, .hearing-col .hearing-cal-await { font-size: var(--t-13); }
+  .hearing-col[data-today] .hearing-cal-l { --hearing-when: calc(var(--s-8) + var(--s-2)); --hearing-when-gap: var(--s-2); }
+  .hearing-col .hearing-nowline-t { font-size: var(--t-13); }
+  .hearing-col:not([data-today]) .hearing-cal-i[data-when="text"] > .hearing-cal-when, .hearing-col:not([data-today]) .hearing-cal-i[data-when="text"] > .hearing-cal-what { grid-column: auto; grid-row: auto; padding-bottom: 0; }
+  .hearing-col[data-today] .hearing-cal-t { font-size: var(--t-15); }
+  .hearing-col .hearing-cal-sec { display: flex; flex-direction: column; gap: var(--s-1); margin-top: 0; }
+  .hearing-col .hearing-cal-sec + .hearing-cal-sec, .hearing-col .hearing-cal-l + .hearing-cal-sec { margin-top: var(--s-2); }
+  .hearing-col .hearing-cal-h { margin: var(--s-1) 0 0; }
+}
+/* 1024 to 1279: five columns are too narrow to read, so today runs full width on top (grouped like the
+   phone) and the other four days sit two by two under it */
+@container shell (width >= 1024px) and (width < 1280px) {
+  .hearing-week { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
+  .hearing-col[data-today] { grid-column: 1 / -1; order: -1; }
+  .hearing-col:not([data-today]) { min-height: 0; }
+}
+@container shell (width >= 1280px) {
+  .hearing-cal { --hearing-today-fr: 1.8fr; }
+  /* the week runs to the foot of the window, so the desk reads as one week, not a strip with a blank under it */
+  .hearing-week { min-height: calc(100dvh - var(--s-8) * 4); }
+  /* the week line stands over the grid, so the grid gives up its height and still ends at the foot of the window */
+  .hearing-cal-wl:not([hidden]) ~ .hearing-week { min-height: calc(100dvh - var(--s-8) * 4 - var(--wl-head) - var(--wl-lane) * 3 - var(--wl-axis) - var(--s-5) - var(--s-3) + var(--s-5)); }
+  .hearing-page[data-status="upcoming"] { max-width: var(--page-max); }
+  .hearing-upg {
+    display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 38%, 420px); grid-template-areas: "main air" "last air";
+    grid-template-rows: auto 1fr; column-gap: var(--s-6); align-items: start;
+  }
+  .hearing-upg > .hearing-main { grid-area: main; }
+  .hearing-up-side { display: contents; }
+  .hearing-up-side > [data-up="air"] { grid-area: air; margin-top: 0; }
+  .hearing-up-side > [data-up="last"] { grid-area: last; }
+  .hearing-up-side > [data-up="last"]:only-child { grid-area: air; margin-top: 0; }
+  .hearing-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Instrument Sans draws a narrow space at semibold and display stretch: open it on headlines and names (critic item 5) */
+.hearing-title, .hearing-up-t, .hearing-live-t, .hearing-card-t, .hearing-cal-t, .hearing-off-t { word-spacing: normal; }
+
+/* phone: the passage time and its menu sit above the words, so the words get the full width (hearing-cite@390) */
+@container shell (width < 1024px) {
+  .hearing-seg { grid-template-columns: minmax(0, 1fr) auto; }
+  .hearing-seg > .hearing-seg-t { grid-column: 1; grid-row: 1; justify-self: start; min-width: 0; padding: 0; }
+  .hearing-seg > .hearing-seg-b { grid-column: 1 / -1; grid-row: 2; }
+  .hearing-seg > :last-child:not(.hearing-seg-b):not(.hearing-seg-t) { grid-column: 2; grid-row: 1; align-self: center; margin-block: calc((var(--s-5) - var(--hit)) / 2); }
+  .hearing-seg[data-cont] > .hearing-seg-t { display: none; }
+  .hearing-seg[data-cont] > .hearing-seg-b { grid-column: 1; }
+  .hearing-seg[data-cont] > :last-child:not(.hearing-seg-b):not(.hearing-seg-t) { grid-row: 2; align-self: start; margin-block: calc(-1 * var(--s-1)) 0; }
+}
+
+/* the meeting's length at the end of the stage foot: the bar's scale */
+.hearing-len { flex: none; font-size: var(--t-13); font-weight: var(--w-semi); color: var(--on-field-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* #/hearings on the page frame (surfaces/hearings.js), B's look. Each day's hearings sit on one raised list (.sg-list, its
+   hairlines between the rows), one hearing to a row with its stills; the live band keeps its card. On a phone: Live now,
+   Later today, then the days. From 1024 Later today is a side column beside Live now and the days; from 1280 a row puts
+   its stills beside its name. */
+.hrs { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "live" "side" "days"; row-gap: var(--s-6); min-width: 0; }
+.hrs-live { grid-area: live; min-width: 0; }
+.hrs-side { grid-area: side; min-width: 0; }
+.hrs-days { grid-area: days; min-width: 0; }
+.hrs-later .hearing-cal-l > .hearing-cal-i { margin: 0; padding-inline: 0; border-radius: 0; }
+.hrs-later .hearing-cal-l > .hearing-cal-i:hover { background: none; }
+.hrs-later .hearing-cal-l > .hearing-cal-i + .hearing-cal-i::before { left: 0; right: 0; }
+.hearings-pg .hearing-cards { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.hearings-pg .hearing-cards > .hearing-card { padding: var(--s-3) var(--s-4) var(--s-4); border-radius: 0; background: none; box-shadow: none; }
+.hearings-pg .hearing-cards > .hearing-card + .hearing-card { box-shadow: var(--hair-t); }
+@container shell (width >= 1024px) {
+  .hrs { row-gap: var(--s-7); }
+  .hrs[data-side] { grid-template-columns: minmax(0, 1fr) var(--rail-w); grid-template-areas: "live side" "days side"; grid-template-rows: auto 1fr; column-gap: var(--s-6); }
+  .hrs[data-side] > .hrs-side { position: sticky; top: var(--s-5); align-self: start; }
+}
+@container shell (width >= 1280px) {
+  .hearings-pg .hearing-cards > .hearing-card {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 52%); grid-template-rows: auto 1fr; column-gap: var(--s-4); row-gap: var(--s-1);
+    align-items: start; padding: var(--s-4);
+  }
+  .hearings-pg .hearing-cards > .hearing-card > .hearing-card-h { grid-column: 1; grid-row: 1; }
+  .hearings-pg .hearing-cards > .hearing-card > .hearing-card-m { grid-column: 1; grid-row: 2; }
+  .hearings-pg .hearing-cards > .hearing-card > :nth-child(3) { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; }
+}
+
+/* a meeting not yet on air: its committee, one row to the committee's page, then the last time it met */
+.hearing-cms { display: grid; gap: var(--s-3); }
+.hearing-cms .people-now { margin-top: 0; }
+.hearing-cm {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: var(--hit); padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-card); background: var(--raised); box-shadow: var(--shadow-object), var(--ring); color: var(--ink); text-decoration: none;
+}
+.hearing-cm-n { min-width: 0; font-size: var(--t-17); font-weight: var(--w-semi); line-height: var(--lh-snug); }
+.hearing-cm-i { flex: none; width: var(--icon); height: var(--icon); color: var(--ink3); }
+.hearing-cm:active { transform: scale(var(--press-btn)); }
+
+/* ---------- the head the room sheet and a room not on air yet keep: kicker, title, byline, Follow ---------- */
+/* each bit of the kicker carries its own leading dot and the kicker clips the one that starts a line, so no wrapped line
+   begins or ends on a dot (rule 28), the same way the meta line under the title does it */
+.hearing-kick { color: var(--ink2); column-gap: var(--s-2); margin-left: calc(-1 * (var(--s-2) + 3px)); clip-path: inset(-4px -4px -4px calc(var(--s-2) + 3px)); }
+.hearing-kick-i { display: inline-flex; align-items: center; gap: var(--s-2); min-width: 0; }
+
+.hearing-follow {
+  display: inline-flex; align-items: center; gap: var(--s-1h); flex: none; height: var(--s-7); padding: 0 var(--s-3); border-radius: var(--r-row);
+  font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink2); box-shadow: var(--ring);
+}
+.hearing-follow .sg-i { width: var(--icon-sm); height: var(--icon-sm); }
+.hearing-follow[aria-pressed="true"] { background: var(--pressed); color: var(--ink); box-shadow: none; }
+.hearing-follow:active { transform: scale(var(--press-btn)); }
+/* the Exhibits tab: each exhibit one ruled row to its PDF */
+.hearing-exs { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.hearing-exs > li + li { box-shadow: var(--hair-t); }
+.hearing-ex { display: flex; align-items: baseline; gap: var(--s-2); padding: var(--s-2) 0; font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink); text-decoration: none; }
+.hearing-ex:hover .hearing-ex-t { text-decoration: underline; text-underline-offset: 2px; }
+.hearing-ex-k { flex: none; min-width: var(--s-5); font-weight: var(--w-semi); }
+.hearing-ex-t { flex: 1; min-width: 0; }
+.hearing-ex-f { flex: none; font-size: var(--t-12, var(--t-13)); color: var(--ink3); }
+.hearing-head > .hearing-by { grid-column: 1 / -1; grid-row: 4; }
+.hearing-by { display: flex; align-items: center; gap: var(--s-2); margin: var(--s-2) 0 0; font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2); }
+.hearing-by-f { display: inline-flex; flex: none; }
+.hearing-by-f > * { width: var(--s-6); height: var(--s-6); border-radius: var(--r-portrait); overflow: hidden; }
+.hearing-by-f > * + * { margin-left: calc(-1 * var(--s-1h)); box-shadow: 0 0 0 2px var(--ground); }
+.hearing-by-t a { color: var(--ink); font-weight: var(--w-semi); text-decoration: none; }
+.hearing-by-t a:hover { text-decoration: underline; text-underline-offset: 2px; }
+.hearing-rec-next {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); color: var(--ink); text-decoration: none;
+}
+.hearing-rec-next-b { display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; }
+.hearing-rec-next-t { font-size: var(--t-15); font-weight: var(--w-semi); }
+.hearing-rec-next-s { font-size: var(--t-13); color: var(--ink2); }
+.hearing-rec-next-i { flex: none; width: var(--icon); height: var(--icon); color: var(--ink3); }
+.hearing-rec-next:active { transform: scale(var(--press-btn)); }
+.hearing-allspk { display: none; }
+/* a speaker row opens to their three longest passages */
+.hearing-spk-tg { display: none; }
+.hearing-spk-tg .sg-i { width: var(--icon-sm); height: var(--icon-sm); transition: transform var(--dur-1) var(--ease-out); }
+.hearing-spk-tg[aria-expanded="true"] .sg-i { transform: rotate(180deg); }
+.hearing-spk-x { grid-column: 2 / -1; display: flex; flex-direction: column; gap: var(--s-2); margin: var(--s-2) 0 0; padding: 0; list-style: none; }
+.hearing-spk-x[hidden] { display: none; }
+.hearing-spk-x > li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--s-3); align-items: baseline; }
+.hearing-spk-xt { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); font-variant-numeric: tabular-nums; text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+.hearing-spk-xt:hover { color: var(--ink); }
+.hearing-spk-xq { font-size: var(--t-14); line-height: var(--lh-body); color: var(--ink2); }
+@container hearing-spks (width < 400px) {
+  .hearing-spk-x { grid-column: 1 / -1; }
+}
+.hearing-by { flex-wrap: wrap; row-gap: var(--s-2); }
+.hearing-fol { display: inline-flex; align-items: center; gap: var(--s-2); margin-left: auto; }
+.hearing-fol-l { font-size: var(--t-13); color: var(--ink2); }
+@container shell (width < 1024px) {
+  .hearing-fol { margin-left: 0; }
+}
+.hearing-by-w { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+
+/* ---------- one hearing (data-y): the video, the title and one line of facts, one row of actions, the tabs ----------
+   Below 720 the page is one scroll: the video pins under the header, the tabs pin under the video, and the transcript
+   reads in the page's own scroll, never a box of its own. From 720 the transcript takes a pinned right column. */
+.hearing-y { min-width: 0; }
+.hearing-y-main, .hearing-y-side, .hearing-y-panes { min-width: 0; }
+.hearing-y-info { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+.hearing-y-info > .hearing-now-w, .hearing-y-info > .hearing-also, .hearing-y-info > .hearing-ahead { margin: 0; }
+.hearing-y-info > .hearing-now-w:empty { display: none; }
+.hearing-yh { min-width: 0; }
+.hearing-page[data-y] .hearing-title { font-size: var(--t-22); }
+.hearing-ym { margin-top: var(--s-1); font-size: var(--t-13); }
+.hearing-ym-live { font-weight: var(--w-semi); }
+/* the actions: one row of pills that scrolls sideways, never a stack of full-width buttons */
+.hearing-acts {
+  display: flex; gap: var(--s-2); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+  margin: 0 calc(-1 * var(--hearing-gr)) 0 calc(-1 * var(--hearing-gl)); padding: 0 var(--hearing-gr) 0 var(--hearing-gl);
+  scroll-padding-inline: var(--hearing-gl) var(--hearing-gr);
+}
+.hearing-acts::-webkit-scrollbar { display: none; }
+/* a tab cut at the screen edge fades out at the edge, so the strip reads as one that scrolls on. The fade shows only
+   while there is more to scroll: its opacity follows the strip's own scroll, and a strip that fits never draws it */
+.hearing-acts::after { content: ""; flex: none; position: sticky; right: calc(-1 * var(--hearing-gr)); width: calc(var(--hearing-gr) + var(--s-6)); margin: 0 0 0 calc(-1 * (calc(var(--hearing-gr) + var(--s-6)) + var(--s-2))); background: linear-gradient(to right, transparent, var(--ground)); pointer-events: none; opacity: 0; animation: hearing-edge linear both; animation-timeline: scroll(nearest inline); }
+@keyframes hearing-edge { 0%, 92% { opacity: 1; } 100% { opacity: 0; } }
+/* the fade follows the scroll, not the clock, so reduced motion keeps it */
+@media (prefers-reduced-motion: reduce) { .hearing-acts::after { animation-duration: auto !important; } }
+/* a 44 px target around a 36 px pill */
+.hearing-pill {
+  position: relative; isolation: isolate; flex: none; display: inline-flex; align-items: center; gap: var(--s-1h);
+  height: var(--hit); padding: 0 var(--s-3); border-radius: var(--r-pill);
+  font-size: var(--t-14); font-weight: var(--w-semi); line-height: 1; color: var(--ink); white-space: nowrap; text-decoration: none;
+  transition: transform var(--dur-1) var(--ease-out);
+}
+.hearing-pill::before {
+  content: ""; position: absolute; z-index: -1; left: 0; right: 0; top: calc((var(--hit) - var(--control-h)) / 2); bottom: calc((var(--hit) - var(--control-h)) / 2);
+  border-radius: var(--r-pill); background: var(--raised2); box-shadow: var(--ring);
+  transition: background-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+.hearing-pill .sg-i { width: var(--icon-sm); height: var(--icon-sm); }
+.hearing-pill:hover::before { box-shadow: var(--ring-hover); }
+.hearing-pill:active { transform: scale(var(--press-btn)); }
+.hearing-pill:active::before { background: var(--pressed); }
+.hearing-pill[aria-pressed="true"]::before { background: var(--pressed); box-shadow: var(--ring-strong); }
+.hearing-pill-n, .hearing-pill-pro { font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink3); font-variant-numeric: tabular-nums; }
+/* the tabs: underlined, the one open in ink on the strip's own hairline */
+.hearing-ytabs {
+  display: flex; gap: var(--s-5); overflow-x: auto; scrollbar-width: none; min-width: 0;
+  background: var(--ground); box-shadow: var(--hair-b);
+}
+.hearing-ytabs::-webkit-scrollbar { display: none; }
+.hearing-ytab {
+  position: relative; flex: none; display: inline-flex; align-items: center; gap: var(--s-1h); min-height: var(--hit); padding: 0;
+  font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink2); white-space: nowrap;
+}
+.hearing-ytab:hover { color: var(--ink); }
+.hearing-ytab[aria-selected="true"] { color: var(--ink); }
+.hearing-ytab[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: var(--r-pill); background: var(--ink); }
+.hearing-ytab-n { font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink3); font-variant-numeric: tabular-nums; }
+.hearing-page[data-y] .hearing-pane { min-width: 0; }
+.hearing-page[data-y] .hearing-pane > .hearing-rec-next { margin-top: var(--s-4); }
+/* Speakers: one compact list, the longest first; a face, the name, the time spoken, the play chip */
+.hearing-spks[data-compact] .hearing-spk { padding: var(--s-2) 0; }
+.hearing-spks[data-compact] .hearing-spk-face .sg-portrait { width: var(--portrait-sm); height: var(--portrait-sm); }
+.hearing-spks[data-compact] .hearing-spk-ini { font-size: var(--t-12); }
+.hearing-spks[data-compact] .hearing-spk-m { font-variant-numeric: tabular-nums; }
+@container hearing-spks (width < 400px) {
+  .hearing-spks[data-compact] .hearing-spk { grid-template-rows: auto; row-gap: 0; }
+  .hearing-spks[data-compact] .hearing-spk-face { grid-row: auto; align-self: center; }
+  .hearing-spks[data-compact] .hearing-spk-b { grid-column: 2; }
+  .hearing-spks[data-compact] .hearing-spk-go { grid-row: auto; grid-column: 3; justify-self: end; }
+}
+
+/* ---------- below 720: one scroll ---------- */
+@container shell (width < 720px) {
+  .hearing-page[data-y] { padding-bottom: var(--cap-clear); }
+  .hearing-page[data-y] .hearing-y, .hearing-page[data-y] .hearing-y-main, .hearing-page[data-y] .hearing-y-side, .hearing-page[data-y] .hearing-y-panes { display: contents; }
+  .hearing-page[data-y] .hearing-stick {
+    order: 0; position: sticky; top: 0; z-index: var(--z-raise);
+    padding-top: calc(var(--phead-h) + var(--safe-t)); background: var(--field-photo);
+  }
+  .hearing-page[data-y] .hearing-stick:has([data-mode="pending"]) { padding-top: 0; background: var(--raised); }
+  .hearing-page[data-y] .hearing-stick > .hearing-stage { width: min(100%, calc(42cqh * 16 / 9)); margin: 0 auto; border-radius: 0; }
+  .hearing-page[data-y] .hearing-y-info { order: 1; padding: var(--s-3) var(--hearing-gr) var(--s-2) var(--hearing-gl); }
+  .hearing-page[data-y] .hearing-ytabs {
+    order: 2; position: sticky; z-index: var(--z-raise);
+    top: var(--hearing-stick, calc(var(--phead-h) + var(--safe-t) + 56.25cqw));
+    padding: 0 var(--hearing-gr) 0 var(--hearing-gl); scroll-padding-inline: var(--hearing-gl) var(--hearing-gr);
+  }
+  .hearing-page[data-y] .hearing-tx { order: 3; display: none; padding: 0 var(--hearing-gr) 0 var(--hearing-gl); }
+  .hearing-page[data-y] .hearing-y-panes > .hearing-pane { order: 4; display: none; padding: var(--s-3) var(--hearing-gr) var(--s-5) var(--hearing-gl); }
+  .hearing-page[data-y][data-tab="transcript"] .hearing-tx,
+  .hearing-page[data-y][data-tab="chapters"] [data-pane="chapters"],
+  .hearing-page[data-y][data-tab="speakers"] [data-pane="speakers"],
+  .hearing-page[data-y][data-tab="exhibits"] [data-pane="exhibits"] { display: block; }
+  /* the find row: under the tabs in the flow; pinned under them only while it is in use */
+  .hearing-page[data-y] .hearing-tx .hearing-tools {
+    position: relative; z-index: var(--z-raise);
+    margin: 0 calc(-1 * var(--hearing-gr)) 0 calc(-1 * var(--hearing-gl)); padding: var(--s-2) var(--hearing-gr) var(--s-2) var(--hearing-gl);
+    background: var(--ground);
+  }
+  .hearing-page[data-y][data-find-open] .hearing-tx .hearing-tools { position: sticky; top: calc(var(--hearing-stick, 0px) + var(--hearing-tabs, 0px)); box-shadow: var(--hair-b); }
+  .hearing-page[data-y] .hearing-tx .hearing-tools { gap: var(--s-2); flex-wrap: wrap; }
+  .hearing-page[data-y] .hearing-tx .hearing-find { flex: 1 0 min(100%, 19ch); }
+  .hearing-page[data-y] .hearing-follow { width: var(--hit); height: var(--hit); padding: 0; justify-content: center; }
+  .hearing-page[data-y] .hearing-follow > span { display: none; }
+  .hearing-page[data-y] .hearing-follow .sg-i { width: var(--icon-md); height: var(--icon-md); }
+  .hearing-page[data-y] .hearing-early:not([data-open]) .hearing-tx-early { display: none; }
+  .hearing-page[data-y] .hearing-tx .hearing-tail { padding: var(--s-3) 0; box-shadow: var(--hair-t); }
+  /* a passage brought into view lands under the video and tabs (and the find row while open), above the capsule */
+  .hearing-page[data-y] .hearing-seg, .hearing-page[data-y] .hearing-early-b {
+    scroll-margin-top: calc(var(--hearing-stick, 0px) + var(--hearing-tabs, 0px) + var(--s-4));
+    scroll-margin-bottom: var(--cap-clear);
+  }
+  .hearing-page[data-y][data-find-open] .hearing-seg { scroll-margin-top: calc(var(--hearing-stick, 0px) + var(--hearing-tabs, 0px) + var(--hit) + var(--s-5)); }
+  .hearing-page[data-y] .hearing-seg-t { min-height: var(--s-5); }
+  .hearing-page[data-y] .hearing-pill { font-size: var(--t-15); }
+  /* Speakers fold after six rows, with one button for the rest */
+  .hearing-page[data-y] [data-pane="speakers"]:not([data-all]) .hearing-spk-l > .hearing-spk:nth-child(n + 7) { display: none; }
+  .hearing-page[data-y] [data-pane="speakers"]:not([data-all]) > .hearing-allspk {
+    display: flex; align-items: center; justify-content: center; width: 100%; min-height: var(--hit); margin-top: var(--s-3); border-radius: var(--r-row);
+    font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink); box-shadow: var(--ring);
+  }
+  .hearing-page[data-y] [data-pane="speakers"]:not([data-all]) > .hearing-allspk:active { transform: scale(var(--press-btn)); }
+}
+
+/* ---------- from 720: the video and its tabs on the left, the transcript in a pinned right column ---------- */
+@container shell (width >= 720px) {
+  .hearing-page[data-y] { padding-bottom: var(--s-6); }
+  .hearing-page[data-y] .hearing-y { display: grid; grid-template-columns: minmax(0, 64fr) minmax(300px, 36fr); column-gap: var(--s-5); align-items: start; }
+  .hearing-page[data-y] .hearing-y-main { display: flex; flex-direction: column; gap: var(--s-4); }
+  .hearing-page[data-y] .hearing-stage { border-radius: var(--r-hero); box-shadow: var(--shadow-lift); }
+  .hearing-page[data-y] .hearing-acts { margin: 0; padding: 0; scroll-padding-inline: 0; }
+  .hearing-page[data-y] .hearing-ytab[data-hearing-goto="transcript"] { display: none; }
+  .hearing-page[data-y] .hearing-ytabs[data-n="0"] { display: none; }
+  .hearing-page[data-y] .hearing-y-panes > .hearing-pane { display: none; padding-top: var(--s-1); }
+  .hearing-page[data-y][data-info="chapters"] [data-pane="chapters"],
+  .hearing-page[data-y][data-info="speakers"] [data-pane="speakers"],
+  .hearing-page[data-y][data-info="exhibits"] [data-pane="exhibits"] { display: block; }
+  .hearing-page[data-y] .hearing-y-side { position: sticky; top: calc(var(--phead-h) + var(--safe-t) + var(--s-3)); min-width: 0; }
+  .hearing-page[data-y] .hearing-tx {
+    display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+    height: max(360px, calc(100cqh - var(--phead-h) - var(--safe-t) - var(--s-3) - var(--cap-clear)));
+    border-radius: var(--r-card); background: var(--raised); box-shadow: var(--shadow-object), var(--ring);
+  }
+  .hearing-page[data-y] .hearing-tx:has(> .hearing-quiet) { height: auto; padding: var(--s-3); }
+  .hearing-page[data-y] .hearing-tx .hearing-tools { flex: none; flex-wrap: wrap; row-gap: var(--s-2); padding: var(--s-2h) var(--s-3); box-shadow: var(--hair-b); }
+  .hearing-page[data-y] .hearing-tx .hearing-find { flex: 1 1 100%; order: -1; }
+  .hearing-page[data-y] .hearing-tx-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--s-2) var(--s-3) var(--s-3); scroll-padding: var(--s-3); }
+  .hearing-page[data-y] .hearing-tx[data-scrolled] .hearing-tx-scroll {
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, var(--mask-show) var(--s-4));
+    mask-image: linear-gradient(180deg, transparent 0, var(--mask-show) var(--s-4));
+  }
+  .hearing-page[data-y] .hearing-tx:not([data-tail]) .hearing-tx-scroll {
+    -webkit-mask-image: linear-gradient(180deg, var(--mask-show) calc(100% - var(--s-5)), transparent 100%);
+    mask-image: linear-gradient(180deg, var(--mask-show) calc(100% - var(--s-5)), transparent 100%);
+  }
+  .hearing-page[data-y] .hearing-tx[data-scrolled]:not([data-tail]) .hearing-tx-scroll {
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, var(--mask-show) var(--s-4), var(--mask-show) calc(100% - var(--s-5)), transparent 100%);
+    mask-image: linear-gradient(180deg, transparent 0, var(--mask-show) var(--s-4), var(--mask-show) calc(100% - var(--s-5)), transparent 100%);
+  }
+  .hearing-page[data-y] .hearing-seg { scroll-margin-top: var(--s-4); scroll-margin-bottom: var(--s-4); }
+  .hearing-page[data-y] .hearing-tx .hearing-roll { padding: var(--s-1) 0 var(--s-1) var(--s-4); border-radius: 0; background: none; box-shadow: inset 3px 0 0 var(--slate); }
+  .hearing-page[data-y] .hearing-tx .hearing-tail { flex: none; padding: var(--s-2) var(--s-3); box-shadow: var(--hair-t); }
+  .hearing-page[data-y] .hearing-early-b { display: none; }
+}
+@container shell (width >= 1024px) {
+  .hearing-page[data-y] .hearing-y-side { top: var(--s-5); }
+  .hearing-page[data-y] .hearing-tx { height: calc(100cqh - var(--topbar-h) - 2 * var(--s-5)); }
+  .hearing-page[data-y] .hearing-title { font-size: var(--t-26); }
+  .hearing-page[data-y] .hearing-pill { height: var(--control-h); }
+  .hearing-page[data-y] .hearing-pill::before { top: 0; bottom: 0; }
+  .hearing-page[data-y] .hearing-seg-t { position: sticky; top: var(--s-4); }
+}
+
+/* ---------- a hearing from the archive (surfaces/hearing.js archivePage): head, recording, transcript ---------- */
+.hearing-arc { gap: var(--s-4); padding: var(--s-4) var(--hearing-gr) var(--s-8) var(--hearing-gl); max-width: 64rem; }
+.hearing-arc-h { display: flex; flex-direction: column; gap: var(--s-1); }
+.hearing-arc-t { font-size: var(--t-26); }
+/* the player stays in view while the transcript scrolls to the cited passage under it */
+.hearing-arc-v { position: sticky; top: 0; z-index: var(--z-raise); width: 100%; aspect-ratio: 16 / 9; max-height: 40vh; border-radius: var(--r-card); background: var(--ink); }
+.hearing-arc-sh { display: flex; align-items: baseline; gap: var(--s-2); }
+.hearing-arc-tx { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.hearing-arc-p { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); column-gap: var(--s-3); padding: var(--s-2) var(--s-3); border-radius: var(--r-row); }
+.hearing-arc-p p { margin: 0; line-height: var(--lh-body); color: var(--ink); }
+.hearing-arc-p.is-cite { background: var(--hover); box-shadow: inset 3px 0 0 var(--ink); }
+.hearing-arc-p.is-cite p { font-weight: var(--w-semi); }
+.hearing-arc-at {
+  align-self: start; padding: 0; border: 0; background: none; font: inherit; font-size: var(--t-13); font-variant-numeric: tabular-nums;
+  color: var(--ink2); text-align: left; cursor: pointer;
+}
+.hearing-arc-at:hover:not(:disabled) { color: var(--ink); text-decoration: underline; }
+.hearing-arc-at:disabled { cursor: default; }
+/* below the desk the page head floats: the player pins under it */
+@container shell (width < 1024px) {
+  .hearing-arc-v { top: calc(var(--phead-h) + var(--safe-t)); }
+}
+@container shell (width < 640px) {
+  .hearing-arc-t { font-size: var(--t-22); }
+  .hearing-arc-p { grid-template-columns: minmax(0, 1fr); row-gap: var(--s-0); padding-inline: var(--s-2); }
+  .hearing-arc-v { border-radius: 0; margin-inline: calc(-1 * var(--hearing-gl)) calc(-1 * var(--hearing-gr)); width: calc(100% + var(--hearing-gl) + var(--hearing-gr)); max-width: none; }
+}
+
+/* ---------- w5d craft pass ---------- */
+/* a speaker without a public portrait: initials in the same 4:5 rectangle */
+.hearing-spk-face .sg-portrait[data-ini] { display: grid; place-items: center; }
+.hearing-spk-ini { font-size: var(--t-15); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink2); }
+/* a speaker's or chair's name is a link: a full 24px pointer target */
+.hearing-by-t a { display: inline-flex; align-items: center; min-height: var(--s-5); }
+.hearing-spk-name { display: inline-flex; align-items: center; min-height: var(--s-5); }
+/* phone: every control under a thumb is 44px */
+@container shell (width < 1024px) {
+  .hearing-spk-go { min-height: var(--hit); padding: 0 var(--s-3) 0 var(--s-2h); }
+  .hearing-play { width: var(--hit); height: var(--hit); }
+  .hearing-jump { min-height: var(--hit); }
+  .hearing-now-btn { min-height: var(--hit); }
+  .hearing-fol .sg-seg { height: auto; }
+  .hearing-fol .sg-seg > button { min-height: var(--hit); }
+}
+
+/* ---------- In the room (SG-78): one sheet for the reader in the committee room ---------- */
+.hearing-room-tg[aria-pressed="true"] { background: var(--ink); color: var(--ground); box-shadow: none; }
+.hearing-room-tg[aria-pressed="true"]:hover { background: var(--ink); }
+/* the room sheet fills the same canvas as the full hearing page, so turning In the room on never narrows the page; paper
+   keeps its Letter column (print block below) */
+.hearing-page[data-room] { max-width: none; }
+.hearing-room-w { display: flex; flex-direction: column; gap: var(--s-6); min-width: 0; }
+.hearing-room .hearing-head .hearing-title { font-size: var(--t-22); }
+.hearing-room-sec { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+.hearing-room-sec > .sg-sec { margin: 0; }
+.hearing-room-sh { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-3); min-width: 0; }
+.hearing-room-sh > .sg-sec { margin: 0; }
+.hearing-room-cm, .hearing-room-ct { display: inline-flex; align-items: center; min-height: var(--s-5); font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); }
+.hearing-room-cm { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: var(--s-1); }
+.hearing-room-cm:hover { text-decoration-color: currentColor; }
+
+/* your bills, in agenda order */
+.hearing-rbs { display: flex; flex-direction: column; gap: var(--s-3); margin: 0; padding: 0; list-style: none; }
+.hearing-rb { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-4); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--shadow-object); min-width: 0; }
+.hearing-rb-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); min-width: 0; }
+.hearing-rb-n { display: inline-flex; align-items: center; min-height: var(--s-5); font-size: var(--t-17); font-weight: var(--w-bold); color: var(--ink); text-decoration: none; }
+.hearing-rb-n:hover { text-decoration: underline; text-underline-offset: var(--s-1); }
+.hearing-rb-t { font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink); overflow-wrap: anywhere; }
+.hearing-rb-s, .hearing-rb-note { margin: 0; font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2); }
+.hearing-rb-note { padding-left: var(--s-3); box-shadow: inset 2px 0 0 var(--rule-strong); }
+.hearing-rb-cs { display: flex; flex-wrap: wrap; gap: var(--s-1h); margin: 0; }
+.hearing-rb-c { display: inline-flex; align-items: center; min-height: var(--s-5); padding: 0 var(--s-2h); border-radius: var(--r-pill); font-size: var(--t-12); font-weight: var(--w-semi); color: var(--ink2); box-shadow: inset 0 0 0 1px var(--rule-strong); }
+.hearing-rb-c--pos { color: var(--ink); background: var(--hover); box-shadow: none; }
+.hearing-rb-acts { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: var(--s-1) 0 0; }
+.hearing-rb-fol[aria-pressed="true"] { background: var(--pressed); }
+
+/* the committee: one row of members that scrolls sideways inside the page */
+.hearing-rms {
+  display: flex; gap: var(--s-2); margin: 0 calc(-1 * var(--hearing-gl)) 0 calc(-1 * var(--hearing-gl)); padding: var(--s-1) var(--hearing-gr) var(--s-2) var(--hearing-gl);
+  list-style: none; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: var(--hearing-gl);
+  scrollbar-width: thin; min-width: 0;
+}
+.hearing-rm { flex: none; display: flex; flex-direction: column; align-items: center; gap: var(--s-1h); width: calc(var(--s-8) + var(--s-4)); scroll-snap-align: start; }
+.hearing-rm-a { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); width: 100%; min-height: var(--hit); padding: var(--s-1); border-radius: var(--r-row); color: var(--ink); text-decoration: none; text-align: center; }
+.hearing-rm-a:hover { background: var(--hover); }
+.hearing-rm-a .hearing-rm-p { width: var(--portrait-md); }
+.hearing-rm-ini { display: grid; place-items: center; width: var(--portrait-md); height: var(--portrait-md); border-radius: calc(var(--r-portrait) - 2px); background: var(--hover); font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink2); }
+.hearing-rm-n { max-width: 100%; font-size: var(--t-13); font-weight: var(--w-semi); line-height: var(--lh-snug); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hearing-rm-r { font-size: var(--t-12); font-weight: var(--w-semi); line-height: var(--lh-snug); color: var(--ink3); white-space: nowrap; }
+.hearing-rm-mk {
+  display: inline-flex; align-items: center; justify-content: center; min-width: calc(var(--s-7) + var(--s-2)); min-height: var(--s-5); padding: 0 var(--s-2);
+  border-radius: var(--r-pill); font-size: var(--t-12); font-weight: var(--w-semi); color: var(--ink2); box-shadow: inset 0 0 0 1px var(--rule-strong);
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+.hearing-rm-mk:hover { background: var(--hover); }
+.hearing-rm-mk[data-pos="yes"] { color: var(--yea-ink); background: color-mix(in oklab, var(--yea) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--yea) 45%, transparent); }
+.hearing-rm-mk[data-pos="maybe"] { color: var(--yea-ink); background: color-mix(in oklab, var(--yea) 6%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--yea) 24%, transparent); }
+.hearing-rm-mk[data-pos="no"] { color: var(--nay-ink); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--nay) 55%, transparent); }
+/* the live count over the strip: yes, maybe, no and unmarked, each figure and its word kept on one line */
+.hearing-rm-tally { margin-top: 0; margin-bottom: calc(-1 * var(--s-1)); font-size: var(--t-14); color: var(--ink2); font-variant-numeric: tabular-nums; }
+.hearing-rm-tl { white-space: nowrap; font-weight: var(--w-semi); }
+.hearing-rm-tl b { font-weight: var(--w-bold); }
+.hearing-rm-tl[data-pos="yes"] { color: var(--yea-ink); }
+.hearing-rm-tl[data-pos="maybe"] { color: var(--ink2); }
+.hearing-rm-tl[data-pos="no"] { color: var(--nay-ink); }
+.hearing-rm-tl[data-pos="none"] { color: var(--ink3); font-weight: var(--w-regular); }
+.hearing-rm-tl[data-zero] { color: var(--ink3); }
+
+/* Copy summary: a quiet control beside In the room */
+.hearing-page[data-room] .hearing-head-top { flex-wrap: wrap; }
+.hearing-room-copy { min-height: var(--s-5); }
+.hearing-room-copy:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* a legislator's five minutes before the vote */
+.hearing-prep-l, .hearing-prep-ms { display: flex; flex-direction: column; gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
+.hearing-prep-r { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--s-3); row-gap: var(--s-0); align-items: baseline; padding-bottom: var(--s-2); box-shadow: inset 0 -1px 0 var(--rule); }
+.hearing-prep-s, .hearing-prep-a { grid-column: 2; font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2); }
+.hearing-prep-s { color: var(--ink); }
+.hearing-prep-m { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: var(--hit); padding: 0 var(--s-3); border-radius: var(--r-row); background: var(--raised); color: var(--ink); text-decoration: none; }
+.hearing-prep-m:hover { background: var(--hover); }
+.hearing-prep-w { min-width: 0; font-size: var(--t-14); font-weight: var(--w-semi); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hearing-prep-at { flex: none; font-size: var(--t-13); color: var(--ink2); font-variant-numeric: tabular-nums; }
+
+/* Clip last 30s: right under the head, the lower half of a phone's first screen, where the thumb rests */
+.hearing-room-dock {
+  display: flex; align-items: center; gap: var(--s-3); align-self: flex-start; max-width: 100%;
+  padding: var(--s-2); padding-right: var(--s-4); border-radius: var(--r-pill); background: var(--raised); box-shadow: var(--shadow-object);
+}
+.hearing-room-clip { min-height: var(--hit); }
+.hearing-room-clip-t { min-width: 0; font-size: var(--t-13); color: var(--ink2); font-variant-numeric: tabular-nums; }
+@container shell (width < 1024px) {
+  .hearing-room-w { gap: var(--s-5); }
+  .hearing-room-dock { align-self: stretch; }
+  .hearing-room-clip { flex: 1 1 auto; }
+  .hearing-room .hearing-head .sg-btn { min-height: var(--hit); }
+  .hearing-rm-mk { min-height: var(--hit); }
+  .hearing-room-copy { min-height: var(--hit); }
+  .hearing-rb-acts .sg-btn { min-height: var(--hit); }
+  .hearing-rb-n, .hearing-room-cm, .hearing-room .hearing-by-t a { min-height: var(--hit); }
+}
+.hearing-rm-a { flex: 1 1 auto; justify-content: flex-start; }
+.hearing-room-clip-t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@container shell (width < 1024px) {
+  /* the head as the full page lays it out on a phone: the title the full width, then In the room, Share and Sources */
+  .hearing-page[data-room] .hearing-main > .hearing-head > .hearing-title,
+  .hearing-page[data-room] .hearing-head > .hearing-title { grid-column: 1 / -1; }
+  .hearing-page[data-room] .hearing-head > .pg-kick { grid-column: 1 / -1; }
+  .hearing-page[data-room] .hearing-head > .hearing-head-top { grid-column: 1 / -1; grid-row: 5; justify-content: flex-start; margin-top: var(--s-2); }
+  .hearing-page[data-room] .hearing-acts-d { display: inline-flex; margin-left: 0; }
+  .hearing-page[data-room] .hearing-acts-p { display: none; }
+  .hearing-room-dock { padding-right: var(--s-3); }
+}
+
+/* ---------- W32B: the room sheet's head and cards, light and dark ----------
+   Cards sit on the raised surface with their hairline edge and no drop shadow */
+
+/* the head's actions: Sources quiet, Share secondary, the one primary closes the row */
+.hearing-head-acts { gap: var(--s-1h); }
+.hearing-head-top { gap: var(--s-1h); }
+/* In the room, pressed on the room sheet: the pressed surface with a strong hairline, never a solid ink block */
+.hearing-room-tg[aria-pressed="true"] { background: var(--pressed); color: var(--ink); box-shadow: inset 0 0 0 var(--line) var(--rule-strong); }
+.hearing-room-tg[aria-pressed="true"]:hover { background: var(--pressed); }
+/* a phone: Sources, Share and In the room share a row; Copy summary, the primary, takes the full row under them */
+@container shell (width < 1024px) {
+  .hearing-page[data-room] .hearing-head-top > .hearing-room-tg { flex: 1 1 auto; }
+  .hearing-page[data-room] .hearing-head-top > .hearing-room-copy { flex: 1 1 100%; }
+}
+/* the room sheet on the same grammar: one hairline card per block, rows split by 1 px rules */
+.hearing-room-dock { border-radius: var(--r-card); box-shadow: var(--edge-object); }
+.hearing-rbs { gap: 0; border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); }
+.hearing-rb { border-radius: 0; background: none; box-shadow: none; }
+.hearing-rb + .hearing-rb { box-shadow: inset 0 var(--line) 0 var(--rule); }
+/* a bill's labels: soft neutral pills with no border */
+.hearing-rb-c { padding: 0 var(--s-2); border-radius: var(--r-chip); font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink); background: var(--hover); box-shadow: none; }
+.hearing-rb-c--pos { font-weight: var(--w-semi); }
+/* the committee: one hairline card that scrolls sideways */
+.hearing-rms { margin: 0; padding: var(--s-2); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); scroll-padding-inline: var(--s-2); }
+/* a member's mark: a 6 px dot and the word (sg-status-dot), never a filled pill; still a tap target that marks next */
+.hearing-rm-mk { min-width: 0; padding: 0 var(--s-2); border-radius: var(--r-row); font-weight: var(--w-medium); color: var(--ink); background: none; box-shadow: none; }
+.hearing-rm-mk:hover { background: var(--hover); }
+.hearing-rm-mk[data-pos="yes"], .hearing-rm-mk[data-pos="maybe"], .hearing-rm-mk[data-pos="no"] { color: var(--ink); background: none; box-shadow: none; }
+.hearing-rm-mk[data-pos]:hover { background: var(--hover); }
+.hearing-rm-mk:not([data-pos]) { color: var(--ink3); }
+/* the live tally reads as plain figures: the count in ink, its word quiet */
+.hearing-rm-tl b { color: var(--ink); }
+
+/* ---------- In the room on paper: a white Letter hallway handout in both themes ----------
+   The app's ground, ink and rule tokens re-point to the report's paper palette (tokens.css, lane:reports) while the
+   room sheet prints, the same way Reports does. The shell, the dock, the video, Clip last 30s and every control stay on
+   screen; the bills in agenda order, the committee with its marks, and Before you vote print, each row kept whole. */
+@page hallway { size: letter portrait; margin: 0.5in 0.55in; }
+@media print {
+  html:root:has(.hearing-room) {
+    color-scheme: light;
+    --ground: var(--rp-paper); --side: var(--rp-paper); --raised: var(--rp-paper); --raised2: var(--rp-paper); --panel: none;
+    --pressed: var(--rp-mat); --hover: var(--rp-mat);
+    --ink: var(--rp-ink); --ink2: var(--rp-ink2); --ink3: var(--rp-ink3); --rule: var(--rp-rule); --rule-strong: var(--rp-ink3);
+    --edge-object: inset 0 0 0 var(--line) var(--rp-rule); --shadow-object: none; --shadow-lift: none; --shadow-float: none;
+    --yea: var(--rp-law); --nay: var(--rp-died); --yea-ink: var(--rp-law); --nay-ink: var(--rp-died); --focus: var(--rp-ink);
+    --photo-grade: none;
+  }
+  body:has(.hearing-room) { page: hallway; min-height: 0; background: var(--rp-paper); }
+  body:has(.hearing-room) .sg-shell { container-type: normal; }
+  body:has(.hearing-room) .sg-frame { min-height: 0; }
+  body:has(.hearing-room) :is(.sg-skip, .sg-dock, .dk, .dk-pad, [class^="sg-edge-"], video) { display: none !important; }
+  .hearing-room :is(.hearing-head-top, .hearing-room-tg, .hearing-acts-d, .hearing-acts-p, .hearing-fol, .hearing-room-dock, .hearing-room-clip, .hearing-rb-acts, .hearing-back, .hearing-exit) { display: none !important; }
+  .hearing-page.hearing-room { max-width: none; padding: 0 !important; margin: 0 !important; background: var(--rp-paper); color: var(--rp-ink);
+    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .hearing-room-w { gap: var(--s-4); }
+  .hearing-room .hearing-head { display: block; break-after: avoid; }
+  .hearing-room .hearing-head .hearing-title { margin: var(--s-1) 0; }
+  .hearing-room-sec { gap: var(--s-2); break-inside: auto; }
+  .hearing-room-sh, .hearing-room-sec > .sg-sec { break-after: avoid; }
+  /* your bills: flat rows between hairlines, in agenda order, never split */
+  .hearing-rbs { gap: 0; border-radius: 0; background: none; box-shadow: none; }
+  .hearing-rb { padding: var(--s-2) 0; border-radius: 0; background: none; box-shadow: inset 0 -1px 0 var(--rp-rule); break-inside: avoid; }
+  .hearing-rb-n { min-height: 0; }
+  /* the committee: every member on the sheet, wrapped into rows instead of a sideways strip */
+  .hearing-rms { border-radius: 0; background: none; box-shadow: none; flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; gap: var(--s-2) var(--s-1); scroll-snap-type: none; }
+  .hearing-rm { width: calc(var(--s-8) + var(--s-2)); break-inside: avoid; }
+  .hearing-rm-a { min-height: 0; padding: 0; }
+  .hearing-rm-mk { min-height: var(--s-4); }
+  .hearing-room-copy { display: none !important; }
+  .hearing-rm-tally { margin-top: 0; margin-bottom: 0; font-size: var(--t-13); }
+  /* Before you vote */
+  .hearing-prep-r, .hearing-prep-ms li { break-inside: avoid; }
+  .hearing-prep-m { min-height: 0; padding: var(--s-1) 0; background: none; }
+  .hearing-room a { text-decoration: none; }
+}
+
+@media (pointer: coarse) {
+  .hearing-page[data-y] :is(.hearing-seg-t, a.hearing-who, .hearing-fix, .hearing-find) { min-height: var(--hit); }
+  .hearing-fix { min-width: var(--hit); }
+}
+/* At high zoom the video scrolls away so matches have room below the search bar. */
+@media (max-width: 719px) and (max-height: 520px) {
+  .hearing-page[data-y] .hearing-stick { position: relative; }
+}
+
+@page hearing-brief { size: letter portrait; margin: 0.5in 0.55in; }
+@media print {
+  html:root:has(.hearing-page:not(.hearing-room)) {
+    color-scheme: light; -webkit-print-color-adjust: exact; print-color-adjust: exact;
+    --ground: var(--rp-paper); --side: var(--rp-paper); --raised: var(--rp-paper); --raised2: var(--rp-paper); --panel: none;
+    --ink: var(--rp-ink); --ink2: var(--rp-ink2); --ink3: var(--rp-ink3); --rule: var(--rp-rule); --rule-strong: var(--rp-ink3);
+    --brass-text: var(--rp-accent-default); --calm-today: var(--rp-ink); --slate: var(--rp-ink2);
+    --yea: var(--rp-law); --nay: var(--rp-died); --yea-ink: var(--rp-law); --nay-ink: var(--rp-died);
+    --field-photo: var(--rp-mat); --photo-grade: none; --hover: transparent; --pressed: var(--rp-mat);
+    --shadow-object: none; --shadow-lift: none; --edge-object: none; --ring: none;
+    background: var(--rp-paper) !important;
+  }
+  body:has(.hearing-page:not(.hearing-room)) { page: hearing-brief; min-height: 0; background: var(--rp-paper) !important; }
+  body:has(.hearing-page:not(.hearing-room)) .sg-shell { container-type: normal; }
+  body:has(.hearing-page:not(.hearing-room)) .sg-frame { min-height: 0; }
+  body:has(.hearing-page:not(.hearing-room)) :is(.sg-skip, .sg-dock, .dk, .dk-pad, [class^="sg-edge-"]) { display: none !important; }
+
+  .hearing-page:not(.hearing-room) {
+    display: block; max-width: none; margin: 0; padding: 0 !important;
+    & :is(video, .hearing-stick, .hearing-tools, .hearing-acts, .hearing-head-top, .hearing-fol, .hearing-ytabs,
+      .hearing-allspk, .hearing-spk-tg, .hearing-spk-go, .hearing-early-b, .hearing-now-btn, .sg-more, .hearing-rec-next-i, .hearing-cm-i,
+      .hearing-strip, .hearing-sub:has(+ .hearing-strip)) { display: none !important; }
+    & :is(.hearing-stick, .hearing-y-side) { position: static; }
+    & :is(.hearing-y, .hearing-y-main, .hearing-y-panes, .hearing-y-side, .hearing-pane, .hearing-tx-scroll, .hearing-tx-l,
+      .hearing-exs, .hearing-arc-tx, .hearing-upg) { display: block !important; }
+    & :is(.hearing-pane, .hearing-tx-scroll) { padding: 0; height: auto; overflow: visible; border-radius: 0; box-shadow: none; mask-image: none !important; }
+    & .hearing-pane::before { display: block; margin: var(--s-4) 0 var(--s-2); font-weight: var(--w-semi); break-after: avoid; }
+    & [data-pane="chapters"]::before { content: "Agenda"; }
+    & [data-pane="speakers"]::before { content: "Speakers"; }
+    & [data-pane="exhibits"]::before { content: "Exhibits"; }
+    & [data-pane="transcript"]::before { content: "Transcript"; }
+    & .hearing-spks { container-type: normal; }
+    & .hearing-spk-l { display: block; }
+    & .hearing-spk-l > .hearing-spk { display: grid !important; grid-template-columns: auto minmax(0, 1fr); }
+    & :is(.hearing-head, .hearing-yh, .hearing-arc-h, .hearing-arc-sh, h2, h3, h4) { break-after: avoid; }
+    & :is(.hearing-seg, .hearing-arc-p, .hearing-spk, .hearing-ch, .hearing-ag-l > li, .hearing-exs > li, .hearing-roll) { break-inside: avoid; }
+    & :is(.hearing-arc-p, .hearing-seg) { margin: 0; padding: var(--s-2) 0; border-top: var(--line) solid var(--rp-rule); border-radius: 0; box-shadow: none; }
+    & .hearing-seg { grid-template-columns: 4.5rem minmax(0, 1fr); }
+    & .hearing-seg-t { min-height: 0; }
+  }
+}

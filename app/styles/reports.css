@@ -1,0 +1,547 @@
+/* Reports (#/reports, #/reports/<id>, #/report-branding). The controls follow the app's theme; the report itself is
+   paper in both themes (the --rp-* tokens), set like a printed document: type, space and hairlines, no boxes.
+   A report opens full screen: the sidebar folds away (the shell's focus chrome) and the frame opens to the window, so
+   the paper is the page; its controls sit in one bar above it and a Shape panel beside it that the reader can hide.
+   The organization's accent arrives on the report as --rp-acc (rules) and --rp-acc-text (text, only when it reads on
+   white). Printing shows the report alone on a letter page. */
+
+.rp { max-width: none; }
+.rp-vh { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+.rp-center { display: flex; justify-content: center; }
+.rp-grid { display: grid; grid-template-columns: 1fr; gap: var(--s-5); align-items: start; }
+@media (min-width: 1100px) {
+  .rp-grid--brand { grid-template-columns: 340px minmax(0, 1fr); gap: var(--s-6); }
+  .rp-bprev { position: sticky; top: var(--s-4); }
+}
+
+/* ---------- one report, full screen ---------- */
+body[data-route="report-edit"][data-chrome="focus"] .sg-frame { max-width: none; }
+.rp-ed { max-width: 1320px; width: 100%; margin: 0 auto; }
+.rp-ed .pg-facts:has(> .rp-saved:only-child:empty) { display: none; }
+.rp-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.rp-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-3) var(--s-5); padding: var(--s-3) 0 var(--s-4); margin: 0 0 var(--s-5); border-top: var(--line) solid var(--rule); border-bottom: var(--line) solid var(--rule); }
+.rp-fl--scope { flex: 0 1 300px; min-width: 200px; }
+.rp-fl--sess { flex: 0 1 280px; min-width: 200px; }
+.rp-fl--since { flex: 0 0 auto; }
+.rp-fl--view { margin-left: auto; }
+.rp-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6); align-items: start; }
+.rp-ed .rp-paper { display: flex; flex-direction: column; align-items: center; }
+.rp-ed .rp-doc, .rp-ed .rp-mail { width: 100%; max-width: var(--rp-w); }
+.rp-set-h { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-2); padding: 0 0 var(--s-2); border-bottom: var(--line) solid var(--rule); }
+.rp-set-t { font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink); margin: 0; }
+@media (min-width: 1100px) {
+  .rp-ed--panel .rp-body { grid-template-columns: minmax(0, 1fr) 300px; }
+  .rp-ed .rp-set { position: sticky; top: var(--s-4); max-height: calc(100dvh - var(--s-7)); overflow-y: auto; padding: 0 var(--s-1) var(--s-4) 0; }
+}
+@media (max-width: 1099px) {
+  .rp-ed .rp-set { border-top: var(--line) solid var(--rule); padding-top: var(--s-4); }
+}
+@media (max-width: 700px) {
+  /* a phone keeps the bar short so the report starts on the first screen */
+  .rp-bar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; gap: var(--s-2) var(--s-3); padding: var(--s-2) 0 var(--s-3); margin-bottom: var(--s-4); }
+  .rp-fl--scope, .rp-fl--sess { min-width: 0; }
+  .rp-fl--view { margin-left: 0; }
+  .rp-acts .sg-btn, .rp-bar :is(select, input, button) { min-height: var(--hit); }
+  .rp-bar .sg-seg { height: auto; }
+  .tm-report .tm-rep-sw { display: inline-flex; align-items: center; }
+  .tm-report :is(.tm-rep-sw, .tm-tab, .tm-rev-btn) { min-height: var(--hit); }
+}
+
+/* ---------- the saved reports ---------- */
+/* on the page frame (ui.page, surfaces/reports.js listPage): the column, the header's actions, ui.section headings */
+.rp-home { padding-bottom: var(--s-6); }
+.rp-sh { display: flex; align-items: baseline; gap: var(--s-2); margin: 0; padding: 0 0 var(--s-2); border-bottom: var(--line) solid var(--ink); font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink); }
+.rp-sh .rp-gn { color: var(--ink3); font-weight: var(--w-regular); }
+.rp-rows { list-style: none; margin: 0; padding: 0; }
+.rp-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-1) var(--s-4); align-items: center; padding: var(--s-3) 0; border-bottom: var(--line) solid var(--rule); }
+.rp-row-a { grid-column: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s-3); min-width: 0; color: var(--ink); text-decoration: none; }
+.rp-row-a:hover .rp-row-n { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.rp-row-k { font-size: var(--t-12); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink3); min-width: 108px; }
+.rp-row-n { font-size: var(--t-17); font-weight: var(--w-semi); color: var(--ink); }
+.rp-row-w { font-size: var(--t-14); color: var(--ink2); }
+.rp-row-m { grid-column: 1; margin: 0; font-size: var(--t-12); line-height: var(--lh-snug); color: var(--ink3); }
+.rp-rows--start .rp-row-m { font-size: var(--t-13); color: var(--ink2); max-width: 62ch; }
+.rp-row-x { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: var(--s-1); }
+@media (max-width: 600px) { .rp-row-x { grid-column: 1; grid-row: auto; margin-left: calc(-1 * var(--s-2)); } .rp-row-k { min-width: 0; } }
+/* the empty Saved line sits under its heading like a row would, with no void above it */
+.rp-home .rp-none { margin: 0; border-top: 0; padding: var(--s-1) 0 0; color: var(--ink2); }
+
+/* ---------- the controls: labels over fields, separated by space and one hairline per group ---------- */
+.rp-set { display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; }
+.rp-fl { display: flex; flex-direction: column; gap: var(--s-1h); min-width: 0; }
+.rp-lab { font-size: var(--t-12); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink2); padding: 0; }
+.rp-hint { font-size: var(--t-12); line-height: var(--lh-snug); color: var(--ink3); margin: 0; }
+.rp-sel { display: flex; }
+.rp-sel select { width: 100%; }
+.rp-date { width: 100%; }
+.rp-fs { border: 0; margin: 0; padding: var(--s-3) 0 0; border-top: var(--line) solid var(--rule); min-width: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+.rp-fs legend { float: left; width: 100%; margin: 0 0 var(--s-1); }
+.rp-cks { clear: both; display: flex; flex-direction: column; gap: var(--s-1); }
+.rp-ck { display: flex; align-items: center; gap: var(--s-2); min-height: 32px; font-size: var(--t-14); color: var(--ink); cursor: pointer; }
+.rp-ck input { width: 18px; height: 18px; margin: 0; accent-color: var(--ink); flex: none; }
+.rp-sta { width: 100%; font-size: var(--t-14); }
+.rp-brandln { border-top: var(--line) solid var(--rule); padding-top: var(--s-3); display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); }
+.rp-bname { display: flex; align-items: center; gap: var(--s-2); font-size: var(--t-14); color: var(--ink); }
+
+/* ---------- the paper ---------- */
+.rp-paper { min-width: 0; }
+.rp-view { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2) var(--s-3); margin: 0 0 var(--s-3); }
+.rp-mail { display: block; width: 100%; min-height: 600px; border: 0; border-radius: var(--r-small); background: var(--rp-mat); }
+
+.rp-doc {
+  --rp-acc: var(--rp-accent-default); --rp-acc-text: var(--rp-accent-default);
+  container: rpdoc / inline-size;
+  max-width: var(--rp-w); margin: 0; padding: 56px 64px 48px;
+  background: var(--rp-paper); color: var(--rp-ink);
+  border-top: 4px solid var(--rp-acc);
+  border-radius: var(--r-small);
+  box-shadow: var(--edge-object);
+  font-family: var(--font); font-size: 14px; line-height: 1.45;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+/* the paper is light in both themes, so the few app controls on it (Add a note, a note's field) read the paper's
+   inks: the app's ink tokens are re-pointed here, never the components themselves */
+.rp-doc { --ink: var(--rp-ink); --ink2: var(--rp-ink2); --ink3: var(--rp-ink3); --rule: var(--rp-rule); --rule-strong: var(--rp-ink3);
+  --raised: var(--rp-paper); --raised2: var(--rp-mat); --hover: var(--rp-mat); --focus: var(--rp-ink); color-scheme: light; }
+.rp-doc ::selection { background: var(--rp-rule); }
+.rp-doc a { color: inherit; }
+.rp-mast { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin: 0 0 36px; }
+/* on screen the masthead opens the branding, and says so beside it */
+.rp-mast-a { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: var(--s-3); width: 100%; color: inherit; text-decoration: none; border-radius: 2px; outline: 1px dashed transparent; outline-offset: 8px; transition: outline-color var(--dur-2, .15s); }
+.rp-mast-id { display: grid; gap: 10px; max-width: 100%; overflow-wrap: anywhere; }
+.rp-mast-a:hover { outline-color: var(--rp-rule); }
+.rp-mast-a:focus-visible { outline: 2px solid var(--rp-ink); }
+.rp-mast-e { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--rp-ink2); text-decoration: underline; text-decoration-color: var(--rp-rule); text-underline-offset: 3px; }
+.rp-mast-e:hover { color: var(--rp-ink); text-decoration-color: currentColor; }
+.rp-notice { margin: 28px 0 0; max-width: 62ch; font-size: 14px; line-height: 1.5; color: var(--rp-ink2); }
+.rp-logo { display: block; height: var(--rp-logo-h); width: auto; max-width: min(100%, 320px); object-fit: contain; }
+.rp-word { font-family: var(--rp-serif); font-size: 22px; line-height: 1.2; font-weight: var(--w-semi); color: var(--rp-ink); }
+.rp-word--none { color: var(--rp-ink3); font-weight: var(--w-regular); }
+.rp-hline { font-size: 11.5px; font-weight: var(--w-semi); letter-spacing: 0.09em; text-transform: uppercase; color: var(--rp-acc-text); }
+.rp-kick { font-size: 11.5px; font-weight: var(--w-semi); letter-spacing: 0.09em; text-transform: uppercase; color: var(--rp-ink3); margin: 0 0 6px; }
+.rp-title { font-family: var(--rp-serif); font-weight: var(--w-regular); font-size: 38px; line-height: 1.1; letter-spacing: -0.01em; color: var(--rp-ink); margin: 0 0 10px; }
+.rp-sub { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 13px; color: var(--rp-ink2); }
+.rp-dot { color: var(--rp-ink3); }
+.rp-stmt { margin: 28px 0 0; max-width: 62ch; font-family: var(--rp-serif); font-size: 17px; line-height: 1.6; color: var(--rp-ink); }
+.rp-stmt p + p { margin-top: 12px; }
+.rp-stmt--none { color: var(--rp-ink3); font-style: italic; }
+
+.rp-tally { display: flex; flex-wrap: wrap; gap: 8px 40px; margin: 32px 0 0; padding: 16px 0 0; border-top: 1px solid var(--rp-rule); }
+.rp-tl { display: flex; flex-direction: column; }
+.rp-tl dt { font-family: var(--rp-serif); font-size: 30px; line-height: 1.1; color: var(--rp-ink); font-variant-numeric: lining-nums tabular-nums; }
+.rp-tl dd { margin: 2px 0 0; font-size: 12px; color: var(--rp-ink3); }
+.rp-tl--law dt { color: var(--rp-law); }
+.rp-tl--died dt { color: var(--rp-died); }
+
+.rp-grp { margin: 40px 0 0; }
+.rp-grp--one { margin-top: 32px; }
+.rp-gh { display: flex; align-items: baseline; gap: 10px; padding: 0 0 8px; border-bottom: 1.5px solid var(--rp-rule-strong); font-family: var(--rp-serif); font-weight: var(--w-regular); font-size: 21px; line-height: 1.2; color: var(--rp-ink); break-after: avoid; }
+.rp-gn { font-family: var(--font); font-size: 12px; color: var(--rp-ink3); font-variant-numeric: tabular-nums; }
+
+.rp-t { width: 100%; border-collapse: collapse; table-layout: auto; }
+.rp-t th { padding: 10px 12px 6px 0; text-align: left; vertical-align: bottom; font-size: 11px; font-weight: var(--w-semi); letter-spacing: 0.07em; text-transform: uppercase; color: var(--rp-ink3); border-bottom: 1px solid var(--rp-rule); white-space: nowrap; }
+.rp-grp--one .rp-t th { border-top: 1.5px solid var(--rp-rule-strong); padding-top: 10px; }
+.rp-t td { padding: 14px 12px 14px 0; vertical-align: top; border-bottom: 1px solid var(--rp-rule); }
+.rp-t th:last-child, .rp-t td:last-child { padding-right: 0; }
+.rp-t tr { break-inside: avoid; }
+/* fixed columns: the bill takes what the fields leave; each field gets the width its longest value needs */
+.rp-t { table-layout: fixed; }
+.rp-t th { white-space: normal; }
+.rp-t .rp-c--status { width: 13%; }
+.rp-t--n1 .rp-c--status, .rp-t--n2 .rp-c--status { width: 26%; }
+.rp-t .rp-c--act { width: 10.5%; }
+.rp-t .rp-c--session { width: 18%; }
+.rp-t .rp-c--actDate { width: 14.5%; }
+.rp-t .rp-c--effective { width: 15%; }
+.rp-t .rp-c--ec { width: 11.5%; }
+.rp-t .rp-c--sponsor { width: 15%; }
+.rp-t .rp-c--position { width: 15%; }
+/* Votes needed: "75 / 27 (3/4)" on one line at the paper's width; the emergency clause's roll call under it */
+.rp-t .rp-c--threshold { width: 13%; }
+.rp-c--threshold .rp-v { font-variant-numeric: tabular-nums; }
+.rp-ec { white-space: nowrap; }
+/* status and sponsor: a sponsor ("Sen. Jonathan Dismang", "Joint Budget Committee") holds one line at the paper's width */
+.rp-t--n2 .rp-c--status { width: 25%; }
+.rp-t--n2 .rp-c--sponsor { width: 23%; }
+.rp-t--snapshot .rp-c--status { width: 24%; }
+/* a value never runs into the next column: it wraps inside its own */
+.rp-t td { overflow-wrap: break-word; }
+.rp-cv { min-width: 0; }
+.rp-bh { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; margin: 0 0 3px; }
+.rp-id { font-size: 13px; font-weight: var(--w-bold); letter-spacing: 0.02em; color: var(--rp-acc-text); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: var(--rp-rule); }
+.rp-id:hover { text-decoration-color: currentColor; }
+.rp-pdf { font-size: 11.5px; color: var(--rp-ink3); text-decoration: underline; text-decoration-color: var(--rp-rule); text-underline-offset: 3px; }
+.rp-pdf:hover { color: var(--rp-ink2); }
+.rp-name { font-family: var(--rp-serif); font-size: 15.5px; line-height: 1.4; color: var(--rp-ink); text-wrap: pretty; }
+.rp-sum { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--rp-ink2); }
+.rp-moves { margin: 8px 0 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--rp-ink); }
+.rp-moves li { display: flex; gap: 10px; }
+.rp-md { flex: none; width: 48px; color: var(--rp-ink3); font-variant-numeric: tabular-nums; }
+.rp-note { margin: 10px 0 0; padding: 0 0 0 12px; border-left: 2px solid var(--rp-acc); font-family: var(--rp-serif); font-style: italic; font-size: 14.5px; line-height: 1.5; color: var(--rp-ink); }
+.rp-v { display: block; color: var(--rp-ink); text-wrap: balance; }
+.rp-how { display: block; margin: 3px 0 0; font-size: 11.5px; line-height: 1.35; color: var(--rp-ink3); }
+.rp-unk { color: var(--rp-ink3); font-style: italic; }
+.rp-t .rp-unk { font-size: 13.5px; }
+.rp-law { color: var(--rp-law); font-weight: var(--w-medium); }
+.rp-died { color: var(--rp-died); }
+.rp-blank { display: block; }
+.rp-none { margin: 32px 0 0; padding: 16px 0; border-top: 1.5px solid var(--rp-rule-strong); font-size: 14px; color: var(--rp-ink2); }
+
+.rp-addn { margin: 6px 0 0 -8px; }
+/* the weekly report's Impact line: a label in the accent, the reader's words in the text face */
+.rp-impact { margin: 10px 0 0; padding: 0 0 0 12px; border-left: 2px solid var(--rp-acc); font-size: 14px; line-height: 1.5; color: var(--rp-ink); }
+.rp-impact-k { margin-right: 6px; font-weight: var(--w-bold); color: var(--rp-acc-text); }
+/* a new filing: the lists it is already on, why it may matter (screen only), and a way onto a list */
+.rp-on { margin: 6px 0 0; font-size: 12px; color: var(--rp-ink3); }
+.rp-rel { margin: 6px 0 0; font-size: 12px; line-height: 1.4; color: var(--rp-ink2); }
+.rp-rowx { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.rp-rowx:empty { display: none; }
+.rp-rowx .rp-addn { margin-left: -8px; }
+.rp-rowx .rp-noted { flex: 1 1 100%; }
+.rp-addl { display: inline-flex; margin: 6px 0 0; }
+.rp-addl .rp-sel select { width: auto; min-height: 30px; font-size: 12.5px; max-width: 200px; text-overflow: ellipsis; }
+.rp-gnone { color: var(--rp-ink3); }
+.rp-noted { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); margin: 10px 0 0; }
+.rp-nta { width: 100%; }
+
+.rp-foot { margin: 40px 0 0; padding: 14px 0 0; border-top: 1px solid var(--rp-rule); display: flex; flex-direction: column; gap: 6px; font-size: 11.5px; line-height: 1.5; color: var(--rp-ink3); }
+.rp-fline { margin-top: 8px !important; font-size: 12.5px; color: var(--rp-ink2); }
+
+/* end of session: the act number leads each row and opens the act; session facts read as a ruled list */
+.rp-t .rp-c--when { width: 15%; }
+.rp-t--final .rp-c--act { width: 9%; }
+.rp-t--final .rp-c--act .rp-cv { font-weight: var(--w-semi); }
+.rp-actl { color: var(--rp-acc-text); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: var(--rp-rule); font-variant-numeric: tabular-nums; }
+.rp-actl:hover { text-decoration-color: currentColor; }
+.rp-gi { margin: 8px 0 0; max-width: 64ch; font-size: 13px; line-height: 1.5; color: var(--rp-ink2); }
+.rp-facts { margin: 36px 0 0; break-inside: avoid; }
+.rp-facts dl { margin: 0; }
+.rp-fact { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--rp-rule); font-size: 14px; line-height: 1.4; }
+.rp-fact dt { color: var(--rp-ink2); }
+.rp-fact dd { margin: 0; color: var(--rp-ink); font-weight: var(--w-semi); font-variant-numeric: tabular-nums; text-align: right; }
+/* pick and choose: a box before each bill, on screen only. A bill left out stays, greyed, until it goes back in */
+.rp-inc { width: 15px; height: 15px; margin: 0 2px 0 0; accent-color: var(--rp-ink); cursor: pointer; align-self: center; }
+.rp-left td { background: var(--rp-mat); }
+.rp-left .rp-id, .rp-left .rp-name { color: var(--rp-ink3); }
+.rp-lefty { margin: 4px 0 0; font-size: 11.5px; color: var(--rp-ink3); font-style: italic; }
+.rp-gl { margin-left: auto; font-family: var(--font); font-size: 11.5px; color: var(--rp-ink3); }
+.rp-ckn { margin-left: 8px; font-size: 12px; color: var(--ink3); font-variant-numeric: tabular-nums; }
+
+/* a narrow report (a phone): each bill reads as a block, every field under its own label */
+@container rpdoc (max-width: 600px) {
+  .rp-t, .rp-t tbody, .rp-t tr, .rp-t td { display: block; width: auto; }
+  .rp-t td.rp-c { width: auto; }
+  .rp-t thead { display: none; }
+  .rp-t tr { padding: 14px 0; border-bottom: 1px solid var(--rp-rule); }
+  .rp-t td { border: 0; padding: 0; }
+  .rp-t td:not(.rp-c--bill) { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 12px; margin: 6px 0 0; font-size: 13px; }
+  .rp-t td:not(.rp-c--bill)::before { content: attr(data-l); font-size: 11.5px; color: var(--rp-ink3); padding-top: 1px; }
+  .rp-t td:has(.rp-blank) { display: none; }
+  .rp-c--bill { width: auto; }
+  .rp-grp--one .rp-t { border-top: 1.5px solid var(--rp-rule-strong); }
+}
+@media (max-width: 700px) {
+  .rp-doc { padding: 32px 22px 28px; border-radius: 0; margin: 0 calc(-1 * var(--s-4)); }
+  .rp-title { font-size: 30px; }
+  .rp-stmt { font-size: 16px; }
+  .rp-tally { gap: 8px 24px; }
+}
+@media screen and (max-width: 700px) {
+  .rp-ed .rp-doc { width: calc(100% + 2 * var(--s-4)); margin: 0; padding: var(--s-5); }
+  .rp-ed .rp-mast { margin-bottom: var(--s-5); }
+  .rp-ed .rp-mast-a { flex-direction: column; gap: var(--s-2); }
+}
+
+/* ---------- branding ---------- */
+.rp-bform { gap: var(--s-4); }
+/* an organization member who is not an admin reads the branding; the fields are the form itself, unchanged */
+.rp-lock { display: contents; margin: 0; padding: 0; border: 0; min-width: 0; }
+.rp-logo-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2) var(--s-3); }
+.rp-logo--s { height: 40px; max-width: 200px; padding: 4px 8px; background: var(--rp-paper); border-radius: var(--r-small); }
+.rp-up { position: relative; cursor: pointer; }
+.rp-acc-row { display: flex; align-items: center; gap: var(--s-2); }
+.rp-swatch { width: 44px; height: 36px; padding: 0; border: 0; background: none; cursor: pointer; flex: none; }
+.rp-hex { width: 120px; font-family: var(--mono); }
+.rp-doc--head { padding-bottom: 32px; }
+
+/* ---------- print: the report alone, on a portrait letter page ---------- */
+@page { size: letter portrait; margin: 0.55in 0.6in 0.6in; }
+@page report { size: letter portrait; margin: 0.55in 0.6in 0.6in; }
+@media print {
+  /* base.css opens the shell for paper; the shell's size container and the flex page wrapper still stop the table from
+     breaking between rows and repeating its header, so the report turns both off (the team report does the same) */
+  body:has(.rp-doc) { page: report; min-height: 0; }
+  body:has(.rp-doc) .sg-shell { container-type: normal; }
+  body:has(.rp-doc) .sg-frame { min-height: 0; }
+  .rp { display: block !important; max-width: none !important; width: 100% !important; margin: 0 !important; padding-bottom: 0 !important; }
+  body:has(.rp-doc) .dk, body:has(.rp-doc) [class^="sg-edge-"] { display: none !important; }
+  .rp-noprint { display: none !important; }
+  .rp-grid, .rp-body { display: block !important; width: 100% !important; }
+  .rp-ed .rp-paper { display: block !important; align-items: stretch !important; width: 100% !important; }
+  .rp-mast-a { outline: 0; }
+  .rp-doc, .rp-ed .rp-doc { container-type: normal; width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; border-top: 0; border-radius: 0; box-shadow: none; }
+  .rp-mast { padding-top: 10px; border-top: 4px solid var(--rp-acc); }
+  .rp-t thead { display: table-header-group; }
+  .rp-t tr { break-inside: avoid; }
+  .rp-gh, .rp-t th { break-after: avoid; }
+  .rp-stmt, .rp-tally { break-inside: avoid; }
+  .rp-id, .rp-pdf { text-decoration-color: currentColor; }
+}
+
+/* ---------- print: every page a client, a board or a security reviewer gets on paper ----------
+   The client report, the weekly bill report, Reports, Progress, a watch list and Security print as paper in both
+   themes: the app's ground, ink and rule tokens re-point to the report's paper palette (tokens.css, lane:reports), the
+   shell's size container and the page wrapper's height turn off so tables break between rows and repeat their head,
+   and the live dock, the skip link and the scroll edges stay on screen. Each page takes the report's letter margins. */
+@media print {
+  html:root:has(:is(.tm-report, .bl-rep, .rp-home, .rp-ed, .cd-pg, .cd-one, .sec)) {
+    color-scheme: light;
+    --ground: var(--rp-paper); --side: var(--rp-paper); --raised: var(--rp-paper); --raised2: var(--rp-paper);
+    --ground-0: transparent; --ground-88: var(--rp-paper); --panel: none; --pressed: var(--rp-mat); --hover: transparent;
+    --ink: var(--rp-ink); --ink2: var(--rp-ink2); --ink3: var(--rp-ink3); --rule: var(--rp-rule); --rule-strong: var(--rp-ink3);
+    --edge-object: inset 0 0 0 var(--line) var(--rp-rule); --shadow-object: none; --shadow-lift: none; --shadow-float: none;
+    --brass-text: var(--rp-accent-default); --brass-side: var(--rp-accent-default); --ochre-ink: var(--rp-accent-default);
+    --yea-ink: var(--rp-law); --nay-ink: var(--rp-died);
+    --calm-badge: var(--rp-mat); --calm-badge-ink: var(--rp-ink2); --calm-dot: var(--rp-ink2); --calm-today: var(--rp-ink);
+    --bar-off: var(--rp-rule); --lamp-ghost: var(--rp-rule); --focus: var(--rp-ink);
+    --edge-input: var(--edge-object); --ring-on: none; --ob-withdrawn: var(--rp-ink3);
+  }
+  body:has(:is(.tm-report, .bl-rep, .rp-home, .cd-pg, .cd-one, .sec)) .sg-shell { container-type: normal; }
+  body:has(:is(.tm-report, .bl-rep, .rp-home, .cd-pg, .cd-one, .sec)) .sg-frame { min-height: 0; }
+  body:has(:is(.tm-report, .bl-rep, .rp-home, .rp-ed, .cd-pg, .cd-one, .sec)) :is(.sg-skip, .dk, .dk-pad, [class^="sg-edge-"]) { display: none !important; }
+  /* the page name sits on the body, so nothing after the page (an empty wrapper's padding) opens a blank last sheet */
+  body:has(:is(.tm-report, .bl-rep, .rp-home, .cd-pg, .cd-one, .sec)) { page: report; min-height: 0; }
+  :is(.tm-report, .bl-rep, .rp-home, .cd-pg, .cd-one, .sec) { padding-bottom: 0 !important; margin-bottom: 0 !important; }
+  /* Reports on paper: the saved reports, without the buttons or Start a report */
+  .rp-home .pg-acts, .rp-home .rp-row-x, .rp-home .rp-sec:has(> .rp-starts) { display: none !important; }
+  /* no saved reports: the empty line points at Start a report, which paper leaves out, so the empty Saved section goes too */
+  .rp-home .rp-sec:has(.rp-none):not(:has(.rp-rows)), .rp-home .rp-none { display: none !important; }
+}
+
+/* ---------- the team copy (components/report-share.js): a strip above the report, and the Word template on Branding ---------- */
+.rs-slot { width: 100%; max-width: var(--rp-w); }
+.rs-slot:empty { display: none; }
+.rs { margin: 0 0 var(--s-5); padding: 0 0 var(--s-3); border-bottom: var(--line) solid var(--rule); }
+.rs-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s-2) var(--s-5); }
+.rs-tt { min-width: 0; flex: 1 1 320px; }
+.rs-h { margin: 0; font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink); }
+.rs-st { margin: var(--s-1) 0 0; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink2); max-width: 70ch; }
+.rs-tn { font-weight: var(--w-semi); color: var(--ink); }
+.rs-more { margin: var(--s-3) 0 0; }
+.rs-sum { display: inline-flex; align-items: baseline; gap: var(--s-2); cursor: pointer; font-size: var(--t-12); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink2); }
+.rs-n0 { font-weight: var(--w-regular); color: var(--ink3); }
+.rs-sh { margin: var(--s-3) 0 0; padding: 0 0 var(--s-1); border-bottom: var(--line) solid var(--rule); font-size: var(--t-12); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink3); }
+.rs-rows { list-style: none; margin: 0; padding: 0; }
+.rs-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s-3); padding: var(--s-2) 0; border-bottom: var(--line) solid var(--rule); font-size: var(--t-13); }
+.rs-k { min-width: 84px; font-size: var(--t-12); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink3); }
+.rs-k--ok { color: var(--brass-text); } /* brass: result */
+.rs-n { flex: 1 1 240px; min-width: 0; color: var(--ink); }
+.rs-w { color: var(--ink3); font-size: var(--t-12); }
+.rs-x { margin-left: auto; }
+.rs--tpl { max-width: 720px; margin: var(--s-6) 0 0; padding: var(--s-3) 0 0; border-top: var(--line) solid var(--ink); border-bottom: 0; }
+.rs--tpl .rp-hint { margin: var(--s-1) 0 0; max-width: 64ch; }
+.rs--tpl .rp-acts { margin: var(--s-3) 0 0; }
+.rs--tpl .rs-st { margin: var(--s-3) 0 0; }
+@media (max-width: 600px) { .rs-k { min-width: 0; } .rs-x { margin-left: calc(-1 * var(--s-2)); flex-basis: 100%; } }
+.rs-cc { margin: var(--s-2) 0 0; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink2); max-width: 70ch; }
+.rs-cc a { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.rs-ccf { margin: var(--s-3) 0 0; }
+.rs-ccg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3) var(--s-4); margin: var(--s-3) 0 0; }
+.rs-ccs { grid-column: 1 / -1; }
+.rs-ccf .rp-sel select { height: var(--hit); border-radius: var(--r-row); font-size: var(--t-17); font-weight: var(--w-regular); }
+.rs-ccf .rp-hint { margin: var(--s-2) 0 0; }
+.rs-ccf .rp-acts { margin: var(--s-3) 0 0; }
+@media (max-width: 600px) { .rs-ccg { grid-template-columns: minmax(0, 1fr); } }
+
+/* One open strip of report templates, with the saved reports below. */
+.rp-starts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-block: var(--line) solid var(--rule); }
+.rp-starts li + li { border-inline-start: var(--line) solid var(--rule); }
+.rp-start-card { display: flex; flex-direction: column; gap: var(--s-2); height: 100%; padding: var(--s-4); color: var(--ink); text-decoration: none; }
+.rp-start-card:hover, .rp-start-card:focus-visible { background: var(--hover); }
+.rp-start-t { font-size: var(--t-16); font-weight: var(--w-semi); text-wrap: balance; }
+.rp-start-d { font-size: var(--t-13); color: var(--ink2); line-height: var(--lh-snug); }
+@media (max-width: 900px) {
+  .rp-starts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rp-start-card { padding: var(--s-3); }
+  .rp-start-t { font-size: var(--t-15); }
+  .rp-starts li:nth-child(odd) { border-inline-start: 0; }
+  .rp-starts li:nth-child(n+3) { border-top: var(--line) solid var(--rule); }
+}
+
+/* redesign B editor: paper first; the rail holds the team copy card, then Shape as grouped cards */
+.rp-ed .rp-body, .rp-ed--panel .rp-body { grid-template-columns: minmax(0, 1fr); }
+.rp-ed .rp-main { min-width: 0; }
+.rp-ed .rp-rail { min-width: 0; display: flex; flex-direction: column; gap: var(--s-3); }
+.rp-ed .rp-rail:empty, .rp-ed .rp-rail:has(> .rs-slot:empty:only-child) { display: none; }
+.rp-ed .rp-rail .rs-slot { max-width: none; background: var(--raised); border-radius: var(--r-card); box-shadow: var(--edge-object); padding: var(--s-4); }
+.rp-ed .rp-set, .rp-ed--panel .rp-set { position: static; max-height: none; overflow: visible; padding: 0; border-top: 0; gap: var(--s-3); }
+.rp-ed .rp-set > .rp-set-h { border-bottom: 0; padding: 0; }
+.rp-ed .rp-set-t { font-size: var(--t-19); letter-spacing: normal; }
+.rp-ed .rp-set > .rp-fs { border-top: 0; background: var(--raised); border-radius: var(--r-card); box-shadow: var(--edge-object); padding: var(--s-4); }
+@container shell (min-width: 1024px) {
+  .rp-ed .rp-body:has(> .rp-rail > .rp-set, > .rp-rail > .rs-slot:not(:empty)) { grid-template-columns: minmax(0, 1fr) 320px; }
+  .rp-ed .rp-rail { position: sticky; top: var(--s-4); max-height: calc(100dvh - var(--s-7)); overflow-y: auto; padding: var(--s-1); margin: calc(-1 * var(--s-1)); }
+}
+
+.rp-fl--look { flex: 0 1 200px; min-width: 160px; }
+.rp-fl--sent { flex: 0 0 auto; }
+.rp-sentd { display: flex; align-items: center; gap: var(--s-2); margin: 0; min-height: var(--btn-h-sm); font-size: var(--t-14); color: var(--ink); font-variant-numeric: tabular-nums; }
+.rp-fl--mark { flex: 0 0 auto; justify-content: flex-end; }
+@media (max-width: 700px) {
+  .rp-fl--look { min-width: 0; }
+  .rp-fl--mark { grid-column: 1 / -1; }
+  .rp-fl--mark .sg-btn { width: 100%; justify-content: center; }
+  /* the date sits on the same baseline as the Since select beside it */
+  .rp-sentd { min-height: var(--hit); }
+}
+
+/* proof under a bill: next week's calendar, the review answers, the clips */
+.rp-proof { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 13px; line-height: 1.45; color: var(--rp-ink); }
+.rp-pf { display: flex; gap: 10px; min-width: 0; }
+.rp-pf-k { flex: none; width: 48px; color: var(--rp-ink3); }
+.rp-pf-v { min-width: 0; display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.rp-pf-a, .rp-clip { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: var(--rp-rule); }
+.rp-pf-a:hover, .rp-clip:hover { text-decoration-color: currentColor; }
+.rp-clip { display: inline-flex; gap: 6px; align-items: baseline; }
+.rp-clip-n { font-weight: var(--w-semi); color: var(--rp-acc-text); font-variant-numeric: tabular-nums; }
+.rp-clip-w { color: var(--rp-ink2); }
+.rp-take-k { margin-right: 6px; font-family: var(--font); font-style: normal; font-size: 12px; font-weight: var(--w-bold); letter-spacing: 0.02em; color: var(--rp-acc-text); }
+
+/* Unchanged: one line, which opens on screen to the bills it counts */
+.rp-unch { margin: 32px 0 0; border-top: 1.5px solid var(--rp-rule-strong); break-inside: avoid; }
+.rp-unch-s { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 10px 0; cursor: pointer; list-style: none; font-size: 14px; color: var(--rp-ink2); }
+.rp-unch-s::-webkit-details-marker { display: none; }
+.rp-unch-s:hover { color: var(--rp-ink); }
+.rp-unch-i { width: 14px; height: 14px; flex: none; transition: transform var(--dur-2) var(--ease-out); }
+.rp-unch[open] .rp-unch-i { transform: rotate(180deg); }
+.rp-unch-l { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0 0 12px; font-size: 13px; }
+.rp-unch-a { display: inline-block; padding: 2px 0; color: var(--rp-ink2); text-decoration: underline; text-decoration-color: var(--rp-rule); text-underline-offset: 3px; }
+.rp-unch-p { margin: 32px 0 0; padding: 12px 0 0; border-top: 1.5px solid var(--rp-rule-strong); font-size: 14px; color: var(--rp-ink2); }
+@media (max-width: 390px) { .rp-unch-l { gap: 0 16px; } .rp-unch-a { min-height: 44px; display: inline-flex; align-items: center; } }
+
+@media print {
+  .rp-t--brief tr, .rp-proof, .rp-take { break-inside: avoid; }
+  .rp-unch { border-top: 1px solid var(--rp-rule); }
+  .rp-unch-s { min-height: 0; padding: 10px 0 0; color: var(--rp-ink2); }
+  .rp-pf-a, .rp-clip, .rp-unch-a { text-decoration: none; }
+}
+@media screen {
+  .rp-pf-a, .rp-clip { display: inline-flex; align-items: center; min-height: 24px; }
+  .rp-pf-k { line-height: 24px; }
+}
+@media screen and (max-width: 390px) {
+  .rp-pf-a, .rp-clip { min-height: var(--hit); }
+  .rp-pf-k { line-height: var(--hit); }
+  .rp-proof { gap: 0; }
+}
+
+.rp-ed .pg-title-row { flex-wrap: nowrap; }
+.rp-ed .pg-title-row .pg-title { min-width: 0; text-wrap: balance; }
+.rp-gl { white-space: nowrap; }
+.rp-how { text-wrap: balance; }
+
+/* the brief's Draft room: one row per draft with an open catch or a frozen guest release */
+.rp-dr-l { list-style: none; margin: 0; padding: 0; }
+.rp-dr { padding: 14px 0; border-bottom: 1px solid var(--rp-rule); break-inside: avoid; }
+.rp-dr-t { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 0 0 3px; }
+.rp-dr-a { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: var(--w-bold); letter-spacing: 0.02em; color: var(--rp-acc-text); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: var(--rp-rule); }
+.rp-dr-a:hover { text-decoration-color: currentColor; }
+.rp-dr-rev { font-size: 12.5px; color: var(--rp-ink3); font-variant-numeric: tabular-nums; }
+.rp-dr-n { font-family: var(--rp-serif); font-size: 15.5px; line-height: 1.4; color: var(--rp-ink); text-wrap: pretty; }
+.rp-dr-s { display: flex; flex-wrap: wrap; gap: 2px 8px; margin: 6px 0 0; font-size: 13px; line-height: 1.45; color: var(--rp-ink2); }
+.rp-dr-who { display: inline-flex; align-items: center; gap: 8px; }
+.rp-dr-c { color: var(--rp-ink); font-weight: var(--w-medium); }
+/* tracked stakeholder positions: opposition in the paper's did-not-pass tone, any other lead quiet */
+.rp-dr-st { color: var(--rp-ink2); }
+.rp-dr-st--oppose { color: var(--rp-died); font-weight: var(--w-medium); }
+.rp-dr-st--support, .rp-dr-st--conditional { color: var(--rp-ink); }
+.rp-dr-new { margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: var(--rp-ink); font-style: italic; }
+@media screen and (max-width: 390px) { .rp-dr-a { min-height: var(--hit); } }
+@media print { .rp-dr-a { text-decoration: none; color: var(--rp-ink); } }
+
+/* ---------- W31A: Reports as a dashboard (the neutral light and dark system) ---------- */
+/* the head keeps its actions on the title's line from a desk down to a tablet */
+.rp-home > .pg-head { align-items: flex-end; }
+.rp-home > .pg-head > .pg-acts { padding-bottom: var(--s-1h); }
+/* the saved rows: the kind as a quiet label, the name in ink */
+.rp-home .rp-row-k { font-weight: var(--w-medium); letter-spacing: 0; }
+.rp-home .rp-row-n { font-size: var(--t-15); }
+/* the changed line sits under the report name, not under the kind */
+@media (min-width: 601px) { .rp-home .rp-row-m { padding-left: calc(108px + var(--s-3)); } }
+.rp-start-card { transition: background-color var(--dur-1) var(--ease-out); }
+
+/* the client report: the section jump as underline tabs on one hairline, the current one on a 2px ink bar */
+.tm-report .tm-tabs {
+  flex-wrap: nowrap; gap: var(--s-4); padding: 0; margin: 0 0 var(--s-4); border-bottom: 0;
+  box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule); overflow-x: auto; scrollbar-width: none;
+}
+.tm-report .tm-tab {
+  display: inline-flex; align-items: center; flex: none; min-height: 36px; padding: 0 var(--s-1); border-radius: 0;
+  background: none; box-shadow: inset 0 calc(-2 * var(--line)) 0 transparent; color: var(--ink2); font-weight: var(--w-regular); white-space: nowrap;
+  transition: color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+.tm-report .tm-tab:hover { background: none; color: var(--ink); }
+.tm-report .tm-tab-on { background: none; color: var(--ink); font-weight: var(--w-medium); box-shadow: inset 0 calc(-2 * var(--line)) 0 var(--ink); }
+.tm-report .tm-tab::before { content: none; }
+.tm-report .tm-tab:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); }
+/* a phone: the five tabs wrap to a second row rather than run off the edge */
+@media (max-width: 720px) {
+  .tm-report .tm-tabs { flex-wrap: wrap; gap: 0 var(--s-3); overflow-x: visible; }
+  .tm-report .tm-tab { min-height: var(--hit); }
+}
+@media screen and (max-width: 767px), screen and (pointer: coarse) {
+  .rp .rp-sel select, .rp textarea { font-size: var(--t-16); }
+}
+@media screen and (pointer: coarse) {
+  .rp-inc-hit, .rp .rp-id, .rp .rp-pdf { display: inline-flex; align-items: center; }
+  .rp-inc-hit { justify-content: center; cursor: pointer; }
+  .rp-inc-hit, .rp .rp-id { min-width: var(--hit); }
+  .rp-inc-hit, .rp .rp-id, .rp .rp-pdf, .rp .rp-pf-a, .rp .rp-dr-a,
+  .rp .rp-clip, .rp-ck, .rp-home .tm-log-a { min-height: var(--hit); }
+}
+
+.rp-fl--notes { min-width: 0; }
+.rp-ed .rp-nta { font-size: var(--t-16); }
+@media (pointer: coarse) {
+  .rp-fl--notes select, .rp-ed :is([data-rp="note"], [data-rp="note-done"], .rp-nta) { min-height: var(--hit); }
+}
+
+.rp-bar-foot { flex: 1 0 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
+.rp-bar-foot .rp-fl--view { flex: none; }
+.rp-selection { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); }
+.rp-count { color: var(--ink2); font-size: var(--t-13); font-variant-numeric: tabular-nums; }
+.rp-ed .rp-fl--compact-kind { display: none; }
+.rp-ed .pg-head { flex-wrap: wrap; }
+.rp-ed .rp-acts { min-width: 0; }
+.rp-selection .sg-chip { cursor: pointer; }
+.rp-doc .rp-c--priority { width: 10%; }
+.rp-doc .rp-c--bill { overflow-wrap: anywhere; }
+@media screen and (max-width: 900px) {
+  .rp-ed .rp-fl--compact-kind { display: flex; }
+  .rp-ed .rp-fl--kind { display: none; }
+}
+@media screen and (max-width: 700px) {
+  .rp-bar-foot { grid-column: 1 / -1; }
+  .rp-ed .rp-doc { width: 100%; }
+  .rp-doc .rp-c--priority { width: auto; }
+}
+@media screen and (pointer: coarse) {
+  .rp-acts .sg-btn, .rp-bar .sg-btn, .rp-bar .sg-chip, .rp-bar select, .rp-home .rp-row-x .sg-btn { min-height: var(--hit); min-width: var(--hit); }
+  .rp-ed [data-rp=schedule], [data-share-dialog=report] .sg-btn { min-height: var(--hit); min-width: var(--hit); }
+}
+@media screen and (max-height: 500px) {
+  .sg-shell:has(.sg-sheet[data-share-dialog=report]) .sg-toasts { top: calc(var(--safe-t) + var(--s-2)); bottom: auto; }
+}
+@media print {
+  body:has(.rp-ed) { page: report; min-height: 0; }
+  .rp-ed .rp-body, .rp-ed .rp-main, .rp-ed .rp-doc { display: block; max-width: none; }
+  .rp-grp, .rp-t { break-inside: auto; }
+  .rp-doc .rp-title, .rp-doc .rp-sub { break-after: avoid; }
+  body:has(.rp-ed, .rp-home) { background-color: var(--rp-paper) !important; }
+  .rp-t--list.rp-t--n4 :is(th, td):not(:last-child) { padding-inline-end: var(--s-2); }
+  .rp-t--list.rp-t--n4 .rp-c--status { width: 17%; }
+  .rp-t--list.rp-t--n4 .rp-c--sponsor { width: 21%; }
+  .rp-t--list.rp-t--n4 .rp-c--position { width: 13%; }
+  .rp-t--list.rp-t--n4 .rp-c--priority { width: 10%; }
+}

@@ -1,0 +1,624 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="">
+<title>Components · StateGov</title>
+<!-- The component sheet. It loads the same stylesheets and core scripts as index.html, in the
+     same order, and draws every entry in SG.kit through the real helpers. Entries register next
+     to their definitions: ui.js for atoms and blocks, shell.js for the shell. This page adds
+     only the token tables (colour owners, type scale, spacing, radii, depth). -->
+<script>try { var t = JSON.parse(localStorage.getItem("sg1:theme") || "null"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="styles/tokens.css">
+<link rel="stylesheet" href="styles/base.css">
+<link rel="stylesheet" href="styles/components.css">
+<link rel="stylesheet" href="styles/shell.css">
+<link rel="stylesheet" href="styles/doc.css">
+<link rel="stylesheet" href="styles/share.css">
+<!-- surface styles -->
+<link rel="stylesheet" href="styles/today.css">
+<link rel="stylesheet" href="styles/watch.css">
+<link rel="stylesheet" href="styles/bill.css">
+<link rel="stylesheet" href="styles/desk-command-bar.css">
+<link rel="stylesheet" href="styles/count.css">
+<link rel="stylesheet" href="styles/people.css">
+<link rel="stylesheet" href="styles/hearing.css">
+<link rel="stylesheet" href="styles/onair.css">
+<link rel="stylesheet" href="styles/clip.css">
+<link rel="stylesheet" href="styles/local.css">
+<link rel="stylesheet" href="styles/ask.css">
+<link rel="stylesheet" href="styles/team.css">
+<link rel="stylesheet" href="styles/onboarding.css">
+<link rel="stylesheet" href="styles/bills.css">
+<link rel="stylesheet" href="styles/marks.css">
+<link rel="stylesheet" href="styles/college.css">
+<link rel="stylesheet" href="styles/feedback.css">
+<link rel="stylesheet" href="styles/amend-alerts.css">
+<link rel="stylesheet" href="styles/floor.css">
+<style>
+  body { background: var(--ground); color: var(--ink); }
+  .kit { max-width: var(--kit-max); margin: 0 auto; padding: var(--s-6) var(--s-4) var(--s-8); }
+
+  .kit-head { display: grid; gap: var(--s-3); padding-bottom: var(--s-5); }
+  .kit-brand { display: flex; align-items: center; gap: var(--s-2h); font-size: var(--t-15); font-weight: var(--w-bold); letter-spacing: var(--track-tight); }
+  .kit-brand .sg-mark { width: var(--brand-mark); height: var(--brand-mark); }
+  .kit-title { margin: var(--s-2) 0 0; font-size: var(--t-40); font-family: var(--display-font); font-weight: var(--display-weight); letter-spacing: var(--display-track); line-height: var(--lh-display); }
+  .kit-intro { margin: 0; max-width: var(--ch-hero-dek); font-size: var(--t-17); line-height: var(--lh-body); color: var(--ink2); }
+  .kit-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-5); margin-top: var(--s-1); font-size: var(--t-13); color: var(--ink3); }
+  .kit-legend > span { display: inline-flex; align-items: center; gap: var(--s-2); }
+  .kit-cover { margin: 0; font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink3); }
+  .kit-cover.is-missing { color: var(--ochre-ink); }
+
+  .kit-nav {
+    position: sticky; top: 0; z-index: var(--z-shell);
+    display: flex; gap: var(--s-1h); overflow-x: auto; scrollbar-width: none;
+    margin: var(--s-4) calc(-1 * var(--s-4)) 0; padding: var(--s-2) var(--s-4);
+    background: var(--glass); -webkit-backdrop-filter: var(--blur-glass); backdrop-filter: var(--blur-glass);
+    box-shadow: var(--hair-b);
+  }
+  .kit-nav::-webkit-scrollbar { display: none; }
+  /* in automated captures the bar stays in place, so it never floats over a group shot */
+  [data-kit-shot] .kit-nav { position: static; }
+  .kit-nav a {
+    flex: none; display: inline-flex; align-items: center; gap: var(--s-1h);
+    height: var(--hit); padding: 0 var(--s-3h); border-radius: var(--r-pill);
+    background: var(--raised); box-shadow: var(--ring-strong);
+    font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink2);
+  }
+  .kit-nav a:hover { color: var(--ink); box-shadow: var(--ring-hover); }
+  .kit-nav a span { font-weight: var(--w-medium); font-variant-numeric: tabular-nums; color: var(--ink3); }
+
+  .kit-group { padding-top: var(--s-7); scroll-margin-top: var(--s-7); }
+  .kit-gh { display: grid; gap: var(--s-1); margin-bottom: var(--s-5); padding-bottom: var(--s-4); box-shadow: var(--hair-b); }
+  .kit-gh h2 { margin: 0; font-size: var(--t-30); font-family: var(--display-font); font-weight: var(--display-weight); letter-spacing: var(--display-track); line-height: var(--lh-head); }
+  .kit-gh p { margin: 0; font-size: var(--t-15); color: var(--ink2); }
+  .kit-none { margin: 0; padding: var(--s-6) var(--s-5); border-radius: var(--r-hero); box-shadow: var(--ring); font-size: var(--t-15); color: var(--ink3); }
+
+  .kit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--kit-cell)), 1fr)); gap: var(--s-7) var(--s-5); align-items: start; }
+  .kit-entry { display: grid; gap: var(--s-3); grid-column: 1 / -1; min-width: 0; scroll-margin-top: var(--s-8); }
+  .kit-entry--narrow { grid-column: auto; }
+  .kit-eh { display: grid; gap: var(--s-1h); min-width: 0; }
+  .kit-et { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2h); }
+  .kit-et h3 { margin: 0; font-size: var(--t-19); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-head); }
+  .kit-id, .kit-helper { font-family: var(--mono); font-size: var(--t-12); }
+  .kit-id { color: var(--ink3); }
+  .kit-helper { display: block; max-width: 100%; line-height: var(--lh-body); color: var(--ink2); overflow-wrap: anywhere; }
+  .kit-vars { display: flex; flex-wrap: wrap; gap: var(--s-1); margin: 0; padding: 0; list-style: none; }
+  .kit-vars li {
+    display: inline-flex; align-items: center; min-height: var(--chip-h-sm); padding: var(--s-0) var(--s-2);
+    border-radius: var(--r-pill); box-shadow: var(--ring); font-size: var(--t-13); line-height: var(--lh-snug); word-spacing: .08em; color: var(--ink2);
+  }
+  .kit-run { justify-self: start; margin-top: var(--s-1); }
+
+  .kit-panes { display: grid; gap: var(--s-3); min-width: 0; }
+  .kit-panes--two { grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--kit-pane)), 1fr)); }
+  .kit-pane {
+    position: relative; min-width: 0; overflow: hidden;
+    padding: var(--s-6) var(--s-5) var(--s-5); border-radius: var(--r-hero);
+    background: var(--ground); color: var(--ink); box-shadow: var(--shadow-panel);
+  }
+  .kit-pl { position: absolute; top: var(--s-2h); left: var(--s-4); font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink3); }
+  .kit-host { min-width: 0; }
+  .kit-host > .sg-device, .kit-host > .kit-stage--phone { margin-inline: auto; }
+  .kit-err { margin: 0; font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ochre-ink); }
+
+  /* fit boxes and stages used by the entries */
+  .kit-fit { position: relative; width: 100%; min-width: 0; overflow: hidden; }
+  .kit-fit-in { transform-origin: 0 0; }
+  [data-kit-stage] { position: relative; contain: layout paint; overflow: hidden; border-radius: var(--r-card); background: var(--ground); box-shadow: var(--ring); }
+  .kit-stage--phone { width: min(100%, var(--kit-phone)); flex: none; }
+  /* a phone-wide shell container, so an entry's @container shell rules read it as a phone */
+  .kit-shell { container: shell / inline-size; }
+  .kit-wrap { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s-4); }
+  .kit-wrap > .kit-fit { flex: 1 1 var(--kit-pane); width: auto; }
+  .kit-wrap > .sg-device, .kit-wrap > .kit-stage--phone { flex: none; }
+  .kit-pad { padding: var(--s-3) var(--s-4); }
+  .kit-scroll { height: 100%; overflow-y: auto; overscroll-behavior: contain; }
+  .kit-lamps { width: min(100%, var(--rail-w)); }
+  .kit-press { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-5); }
+  .kit-press > .sg-feed { flex: 1 1 var(--fold-min); min-width: 0; }
+  .kit-side { width: min(100%, var(--sidebar-w)); height: var(--frame-phone); overflow: hidden; border-radius: var(--r-card); box-shadow: var(--ring); }
+  .kit-side > .sg-side { height: 100%; }
+  .kit-side--fill { height: 100%; border-radius: 0; box-shadow: none; }
+  .kit-top { overflow: hidden; border-radius: var(--r-card); box-shadow: var(--ring); }
+
+  /* the breakpoint ruler (layout entry) */
+  .kit-ruler { display: grid; gap: var(--s-1h); }
+  .kit-ruler-bar { display: flex; gap: var(--s-0); height: var(--s-3); }
+  .kit-ruler-bar > i, .kit-ruler-key i { display: block; border-radius: var(--r-tick); background: var(--raised2); box-shadow: var(--ring); }
+  .kit-ruler-bar > i:nth-child(2), .kit-ruler-key li:nth-child(2) i { background: var(--brass-wash); }
+  .kit-ruler-bar > i:nth-child(3), .kit-ruler-key li:nth-child(3) i { background: var(--brass); }
+  .kit-ruler-ticks { display: flex; gap: var(--s-0); font-family: var(--mono); font-size: var(--t-12); color: var(--ink3); }
+  .kit-ruler-ticks > span { min-width: 0; white-space: nowrap; }
+  .kit-ruler-key { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-5); margin: var(--s-1) 0 0; padding: 0; list-style: none; font-size: var(--t-13); color: var(--ink2); }
+  .kit-ruler-key li { display: inline-flex; align-items: center; gap: var(--s-2); }
+  .kit-ruler-key i { width: var(--s-4); height: var(--s-2h); }
+  .kit-kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--fold-min)), 1fr)); gap: 0 var(--s-5); margin: var(--s-4) 0 0; }
+  .kit-kv > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); min-width: 0; padding: var(--s-2) 0; box-shadow: var(--hair-t); font-size: var(--t-13); }
+  .kit-kv dt { min-width: 0; font-family: var(--mono); color: var(--ink2); overflow-wrap: anywhere; }
+  .kit-kv dd { flex: none; margin: 0; font-variant-numeric: tabular-nums; font-weight: var(--w-semi); }
+
+  /* token tables */
+  .kit-tok-h { margin: var(--s-5) 0 var(--s-2); font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink3); }
+  .kit-tok-h:first-child { margin-top: 0; }
+  .kit-toks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--fold-min)), 1fr)); gap: var(--s-1) var(--s-5); }
+  .kit-tok { display: grid; grid-template-columns: var(--s-7) minmax(0, 1fr); align-items: center; gap: var(--s-3); min-width: 0; padding: var(--s-1h) 0; }
+  .kit-sw { display: block; height: var(--s-6); border-radius: var(--r-row); box-shadow: var(--edge-object), var(--ring); }
+  .kit-tok-t { display: grid; gap: var(--s-0); min-width: 0; }
+  .kit-tok-n { display: flex; gap: var(--s-2); min-width: 0; font-family: var(--mono); font-size: var(--t-12); }
+  .kit-tok-n b { flex: none; font-weight: var(--w-semi); color: var(--ink); }
+  .kit-tok-n span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink3); }
+  .kit-tok-o { font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink2); }
+
+  .kit-type { display: grid; }
+  .kit-type > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--s-4); padding: var(--s-2h) 0; box-shadow: var(--hair-t); min-width: 0; }
+  .kit-type p { margin: 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-head); }
+  .kit-type span { font-family: var(--mono); font-size: var(--t-12); color: var(--ink3); white-space: nowrap; }
+  .kit-weights { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-6); margin-top: var(--s-4); font-size: var(--t-22); letter-spacing: var(--track-tight); }
+  .kit-weights span { display: grid; gap: var(--s-0); }
+  .kit-weights small { font-family: var(--mono); font-size: var(--t-12); font-weight: var(--w-regular); color: var(--ink3); }
+
+  .kit-space { display: grid; gap: var(--s-1h); }
+  .kit-space > div { display: grid; grid-template-columns: var(--rail-time-w) minmax(0, 1fr); align-items: center; gap: var(--s-3); font-family: var(--mono); font-size: var(--t-12); color: var(--ink3); }
+  .kit-space i { display: block; height: var(--s-3); border-radius: var(--r-tick); background: var(--brass); }
+
+  .kit-shapes { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--next-th-w), 1fr)); gap: var(--s-4) var(--s-3); }
+  .kit-shapes figure { display: grid; justify-items: center; gap: var(--s-1h); margin: 0; min-width: 0; }
+  .kit-shapes i { display: block; width: var(--s-8); height: var(--s-7); background: var(--raised); box-shadow: var(--shadow-panel); }
+  .kit-shapes figcaption { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: var(--t-legal); color: var(--ink3); text-align: center; }
+
+  .kit-depth { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--fan-w)), 1fr)); gap: var(--s-5); padding: var(--s-2) var(--s-1) var(--s-3); }
+  .kit-depth figure { display: grid; gap: var(--s-2); margin: 0; }
+  .kit-depth i { display: block; height: var(--s-8); border-radius: var(--r-card); background: var(--raised); }
+  .kit-depth figcaption { display: grid; gap: var(--s-0); font-size: var(--t-13); color: var(--ink2); }
+  .kit-depth b { font-family: var(--mono); font-size: var(--t-12); font-weight: var(--w-semi); color: var(--ink); }
+
+  @media (min-width: 1024px) {
+    .kit { padding: var(--s-7) var(--s-6) var(--s-8); }
+    .kit-nav { margin-inline: calc(-1 * var(--s-6)); padding-inline: var(--s-6); }
+    .kit-nav a { height: var(--control-h); }
+    .kit-title { font-size: var(--t-52); }
+  }
+</style>
+</head>
+<body>
+<main class="kit" data-mark-scope>
+  <header class="kit-head" data-kit-head></header>
+  <p class="kit-cover" data-kit-coverage data-ui></p>
+  <nav class="kit-nav" aria-label="Groups" data-kit-nav></nav>
+  <div data-kit-groups></div>
+</main>
+<script src="data/present/bundle.js"></script>
+<script src="data/present/transcripts.js"></script>
+<script src="data/present/feed.js"></script>
+<script src="data/present/bills.js"></script>
+<script src="data/present/college.js"></script>
+<script src="core/sg.js"></script>
+<script src="data/subjects.js"></script>
+<script src="core/store.js"></script>
+<script src="core/native.js"></script>
+<script src="core/data.js"></script>
+<script src="core/onair.js"></script>
+<script src="core/ui.js"></script>
+<script src="core/shell.js"></script>
+<script src="core/feedback-store.js"></script>
+<script src="components/doc-editor.js"></script>
+<script src="components/doc-canvas.js"></script>
+<script src="components/doc-panel.js"></script>
+<script src="components/doc-history.js"></script>
+<script src="components/doc-suggest.js"></script>
+<script src="components/doc-shell.js"></script>
+<script src="components/share-dialog.js"></script>
+<!-- surface components -->
+<script src="components/watch.js"></script>
+<script src="components/bill.js"></script>
+<script src="components/desk-command-bar.js"></script>
+<script src="components/count.js"></script>
+<script src="components/people.js"></script>
+<script src="components/hearing.js"></script>
+<script src="components/onair.js"></script>
+<script src="components/clip.js"></script>
+<script src="components/local.js"></script>
+<script src="components/ask.js"></script>
+<script src="components/team.js"></script>
+<script src="components/onboarding.js"></script>
+<script src="components/bills.js"></script>
+<script src="components/marks.js"></script>
+<script src="components/college.js"></script>
+<script src="components/review-desk.js"></script>
+<script src="components/feedback.js"></script>
+<script src="components/amend-alerts.js"></script>
+<script src="data/floor/index.js"></script>
+<script src="components/track.js"></script>
+<script src="components/floor.js"></script>
+<script>
+/* The sheet renderer. Generic over SG.kit.entries:
+     {id, group, name, helper, variants, demo(host, ctx), frame, panes, fit, after, play(host)}
+   frame "desktop" draws the demo at fit (default 1100) CSS px and scales it to the pane.
+   panes "one" | "two" (light and dark side by side) | "stack" (light over dark); the default is
+   "two", or "stack" for desktop frames. A phone frame with one pane takes a single grid cell.
+   after names another entry in the same group to sit behind. play(host) runs a motion again. */
+(function () {
+  "use strict";
+  const SG = window.SG, ui = SG.ui, kit = SG.kit;
+  const esc = (s) => SG.esc(s);
+  if (navigator.webdriver) document.documentElement.setAttribute("data-kit-shot", "");
+
+  /* the sheet is one page: no router, and links inside specimens stay put */
+  SG.render = function () {};
+  SG.go = function () {};
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest('.kit a[href^="#/"]');
+    if (a) e.preventDefault();
+  }, true);
+
+  const css = (el, name) => getComputedStyle(el).getPropertyValue(name).trim();
+  const shown = (v) => (/gradient\(/.test(v) ? "gradient" : v.replace(/\s+/g, " "));
+
+  /* ---------- Foundations drawn from tokens.css ---------- */
+  const OWNERS = [
+    ["Paper and ink", [
+      ["--ground", "page paper, top bar, text on primary buttons"],
+      ["--side", "sidebar"],
+      ["--panel", "rail panels"],
+      ["--raised", "chips, secondary buttons, search, paper count"],
+      ["--raised2", "secondary hover, kbd, Demo mark"],
+      ["--pressed", "portrait placeholder, segmented control"],
+      ["--ink", "text"],
+      ["--ink2", "kind lines, reasons, quiet buttons"],
+      ["--ink3", "times, kbd, needed labels, more"],
+      ["--rule", "hairlines between rows and panels"],
+      ["--rule-strong", "chip, button and kbd rings"],
+      ["--hover", "hover wash"],
+      ["--glass", "glass panels, phone header, tabs"],
+      ["--glass-edge", "glass ring"],
+      ["--veil", "veil under sheets, shade on fields"],
+      ["--focus", "focus ring"],
+    ]],
+    ["Accents", [
+      ["--brass", "changed for you: tick, reason bar, lit day"],
+      ["--brass-text", "brass times, reasons, chips, day labels"],
+      ["--brass-side", "sidebar counts, current place"],
+      ["--brass-wash", "brass chip, arrivals pill, sidebar count"],
+      ["--teal", "live dot"],
+      ["--teal-halo", "live dot halo"],
+      ["--yea-ink", "expected yes numerals"],
+      ["--nay-ink", "expected no numerals"],
+      ["--slate", "count and vote tick, slate chip"],
+      ["--spruce", "moment and clip tick"],
+      ["--walnut", "local tick"],
+      ["--ochre", "Generated mark"],
+      ["--ochre-ink", "Generated mark text"],
+      ["--mark-star", "star in the house mark"],
+    ]],
+    ["Lamps and day bars", [
+      ["--lamp-y", "yes lamp"],
+      ["--lamp-y-hi", "yes lamp, light edge"],
+      ["--lamp-y-lo", "yes lamp, shade"],
+      ["--lamp-n-ring", "no lamp ring"],
+      ["--lamp-n-fill", "no lamp fill"],
+      ["--lamp-ghost", "seat not known yet"],
+      ["--lamp-ghost-ring", "unknown seat ring"],
+      ["--lamp-x", "did not vote"],
+      ["--mark-line", "votes needed line"],
+      ["--bar-off", "day bar, quiet day"],
+    ]],
+    ["Fields", [
+      ["--field-photo", "live items and moments"],
+      ["--field-slate", "counts and votes"],
+      ["--field-spruce", "moments and clips"],
+      ["--field-walnut", "local"],
+      ["--field-brass", "changed for you"],
+      ["--field-ink", "next up"],
+      ["--on-field", "text on a field"],
+      ["--on-field-3", "quiet text on a field"],
+      ["--capsule-glass", "capsule over a field"],
+      ["--scrim", "shade under card text"],
+    ]],
+  ];
+  const tokenRow = (host, name, owner) => {
+    const v = shown(css(host, name));
+    return `<div class="kit-tok"><i class="kit-sw" style="background:var(${name})"></i><span class="kit-tok-t">` +
+      `<span class="kit-tok-n" data-ui><b>${esc(name)}</b><span title="${esc(v)}">${esc(v || "not set")}</span></span>` +
+      `<span class="kit-tok-o" data-ui>${esc(owner)}</span></span></div>`;
+  };
+  const TYPE = ["--t-legal", "--t-12", "--t-13", "--t-14", "--t-15", "--t-17", "--t-19", "--t-22", "--t-26", "--t-30", "--t-40", "--t-52", "--t-60", "--t-64"];
+  const SPACE = ["--s-0", "--s-1", "--s-1h", "--s-2", "--s-2h", "--s-3", "--s-3h", "--s-4", "--s-4h", "--s-5", "--s-5h", "--s-6", "--s-7", "--s-8"];
+  const RADII = ["--r-bar", "--r-tick", "--r-small", "--r-chip", "--r-row", "--r-btn", "--r-portrait", "--r-card", "--r-hero", "--r-sheet", "--r-capsule", "--r-device", "--r-pill", "--r-round"];
+  const DEPTH = [
+    ["--shadow-object", "cards, tiles, panels at rest"],
+    ["--shadow-lift", "the hero, device frames, the fan"],
+    ["--shadow-float", "glass, toasts, the arrivals pill"],
+    ["--shadow-panel", "rail panels: object plus edge"],
+    ["--edge-object", "the hairline edge alone"],
+  ];
+
+  [
+    { id: "colour-tokens", group: "Foundations", name: "Colour tokens and owners",
+      helper: "tokens.css · read live with getComputedStyle in each pane",
+      variants: ["light", "dark", "paper and ink", "accents", "lamps", "fields"],
+      demo: (host) => {
+        host.innerHTML = OWNERS.map(([title, list]) => `<h4 class="kit-tok-h" data-ui>${esc(title)}</h4><div class="kit-toks"></div>`).join("");
+        host.querySelectorAll(".kit-toks").forEach((box, i) => { box.innerHTML = OWNERS[i][1].map(([n, o]) => tokenRow(host, n, o)).join(""); });
+      } },
+    { id: "type-scale", group: "Foundations", name: "Type scale", panes: "one",
+      helper: "--font · --mono · --t-legal to --t-64 · --w-regular --w-medium --w-semi --w-bold · --lh-* · --track-*",
+      variants: ["every size step", "four weights", "Geist"],
+      demo: (host) => {
+        const rows = TYPE.map((n) => `<div><p style="font-size:var(${n})" data-ui>${parseFloat(css(host, n)) >= 40 ? "Today" : "Since you last checked"}</p><span data-ui>${esc(n)} ${esc(css(host, n))}</span></div>`).join("");
+        const w = [["--w-regular", "Regular"], ["--w-medium", "Medium"], ["--w-semi", "Semibold"], ["--w-bold", "Bold"]]
+          .map(([n, l]) => `<span style="font-weight:var(${n})" data-ui>${l}<small>${esc(n)} ${esc(css(host, n))}</small></span>`).join("");
+        host.innerHTML = `<div class="kit-type">${rows}</div><div class="kit-weights">${w}</div>`;
+      } },
+    { id: "spacing", group: "Foundations", name: "Spacing", panes: "one",
+      helper: "--s-0 to --s-8 · --gutter · --hit",
+      variants: ["half steps between whole steps", "gutter 16, 24 from 1100", "hit 44"],
+      demo: (host) => {
+        host.innerHTML = `<div class="kit-space">${[...SPACE, "--gutter", "--hit"].map((n) => `<div data-ui><span>${esc(n)} ${esc(css(host, n))}</span><i style="width:var(${n})"></i></div>`).join("")}</div>`;
+      } },
+    { id: "radii", group: "Foundations", name: "Radii", panes: "one",
+      helper: "--r-bar to --r-round · portraits and initials use --r-portrait",
+      variants: ["rows and buttons 10", "cards 14", "hero 16", "sheets 18", "capsule 31", "device 44"],
+      demo: (host) => {
+        host.innerHTML = `<div class="kit-shapes">${RADII.map((n) => `<figure><i style="border-radius:var(${n})"></i><figcaption data-ui>${esc(n)} ${esc(css(host, n))}</figcaption></figure>`).join("")}</div>`;
+      } },
+    { id: "depth", group: "Foundations", name: "Depth",
+      helper: "--shadow-object · --shadow-lift · --shadow-float · --shadow-panel · --edge-object",
+      variants: ["three warm depths", "darker and tighter in dark"],
+      demo: (host) => {
+        host.innerHTML = `<div class="kit-depth">${DEPTH.map(([n, o]) => `<figure><i style="box-shadow:var(${n})"></i><figcaption data-ui><b>${esc(n)}</b>${esc(o)}</figcaption></figure>`).join("")}</div>`;
+      } },
+  ].forEach((e) => kit.add(e));
+
+  /* ---------- a finished or failed clip, and the comments that come back from Send for review ----------
+     sample records only (example.org addresses, a placeholder link), marked Demo; nothing here reaches a service */
+  {
+    const demoSrc = (id, title) => { const P = SG.prov || (window.__PROV__ = window.__PROV__ || {}); if (!P[id]) P[id] = { kind: "demo", title }; return id; };
+    const kitRender = (o) => ({ id: "kit-render", status: "done", progress: 1, layout: "9x16", theme: "studio", roomVideo: true, durationMs: 24000, startMs: 0, endMs: 24000,
+      shareText: "A moment from a committee hearing. Via stategov.io", publicUrl: null, ...o });
+    const kitReview = () => {
+      const CL = SG.lane && SG.lane.college;
+      const k = (CL && Object.keys((window.__COLLEGE__ || {}).bills || {})[0]) || "2025R:HB1001";
+      const [session_code, bill_id] = k.split(":");
+      const at = (h) => new Date(Date.now() - h * 36e5).toISOString();
+      const comments = [
+        { id: "kit-c1", anchor: "line", page: 1, line: 27, where: "page 1, line 27", reviewer_name: "Dana Reviewer", recipient_email: "dana@example.org", created_at: at(3), seen: false,
+          quote: "The department shall report to the committee each year.", body: "Each year is too often for a small office. Every two years would work." },
+        { id: "kit-c2", anchor: "whole", where: "the whole bill", reviewer_name: null, recipient_email: "lee@example.org", created_at: at(30), seen: true, body: "No concerns from our side." },
+      ];
+      comments.forEach((c) => demoSrc(`review-comment:${c.id}`, "A sample comment on the component sheet"));
+      demoSrc("review:kit-review", "A sample review request on the component sheet");
+      return { id: "kit-review", bill: { session_code, bill_id }, created_at: at(30), email_sent: false, version_label: "Introduced",
+        recipients: [{ id: "kit-p1", email: "dana@example.org", status: "open" }, { id: "kit-p2", email: "lee@example.org", status: "open" }], comments };
+    };
+    kit.add({ id: "desk-command-bar", group: "Blocks", name: "Desk command", frame: "phone",
+      helper: "SG.deskCommand.open()", variants: ["Parsed committee vote"],
+      demo: () => SG.deskCommand.active() ? ui.flag("demo") + SG.deskCommand.preview("2026S1:HB1001", "manual_event",
+        { event_type: "committee_vote", motion_type: "do_pass", outcome: "passed", yeas: 8, nays: 2 }) : "" });
+    kit.add({ id: "editorial-badge", group: "Blocks", name: "Desk update", frame: "phone",
+      helper: "SG.ui.editorialBadge(overlay, opts)", variants: ["Desk update with official record"],
+      demo: () => ui.flag("demo") + ui.editorialBadge({ id: "kit", field: "disposition", value: "Deferred",
+        official_value: "On the agenda", note: "Held at the chair's request.", status: "active",
+        operator_name: "Sample desk", updated_at: "2026-12-02T20:10:00Z" }) });
+    kit.add({ id: "bill-fiscal", group: "Blocks", name: "Fiscal impact", frame: "phone",
+      helper: "SG.ui.billFiscalImpacts(rows)",
+      demo: () => ui.flag("demo") + ui.billFiscalImpacts([{ cost_summary: "Estimated $1 million in FY27", agency: "Sample agency",
+        posted_at: "2026-05-04", src: [demoSrc("demo:kit-fiscal", "Sample fiscal impact statement")] }]) });
+    kit.add({ id: "committee-votes", group: "Blocks", name: "Committee votes", frame: "phone",
+      helper: "SG.ui.billCommitteeActions(model)",
+      demo: () => {
+        const action = { id: "kit-vote", committee: "Sample committee", label: "Do pass", outcome: "passed",
+          vote: { text: "Voice vote" }, named_nays: [], src: [demoSrc("demo:kit-vote", "Sample committee vote")] };
+        return ui.flag("demo") + ui.billCommitteeActions({ bill: { committee_actions: [action] } });
+      } });
+    [
+      { id: "clip-ready", group: "Blocks", name: "Clip ready", frame: "phone",
+        helper: "SG.ui.clipReady(render, {pub, post, compact, publishing, edit, error}) · the clip maker's last step and Your clips",
+        variants: ["making, with the step it is on", "ready, with share and download", "ready, compact bar for a folded phone sheet", "could not be made, with Try again"],
+        demo: () => `<div style="display:grid;gap:var(--s-5)">${ui.clipReady(kitRender({ status: "rendering", progress: 0.4 }))}` +
+          ui.clipReady(kitRender({}), { pub: { publicUrl: "https://example.org/c/sample" } }) +
+          ui.clipReady(kitRender({}), { compact: true, pub: { publicUrl: "https://example.org/c/sample" } }) +
+          ui.clipReady(kitRender({ status: "failed" }), { edit: true }) + `</div>` },
+      { id: "college-comments", group: "Blocks", name: "Review comments", frame: "phone",
+        helper: "SG.ui.collegeComment(review, comment) · SG.ui.collegeLiveReviews(key, {reviews}): the bill page's Reviews, signed in",
+        variants: ["a new comment on a printed line, with the words it is on", "a comment on the whole bill", "no comments yet: whom the links are for"],
+        demo: () => {
+          const r = kitReview(), k = `${r.bill.session_code}:${r.bill.bill_id}`;
+          return `<div class="cd" data-mark-scope style="display:grid;gap:var(--s-5)">${ui.collegeLiveReviews(k, { reviews: [r] })}` +
+            ui.collegeLiveReviews(k, { reviews: [{ ...r, comments: [] }] }) + `</div>`;
+        } },
+    ].forEach((e) => { if (ui.clipReady && ui.collegeComment) kit.add(e); });
+  }
+
+  /* ---------- helpers main never had on the sheet: the bill page's
+     reader, track, tag picker, facts and hearings, and the count page's notes and section bar ---------- */
+  const kdb = (fn) => { try { return fn(); } catch (e) { return null; } };
+  const billM = () => kdb(() => SG.lane.bill.model("HB1001"));
+  const countM = () => kdb(() => SG.lane.count.model("HB1001", "S"));
+  /* HB1001's posted text, for the text entries: the app loads data/present/billtext.js with the page, the sheet loads it
+     here once, and the entries draw when it is in */
+  let textIn = null;
+  const billTextOf = (then) => {
+    textIn = textIn || ((window.__BILLTEXT__ || {}).HB1001 ? Promise.resolve() : new Promise((res) => {
+      const el = document.createElement("script");
+      el.src = "data/present/billtext.js";
+      el.onload = el.onerror = () => res();
+      document.head.appendChild(el);
+    }));
+    textIn.then(() => {
+      const m = billM(), b = kdb(() => SG.lane.bills.get("HB1001")), v = m && kdb(() => SG.lane.bill.pickVersion(m)), t = v && v.available && v.text;
+      if (b && t && Array.isArray(t.lines)) then(b, v, t.lines.filter((x) => x.t || x.c));
+    });
+  };
+  [
+    { id: "bill-reader", group: "Blocks", name: "Bill text reader", frame: "phone",
+      helper: "SG.ui.billReaderBody(model, version, {}) · SG.ui.billText(model): the text inline on the bill page",
+      variants: ["the record's text with page and line numbers", "a version not posted yet says when it posts"],
+      demo: () => { const m = billM(); return m ? `<div class="bill bill-kit" style="max-height:520px;overflow:hidden">${ui.billText(m)}</div>` : ""; } },
+    { id: "bill-track", group: "Blocks", name: "Your status and tags", frame: "phone",
+      helper: "SG.ui.billTrack(model) · SG.ui.billTagPick(model): the Tag sheet",
+      variants: ["New, Reviewing, Tracking, Not relevant", "tagged for following (Demo)", "the tag picker"],
+      demo: () => { const m = billM(); return m ? `<div class="bill bill-kit">${ui.billTrack(m)}${ui.billTagPick(m)}</div>` : ""; } },
+    { id: "bill-facts", group: "Blocks", name: "Text, versions and hearings", frame: "phone",
+      helper: "SG.ui.billFacts(model) · SG.ui.billHearings(model)",
+      variants: ["each version with Read or when it posts", "amendment count", "committee and next hearing", "every hearing where the bill came up"],
+      demo: () => { const m = billM(); return m ? `<div class="bill bill-kit">${ui.billFacts(m)}${ui.billHearings(m)}</div>` : ""; } },
+    { id: "count-notes", group: "Blocks", name: "Count notes and section bar", frame: "phone",
+      helper: "SG.ui.countNotes(model) · SG.ui.countJump(model, {at, members})",
+      variants: ["Members and Notes, sticky under the header", "notes on members and on the bill (Demo)", "no notes yet"],
+      demo: () => { const M = countM(); return M ? `<div class="count count-kit" data-mark-scope>${ui.countJump(M)}${ui.countNotes(M)}</div>` : ""; } },
+    { id: "bill-lines", group: "Blocks", name: "Bill text lines", frame: "phone",
+      helper: "SG.ui.billLines(lines) · a run of text lines in the reader's own form; the opening lines on a bill's page",
+      variants: ["line numbers in the margin", "struck and added words as printed", "section heads in bold"],
+      demo: (host) => { billTextOf((b, v, ls) => { host.innerHTML = `<div class="bill bill-kit"><div class="bill-rd" data-src="${esc(ui.ids(v.src, b.src).join(" "))}"><div class="bill-rd-lines">${ui.billLines(ls.slice(0, 10))}</div></div></div>`; }); return ""; } },
+    { id: "bill-text-hit", group: "Blocks", name: "Bill text search hit", frame: "phone",
+      helper: "SG.ui.billTextHit(hit) · the Bills list under \"In the bill text\" and the palette's \"In the bill text\" group",
+      variants: ["a Bills list row with the matching lines as its sub-line", "the words found are marked, struck words stay struck", "opens the text at that line (page and line in the tooltip)"],
+      demo: (host) => {
+        billTextOf((b, v, ls) => {
+          const ln = ls.find((x) => (x.t || []).some((s) => s[1] !== "del" && /[A-Za-z]{7,}/.test(s[0])));
+          if (!ln) return;
+          /* the first long word on a real line of the text stands in for the words searched */
+          const parts = [];
+          for (const s of ln.t) {
+            const w = s[1] !== "del" && !parts.some((x) => x[1] === "hit") && /[A-Za-z]{7,}/.exec(s[0]);
+            if (w) parts.push([s[0].slice(0, w.index), ""], [w[0], "hit"], [s[0].slice(w.index + w[0].length), ""]);
+            else parts.push([s[0], s[1] === "del" ? "del" : ""]);
+          }
+          host.innerHTML = `<div class="kit-shell"><div class="bl-list sg-list">${ui.billTextHit({ b, lines: [{ at: `${ln.p}-${ln.n}`, parts }], src: v.src })}</div></div>`;
+        });
+        return "";
+      } },
+  ].forEach((e) => kit.add(e));
+
+  /* ---------- the renderer ---------- */
+  const GROUP_NOTE = {
+    Foundations: "Tokens from tokens.css, read live in each theme.",
+    Atoms: "The smallest parts. Every screen builds from these.",
+    Blocks: "Cards, rows, rails and menus, built from the atoms.",
+    Motion: "Press Play to run each motion from rest.",
+    Shell: "The frame around every screen, phone and desktop.",
+    Screens: "Whole screens, phone and desktop, as surfaces land.",
+  };
+  const ORDER = { Blocks: ["people-capitol-map"], Foundations: ["colour", "colour-tokens", "type", "type-scale", "spacing", "radii", "depth", "layout", "icons", "mark", "provenance"] };
+  const slug = (g) => String(g).toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const groups = (kit.groups && kit.groups.length ? kit.groups : ["Foundations", "Atoms", "Blocks", "Motion", "Shell", "Screens"]).slice();
+  kit.entries.forEach((e) => { if (!groups.includes(e.group)) groups.push(e.group); });
+
+  const ordered = (group) => {
+    let list = kit.entries.filter((e) => e.group === group);
+    const pref = ORDER[group];
+    if (pref) list = [...pref.map((id) => list.find((e) => e.id === id)).filter(Boolean), ...list.filter((e) => !pref.includes(e.id))];
+    list.filter((e) => e.after).forEach((e) => {
+      list.splice(list.indexOf(e), 1);
+      const j = list.findIndex((x) => x.id === e.after);
+      list.splice(j < 0 ? list.length : j + 1, 0, e);
+    });
+    return list;
+  };
+  const panesOf = (e) => e.panes || (e.frame === "desktop" || e.wide ? "stack" : "two");
+  const entryHTML = (e) => {
+    const mode = panesOf(e);
+    const themes = mode === "one" ? ["light"] : ["light", "dark"];
+    const vars = (e.variants || []).map((v) => `<li>${esc(v)}</li>`).join("");
+    return `<article class="kit-entry${e.frame === "phone" && mode === "one" ? " kit-entry--narrow" : ""}" id="e-${esc(e.id)}" data-kit-entry="${esc(e.id)}">` +
+      `<header class="kit-eh"><div class="kit-et"><h3 data-ui>${esc(e.name || e.id)}</h3><span class="kit-id" data-ui>${esc(e.id)}</span></div>` +
+      (e.helper ? `<code class="kit-helper" data-ui>${esc(e.helper)}</code>` : "") +
+      (vars ? `<ul class="kit-vars" data-ui aria-label="Variants">${vars}</ul>` : "") +
+      (e.play ? ui.button("Play", { kind: "secondary", size: "s", icon: "play", attrs: "data-kit-run", cls: "kit-run" }) : "") +
+      `</header><div class="kit-panes kit-panes--${mode}">` +
+      themes.map((t) => `<div class="kit-pane" data-theme="${t}"><span class="kit-pl" data-ui>${t === "light" ? "Light" : "Dark"}</span><div class="kit-host"></div></div>`).join("") +
+      `</div></article>`;
+  };
+  const draw = (e, art) => {
+    art.querySelectorAll(".kit-pane").forEach((pane) => {
+      const host = pane.querySelector(".kit-host");
+      const desk = e.frame === "desktop";
+      let target = host;
+      if (desk) {
+        host.innerHTML = `<div class="kit-fit" data-kit-fit="${+e.fit || 1100}"><div class="kit-fit-in"></div></div>`;
+        target = host.querySelector(".kit-fit-in");
+      }
+      try {
+        const out = e.demo ? e.demo(target, { theme: pane.dataset.theme, frame: desk ? "desktop" : null, play: false }) : "";
+        if (typeof out === "string") target.innerHTML = out;
+      } catch (err) {
+        console.error(`kit entry ${e.id}:`, err);
+        target.innerHTML = `<p class="kit-err" data-ui>This entry failed to draw.</p>`;
+      }
+    });
+  };
+
+  /* device frames and desktop specimens keep their real size and scale to the space they have */
+  const fit = (root) => {
+    root.querySelectorAll(".sg-device[data-w][data-h]").forEach((d) => {
+      const w = +d.dataset.w, h = +d.dataset.h, avail = d.parentElement ? d.parentElement.clientWidth : w;
+      const k = Math.min(1, avail / w);
+      d.style.width = `${Math.floor(w * k)}px`;
+      d.style.height = `${Math.floor(h * k)}px`;
+      const s = d.firstElementChild;
+      if (s) s.style.transform = k < 1 ? `scale(${k})` : "";
+    });
+    root.querySelectorAll("[data-kit-fit]").forEach((f) => {
+      const W = +f.dataset.kitFit, inner = f.firstElementChild;
+      if (!inner) return;
+      inner.style.width = `${W}px`;
+      const k = Math.min(1, f.clientWidth / W);
+      inner.style.transform = k < 1 ? `scale(${k})` : "";
+      f.style.height = `${Math.ceil(inner.offsetHeight * k)}px`;
+    });
+  };
+  let pend = 0;
+  const fitSoon = () => { if (!pend) pend = requestAnimationFrame(() => { pend = 0; fit(document); }); };
+
+  /* ---------- the page ---------- */
+  const head = document.querySelector("[data-kit-head]");
+  head.innerHTML = `<div class="kit-brand">${ui.mark(30)}<span data-ui>StateGov</span></div>` +
+    `<h1 class="kit-title" data-ui>Components</h1>` +
+    `<p class="kit-intro" data-ui>Every part of StateGov, drawn by the real helpers.</p>` +
+    `<div class="kit-legend"><span>${ui.flag("generated")}<span data-ui>written by a model</span></span><span>${ui.flag("demo")}<span data-ui>the sample firm, its watch lists and follows</span></span></div>`;
+
+  const box = document.querySelector("[data-kit-groups]");
+  box.innerHTML = groups.map((g) => {
+    const list = ordered(g);
+    return `<section class="kit-group" id="g-${slug(g)}" data-kit-group="${slug(g)}" aria-labelledby="h-${slug(g)}">` +
+      `<header class="kit-gh"><h2 id="h-${slug(g)}" data-ui>${esc(g)}</h2><p data-ui>${esc(GROUP_NOTE[g] || "")}</p></header>` +
+      (list.length ? `<div class="kit-grid">${list.map(entryHTML).join("")}</div>`
+        : `<p class="kit-none" data-ui>No screens yet. Surfaces add theirs with SG.kit.add({group: "Screens"}).</p>`) +
+      `</section>`;
+  }).join("");
+  document.querySelector("[data-kit-nav]").innerHTML = groups.map((g) =>
+    `<a href="#g-${slug(g)}" data-ui>${esc(g)}<span>${ordered(g).length}</span></a>`).join("");
+
+  groups.forEach((g) => ordered(g).forEach((e) => draw(e, box.querySelector(`[data-kit-entry="${CSS.escape(e.id)}"]`))));
+
+  const miss = typeof kit.missing === "function" ? kit.missing() : [];
+  const count = Object.keys(ui).filter((k) => typeof ui[k] === "function").length;
+  const cover = document.querySelector("[data-kit-coverage]");
+  cover.textContent = miss.length ? `Not on this sheet: ${miss.join(", ")}` : `All ${count} helpers are on this sheet.`;
+  cover.classList.toggle("is-missing", miss.length > 0);
+
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest && ev.target.closest("[data-kit-run]");
+    if (!b) return;
+    const art = b.closest("[data-kit-entry]");
+    const e = art && kit.entries.find((x) => x.id === art.dataset.kitEntry);
+    if (!e || !e.play) return;
+    art.querySelectorAll(".kit-host").forEach((h) => { try { e.play(h.querySelector(".kit-fit-in") || h); } catch (err) { console.error(err); } });
+  });
+
+  fit(document);
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(fitSoon);
+    document.querySelectorAll(".kit-host, .kit-fit-in").forEach((el) => ro.observe(el));
+  }
+  window.addEventListener("resize", fitSoon);
+  window.addEventListener("load", fitSoon);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitSoon);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,629 @@
+/* count lane: the team's working count on one bill in one chamber.
+   Tokens only, every rule under .count. Lamp states (firm, maybe, moved) are the shared sg-lamp--*
+   modifiers SG.ui.lamps sets from each lamp object; the lane never restyles sg-* rules. */
+
+.count { color: var(--ink); }
+.count.count-page { display: grid; gap: var(--s-4); padding-block: var(--s-2) var(--s-7); min-width: 0; }
+.count button { font: inherit; }
+.count button:focus-visible, .count a:focus-visible, .count textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* ---------- head: the kit's page head (ui.countHead); the page's grid gap stands in for the head's own margin ---------- */
+.count .count-headw { margin-bottom: calc(-1 * var(--s-4)); }
+.count .count-kick-sp { flex: 1; }
+.count .count-intro { margin: 0; font-size: var(--t-14); color: var(--ink3); }
+.count .count-need {
+  display: inline-flex; align-items: center; gap: var(--s-1h);
+  min-height: 32px; padding: 0 var(--s-2) 0 var(--s-3); border-radius: var(--r-chip);
+  border: 1px solid var(--rule-strong); background: var(--raised); color: var(--ink); font-size: var(--t-13); cursor: pointer;
+}
+/* the header chip names its chamber step: the Committee tab never reads the floor's number as its own (OWN-E31) */
+.count .count-need-f { color: var(--ink3); }
+.count .count-need b { font-size: var(--t-19); font-weight: var(--w-bold); font-variant-numeric: tabular-nums; }
+.count .count-need-r { color: var(--ink3); padding-left: var(--s-1h); border-left: var(--line) solid var(--rule-strong); }
+/* the pill names the rule; the card's one needed number is in the Expected line (rule 48). Its parts never wrap (OWN-O29) */
+.count .count-need-rule { font-weight: var(--w-semi); padding-left: var(--s-1h); border-left: var(--line) solid var(--rule-strong); }
+.count .count-need > span { white-space: nowrap; }
+.count .count-need svg { width: var(--icon-sm); height: var(--icon-sm); color: var(--ink3); }
+/* House | Senate on a catalog bill's count: the chip's height on a desktop, the hit size on a phone */
+.count .count-ch { display: inline-flex; flex: none; }
+.count .count-ch .sg-seg > button { min-height: 32px; padding-inline: var(--s-3); white-space: nowrap; }
+@media (max-width: 720px) { .count .count-ch .sg-seg > button { min-height: var(--hit); } }
+/* an organization viewer's count: it reads, it does not change */
+.count .count-ro { margin-left: var(--s-2); padding: 0 var(--s-1h); border-radius: var(--r-chip); border: 1px solid var(--rule-strong); color: var(--ink3); font-size: var(--t-12); }
+.count :is(.count-row-seg, .count-pick, .count-rule-opts) button:disabled, .count .count-mark:disabled { cursor: default; opacity: .6; }
+
+/* ---------- tally ---------- */
+.count .count-tally-wrap { min-width: 0; }
+/* a flex column, not a grid: the leaving team block's negative top margin eats the column gap, so its removal at the end
+   of the lamps moves the list 0 px, not 12 (rule 21, OWN-E63) */
+.count .count-tally { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-card); box-shadow: var(--shadow-field-card); min-width: 0; }
+.count .count-tally > :is(.count-arc, .count-rc-wrap) { align-self: center; }
+/* the team block in the landing: the same rows and gaps as before the vote, in a box that closes as it leaves (OWN-E63) */
+.count .count-go { display: grid; gap: var(--s-3); min-width: 0; overflow: hidden; }
+.count .count-res { position: relative; display: flex; align-items: center; gap: var(--s-1h); margin: 0; font-size: var(--t-14); font-weight: var(--w-semi); color: var(--on-field); }
+.count .count-res svg { width: var(--icon-sm); height: var(--icon-sm); color: var(--brass-on-field); } /* brass: result */
+.count .count-res time { margin-left: auto; font-weight: var(--w-regular); color: var(--on-field-2); font-variant-numeric: tabular-nums; }
+.count .count-res-ico { display: inline-flex; align-items: center; justify-content: center; width: var(--icon-sm); flex: none; }
+/* the head fills the row, so its box keeps one width while the result rolls in: sized to its words, it shrank to the
+   new words at "turn" and the leaving line re-wrapped onto two lines in one frame (rule 37) */
+.count .count-res-h { min-width: 0; text-wrap: balance; flex: 1 1 auto; }
+/* the floor line is one phrase with its time ("On the Senate floor since 9:11 AM"); the vote's own time sits right after the head turns */
+.count .count-res-at { margin-left: auto; flex: none; }
+/* r6pre: the vote's time waits out of the line, so the floor line wraps as it will read once the time is in (one line at 360),
+   and the card keeps its height through the head roll; it takes its place at the head beat, still at opacity 0 */
+.count .count-res-at.is-wait { opacity: 0; position: absolute; right: 0; }
+.count .count-top { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s-3); }
+.count .count-big { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--s-2); min-width: 0; }
+.count .count-n {
+  font-size: var(--t-60); line-height: var(--lh-num); font-weight: var(--display-weight); font-family: var(--display-font); font-stretch: var(--display-stretch);
+  letter-spacing: 0; font-variant-numeric: proportional-nums;
+}
+.count .count-of { font-size: var(--t-15); color: var(--on-field-2); }
+.count .count-state { display: grid; justify-items: end; gap: 2px; text-align: right; flex: none; }
+.count .count-state b { font-size: var(--t-19); font-weight: var(--w-semi); color: var(--on-field); font-variant-numeric: tabular-nums; }
+.count .count-state span, .count .count-state time { font-size: var(--t-13); color: var(--on-field-2); }
+/* rule 65 (round 6): brass is the result's; "Has the votes" is the team's forecast, in the field's ink */
+.count .count-state.is-has b { color: var(--on-field); }
+/* OWN-O28: on a phone the committee's outcome sits under its number, never over "yes of 8 members" */
+@container shell (width < 600px) {
+  .count .count-top:has(.count-state.is-com) { flex-direction: column; align-items: flex-start; gap: var(--s-2); }
+  .count .count-state.is-com { justify-items: start; text-align: left; }
+}
+.count .count-strip { display: grid; gap: var(--s-1h); min-width: 0; padding-block: var(--s-1); }
+.count .count-strip-l { font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--on-field-2); }
+.count .count-strip.is-wait, .count .count-moved.is-wait { opacity: 0; }
+/* the key: two rows of seats drawn by SG.ui.seatKey, the team's marks, then the seats not asked by their expected vote */
+.count .count-legend { display: grid; gap: var(--s-1h); min-width: 0; }
+.count .count-exp, .count .count-carried { margin: 0; font-size: var(--t-13); color: var(--on-field-2); text-wrap: pretty; }
+.count .count-moved { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); margin: 0; font-size: var(--t-14); color: var(--on-field); }
+.count .count-moved b { color: var(--on-field); font-weight: var(--w-semi); }
+.count .count-moved-g { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); }
+.count .count-moved-why { font-size: var(--t-13); color: var(--on-field-2); }
+.count .count-nw { white-space: nowrap; }
+.count .count-strip-b { margin-left: var(--s-1); font-weight: var(--w-regular); letter-spacing: normal; color: var(--on-field-2); }
+
+/* lamp states (firm, maybe, moved) come from the shared sg-lamp--* modifiers: ui.lamps takes them as lamp objects */
+
+/* ---------- cards ---------- */
+.count .count-start, .count .count-carry {
+  display: grid; gap: var(--s-2); padding: var(--s-4); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object);
+}
+.count .count-start-t { margin: 0; font-size: var(--t-17); font-weight: var(--w-semi); color: var(--ink); }
+.count .count-start-b { margin: 0; font-size: var(--t-14); color: var(--ink2); }
+.count .count-start-carry { display: flex; align-items: center; gap: var(--s-2); min-height: var(--hit); font-size: var(--t-14); color: var(--ink2); cursor: pointer; }
+.count .count-start-carry input { width: 18px; height: 18px; accent-color: var(--ink); }
+.count .count-start > button { justify-self: start; }
+.count .count-carry { grid-template-columns: 1fr auto; align-items: center; }
+.count .count-carry p { margin: 0; font-size: var(--t-14); color: var(--ink2); }
+@container shell (width < 480px) {
+  .count .count-carry { grid-template-columns: minmax(0, 1fr); }
+  .count .count-carry > button { justify-self: stretch; }
+}
+
+/* ---------- controls and rows ---------- */
+.count .count-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
+/* at 360 the two switches keep one row (round 5 critique): their segments take a tighter inset, so "Committee Floor" and
+   "All Yours" sit side by side and neither is stranded on a line of its own */
+@container shell (width < 380px) {
+  .count .count-controls { flex-wrap: nowrap; }
+  .count .count-controls > .sg-seg { flex: 0 1 auto; min-width: 0; }
+  .count .count-controls > .sg-seg > button { min-width: 0; padding: 0 var(--s-2); }
+}
+.count .count-list { display: grid; gap: var(--s-4); min-width: 0; }
+.count .count-group-h { display: flex; align-items: baseline; gap: var(--s-2); margin: 0 0 var(--s-2); font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); }
+.count .count-group-n { font-weight: var(--w-regular); color: var(--ink3); font-variant-numeric: tabular-nums; }
+.count .count-group[data-group="maybe"] .count-group-h > span:first-child { color: var(--yea-ink); }
+/* the rows sit on the kit's raised list (.sg-list): it draws the surface and the hairlines, the row keeps its inset */
+.count .count-row { display: flex; align-items: center; gap: var(--s-2); padding-inline: var(--s-3) var(--s-4); }
+.count .count-row.is-open { background: var(--hover); }
+.count .count-row.is-landed { animation: count-land var(--dur-pulse) var(--ease-out) both; }
+/* rule 65 (round 6): a row that changes on the landing washes in the calm hover tone; brass is only the result's */
+@keyframes count-land { from { background: var(--hover); } to { background: transparent; } }
+.count .count-row-main {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) 0 var(--s-2) var(--s-1);
+  border: 0; background: none; color: inherit; text-align: left; cursor: pointer;
+}
+/* the details button lies under the row's text and takes every tap off the name; the name is the profile link above it,
+   24 px tall on a desk and 44 px on a phone by padding given back as negative margin, so the row keeps its height */
+.count .count-row-main { position: relative; }
+.count .count-row-open { position: absolute; inset: 0; z-index: 0; margin: 0; padding: 0; border: 0; border-radius: var(--r-chip); background: none; cursor: pointer; }
+.count .count-row-open:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.count .cnt-name-a { position: relative; z-index: 1; justify-self: start; max-width: 100%; color: var(--ink); text-decoration: none; box-sizing: border-box; min-height: 24px; padding-block: calc((24px - 1lh) / 2); margin-block: calc((1lh - 24px) / 2); }
+.count .cnt-name-a:hover, .count .cnt-name-a:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.count .count-face { flex: none; }
+.count .count-row.is-vacant .count-face { width: var(--portrait-sm); aspect-ratio: 1; border-radius: var(--r-portrait); box-shadow: inset 0 0 0 1px var(--rule-strong); opacity: .6; }
+.count .count-row-txt { display: grid; gap: 2px; min-width: 0; }
+.count .count-row-name { font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.count .count-row.is-vacant .count-row-name { font-weight: var(--w-regular); color: var(--ink3); }
+.count .count-row-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-1h); font-size: var(--t-13); color: var(--ink3); }
+.count .count-row-moved { display: block; padding-top: 2px; }
+.count .count-row-team { display: flex; align-items: center; gap: 0 var(--s-2); font-size: var(--t-13); color: var(--ink3); min-width: 0; }
+.count .count-row-who { display: inline-flex; align-items: center; gap: var(--s-1); white-space: nowrap; min-width: 0; }
+/* rule 58 (OWN-O27): each role and its stamp stay whole; the dot sits in the gap and the row clips it when the stamp wraps */
+.count .count-row-team { flex-wrap: wrap; row-gap: 0; overflow: hidden; }
+.count .count-row-at { position: relative; white-space: nowrap; }
+.count .count-row-at::before { content: "\00b7"; position: absolute; right: 100%; width: var(--s-2); text-align: center; }
+.count .count-mark {
+  flex: none; min-width: 92px; min-height: var(--hit); padding: 0 var(--s-3); border-radius: var(--r-row);
+  transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-spring);
+  border: 1px solid var(--rule-strong); background: var(--raised); color: var(--ink2); font-size: var(--t-14); font-weight: var(--w-semi); text-align: center; cursor: pointer;
+}
+.count .count-mark[data-pos="yes"] { border: 1px solid color-mix(in oklab, var(--yea) 45%, transparent); background: color-mix(in oklab, var(--yea) 14%, transparent); color: var(--yea-ink); }
+.count .count-mark[data-pos="maybe"] { border: 1px solid color-mix(in oklab, var(--yea) 24%, transparent); background: color-mix(in oklab, var(--yea) 6%, transparent); color: var(--yea-ink); }
+.count .count-mark[data-pos="no"] { border: 1px solid color-mix(in oklab, var(--nay) 55%, transparent); background: transparent; color: var(--nay-ink); }
+.count .count-mark:active { transform: scale(var(--press-btn)); }
+@media (hover: hover) {
+  .count .count-row-main:hover .count-row-name { text-decoration: underline; text-underline-offset: 3px; }
+  .count .count-mark:hover { background: var(--hover); }
+  .count .count-mark[data-pos="yes"]:hover { background: color-mix(in oklab, var(--yea) 20%, transparent); }
+  .count .count-mark[data-pos="maybe"]:hover { background: color-mix(in oklab, var(--yea) 11%, transparent); }
+  .count .count-mark[data-pos="no"]:hover { background: color-mix(in oklab, var(--nay) 8%, transparent); }
+}
+
+/* ---------- detail ---------- */
+.count.count-detail { display: grid; gap: var(--s-4); min-width: 0; }
+.count.count-detail.is-sheet { padding: var(--s-2) var(--s-3) var(--s-6); }
+.count .count-d-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
+.count .count-d-bar-t { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink3); }
+.count .count-d-head { display: flex; align-items: center; gap: var(--s-3); }
+.count .count-d-who { display: grid; gap: 2px; min-width: 0; }
+.count .count-d-name { margin: 0; font-size: var(--t-22); line-height: var(--lh-head); font-weight: var(--w-semi); color: var(--ink); }
+.count .count-d-seat { margin: 0; font-size: var(--t-14); color: var(--ink2); }
+.count .count-d-link { display: inline-flex; align-items: center; gap: 2px; min-height: 32px; font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); text-decoration: none; }
+.count .count-d-link svg { width: var(--icon-xs); height: var(--icon-xs); }
+.count .count-d-sec { display: grid; gap: var(--s-2); padding-top: var(--s-3); border-top: var(--line) solid var(--rule); }
+.count .count-d-h { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
+.count .count-d-t { margin: 0; font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink); }
+.count .count-d-team .count-d-h { justify-content: flex-start; }
+.count .count-d-rec { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1h); font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2); }
+.count .count-d-rec li.is-moved { color: var(--ink); }
+.count .count-d-cells { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: var(--s-2); }
+/* no boxes inside the dialog: the two marks sit side by side on a hairline */
+.count .count-d-cell { display: grid; gap: 2px; padding: 0 0 0 var(--s-3); border-left: var(--line) solid var(--rule); }
+.count .count-d-k { margin: var(--s-1) 0 0; font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink3); }
+.count .count-d-cell .count-d-k { margin: 0; }
+.count .count-d-pos { font-size: var(--t-17); font-weight: var(--w-semi); color: var(--ink); }
+.count .count-d-pos[data-pos="yes"] { color: var(--yea-ink); }
+.count .count-d-pos[data-pos="no"] { color: var(--nay-ink); }
+.count .count-d-pos[data-pos="maybe"] { color: var(--yea-ink); }
+.count .count-d-pos[data-pos="none"] { color: var(--ink3); font-weight: var(--w-regular); }
+/* the holder's name and the time stay whole, each on its own line in the cell (OWN-E32) */
+.count .count-d-by { font-size: var(--t-13); color: var(--ink3); text-wrap: balance; }
+.count .count-d-at { font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* rule 66 (round 6): who set this tab's mark, under the picker that shows it */
+.count .count-d-pickby { margin: var(--s-1h) 0 0; }
+.count .count-log-i time { white-space: nowrap; }
+.count .count-pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-1h); }
+.count .count-pick button {
+  min-height: var(--hit); border-radius: var(--r-btn); border: 1px solid var(--rule-strong); background: transparent;
+  color: var(--ink); font-size: var(--t-15); font-weight: var(--w-semi); text-align: center; padding: 0 var(--s-2); cursor: pointer;
+}
+.count .count-pick button[aria-pressed="true"][data-pos="yes"] { border-color: color-mix(in oklab, var(--yea) 45%, transparent); background: color-mix(in oklab, var(--yea) 14%, transparent); color: var(--yea-ink); }
+.count .count-pick button[aria-pressed="true"][data-pos="maybe"] { border-color: color-mix(in oklab, var(--yea) 24%, transparent); background: color-mix(in oklab, var(--yea) 6%, transparent); color: var(--yea-ink); }
+.count .count-pick button[aria-pressed="true"][data-pos="no"] { border-color: color-mix(in oklab, var(--nay) 55%, transparent); color: var(--nay-ink); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--nay) 55%, transparent); }
+.count .count-d-hist { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1h); font-size: var(--t-13); color: var(--ink2); }
+.count .count-d-hist li { display: grid; gap: 1px; padding-left: var(--s-2); border-left: 2px solid var(--rule-strong); }
+.count .count-h-pos { font-weight: var(--w-semi); color: var(--ink); }
+.count .count-mates { display: flex; flex-wrap: wrap; gap: var(--s-1h); }
+.count .count-mate {
+  display: inline-flex; align-items: center; gap: var(--s-1h); min-height: var(--hit); padding: 0 var(--s-3) 0 var(--s-1h);
+  border-radius: var(--r-row); border: 1px solid var(--rule-strong); background: transparent; color: var(--ink); font-size: var(--t-14); cursor: pointer;
+}
+/* rule 29: selection is ink, never brass (OWN-E21) */
+.count .count-mate[aria-pressed="true"] { border-color: var(--ink); background: var(--raised2); box-shadow: inset 0 0 0 1px var(--ink); }
+.count .count-notes { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
+.count .count-note { padding: var(--s-2) 0 0; border-top: var(--line) solid var(--rule); }
+.count .count-note:first-child { padding-top: 0; border-top: 0; }
+.count .count-note-t { margin: 0; font-size: var(--t-14); line-height: var(--lh-body); color: var(--ink); }
+.count .count-note-by { display: flex; align-items: center; gap: var(--s-1h); margin: var(--s-1) 0 0; font-size: var(--t-13); color: var(--ink3); }
+.count .count-note-del { margin-left: auto; min-height: 32px; border: 0; background: none; color: var(--ink3); font-size: var(--t-13); text-decoration: underline; cursor: pointer; }
+.count .count-note-form { display: grid; gap: var(--s-1h); }
+.count .count-note-form textarea {
+  width: 100%; box-sizing: border-box; resize: vertical; padding: var(--s-2) var(--s-3); border-radius: var(--r-small);
+  border: 1px solid var(--rule-strong); background: var(--ground); color: var(--ink); font: inherit; font-size: var(--t-15);
+}
+.count .count-note-form > button { justify-self: end; }
+
+/* ---------- team side ---------- */
+/* rail rule: 16 between cards; the rail title stays close to its first card */
+.count.count-side { display: grid; gap: var(--s-4); min-width: 0; }
+.count .count-side-h + * { margin-top: calc(var(--s-3) - var(--s-4)); }
+/* the rail cards: the raised surface with its hairline, key and value rows (sg-prop-list) inside, as Bill and Feedback read */
+.count .count-card { min-width: 0; padding: var(--s-3) var(--s-4) var(--s-2); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); }
+.count .count-card-h { margin: 0 0 var(--s-1); font-size: var(--t-14); font-weight: var(--w-semi); line-height: var(--lh-snug); color: var(--ink); }
+.count .count-prop--num { grid-template-columns: minmax(0, 1fr) auto; }
+.count .count-prop--num > :last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.count .count-team-i { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-2h); padding-block: var(--s-2h); }
+.count .count-team-i .count-team-r { font-variant-numeric: tabular-nums; }
+.count .count-side-h { display: flex; align-items: center; gap: var(--s-2); }
+.count .count-side-t { margin: 0; font-size: var(--t-17); font-weight: var(--w-semi); color: var(--ink); }
+.count .count-log { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-4); }
+.count .count-log-i { display: grid; gap: 1px; font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2); text-wrap: pretty; }
+.count .count-log-i time { font-size: var(--t-13); color: var(--ink3); }
+.count .count-team-l { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-4); }
+.count .count-team-l li { display: grid; grid-template-columns: auto 1fr; column-gap: var(--s-2); align-items: center; }
+.count .count-team-l li > :first-child { grid-row: span 2; }
+.count .count-team-n { font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); }
+/* rule 67 (round 6): the viewer is marked by the You chip used on Team, never "(you)" */
+.count .count-you { display: inline-block; margin-left: var(--s-2); padding: var(--s-0) var(--s-1h); border-radius: calc(var(--r-chip) - 3px); background: var(--hover); font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); white-space: nowrap; vertical-align: 1px; }
+.count .count-team-r { font-size: var(--t-13); color: var(--ink3); }
+.count .count-team-l .count-team-r { grid-column: 2; }
+.count .count-none { margin: 0; font-size: var(--t-14); color: var(--ink3); }
+.count .count-inline { margin-top: var(--s-3); }
+
+/* ---------- menu and votes needed ---------- */
+.count.count-menu { display: grid; min-width: 210px; padding: var(--s-1); }
+.count.count-menu button {
+  display: flex; align-items: center; gap: var(--s-2); min-height: var(--hit); padding: 0 var(--s-3); border: 0;
+  border-radius: var(--r-small); background: transparent; color: var(--ink); font-size: var(--t-15); text-align: left; cursor: pointer;
+}
+.count.count-menu svg { width: var(--icon-sm); height: var(--icon-sm); color: var(--ink2); }
+@media (hover: hover) { .count.count-menu button:hover { background: var(--hover); } }
+.count.count-rule { display: grid; gap: var(--s-3); padding: var(--s-1) var(--s-3) var(--s-4); }
+.count .count-rule-now { margin: 0; font-size: var(--t-19); font-weight: var(--w-semi); color: var(--ink); font-variant-numeric: tabular-nums; }
+.count .count-rule-cite { margin: 0; font-size: var(--t-13); color: var(--ink3); }
+.count.count-rule > button { justify-self: start; }
+/* each rule keeps its whole word in its segment at 360 ("Three-fourths", OWN-E35): the segments share the row by content */
+/* rule 58: each option sizes from its own word and never breaks it ("Three-fourths" broke at its hyphen in an equal third) */
+.count .count-rule-opts { display: flex; gap: 2px; padding: 2px; background: var(--pressed); border-radius: var(--r-chip); }
+.count .count-rule-opt { flex: 1 1 auto; white-space: nowrap; min-height: 28px; padding-inline: var(--s-1); border: 0; border-radius: calc(var(--r-chip) - 2px); background: none; color: var(--ink2); font-size: var(--t-13); font-weight: var(--w-semi); cursor: pointer; }
+.count .count-rule-opt:hover { color: var(--ink); }
+.count .count-rule-opt[aria-pressed="true"] { background: var(--raised); color: var(--ink); box-shadow: var(--shadow-object); }
+/* W44C: dark: the chosen rule is raised lighter than its track, as every .sg-seg is; on --raised it read darker than the
+   --pressed track, so Majority looked unselected beside the Floor and All segments below it */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .count .count-rule-opt[aria-pressed="true"] { background: color-mix(in oklab, var(--ink) 24%, var(--raised)); box-shadow: var(--shadow-object), inset 0 1px 0 color-mix(in oklab, var(--ink) 14%, transparent); }
+}
+[data-theme="dark"] .count .count-rule-opt[aria-pressed="true"] { background: color-mix(in oklab, var(--ink) 24%, var(--raised)); box-shadow: var(--shadow-object), inset 0 1px 0 color-mix(in oklab, var(--ink) 14%, transparent); }
+/* W34B: the sheet and the popover mount the box as .count.count-rule with no .count above it, so both forms take the reset
+   and Sources starts on the rows' left edge */
+:is(.count.count-rule, .count .count-rule) > [data-act="sources"] { padding-inline-start: 0; }
+@media (max-width: 720px) { .count .count-rule-opt { min-height: var(--hit); } }
+.count .count-rule-opt:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: 2px; }
+
+/* ---------- wide ---------- */
+@container shell (min-width: 1024px) {
+  .count .count-inline { display: none; }
+  .count .count-n { font-size: var(--t-64); }
+  .count .count-tally { padding: var(--s-5); }
+  .count .count-tally .count-strip-z { --lamp-w: var(--lamp-w-lg); }
+  .count .count-row-main { padding-block: var(--s-2h); }
+}
+
+/* ---------- round 1: the page opens on slate (head, the 35-lamp arc, the team's line), no card inside it ---------- */
+.count .count-band { display: grid; gap: var(--s-4); min-width: 0; padding: var(--s-5) var(--s-4); border-radius: var(--r-hero); box-shadow: var(--shadow-field-card); }
+.count .count-band .count-tally { padding: 0; border-radius: 0; box-shadow: none; background: none; }
+.count .count-arc { justify-self: center; width: 100%; max-width: 420px; }
+.count .count-legend-k { font-weight: var(--w-semi); color: var(--on-field); }
+.count .count-exp b { font-weight: var(--w-semi); color: var(--on-field); }
+@container shell (width >= 1024px) { .count .count-band { padding: var(--s-5); } }
+/* round 1: the roll call after the vote is the shared object (SG.ui.rollCall), centred like the team arc */
+.count .count-rc-wrap { justify-self: center; width: 100%; max-width: 420px; }
+/* rule 68 (round 6): at 360 the card fits the screen with the switches under it in view, and the "Unmarked" key keeps its
+   items on one line ("4 expected no" never alone under the fade): a tighter field inset and rhythm, a smaller arc and number */
+@container shell (width < 380px) {
+  .count .count-band { gap: var(--s-3); padding: var(--s-4) var(--s-3); }
+  .count .count-band .count-tally { gap: var(--s-2); }
+  .count .count-band .count-go { gap: var(--s-2); }
+  .count .count-band :is(.count-arc, .count-rc-wrap) { max-width: 248px; }
+  .count .count-band .count-n { font-size: var(--t-52); }
+  .count .count-band .count-seatkey { column-gap: var(--s-2); }
+}
+/* rule 68 (round 6, wave 2): at 390 the switches under the card rest above the tab bar's fade (they sat at about y 720,
+   inside it): the card keeps its parts and takes a tighter rhythm and a slightly smaller arc */
+@container shell (380px <= width < 420px) {
+  .count .count-band { gap: var(--s-3); padding: var(--s-4); }
+  .count .count-band :is(.count-arc, .count-rc-wrap) { max-width: 300px; }
+}
+/* Instrument Sans draws a narrow space at semibold and display stretch (kit-ui word-spacing request) */
+.count :is(.count-n, .count-need, .count-res, .count-strip-l, .count-start-t, .count-group-h, .count-row-name, .count-d-name, .count-d-t, .count-d-k, .count-d-pos, .count-d-link, .count-d-bar-t, .count-side-t, .count-team-n, .count-rule-now, .count-legend-k, .count-exp, .count-moved, .count-h-pos) { word-spacing: normal; }
+/* rule 52: a key item ("● 4 expected no") never breaks between its swatch and its words */
+.count .count-seatkey > span { white-space: nowrap; }
+
+/* ---------- compact card (Tal, Nov 6): the number, how short and the seats, side by side, in about half the height ---------- */
+.count .count-band { gap: var(--s-2); padding: var(--s-4); }
+/* the floor and committee tallies: the seats on the left, the number and how short beside them, the key and the arc's
+   line under both. The roll call box steps aside (display: contents) so its arc and its line take their own cells */
+.count .count-band .count-tally:is([data-tally="floor"], [data-tally="committee"]) {
+  display: grid; grid-template-columns: minmax(0, 136px) minmax(0, 1fr); align-items: center; column-gap: var(--s-4); row-gap: var(--s-2);
+  grid-template-areas: "res res" "arc top" "line line" "key key";
+}
+.count .count-tally:is([data-tally="floor"], [data-tally="committee"]) > .count-arc,
+.count .count-tally:is([data-tally="floor"], [data-tally="committee"]) > .count-arc > .sg-rc { display: contents; }
+.count .count-tally:is([data-tally="floor"], [data-tally="committee"]) > .count-res { grid-area: res; }
+.count .count-tally:is([data-tally="floor"], [data-tally="committee"]) .sg-rc-arc,
+.count .count-tally:is([data-tally="floor"], [data-tally="committee"]) > .count-arc > :not(.sg-rc) { grid-area: arc; width: 100%; min-width: 0; }
+.count .count-tally:is([data-tally="floor"], [data-tally="committee"]) :is(.sg-rc-line, .sg-rc-lines, .count-exp) { grid-area: line; }
+.count .count-tally:is([data-tally="floor"], [data-tally="committee"]) > .count-top { grid-area: top; flex-direction: column; align-items: flex-start; justify-content: center; gap: var(--s-1); }
+.count .count-tally:is([data-tally="floor"], [data-tally="committee"]) > .count-legend { grid-area: key; gap: var(--s-1); }
+.count .count-tally:is([data-tally="floor"], [data-tally="committee"]) .count-state { justify-items: start; text-align: left; }
+.count .count-tally:is([data-tally="floor"], [data-tally="committee"]) .count-state b { font-size: var(--t-15); }
+.count .count-band .count-n { font-size: var(--t-52); }
+.count .count-band .count-big { flex-direction: column; align-items: flex-start; gap: 0; }
+.count .count-band .count-of { font-size: var(--t-15); font-weight: var(--w-semi); color: var(--on-field); }
+.count .count-band .count-res { font-size: var(--t-13); }
+/* the roll call after the vote and a count not started yet keep one column, on a smaller arc */
+.count .count-band :is(.count-rc-wrap, .is-new .count-arc) { max-width: 260px; }
+/* W34B: the voted roll call keeps its tallies on a phone; it takes the desktop arc (up to the card's width at 360) so
+   "27 yes" and "6 no" clear the inner row of seats */
+.count .count-band .is-result .count-rc-wrap { max-width: 320px; }
+@container shell (width < 380px) {
+  .count .count-band .count-tally:is([data-tally="floor"], [data-tally="committee"]) { grid-template-columns: minmax(0, 120px) minmax(0, 1fr); column-gap: var(--s-3); }
+  .count .count-band .count-n { font-size: var(--t-40); }
+}
+@container shell (min-width: 1024px) {
+  .count .count-band { padding: var(--s-5); }
+  .count .count-band .count-n { font-size: var(--t-60); }
+  .count .count-band .count-tally:is([data-tally="floor"], [data-tally="committee"]) {
+    grid-template-columns: minmax(0, 232px) minmax(0, 1fr); column-gap: var(--s-5);
+    grid-template-areas: "res res" "arc top" "arc key" "line key";
+  }
+  .count .count-tally:is([data-tally="floor"], [data-tally="committee"]) > .count-legend { align-self: start; }
+  .count .count-tally:is([data-tally="floor"], [data-tally="committee"]) :is(.sg-rc-line, .sg-rc-lines, .count-exp) { align-self: start; }
+  .count .count-band :is(.count-rc-wrap, .is-new .count-arc) { max-width: 320px; }
+}
+
+/* ---------- the section bar: Members and Notes, sticky under the header ---------- */
+.count .count-jump-wrap {
+  position: sticky; top: calc(var(--phead-h) + var(--safe-t)); z-index: var(--z-raise);
+  margin-block: calc(-1 * var(--s-2)); background: var(--ground);
+}
+@container shell (min-width: 1024px) { .count .count-jump-wrap { top: 0; } }
+.count .count-jump { display: flex; align-items: center; gap: var(--s-1); border-bottom: var(--line) solid var(--rule); }
+.count .count-jump-b {
+  display: inline-flex; align-items: center; gap: var(--s-1h); min-height: var(--hit); padding: 0 var(--s-3); border: 0; background: none;
+  color: var(--ink3); font-size: var(--t-15); font-weight: var(--w-semi); cursor: pointer; box-shadow: inset 0 -2px 0 transparent;
+}
+.count .count-jump-b:first-child { padding-left: var(--s-1); }
+.count .count-jump-b[aria-current="true"] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
+.count .count-jump-n { font-weight: var(--w-regular); color: var(--ink3); font-variant-numeric: tabular-nums; }
+.count .count-jump-top {
+  display: inline-flex; align-items: center; justify-content: center; width: var(--hit); height: var(--hit); border: 0; border-radius: var(--r-pill);
+  background: none; color: var(--ink3); cursor: pointer;
+}
+.count .count-jump-top svg { width: var(--icon-sm); height: var(--icon-sm); }
+@media (hover: hover) { .count :is(.count-jump-b, .count-jump-top):hover { color: var(--ink); } }
+/* Seed from companion vote: on the section bar, right-aligned beside the back-to-top arrow */
+.count .count-jump .count-seed { flex: none; height: 34px; padding: 0 var(--s-3); font-size: var(--t-14); }
+@container shell (width < 720px) {
+  .count .count-jump .count-seed { height: var(--hit); }
+  .count .count-seed-x { display: none; }
+}
+.count [data-count-sec] { scroll-margin-top: calc(var(--hit) + var(--s-3)); }
+
+/* ---------- the viewer's note on a row, and the page's Notes section ---------- */
+.count .count-row-note { display: flex; align-items: baseline; gap: var(--s-1h); min-width: 0; font-size: var(--t-13); color: var(--ink2); }
+.count .count-row-note-k { flex: none; font-weight: var(--w-semi); color: var(--ink); }
+.count .count-row-note-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.count .count-notes-sec { display: grid; padding-top: var(--s-3); min-width: 0; }
+/* the page's notes sit on the kit's raised list (.sg-list), which draws the hairlines */
+.count .count-notes--page { gap: 0; }
+.count .count-notes--page .count-note { display: grid; gap: var(--s-1); padding: var(--s-3) var(--s-4); border-top: 0; }
+.count .count-note-on {
+  justify-self: start; display: inline-flex; align-items: center; gap: var(--s-1h); min-height: 32px; padding: 0; border: 0; background: none;
+  color: var(--ink); font-size: var(--t-14); font-weight: var(--w-semi); text-align: left; cursor: pointer;
+}
+.count .count-note-on svg { width: var(--icon-xs); height: var(--icon-xs); color: var(--ink3); }
+.count .count-note-on.is-bill { min-height: 0; color: var(--ink3); font-size: var(--t-13); cursor: default; }
+.count .count-note-face { width: 24px; height: 24px; aspect-ratio: 1; border-radius: var(--r-small); object-fit: cover; }
+@media (hover: hover) { .count button.count-note-on:hover > span { text-decoration: underline; text-underline-offset: 3px; } }
+.count .count-note-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
+
+/* ---------- redesign B: the seat strip on the ground, list blocks with tabs in the heading, inline marks, the rail ---------- */
+.count .count-band-plain { padding: 0; background: none; }
+.count .count-sum { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-2) 0 var(--s-3); }
+.count .count-sum-live { margin: 0; font-size: var(--t-13); }
+.count .count-sum-h { margin: 0; font-size: var(--t-17); color: var(--ink2); line-height: var(--lh-snug); }
+.count .count-sum-h > .count-n { font-size: var(--t-22); color: var(--ink); font-weight: var(--w-semi); letter-spacing: var(--track-tight); }
+.count .count-strip { display: flex; gap: 3px; flex-wrap: wrap; padding: var(--s-1) 0; }
+.count .count-strip-c { position: relative; flex: 1 1 0; min-width: 6px; max-width: 18px; height: 14px; border-radius: 2px; box-sizing: border-box; }
+.count .count-strip.is-wide { gap: 1px; flex-wrap: nowrap; }
+.count .count-strip.is-wide .count-strip-c { min-width: 1px; border-width: 1px; border-radius: 1px; }
+.count .count-strip-c.is-yes { background: var(--yea); }
+.count .count-strip-c.is-maybe { background: var(--calm-bar); }
+.count .count-strip-c.is-no { background: var(--nay); }
+.count .count-strip-c.is-open { border: 1.5px solid var(--rule-strong); }
+.count .count-strip-c.exp-yes { border-color: var(--yea-edge); }
+.count .count-strip-c.exp-no { border-color: var(--nay-edge); }
+.count .count-strip-c[data-need]::after { content: ""; position: absolute; right: -3px; top: -4px; bottom: -4px; width: 2px; background: var(--ink); }
+.count .count-sum-leg { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); margin: 0; font-size: var(--t-13); color: var(--ink2); font-variant-numeric: tabular-nums; }
+.count .count-sum-leg b { color: var(--ink); font-weight: var(--w-semi); }
+.count .count-sum-rows { list-style: none; margin: var(--s-2) 0 0; padding: 0; border-top: var(--line) solid var(--rule); }
+.count .count-sum-r { display: flex; gap: var(--s-3); align-items: baseline; padding: var(--s-2) 0; border-bottom: var(--line) solid var(--rule); font-size: var(--t-14); color: var(--ink2); line-height: var(--lh-snug); }
+.count .count-sum-r b { color: var(--ink); font-weight: var(--w-semi); }
+.count .count-sum-dot { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 1px; background: var(--ink); transform: translateY(-1px); }
+.count .count-sum-r[data-k="yes"] .count-sum-dot { background: var(--yea); }
+.count .count-sum-r[data-k="no"] .count-sum-dot { background: var(--nay); }
+.count .count-sum-r[data-k="maybe"] .count-sum-dot { background: var(--calm-bar); }
+.count .count-sum-r[data-k="held"] .count-sum-dot { background: var(--ink3); }
+.count .count-blk { display: flex; flex-direction: column; gap: var(--s-3); margin-top: var(--s-5); }
+.count .count-blk-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-3); }
+.count .count-blk-t { display: flex; align-items: baseline; gap: var(--s-2); margin: 0; font-size: var(--t-22); font-weight: var(--w-semi); letter-spacing: var(--track-tight); color: var(--ink); }
+.count .count-blk-n { font-size: var(--t-15); font-weight: var(--w-regular); color: var(--ink3); font-variant-numeric: tabular-nums; }
+.count .count-blk-h .count-controls { gap: var(--s-2); justify-content: flex-end; }
+.count .count-row-acts { display: inline-flex; align-items: center; gap: var(--s-2); flex: 0 0 auto; }
+.count .count-row-acts > .count-mark { display: none; }
+.count .count-row-hold { display: inline-flex; }
+.count .count-row-seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--r-chip); background: var(--pressed); }
+.count .count-row-seg > button { appearance: none; border: 0; background: none; font: inherit; font-size: var(--t-13); color: var(--ink2); min-width: 52px; height: 28px; padding: 0 var(--s-2); border-radius: calc(var(--r-chip) - 2px); cursor: pointer; }
+.count .count-row-seg > button:hover { background: var(--hover); color: var(--ink); }
+.count .count-row-seg > button[aria-pressed="true"][data-pos="yes"] { background: var(--yea-press); color: var(--ink); font-weight: var(--w-semi); }
+.count .count-row-seg > button[aria-pressed="true"][data-pos="no"] { background: var(--nay-press); color: var(--ink); font-weight: var(--w-semi); }
+.count .count-row-seg > button[aria-pressed="true"][data-pos="maybe"] { background: var(--hover); color: var(--ink); font-weight: var(--w-semi); }
+.count .count-all { appearance: none; border: 0; background: none; font: inherit; font-size: var(--t-13); color: var(--ink2); padding: var(--s-2) var(--s-3); text-align: left; cursor: pointer; }
+.count .count-all:hover { color: var(--ink); text-decoration: underline; }
+.count .count-need-big { margin: 0 0 var(--s-2); font-size: var(--t-13); color: var(--ink2); }
+.count .count-need-big > b { font-size: var(--t-22); color: var(--ink); font-weight: var(--w-semi); margin-right: var(--s-1); }
+.count .count-hist { margin-top: var(--s-1); padding-top: var(--s-1); box-shadow: inset 0 var(--line) 0 var(--rule); font-size: var(--t-13); }
+.count .count-hist > summary { cursor: pointer; color: var(--ink2); list-style: revert; }
+@media (max-width: 720px) {
+  .count .count-row { gap: var(--s-1); padding-inline: var(--s-2); }
+  .count .count-row-main { gap: var(--s-2); padding: var(--s-2) 0; min-height: var(--hit); }
+  .count .count-row-name { white-space: normal; line-height: var(--lh-snug); }
+  .count .cnt-name-a { min-height: var(--hit); padding-block: calc((var(--hit) - 1lh) / 2); margin-block: calc((1lh - var(--hit)) / 2); }
+  /* the 44px hit box reaches past the first row's top, where the raised list clips: the focus ring hugs the name */
+  .count .cnt-name-a:focus-visible { outline: none; overflow: visible; }
+  .count .cnt-name-a:focus-visible::after {
+    content: ""; position: absolute; inset: calc((var(--hit) - 1lh) / 2 - var(--s-1)) calc(-1 * var(--s-1));
+    border-radius: var(--r-small); outline: var(--line-strong) solid var(--focus); pointer-events: none;
+  }
+  .count .count-row-meta { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .count .count-row-team { display: none; }
+  .count .count-row-acts { gap: var(--s-1); }
+  .count .count-row-seg > button { min-width: var(--hit); height: var(--hit); padding: 0 var(--s-1); }
+  .count .count-controls .sg-seg { height: auto; }
+  .count .count-controls .sg-seg > button { min-height: calc(var(--hit) - 4px); }
+  .count .count-blk-h .count-controls { width: 100%; justify-content: space-between; }
+  /* W18A: a phone row reads the whole name. Names keep their words together (no break inside "Stephanie Flowers"), so beside
+     the holder and Yes, Maybe, No they clipped at 360 and 390. The name takes the row's full width on the first line; the
+     district and the marks share the second. The details block keeps its box across the row (the button under it still
+     opens the member), its columns shared with the row's so the second line stops where the marks begin */
+  .count .count-row:not(.is-vacant) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--s-1); }
+  .count .count-row:not(.is-vacant) > .count-row-main {
+    grid-column: 1 / -1; grid-row: 1; display: grid; grid-template-columns: subgrid; align-items: center;
+    grid-template-rows: auto calc(var(--hit) + 2 * var(--s-0)); row-gap: var(--s-1); column-gap: var(--s-2);
+  }
+  .count .count-row:not(.is-vacant) .count-row-txt { display: contents; }
+  .count .count-row:not(.is-vacant) .count-face { grid-column: 1; grid-row: 1 / span 2; align-self: start; }
+  .count .count-row:not(.is-vacant) .count-row-name { grid-column: 2 / -1; grid-row: 1; }
+  .count .count-row:not(.is-vacant) .count-row-txt > :not(.count-row-name) { grid-column: 2; min-width: 0; }
+  .count .count-row:not(.is-vacant) > .count-row-acts {
+    position: relative; z-index: 1; grid-column: 3; grid-row: 1; align-self: start;
+    margin-top: calc(var(--s-2) + var(--t-15) * var(--lh-snug) + var(--s-1));
+    pointer-events: none;
+  }
+  /* only the marks take a tap; the holder's initials and the gaps open the member like the rest of the row */
+  .count .count-row:not(.is-vacant) > .count-row-acts :is(button, a) { pointer-events: auto; }
+}
+.count .count-band.count-band-plain { box-shadow: none; border: 0; border-radius: 0; margin-inline: 0; }
+.count .count-need-p .count-rule { padding: 0; }
+.count .count-need-p .count-rule { gap: var(--s-2h); padding-block: var(--s-1) var(--s-1); }
+.count .count-need-p .count-rule-now { font-size: var(--t-17); letter-spacing: var(--track-tight); line-height: var(--lh-snug); }
+.count .count-need-p .count-rule-props { margin-top: calc(-1 * var(--s-1)); }
+.count .count-need-p .count-rule > [data-act="sources"] { margin-top: calc(-1 * var(--s-2)); }
+
+/* ---------- the roll call card (W32): after the vote the arc sits on the raised surface with its hairline, the same card as the
+   rail and the member list, in light and dark. The field's text tokens map to the page's ink inside it, so the result line,
+   the team's key and the moved line read at 4.5:1 or better on the raised surface; the check takes the result's brass text ---------- */
+.count .count-band.count-band-card {
+  gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object);
+  --on-field: var(--ink); --on-field-2: var(--ink2);
+  --brass-on-field: var(--brass-text); /* brass: result */
+}
+.count .count-band-card .count-res { padding-bottom: var(--s-2h); box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule); }
+.count .count-band-card .count-res time { color: var(--ink3); }
+
+/* ---------- member list (W32): each group head carries a 6px dot in its vote's colour ---------- */
+.count .count-group-h { align-items: center; }
+.count .count-group-h::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: var(--r-round); background: var(--ink3); }
+.count .count-group:is([data-group="yes"], [data-group="none-yes"], [data-group="v-yes"]) .count-group-h::before { background: var(--yea); }
+.count .count-group:is([data-group="no"], [data-group="none-no"], [data-group="v-no"]) .count-group-h::before { background: var(--nay); }
+.count .count-group:is([data-group="maybe"]) .count-group-h::before { background: var(--calm-bar); }
+
+/* ---------- toolbar (W32): the Committee and Floor tabs and the All, Yours and Maybes filter on the second surface, the chosen
+   option raised with its hairline, as the Feedback and Bill filters read; 32 px on a desk, 44 px on a phone ---------- */
+.count .count-controls { --pressed: var(--raised2); --shadow-object: var(--edge-object); }
+
+/* ---------- target sizes (w7b): "Show history" opens at 24 px on a desk and 44 px on a phone; the box grows by padding and
+   gives it back as negative margin, so the record card keeps its height. The header's rule chip is 44 px on a phone,
+   the height its row already has from the menu button beside it ---------- */
+.count .count-hist > summary { padding-block: calc((24px - 1lh) / 2); margin-block: calc((1lh - 24px) / 2); }
+@media (max-width: 720px) {
+  .count .count-hist > summary { padding-block: calc((var(--hit) - 1lh) / 2); margin-block: calc(-1 * var(--s-2)) calc((1lh - var(--hit)) / 2); }
+  .count .count-need { min-height: var(--hit); }
+}
+
+.count-delta { padding: var(--s-3); display: flex; gap: var(--s-2); flex-wrap: wrap; }
+.count-delta h2 { width: 100%; font-size: var(--t-15); }
+.count-delta button { border: 0; background: var(--pressed); color: var(--ink); border-radius: var(--r-chip); cursor: pointer; min-height: var(--hit); padding-inline: var(--s-2); font-size: var(--t-13); }
+@media (max-width: 390px) {
+  .count .count-controls > .sg-seg > button { min-width: var(--hit); padding-inline: var(--s-1); }
+}
+@media (max-width: 390px) {
+  .sg-shell:has(.count-page, .cal-pg) .dk-head { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .count .count-note-form textarea { font-size: var(--t-16); }
+}
+@media (pointer: coarse) {
+  .count :is(.count-row-seg > button, .count-rule-opt, .count-need, .count-all, .count-mate, .count-note-del, .count-note-on, .count-controls .sg-seg > button) { min-height: var(--hit); }
+  .count .count-controls .sg-seg > button { min-width: var(--hit); }
+  .count .cnt-name-a { min-height: var(--hit); padding-block: calc((var(--hit) - 1lh) / 2); margin-block: calc((1lh - var(--hit)) / 2); }
+  .count .count-hist > summary { min-height: var(--hit); }
+}
+
+/* the personal Count home: pick a bill to open; the Arkansas rule rows under the vote picker */
+.count-open { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s-2); margin-top: var(--s-4); }
+.count-open .count-open-sel { min-width: 0; max-width: 100%; }
+.count .count-ar { margin: 0; }
+.count .count-rule-opt[data-recommended] { text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- a catalog count's committee (ui.countComPick): the chamber's standing committees in one native select ---------- */
+.count .count-com-w { min-width: 0; }
+.count .count-com-w:empty { display: none; }
+.count .count-com { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); min-width: 0; }
+.count .count-com-k { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); }
+.count .count-com-sel {
+  appearance: none; -webkit-appearance: none; flex: 0 1 auto; min-width: 0; max-width: 100%; height: 36px;
+  padding: 0 var(--s-5h) 0 var(--s-3); border: 0; border-radius: var(--r-chip); background: var(--raised); box-shadow: var(--edge-input);
+  font: inherit; font-size: var(--t-16); font-weight: var(--w-medium); color: var(--ink); cursor: pointer; text-overflow: ellipsis;
+}
+.count .count-com-sel:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.count .count-com-sel:disabled { cursor: default; opacity: .6; }
+.count .count-com-n { font-size: var(--t-13); color: var(--ink3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 720px), (pointer: coarse) {
+  .count .count-com-sel { height: var(--hit); flex: 1 1 100%; width: 100%; }
+}
+
+/* ---------- the hallway whip sheet (ui.countSheet): hidden on screen, the page's one block on paper ---------- */
+.count .count-sheet-w { display: none; }
+.count .count-sheet { display: grid; gap: var(--s-3); color: var(--ink); font-size: var(--t-13); line-height: var(--lh-snug); }
+.count .count-sheet-h { display: grid; gap: var(--s-1); padding-bottom: var(--s-2); border-bottom: var(--line-strong) solid var(--ink); }
+.count .count-sheet-t { margin: 0; font-size: var(--t-22); font-weight: var(--w-bold); }
+.count .count-sheet-sub { margin: 0; color: var(--ink2); }
+.count .count-sheet-fs, .count .count-sheet-sum, .count .count-sheet-rows { list-style: none; margin: 0; padding: 0; }
+.count .count-sheet-fs { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); }
+.count .count-sheet-k { color: var(--ink3); }
+.count .count-sheet-f > span:last-child { font-weight: var(--w-semi); font-variant-numeric: tabular-nums; }
+.count .count-sheet-sum { display: grid; gap: var(--s-1); padding: var(--s-2) 0; border-block: var(--line) solid var(--rule); }
+.count .count-sheet-s b { font-variant-numeric: tabular-nums; }
+.count .count-sheet-s[data-pos="yes"] b { color: var(--yea-ink); }
+.count .count-sheet-s[data-pos="no"] b { color: var(--nay-ink); }
+.count .count-sheet-r { display: grid; grid-template-columns: minmax(0, 1fr) auto 72px; align-items: baseline; gap: var(--s-3); padding: var(--s-1) 0; border-bottom: var(--line) solid var(--rule); }
+.count .count-sheet-nm { min-width: 0; font-weight: var(--w-medium); overflow-wrap: anywhere; }
+.count .count-sheet-d { color: var(--ink3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.count .count-sheet-m { font-weight: var(--w-semi); text-align: left; }
+.count .count-sheet-r[data-pos="yes"] .count-sheet-m { color: var(--yea-ink); }
+.count .count-sheet-r[data-pos="no"] .count-sheet-m { color: var(--nay-ink); }
+.count .count-sheet-m.is-blank { align-self: end; height: var(--s-3); border-bottom: var(--line) solid var(--ink3); }
+/* the component sheet shows it on screen */
+.count.count-kit .count-sheet.is-kit { padding: var(--s-4); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--shadow-object); }
+
+/* ---------- a count on paper: a white US Letter hallway whip sheet in both themes ----------
+   The app's ground, ink and rule tokens re-point to the report's paper palette (tokens.css, lane:reports) while a count
+   prints, as the hearing room sheet does. Everything on the page but the whip sheet stays on screen: the head's buttons,
+   the arc, the tabs and filters, the rows' Yes, Maybe, No buttons, the notes and the side. Each member row and the
+   summary stay whole across a page break. */
+@page count { size: letter portrait; margin: 0.5in 0.55in; }
+@media print {
+  html:root:has(.count-page [data-count-sheet]) {
+    color-scheme: light;
+    --ground: var(--rp-paper); --side: var(--rp-paper); --raised: var(--rp-paper); --raised2: var(--rp-paper); --panel: none;
+    --pressed: var(--rp-mat); --hover: var(--rp-mat);
+    --ink: var(--rp-ink); --ink2: var(--rp-ink2); --ink3: var(--rp-ink3); --rule: var(--rp-rule); --rule-strong: var(--rp-ink3);
+    --edge-object: inset 0 0 0 var(--line) var(--rp-rule); --shadow-object: none; --shadow-lift: none; --shadow-float: none;
+    --yea: var(--rp-law); --nay: var(--rp-died); --yea-ink: var(--rp-law); --nay-ink: var(--rp-died); --focus: var(--rp-ink);
+  }
+  body:has(.count-page [data-count-sheet]) { page: count; min-height: 0; background: var(--rp-paper); }
+  body:has(.count-page [data-count-sheet]) .sg-shell { container-type: normal; }
+  body:has(.count-page [data-count-sheet]) .sg-frame { min-height: 0; }
+  body:has(.count-page [data-count-sheet]) :is(.sg-skip, .sg-dock, .dk, .dk-pad, [class^="sg-edge-"]) { display: none !important; }
+  .count.count-page:has([data-count-sheet]) { display: block; max-width: none; padding: 0 !important; margin: 0 !important; background: var(--rp-paper); color: var(--rp-ink);
+    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .count.count-page:has([data-count-sheet]) > :not([data-count-sheet-w]) { display: none !important; }
+  .count .count-sheet-w { display: block; }
+  .count .count-sheet { width: 100%; }
+  .count .count-sheet-h, .count .count-sheet-fs { break-after: avoid; }
+  .count .count-sheet-sum, .count .count-sheet-r { break-inside: avoid; }
+}

@@ -1,0 +1,181 @@
+{
+  "date": "2026-11-23",
+  "title": "Feedback button",
+  "kind": "Feature",
+  "summary": "Tell us about a problem or an idea from any page, and point at the part you mean.",
+  "hero": "find",
+  "mock": "feedback",
+  "items": [
+    {
+      "lead": "Choose Feedback.",
+      "text": "The Feedback button sits at the top of every page, beside Search."
+    },
+    {
+      "lead": "Point at the part you mean.",
+      "text": "Move the pointer over the part of the page you want to talk about. A red outline shows what you are pointing at. Click it. The arrow keys widen or narrow the pick, Whole page skips it, and Esc cancels.",
+      "shots": [
+        "pick"
+      ]
+    },
+    {
+      "lead": "Write a note.",
+      "text": "Pick Problem, Idea or Other and say what happened. A screenshot of the page comes along with your note, and you can remove it before you send.",
+      "shots": [
+        "note"
+      ]
+    },
+    {
+      "lead": "Send it.",
+      "text": "Choose Send. You get a reference number, and the note reaches the StateGov team with the page you were on and the part you picked, so the team sees what you saw.",
+      "shots": [
+        "sent"
+      ]
+    },
+    {
+      "lead": "On a phone.",
+      "text": "Feedback is in the Menu. It opens the note right away."
+    },
+    {
+      "lead": "Past and Present moved.",
+      "text": "The Feedback button takes the spot where the Past and Present switch and the clock were. Both now sit in the panel under your name at the bottom left, and in the Menu on a phone."
+    }
+  ],
+  "shots": {
+    "find": {
+      "alt": "The Feedback button at the top of the page, beside Search, with an arrow pointing to it",
+      "width": 1280,
+      "height": 720,
+      "route": "#/today",
+      "steps": [
+        {
+          "waitFor": ".sg-top [data-act=app-feedback]"
+        }
+      ],
+      "callout": {
+        "sel": ".sg-top [data-act=app-feedback]",
+        "side": "below",
+        "len": 90
+      },
+      "clip": [
+        ".sg-top",
+        ".cl-callout-box"
+      ],
+      "pad": [
+        0,
+        0,
+        24,
+        0
+      ]
+    },
+    "pick": {
+      "alt": "Pointing at the Latest on video bar: a red outline around it, and Point at something, Whole page and Cancel at the bottom",
+      "width": 1280,
+      "height": 500,
+      "route": "#/today",
+      "steps": [
+        {
+          "waitFor": ".sg-top [data-act=app-feedback]"
+        },
+        {
+          "click": "main button:has-text('Hide')"
+        },
+        {
+          "click": ".sg-top [data-act=app-feedback]"
+        },
+        {
+          "hover": ".td-strip"
+        }
+      ],
+      "cursor": ".td-strip",
+      "clip": [
+        ".sg-top",
+        ".td-strip",
+        ".fbx-bar",
+        ".cl-callout-box"
+      ],
+      "pad": [
+        0,
+        0,
+        12,
+        0
+      ]
+    },
+    "note": {
+      "alt": "The Feedback note with the page screenshot, what was picked, Problem, Idea or Other, and the note",
+      "width": 1440,
+      "height": 900,
+      "route": "#/today",
+      "steps": [
+        {
+          "waitFor": ".sg-top [data-act=app-feedback]"
+        },
+        {
+          "click": "main button:has-text('Hide')"
+        },
+        {
+          "click": ".sg-top [data-act=app-feedback]"
+        },
+        {
+          "hover": ".td-strip"
+        },
+        {
+          "click": ".td-strip",
+          "after": 2500
+        },
+        {
+          "type": ".sg-dialog textarea",
+          "text": "The Watch button here opened last week's meeting, not today's."
+        },
+        {
+          "blur": true
+        }
+      ],
+      "clip": [
+        ".sg-dialog"
+      ],
+      "pad": 0
+    },
+    "sent": {
+      "alt": "The Feedback note after sending: Sent, with a reference number",
+      "width": 1440,
+      "height": 900,
+      "route": "#/today",
+      "steps": [
+        {
+          "waitFor": ".sg-top [data-act=app-feedback]"
+        },
+        {
+          "click": "main button:has-text('Hide')"
+        },
+        {
+          "click": ".sg-top [data-act=app-feedback]"
+        },
+        {
+          "hover": ".td-strip"
+        },
+        {
+          "click": ".td-strip",
+          "after": 2500
+        },
+        {
+          "type": ".sg-dialog textarea",
+          "text": "The Watch button here opened last week's meeting, not today's."
+        },
+        {
+          "blur": true
+        },
+        {
+          "click": ".sg-dialog button:has-text('Send')",
+          "after": 1500
+        }
+      ],
+      "clip": [
+        ".sg-dialog"
+      ],
+      "pad": 0,
+      "mock": [
+        "org"
+      ]
+    }
+  }
+}

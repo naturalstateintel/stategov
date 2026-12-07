@@ -1,0 +1,291 @@
+/* The People and Committees directories (surfaces/directory.js), in B: the kit's page head (kicker and title), a
+   toolbar, a jump bar, then the column (Following, then the lists) beside a rail card (who chairs this week, what meets
+   next). On the phone the rail card drops in after Following. Tokens only; shared components (.sg-list, .sg-seg,
+   .sg-sec, .sg-portrait, .sg-panel, .sg-empty) keep their own look. */
+.dir { padding-bottom: var(--s-7); }
+.dir-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* the toolbar: search, then the chamber switch and the committee menu. W32C: one toolbar at one height (32px, a 44px
+   target on the phone); the search and the menu share the chip radius and the field edge, as Bills' toolbar does */
+.dir-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: var(--s-1) 0 0; }
+.dir-q-w {
+  position: relative; display: flex; align-items: center; flex: 1 1 280px; min-width: 0; height: 32px; padding: 0 var(--s-1h) 0 32px;
+  border-radius: var(--r-chip); background: var(--raised); box-shadow: var(--edge-input);
+}
+.dir-q-w:focus-within { box-shadow: var(--edge-input), inset 0 0 0 1.5px var(--focus); }
+.dir-q-i { position: absolute; left: 10px; width: 14px; height: 14px; color: var(--ink3); pointer-events: none; }
+.dir-q { flex: 1; min-width: 0; height: 100%; border: 0; background: none; font: inherit; font-size: var(--t-13); color: var(--ink); outline: none; }
+.dir-q::placeholder { color: var(--ink3); }
+.dir-q::-webkit-search-cancel-button { filter: grayscale(1); cursor: pointer; }
+.dir-filts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); min-width: 0; }
+.dir-filts .sg-seg { flex: none; }
+.dir-sel { position: relative; display: inline-flex; align-items: center; min-width: 0; }
+.dir-sel select {
+  appearance: none; -webkit-appearance: none; max-width: 260px; height: 32px; padding: 0 28px 0 var(--s-3); border: 0; border-radius: var(--r-chip);
+  background: var(--raised); box-shadow: var(--edge-input); font: inherit; font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink);
+  text-overflow: ellipsis; cursor: pointer; transition: background-color var(--dur-1) var(--ease-out);
+}
+.dir-sel select:hover { background: var(--hover); }
+.dir-sel select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.dir-sel-i { position: absolute; right: 9px; width: 14px; height: 14px; color: var(--ink3); pointer-events: none; }
+
+/* the jump bar (W32C): an underline tab bar on the rule, sticky under the top bar; the current tab is ink at medium weight
+   on a 2px ink bar, as Bills' and the bill page's tabs read */
+.dir-jump {
+  position: sticky; top: 0; z-index: var(--z-raise, 2); display: flex; gap: var(--s-4); overflow-x: auto; scrollbar-width: none;
+  margin: var(--s-5) 0 var(--s-5); padding: 0;
+  background: var(--ground-88, var(--ground)); -webkit-backdrop-filter: var(--blur-soft); backdrop-filter: var(--blur-soft);
+  box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule);
+}
+.dir-jump::-webkit-scrollbar { display: none; }
+.dir-jump-i {
+  flex: none; display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--s-1); border: 0; border-radius: 0; background: none;
+  box-shadow: inset 0 calc(-2 * var(--line)) 0 transparent;
+  font: inherit; font-size: var(--t-13); font-weight: var(--w-regular); color: var(--ink2); cursor: pointer; white-space: nowrap;
+  transition: color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+.dir-jump-i:hover { color: var(--ink); }
+.dir-jump-i[aria-current] { color: var(--ink); font-weight: var(--w-medium); box-shadow: inset 0 calc(-2 * var(--line)) 0 var(--ink); }
+/* the strip scrolls sideways, so a ring outside a tab at its edge is cut: the ring sits just inside the tab */
+.dir-jump-i:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); }
+.dir-jump-n { margin-left: var(--s-1); color: var(--ink3); font-weight: var(--w-regular); font-variant-numeric: tabular-nums; }
+
+/* the column beside the rail */
+.dir-grid { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.dir-col { min-width: 0; }
+.dir-col:empty { display: none; }
+.dir-rail { min-width: 0; margin-top: var(--s-6); }
+.dir-col + .dir-rail + .dir-col, .dir-col:not(:empty) + .dir-col { margin-top: var(--s-6); }
+/* no jump bar above the lists: the results keep their own distance from the toolbar */
+.dir-results > .dir-grid:first-child { margin-top: var(--s-6); }
+.dir-results > .dir-grid:first-child > .dir-col:empty + .dir-rail { margin-top: 0; }
+@container shell (min-width: 1024px) {
+  .dir-grid { grid-template-columns: minmax(0, 1fr) var(--rail-w); column-gap: var(--s-7); }
+  .dir-grid > .dir-col { grid-column: 1; }
+  .dir-rail { grid-column: 2; grid-row: 1 / span 2; position: sticky; top: calc(var(--s-7) + var(--s-5)); margin-top: 0; }
+  .dir-col + .dir-rail + .dir-col { margin-top: 0; }
+  .dir-col:not(:empty) + .dir-rail + .dir-col { margin-top: var(--s-7); }
+}
+
+/* sections: the plain heading with its count, then one raised list */
+.dir-sec { scroll-margin-top: 64px; min-width: 0; }
+.dir-sec + .dir-sec { margin-top: var(--s-7); }
+.dir-sec-h { display: flex; align-items: baseline; gap: var(--s-2); margin: 0 0 var(--s-4); font-size: var(--t-22); }
+.dir-sec-n { font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink3); font-variant-numeric: tabular-nums; }
+
+/* a row */
+.dir-row { display: grid; align-items: center; gap: var(--s-3); text-decoration: none; }
+.dir-face { flex: none; width: 32px; height: 32px; }
+.dir-row-main { min-width: 0; display: grid; gap: 1px; }
+.dir-row-t { font-size: var(--t-15); line-height: var(--lh-snug); color: var(--ink); overflow-wrap: break-word; }
+.dir-row--p .dir-row-t { font-weight: var(--w-medium); }
+.dir-row-s { font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); }
+.dir-row-r { color: var(--ink2); }
+.dir-row--vac .dir-row-t { color: var(--ink3); }
+.dir-row--vac .dir-face { box-shadow: inset 0 0 0 var(--line) var(--rule-strong); background: none; }
+
+/* a member: seat, top gavel with the next meeting they lead, committee count */
+.dir-row--p { grid-template-columns: 32px minmax(0, 15em) minmax(0, 1fr) 7em; }
+.dir-row-g { min-width: 0; font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2); }
+.dir-plus { color: var(--ink3); }
+.dir-row-next { display: block; font-size: var(--t-12); color: var(--ink3); }
+.dir-row-e { text-align: right; }
+.dir-row-more { font-size: var(--t-13); color: var(--ink3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* a committee: the chamber tag, the name with its leaders and member count, the meeting at the end */
+.dir-row--c { grid-template-columns: 4.6em minmax(0, 1fr) 13em; align-items: baseline; }
+/* W32C: the chamber reads as plain muted words, never a boxed chip */
+.dir-tag { justify-self: start; font-size: var(--t-13); font-weight: var(--w-regular); color: var(--ink3); white-space: nowrap; }
+.dir-row--c .dir-row-s { font-size: var(--t-13); }
+.dir-row-lead .dir-row-r { color: var(--ink3); }
+/* a plain space sits between the chairs and the count, so a narrow row breaks there (flush left) instead of running past the card */
+.dir-row-lead ~ .dir-row-n::before { content: "\00B7"; margin: 0 var(--s-1) 0 0; color: var(--ink3); }
+.dir-row-n { white-space: nowrap; color: var(--ink3); }
+.dir-row-m { min-width: 0; text-align: right; font-size: var(--t-13); color: var(--ink3); }
+.dir-row-when { display: inline-flex; align-items: center; gap: var(--s-1); }
+.dir-row-when--soon { color: var(--ink); font-weight: var(--w-medium); }
+.dir-row-when.is-live { color: var(--ink); font-weight: var(--w-semi); }
+.dir-row-when .sg-i { width: 12px; height: 12px; }
+.dir-sub .dir-row--c { grid-template-columns: minmax(0, 1fr) 13em; padding-left: calc(4.6em + var(--s-3) + var(--s-4)); }
+.dir-sub .dir-row-main { position: relative; }
+.dir-sub .dir-row-main::before {
+  content: ""; position: absolute; left: calc(-1 * var(--s-4) + var(--s-1)); top: .15em; height: .7em; width: var(--s-2);
+  border-left: var(--line-mid, 1.5px) solid var(--rule-strong); border-bottom: var(--line-mid, 1.5px) solid var(--rule-strong); border-bottom-left-radius: var(--r-tick, 2px);
+}
+.dir-sub .dir-row-t { font-size: var(--t-14); color: var(--ink2); }
+.dir-sub .dir-row-s { font-size: var(--t-12); }
+
+/* subject groups on Committees */
+.dir-grp { scroll-margin-top: 64px; }
+.dir-grp + .dir-grp { margin-top: var(--s-5); }
+.dir-grp-h { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); padding-bottom: var(--s-2); }
+.dir-grp-h h3 { margin: 0; font-size: var(--t-15); font-weight: var(--w-semi); }
+.dir-grp-n { font-size: var(--t-12); color: var(--ink3); }
+
+/* folded rows: subcommittee runs past three on the desktop; on the phone 8 members a chamber and every subcommittee */
+.dir-more { display: flex; justify-content: center; padding: var(--s-2); border-top: var(--line) solid var(--rule); }
+.dir-more-b { border: 0; background: none; padding: var(--s-1) var(--s-2h, 10px); border-radius: var(--r-chip); font: inherit; font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink2); cursor: pointer; }
+.dir-more-b:hover { background: var(--hover); color: var(--ink); }
+.dir-list:not([data-dir-all]) > .dir-cut-d { display: none; }
+.dir-more:not(.dir-more--d) { display: none; }
+
+/* the rail cards: a timeline of meetings with the chairs' faces */
+.dir-path { list-style: none; margin: 0; padding: 0; display: grid; }
+.dir-path-i { position: relative; display: grid; grid-template-columns: var(--s-5) minmax(0, 1fr) auto; align-items: center; column-gap: var(--s-1); min-height: var(--s-6); padding: var(--s-1) 0; font-size: var(--t-14); color: var(--ink2); }
+/* each row leads with the committee icon, as the sidebar's Committees does */
+.dir-pip { width: var(--icon-sm); height: var(--icon-sm); color: var(--ink3); }
+.dir-path-i.is-here { color: var(--ink); font-weight: var(--w-medium); }
+.dir-path-i.is-here .dir-pip { color: var(--ink); }
+.dir-path-i.is-done { color: var(--ink3); }
+.dir-path-t { min-width: 0; line-height: var(--lh-snug); }
+.dir-path-t a { color: inherit; text-decoration: none; text-wrap: balance; }
+.dir-path-t a:hover { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+.dir-path-t small { display: block; font-size: var(--t-12); color: var(--ink3); font-weight: var(--w-regular); }
+.dir-path-when { font-size: var(--t-12); color: var(--ink3); font-weight: var(--w-regular); white-space: nowrap; text-align: right; }
+.dir-wk-who { display: flex; align-items: center; gap: var(--s-2); margin-top: 2px; font-weight: var(--w-regular); }
+.dir-wk-who small { display: inline; }
+.dir-wk-faces { display: flex; flex: none; }
+.dir-wk-face { width: 20px; height: 20px; border-radius: var(--r-tick, 3px); box-shadow: 0 0 0 2px var(--panel, var(--ground)); }
+.dir-wk-face + .dir-wk-face { margin-left: calc(-1 * var(--s-2)); }
+.dir-now { display: grid; gap: var(--s-1); padding-bottom: var(--s-4); margin-bottom: var(--s-4); box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule); }
+.dir-now-l { font-size: var(--t-12); color: var(--ink3); font-weight: var(--w-medium); }
+.dir-now-t { display: flex; align-items: center; min-height: var(--s-5); font-size: var(--t-19, 19px); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-snug); color: var(--ink); text-decoration: none; }
+.dir-now-s { font-size: var(--t-13); color: var(--ink2); }
+/* each part may wrap inside itself (a long posted time); the dot before the chairs still sits in the gap */
+.dir-now-s .sg-meta-i { white-space: normal; }
+.dir-panel-acts { display: flex; margin: var(--s-4) 0 0; }
+/* the panel already gaps its children by s-4; the extra margins doubled that around the divider and above Calendar */
+.dir-panel > .dir-now { margin-bottom: 0; }
+.dir-panel > .dir-panel-acts { margin-top: 0; }
+
+.dir-none { margin-top: var(--s-5); }
+.dir-none-act { display: flex; justify-content: center; margin: var(--s-3) 0 0; }
+
+/* below the desktop: rows stack, the phone folds long lists */
+@container shell (max-width: 1023px) {
+  .dir-row--p { grid-template-columns: 40px minmax(0, 1fr) auto; row-gap: 2px; column-gap: var(--s-3); align-items: start; }
+  .dir-row--p .dir-face { width: 40px; height: 40px; grid-row: 1 / span 2; }
+  .dir-row--p .dir-row-main { grid-area: 1 / 2; }
+  .dir-row--p .dir-row-g { grid-area: 2 / 2 / auto / span 2; font-size: var(--t-13); }
+  .dir-row--p .dir-row-e { grid-area: 1 / 3; }
+  .dir-row--c { grid-template-columns: 4.4em minmax(0, 1fr); row-gap: 2px; column-gap: var(--s-2h, 10px); }
+  .dir-row--c .dir-row-m { grid-area: 2 / 2; text-align: left; }
+  .dir-sub .dir-row--c { grid-template-columns: minmax(0, 1fr); padding-left: calc(var(--s-3) + var(--s-4)); }
+  .dir-sub .dir-row--c .dir-row-m { grid-area: 2 / 1; }
+  .dir-list:not([data-dir-all]) > .dir-cut { display: none; }
+  .dir-more { display: flex !important; }
+}
+@media (max-width: 699px) {
+  .dir-q-w { flex-basis: 100%; }
+  .dir-filts { flex: 1 1 100%; }
+  .dir-filts .sg-seg { flex: 1 1 100%; }
+  .dir-sel { flex: 1 1 100%; }
+  .dir-sel select { max-width: none; width: 100%; }
+  .dir-jump { margin-inline: calc(-1 * var(--gutter, 16px)); padding-inline: var(--gutter, 16px); gap: var(--s-3); }
+  /* a tab cut at the screen edge fades out at the edge, so the strip reads as one that scrolls on. The fade shows only
+     while there is more to scroll: its opacity follows the strip's own scroll, and a strip that fits never draws it */
+  .dir-jump::after { content: ""; flex: none; position: sticky; right: calc(-1 * var(--gutter, 16px)); width: calc(var(--gutter, 16px) + var(--s-6)); margin: 0 0 var(--line) calc(-1 * (calc(var(--gutter, 16px) + var(--s-6)) + var(--s-3))); background: linear-gradient(to right, transparent, var(--ground)); pointer-events: none; opacity: 0; animation: dir-edge linear both; animation-timeline: scroll(nearest inline); }
+  @keyframes dir-edge { 0%, 92% { opacity: 1; } 100% { opacity: 0; } }
+  /* the fade follows the scroll, not the clock, so reduced motion keeps it */
+  @media (prefers-reduced-motion: reduce) { .dir-jump::after { animation-duration: auto !important; } }
+  .dir-sec-h { font-size: var(--t-19, 19px); }
+}
+@container shell (max-width: 1023px) {
+  .dir-jump { top: calc(var(--phead-h) + var(--safe-t, 0px)); }
+  .dir-sec, .dir-grp, .dir-rail { scroll-margin-top: calc(var(--phead-h) + var(--safe-t, 0px) + 56px); }
+}
+
+/* ---------- target sizes (WCAG 2.2 2.5.8): 24 px on a desk, 44 px on a phone ---------- */
+.dir-path-t a { display: inline-flex; align-items: center; min-height: var(--s-5); max-width: 100%; overflow-wrap: anywhere; }
+@container shell (max-width: 719px) {
+  .dir-q-w, .dir-sel select { height: var(--hit); }
+  .dir-jump-i, .dir-more-b { display: inline-flex; align-items: center; min-height: var(--hit); }
+  .dir-jump-i { font-size: var(--t-14); }
+  .dir-more { padding-block: var(--s-1); }
+  .dir-jump-i { min-width: var(--hit); justify-content: center; }
+  .dir-path-t a, .dir-now-t { min-height: var(--hit); }
+}
+
+@container shell (min-width: 1024px) {
+  .dir-now-s { max-inline-size: 30ch; }
+  .dir-now + .dir-path .dir-path-i { grid-template-columns: var(--s-5) minmax(0, 1fr); }
+  .dir-now + .dir-path .dir-path-when { grid-column: 2; text-align: start; }
+}
+@container shell (min-width: 1024px) and (max-width: 1199px) {
+  .dir-row--p { grid-template-columns: 32px minmax(0, 1fr) auto; }
+  .dir-row--p .dir-row-g { grid-column: 2 / -1; text-wrap: balance; }
+  .dir-row--p .dir-row-e { grid-area: 1 / 3; }
+  .dir-row--c { grid-template-columns: 4.6em minmax(0, 1fr); }
+  .dir-row--c .dir-row-m { grid-column: 2; text-align: start; }
+  .dir-sub .dir-row--c { grid-template-columns: minmax(0, 1fr); }
+  .dir-sub .dir-row-m { grid-column: 1; }
+}
+
+/* W38C: the toolbar stays in reach on a long list. From 720 up it sticks at the top of the column (under the floating head
+   below 1024), on an opaque ground with a hairline under it, so a reader 135 legislators down can still search and filter;
+   the jump bar, when there is one, sticks right under it. On the phone the toolbar wraps to three rows, too tall to pin,
+   so it scrolls with the page; in print it is static. */
+.dir { --dir-tools-top: 0px; --dir-tools-h: 0px; }
+@container shell (min-width: 720px) {
+  .dir { --dir-tools-h: calc(32px + 2 * var(--s-2)); }
+  .dir-tools {
+    position: sticky; top: var(--dir-tools-top); z-index: calc(var(--z-raise) + 1);
+    margin-top: calc(var(--s-1) - var(--s-2)); padding: var(--s-2) 0;
+    background: var(--ground); box-shadow: var(--hair-b);
+  }
+  .dir-jump { top: calc(var(--dir-tools-top) + var(--dir-tools-h)); }
+}
+@container shell (min-width: 720px) and (max-width: 1023px) {
+  .dir { --dir-tools-top: calc(var(--phead-h) + var(--safe-t, 0px)); }
+  /* one row on a tablet: the search gives up width, the switch keeps its natural size instead of filling the line */
+  .dir-tools { flex-wrap: nowrap; }
+  .dir-q-w { flex: 1 1 0; }
+  .dir-filts { flex: none; flex-wrap: nowrap; }
+  .dir-filts .sg-seg { flex: none; width: auto; }
+  .dir-sec, .dir-grp, .dir-rail { scroll-margin-top: calc(var(--dir-tools-top) + var(--dir-tools-h) + 56px); }
+}
+@container shell (min-width: 1024px) {
+  .dir-sec, .dir-grp { scroll-margin-top: calc(var(--dir-tools-h) + 56px); }
+}
+/* at 720 the phone's 48 switch still applies, so the pinned row is that much taller */
+@media (max-width: 720px) {
+  .dir { --dir-tools-h: calc(var(--hit) + var(--s-1) + 2 * var(--s-2)); }
+}
+@media print {
+  .dir-tools, .dir-jump { position: static; box-shadow: none; }
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .dir--cm .dir-q { font-size: var(--t-16); }
+}
+@media (pointer: coarse) {
+  .dir--cm { --dir-tools-h: calc(var(--hit) + var(--s-1) + 2 * var(--s-2)); }
+  .dir--cm :is(.dir-q-w, .dir-jump-i, .dir-path-t a, .dir-now-t) { min-height: var(--hit); }
+  .dir--cm :is(.dir-jump-i, .sg-seg button) { min-width: var(--hit); }
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .dir--people :is(.dir-q, .dir-sel select) { font-size: var(--t-16); }
+}
+@media (pointer: coarse) {
+  .dir--people { --dir-tools-h: calc(var(--hit) + var(--s-1) + 2 * var(--s-2)); }
+  .dir--people :is(.dir-q-w, .dir-sel select, .dir-jump-i, .dir-more-b, .dir-path-t a) { min-height: var(--hit); }
+  .dir--people :is(.dir-jump-i, .sg-seg button) { min-width: var(--hit); }
+}
+@container shell (min-width: 1024px) {
+  .dir--people .dir-jump + .dir-grid .dir-rail { top: calc(var(--dir-tools-h) + var(--hit)); }
+}
+
+.dir--people [data-seg="people-view"] { margin-inline-start: auto; flex: none; }
+@container shell (max-width: 719px) {
+  .dir--people .dir-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .dir--people .dir-q-w { grid-area: 1 / 1; }
+  .dir--people [data-seg="people-view"] { grid-area: 1 / 2; }
+  .dir--people .dir-filts { grid-column: 1 / -1; }
+  .dir--people .dir-filts .sg-seg, .dir--people .dir-sel { flex: 1 1 0; }
+  .dir--people .dir-sel select { min-width: 0; }
+}
+@media (max-width: 719px), (pointer: coarse) {
+  .dir--people .sg-seg { height: auto; }
+  .dir--people .sg-seg button { min-height: var(--hit); min-width: var(--hit); }
+}

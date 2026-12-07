@@ -1,0 +1,54 @@
+{
+  "date": "2026-11-19",
+  "title": "Watch lists",
+  "kind": "Improvement",
+  "summary": "Watch lists are easier to sort, search and keep up to date.",
+  "hero": "lists",
+  "items": [
+    { "lead": "Sort and filter.", "text": "Lists sort A to Z by default. Switch to latest movement or active bills, or type a name to jump to a list." },
+    { "lead": "Add bills from the list.", "text": "Every list has an Add bills button. Search by number, title or sponsor without leaving the list.", "shots": ["add-bills"] },
+    { "lead": "Add to several lists at once.", "text": "The add to list popup sorts A to Z. Lists the bill is already on stay checked, so adding it to one list never takes it off another." },
+    { "lead": "Removing asks first.", "text": "The prompt names the bill and the list. If a bill comes off by mistake, an Add back button shows on that list for everyone on your team.", "shots": ["add-back"] },
+    { "lead": "Add from anywhere.", "text": "Add a bill to a list from the Bills page, the bill page, or while you read the bill text." },
+    { "lead": "Mixed sessions.", "text": "Lists that mix 2025 and 2027 bills show the session on every bill, with a filter for just 2027." }
+  ],
+  "shots": {
+    "lists": {
+      "alt": "Your lists, with the sort buttons, the name filter and the first few lists",
+      "width": 1280, "height": 1000, "route": "#/lists", "phone": "lists-phone",
+      "clip": ["#cdl-yours .cdl-sec-h", { "sel": "#cdl-yours .cdl-row", "nth": 4 }], "pad": [24, 24, 0, 24]
+    },
+    "lists-phone": {
+      "alt": "Your lists on a phone, with the sort buttons, the name filter and the first few lists",
+      "width": 390, "height": 1400, "route": "#/lists",
+      "steps": [{ "scroll": "#cdl-yours", "top": 80 }],
+      "clip": ["#cdl-yours .cdl-sec-h", { "sel": "#cdl-yours .cdl-row", "nth": 3 }], "pad": [16, 16, 0, 16]
+    },
+    "add-bills": {
+      "alt": "The Add bills panel with its search box and the bills already on the list checked",
+      "width": 1440, "height": 1300, "route": "#/list/l-pine",
+      "steps": [{ "click": "[data-cd=\"add-bills\"]" }, { "blur": true }],
+      "clip": ["[role=\"dialog\"]"], "pad": 0
+    },
+    "add-back": {
+      "alt": "A watch list after a removal, with the Add back button",
+      "width": 1440, "route": "#/list/l-pine", "phone": "add-back-phone",
+      "steps": [
+        { "click": "#cdl-bills .cd-am[data-bill-key=\"2027R:SB2\"] [data-cd=\"remove-bill\"]" },
+        { "click": ".cd-sheet [data-cd=\"confirm-remove\"]", "after": 600 },
+        { "top": true }
+      ],
+      "clip": [".cd-removal"], "pad": 16
+    },
+    "add-back-phone": {
+      "alt": "A watch list on a phone after a removal, with the Add back button",
+      "width": 390, "route": "#/list/l-pine",
+      "steps": [
+        { "click": "#cdl-bills .cd-am[data-bill-key=\"2027R:SB2\"] [data-cd=\"remove-bill\"]" },
+        { "click": ".cd-sheet [data-cd=\"confirm-remove\"]", "after": 600 },
+        { "top": true }
+      ],
+      "clip": [".cd-removal"], "pad": 12
+    }
+  }
+}

@@ -1,0 +1,273 @@
+/* The bill review page (review.html): the paper look of the bill reader, on its own page with no shell.
+   Every value is a token from tokens.css. Shared components (.sg-btn, .sg-input, .sg-textarea) keep their own look;
+   this file only lays them out.
+
+   The frame: a top bar with the mark, then two columns on a wide screen. The left is the document (the bill's header
+   and its text); the right is a rail that stays in view (the sender's ask, then the answer). On a phone it is one
+   column: the ask first, the document, the answer last, and a bar at the bottom that jumps to the answer. When the
+   app's page frame lands (the accessibility lane's header, rail and tabs), .rv-doc and .rv-rail map onto its main
+   column and rail; nothing here depends on the app shell. */
+
+body { background: var(--ground); color: var(--ink); }
+.rv { min-height: 100dvh; display: flex; flex-direction: column; }
+
+/* the skip link: the first stop, shown only while it has focus (the same rule as the app's .sg-skip) */
+.sg-skip {
+  position: fixed; z-index: var(--z-toast); top: var(--s-2); left: var(--s-2); padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-chip); background: var(--raised); color: var(--ink); font-weight: var(--w-semi);
+  box-shadow: var(--shadow-float); text-decoration: none; transform: translateY(calc(-100% - var(--s-4)));
+}
+.sg-skip:not(:focus) { box-shadow: none; }
+.sg-skip:focus, .sg-skip:focus-visible { transform: none; }
+.rv-vh { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+.rv-bar { display: flex; align-items: center; gap: var(--s-3); min-height: calc(var(--hit) + var(--s-3)); padding: 0 var(--gutter); padding-top: env(safe-area-inset-top);
+  border-bottom: var(--line) solid var(--rule); background: var(--ground); }
+.rv-brand { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--t-17); font-weight: var(--w-semi); letter-spacing: var(--track-tight); white-space: nowrap; }
+.rv-brand svg { flex: none; }
+/* the sender's own look at the page: a solid ink tag, so a screenshot of it never passes for a live link */
+.rv-mode { display: inline-flex; align-items: center; min-height: var(--chip-h); padding: 0 var(--s-2h); border-radius: var(--r-pill); background: var(--ink); color: var(--ground);
+  font-size: var(--t-12); font-weight: var(--w-semi); white-space: nowrap; }
+.rv-mode[hidden] { display: none; }
+.rv-bar-end { display: inline-flex; align-items: center; gap: var(--s-2); margin-left: auto; }
+.rv-noacct { display: inline-flex; align-items: center; min-height: var(--chip-h); padding: 0 var(--s-2h); border-radius: var(--r-pill); box-shadow: var(--ring);
+  font-size: var(--t-12); font-weight: var(--w-medium); color: var(--ink2); white-space: nowrap; }
+.rv-theme { display: inline-grid; place-items: center; width: var(--btn-h); height: var(--btn-h); padding: 0; border: 0; border-radius: var(--r-pill); background: none; color: var(--ink2); cursor: pointer; }
+.rv-theme:hover { background: var(--hover); color: var(--ink); }
+.rv-theme:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: 1px; }
+.rv-theme > svg { grid-area: 1 / 1; }
+.rv-theme .rv-theme-sun, .rv-theme[aria-pressed="true"] .rv-theme-moon { visibility: hidden; }
+.rv-theme[aria-pressed="true"] .rv-theme-sun { visibility: visible; }
+
+.rv-main { width: 100%; max-width: 1240px; margin: 0 auto; padding: var(--s-6) var(--gutter) var(--s-8); flex: 1; }
+.rv-main:focus { outline: none; }
+.rv-line { max-width: var(--col-max); margin: var(--s-6) auto; font-size: var(--t-17); line-height: var(--lh-snug); color: var(--ink2); }
+.rv-line--soft { margin: var(--s-5) 0 0; font-size: var(--t-15); }
+.rv-soft { font-weight: var(--w-regular); color: var(--ink3); }
+.rv-dot { padding: 0 var(--s-2); color: var(--ink3); }
+
+/* a link that is a button: in-page moves never touch the address, which carries the token */
+.rv-link { display: inline; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer;
+  text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rule-strong); }
+/* a taller hit area for the standalone links (24px with a mouse, 44px by touch); the negative margin keeps the line where it was */
+.rv-link, .rv-pdf { --hit-pad: var(--s-1); display: inline-block; padding-block: var(--hit-pad); margin-block: calc(-1 * var(--hit-pad)); }
+.rv-link:hover { text-decoration-color: currentColor; }
+.rv-link:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: 2px; border-radius: var(--r-small); }
+
+/* ---------- the frame ---------- */
+.rv-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); gap: var(--s-7); align-items: start; }
+.rv-doc { min-width: 0; grid-column: 1; grid-row: 1; }
+.rv-rail { grid-column: 2; grid-row: 1; position: sticky; top: var(--s-5); max-height: calc(100dvh - var(--s-5) * 2); overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: var(--s-5); margin: 0 calc(-1 * var(--s-2)); padding: var(--s-1) var(--s-2) var(--s-4); scrollbar-width: thin; }
+/* ---------- the ask: who, the question, the day ---------- */
+.rv-ask { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-4); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--ring); }
+/* the copy above the bill is for one column only; it follows .rv-ask so a wide screen never shows it twice */
+.rv-ask--top { display: none; }
+.rv-ask-who { font-size: var(--t-14); font-weight: var(--w-regular); line-height: var(--lh-snug); color: var(--ink2); }
+.rv-ask-who b { font-weight: var(--w-semi); color: var(--ink); }
+.rv-ask-q { font-size: var(--t-19); line-height: var(--lh-quote); letter-spacing: var(--track-tight); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; }
+.rv-ask-note { font-size: var(--t-15); line-height: var(--lh-body); color: var(--ink2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rv-due { display: flex; align-items: baseline; gap: var(--s-2); margin-top: var(--s-1); padding-top: var(--s-3); box-shadow: var(--hair-t); font-size: var(--t-14); line-height: var(--lh-snug); }
+.rv-due-l { color: var(--ink3); }
+.rv-due b { font-weight: var(--w-semi); color: var(--ink); }
+.rv-ask-go { margin-top: var(--s-2); }
+.rv-ask-go .sg-btn { width: 100%; }
+
+/* ---------- the bill's context strip: number and session, title, what it does, the PDF and what was asked about ---------- */
+.rv-bill { display: flex; flex-direction: column; gap: var(--s-3); padding-bottom: var(--s-5); box-shadow: var(--hair-b); }
+.rv-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) 0; font-size: var(--t-14); color: var(--ink2); }
+.rv-no-k { font-weight: var(--w-bold); color: var(--ink); letter-spacing: var(--track-tight); font-variant-numeric: tabular-nums; }
+.rv-title { max-width: 40em; font-size: var(--t-26); line-height: var(--lh-head); letter-spacing: var(--track-tight); font-weight: var(--w-semi); text-wrap: pretty; overflow-wrap: anywhere; }
+.rv-sum { max-width: 46em; font-size: var(--t-16); line-height: var(--lh-body); color: var(--ink2); overflow-wrap: anywhere; }
+.rv-sum-l { display: block; margin-bottom: var(--s-1); font-size: var(--t-12); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink3); }
+.rv-bill-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); }
+.rv-asked { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.rv-asked-l { font-size: var(--t-13); color: var(--ink3); }
+.rv-pill { display: inline-flex; align-items: center; min-height: var(--btn-h-sm); padding: var(--s-1) var(--s-3); border: 0; border-radius: var(--r-pill); background: var(--raised);
+  box-shadow: var(--ring); font: inherit; font-size: var(--t-14); font-weight: var(--w-medium); color: var(--ink); cursor: pointer; white-space: nowrap; }
+.rv-pill:hover { background: var(--hover); }
+.rv-pill:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: 2px; }
+.rv-pill--off { cursor: default; color: var(--ink2); }
+.rv-pdf { display: inline-flex; align-items: center; min-height: var(--btn-h-sm); border-radius: var(--r-small); font-size: var(--t-14); font-weight: var(--w-medium);
+  text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rule-strong); }
+.rv-pdf:hover { text-decoration-color: currentColor; }
+
+.rv-h2 { font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink2); }
+.rv-h3 { font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink2); }
+.rv-text { margin-top: var(--s-5); }
+.rv-text > .rv-h2 { margin-bottom: var(--s-3); }
+.rv-ins { text-decoration: underline; text-underline-offset: 2px; }
+.rv-del { text-decoration: line-through; color: var(--ink2); }
+
+/* the paper: printed line numbers in the gutter, each one a button. The text reads at the document canvas's size
+   and leading (styles/doc.css: 16px, --lh-doc) at every width */
+.rv-lines { --gut: 40px; --ln-pad: var(--s-0); padding: var(--s-4) var(--s-4) var(--s-5) var(--s-2); background: var(--raised); border-radius: var(--r-card); box-shadow: inset 0 0 0 var(--line) var(--rule);
+  font-size: var(--t-16); line-height: var(--lh-doc); }
+.rv-cap { padding-left: calc(var(--gut) + var(--s-2)); font-weight: var(--w-semi); }
+.rv-cap + .rv-ln, .rv-cap + .rv-pg { margin-top: var(--s-2); }
+/* the line's padding sits on its two cells, not the row, so the number's button fills the row's full height (44px by touch) */
+.rv-ln { position: relative; display: grid; grid-template-columns: var(--gut) minmax(0, 1fr); column-gap: var(--s-2); border-radius: var(--r-small); cursor: pointer; }
+.rv-ln:hover { background: var(--hover); }
+.rv-ln--blank { height: .6em; padding-block: 0; overflow: hidden; cursor: default; }
+.rv-ln--blank:hover { background: none; }
+.rv-ln--blank .rv-ln-n { visibility: hidden; }
+.rv-ln--sec .rv-ln-t { font-weight: var(--w-semi); }
+.rv-ln-n { display: flex; align-items: flex-start; justify-content: flex-end; padding: calc(.18em + var(--ln-pad)) 0 var(--ln-pad); font-size: var(--t-12); line-height: inherit; text-align: right; color: var(--ink3);
+  font-variant-numeric: tabular-nums; user-select: none; -webkit-user-select: none; border-radius: var(--r-small); }
+/* on a lit row (hover, a jump) the number steps up to ink2 so it keeps its contrast on the wash */
+.rv-ln:where(:hover, [data-hit]) .rv-ln-n { color: var(--ink2); }
+.rv-ln-n:hover { color: var(--ink); }
+.rv-ln-n:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: 1px; color: var(--ink); }
+.rv-ln-t { min-width: 0; padding-block: var(--ln-pad); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* the sections the sender pointed at: a hairline in ink down the text's edge, and a quiet label where each begins */
+.rv-ln--asked .rv-ln-t { padding-left: var(--s-3); }
+.rv-ln--asked::before, .rv-ln--focus::before { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--gut) + var(--s-2)); width: var(--line-strong); background: var(--ink); }
+/* the sections and lines the sender pointed at (the ask, or a deep link: ?section=3, ?lines=12-18) carry a quiet brass
+   edge, and the exact lines a brass wash, so the reader lands on what changed hands for them. Static from first paint. */
+.rv-ln--asked::before, .rv-ln--focus::before { background: var(--brass-side); } /* brass: new */ /* deep-link focus */
+.rv-ln--focus { background: var(--brass-wash); border-radius: 0; } /* brass: new */ /* deep-link focus */
+.rv-ln--focus .rv-ln-t { padding-left: var(--s-3); }
+.rv-ln--focus .rv-ln-n { color: var(--ink2); }
+.rv-ln { scroll-margin-block: var(--s-8); }
+.rv-flag { margin-left: var(--s-2); font-size: var(--t-12); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink2); white-space: nowrap; }
+.rv-ln[data-on] { background: var(--calm-select); }
+.rv-ln[data-on] .rv-ln-n { color: var(--ink); font-weight: var(--w-semi); }
+.rv-ln[data-done] .rv-ln-n::after { content: ""; position: absolute; left: var(--s-1); top: calc(var(--ln-pad) + .7em); width: var(--dot-sm); height: var(--dot-sm); border-radius: var(--r-pill); background: var(--ink2); }
+.rv-ln[data-hit] { background: var(--calm-select); transition: background-color var(--dur-3) var(--ease-out); }
+.rv-pg { display: flex; align-items: center; gap: var(--s-2); margin: var(--s-3) 0; padding-left: var(--s-2); font-size: var(--t-12); color: var(--ink3); user-select: none; -webkit-user-select: none; }
+.rv-pg::before, .rv-pg::after { content: ""; height: var(--line); flex: 1 1 auto; background: var(--rule); }
+.rv-pg::before { flex: 0 0 var(--s-4); }
+
+/* ---------- forms: the answer in the rail, a comment under a line ---------- */
+.rv-answer { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--ring); }
+.rv-answer:focus { outline: none; }
+.rv-answer:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: var(--s-1); border-radius: var(--r-small); }
+.rv-answer .rv-h2 { font-size: var(--t-17); color: var(--ink); letter-spacing: var(--track-tight); }
+.rv-form { display: flex; flex-direction: column; gap: var(--s-3); }
+.rv-form[hidden] { display: none; }
+.rv-verdict { margin: 0; padding: 0; border: 0; min-width: 0; }
+.rv-verdict legend { padding: 0; margin-bottom: var(--s-1h); }
+/* the verdicts are pills: a real radio under each one, so the keyboard and a screen reader get a radio group. Picking one
+   changes only colours (fill, ring, dot), never weight or size, so nothing around it moves. */
+.rv-vs { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.rv-v { position: relative; display: inline-flex; align-items: center; gap: var(--s-2); min-height: var(--hit); padding: 0 var(--s-3h) 0 var(--s-3); border-radius: var(--r-pill);
+  background: var(--raised); box-shadow: var(--ring); font-size: var(--t-15); font-weight: var(--w-medium); color: var(--ink); cursor: pointer; white-space: nowrap; }
+.rv-v:hover { background: var(--hover); }
+.rv-v input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.rv-v-dot { flex: none; width: var(--dot); height: var(--dot); border-radius: var(--r-pill); background: var(--ink3); }
+.rv-v--supports .rv-v-dot, .rv-v--amended .rv-v-dot { background: var(--yea); }
+.rv-v--concerns .rv-v-dot { background: var(--ochre); }
+.rv-v--opposes .rv-v-dot { background: var(--nay); }
+.rv-v:has(input:checked) { background: var(--ink); color: var(--ground); box-shadow: inset 0 0 0 var(--line) var(--ink); }
+.rv-v:has(input:checked) .rv-v-dot { box-shadow: 0 0 0 var(--line-strong) var(--ground); }
+.rv-v:has(input:focus-visible) { outline: var(--line-strong) solid var(--focus); outline-offset: 2px; }
+.rv-last { margin-top: var(--s-2); font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink2); }
+/* under a line it sits on the paper itself, set off by a hairline above and below, not a box of its own */
+.rv-form--inline { margin: var(--s-2) 0 var(--s-3) calc(var(--gut) + var(--s-2)); padding: var(--s-3) 0; border-top: var(--line) solid var(--rule); border-bottom: var(--line) solid var(--rule); cursor: auto; }
+.rv-f { display: flex; flex-direction: column; gap: var(--s-1h); }
+.rv-f-l { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); }
+.rv-ta { min-height: calc(var(--hit) * 2.5); }
+.rv-in { min-height: var(--hit); }
+.rv-send { width: 100%; }
+.rv-check { display: inline-flex; align-items: center; gap: var(--s-2); min-height: var(--hit); font-size: var(--t-14); color: var(--ink2); cursor: pointer; }
+.rv-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
+.rv-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.rv-as { font-size: var(--t-13); color: var(--ink3); }
+.rv-err { font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ochre-ink); }
+.rv-ok { font-size: var(--t-15); line-height: var(--lh-snug); color: var(--ink); font-weight: var(--w-semi); }
+.rv-ok--inline { margin: var(--s-1) 0 var(--s-2) calc(var(--gut) + var(--s-2)); font-size: var(--t-14); }
+/* the honeypot: off screen for people, there for form bots */
+.rv-hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+
+/* after the answer is sent: a plain confirmation in the form's place */
+.rv-done { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); }
+.rv-done[hidden] { display: none; }
+.rv-done:focus { outline: none; }
+.rv-done-h { display: flex; align-items: center; gap: var(--s-2); font-size: var(--t-19); font-weight: var(--w-semi); line-height: var(--lh-snug); color: var(--ink); }
+.rv-done-i { flex: none; position: relative; width: var(--icon); height: var(--icon); border-radius: var(--r-pill); background: var(--yea); }
+.rv-done-i::after { content: ""; position: absolute; left: 34%; top: 22%; width: 26%; height: 44%; border: solid var(--ground); border-width: 0 var(--line-strong) var(--line-strong) 0; transform: rotate(45deg); }
+.rv-done-p { font-size: var(--t-15); line-height: var(--lh-body); color: var(--ink2); }
+.rv-done-p b { color: var(--ink); font-weight: var(--w-semi); }
+
+/* what this reader already sent, newest first */
+.rv-sent { margin-top: var(--s-1); padding-top: var(--s-3); box-shadow: var(--hair-t); }
+.rv-sent-l { display: flex; flex-direction: column; gap: var(--s-3); margin-top: var(--s-3); }
+.rv-sent-m { display: flex; flex-wrap: wrap; align-items: baseline; font-size: var(--t-13); color: var(--ink2); }
+.rv-sent-v { margin-top: var(--s-1); font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); }
+.rv-sent-b { margin-top: var(--s-1); font-size: var(--t-15); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.rv-foot { max-width: var(--col-max); margin-top: var(--s-7); padding-top: var(--s-4); border-top: var(--line) solid var(--rule); font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); }
+.rv-foot p + p { margin-top: var(--s-1); }
+
+/* the phone's answer bar */
+.rv-dock { display: none; }
+
+@media (max-width: 900px) {
+  .rv-main { padding-top: var(--s-5); padding-bottom: calc(var(--s-8) + var(--hit)); }
+  .rv-page { grid-template-columns: minmax(0, 1fr); gap: var(--s-5); }
+  .rv-doc, .rv-rail { grid-column: 1; grid-row: auto; }
+  .rv-rail { position: static; max-height: none; overflow: visible; padding: 0; }
+  .rv-rail .rv-ask { display: none; }
+  .rv-ask--top { display: flex; }
+  .rv-ask--top .rv-ask-q { font-size: var(--t-17); }
+  .rv-title { font-size: var(--t-19); line-height: var(--lh-snug); }
+  .rv-dock { position: fixed; z-index: var(--z-float); left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--s-3);
+    padding: var(--s-2) var(--gutter); padding-bottom: calc(var(--s-2) + env(safe-area-inset-bottom)); background: var(--ground); box-shadow: var(--hair-t);
+    transition: transform var(--dur-2) var(--ease-out); }
+  .rv-dock[data-away], .rv-dock[data-typing] { transform: translateY(110%); visibility: hidden; }
+  .rv-dock-t { min-width: 0; font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2); }
+  .rv-dock-t b { color: var(--ink); font-weight: var(--w-semi); }
+  .rv-dock .sg-btn { flex: none; }
+}
+@media (max-width: 560px) {
+  .rv-bar { flex-wrap: wrap; row-gap: 0; padding-block: var(--s-1); }
+  .rv-mode { order: 3; margin-bottom: var(--s-2); }
+}
+@media (max-width: 480px) {
+  .rv-lines { --gut: 28px; padding: var(--s-3) var(--s-3) var(--s-4) 0; }
+  .rv-form--inline { margin-left: 0; }
+  .rv-ln--asked .rv-ln-t, .rv-ln--focus .rv-ln-t { padding-left: var(--s-2); }
+  .rv-flag { display: block; margin: 0; }
+}
+/* by touch: each printed line is a 44px row, so a tap lands on the line meant */
+@media (pointer: coarse) {
+  .rv-lines { --ln-pad: var(--s-2); }
+  .rv-pill, .rv-pdf { min-height: var(--hit); }
+  .rv-ln:not(.rv-ln--blank) { min-height: var(--hit); }
+  .rv-link, .rv-pdf { --hit-pad: var(--s-3h); }
+  .rv-ask-go .rv-link { margin-block: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rv-ln[data-hit], .rv-dock { transition: none; }
+}
+
+@media print {
+  @page { size: letter portrait; margin: 0.5in 0.55in; }
+  html:root:has(.rv) {
+    color-scheme: light;
+    print-color-adjust: exact;
+    --ground: var(--rp-paper);
+    --raised: var(--rp-paper);
+    --ink: var(--rp-ink);
+    --ink2: var(--rp-ink2);
+    --ink3: var(--rp-ink3);
+    --rule: var(--rp-rule);
+    background: var(--rp-paper) !important;
+  }
+  .sg-skip, .rv :is(.rv-vh, .rv-bar-end, .rv-hp, .rv-send, .rv-dock, .rv-ask-go,
+    .rv-foot, .rv-acts, [data-again], .rv-pdf, .rv-rail .rv-ask) { display: none !important; }
+  .rv, .rv-main, .rv-page, .rv-rail { display: block; min-height: 0; margin: 0; padding: 0; }
+  .rv-rail { position: static; overflow: visible; max-height: none; }
+  .rv :where(*, *::before, *::after) { box-shadow: none !important; outline: none !important; }
+  .rv-bar { min-height: 0; padding: 0 0 var(--s-2); }
+  .rv-ask--top { display: block; }
+  .rv :is(.rv-ln, .rv-bill, .rv-ask, .rv-verdict, .rv-f, .rv-sent-i) { break-inside: avoid; }
+  .rv :is(.rv-h2, .rv-h3, .rv-cap) { break-after: avoid; }
+  .rv-ln:is(.rv-ln--asked, .rv-ln--focus)::before, .rv-ln[data-done] .rv-ln-n::after { background: var(--rp-ink); }
+  .rv :is(.rv-ln, .rv-mode, .rv-v, .rv-ta, .rv-in) { background: var(--rp-paper); color: var(--rp-ink); }
+  .rv .rv-v-dot { background: none; border: var(--line) solid var(--rp-ink); }
+  .rv .rv-v:has(input:checked) .rv-v-dot { background: var(--rp-ink); }
+  .rv :is(.rv-ta, .rv-in) { border-color: var(--rp-rule); }
+  .rv-brand { --mark-star: var(--rp-ink); }
+  .rv-ta { field-sizing: content; height: auto; max-height: none; overflow: visible; resize: none; }
+}

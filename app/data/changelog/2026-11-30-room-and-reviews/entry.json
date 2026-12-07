@@ -1,0 +1,77 @@
+{
+  "date": "2026-11-30",
+  "title": "In the room, the Friday brief, and reviewer groups",
+  "kind": "Feature",
+  "summary": "A printable sheet for the committee room, a brief of what changed on your bills, and reviewer groups for review requests.",
+  "hero": "brief",
+  "items": [
+    {
+      "lead": "In the room.",
+      "text": "On a hearing, choose In the room for one sheet: your bills on the agenda in agenda order with their stage, and the committee's members. If your plan includes Count and your team has started a count on a bill at the hearing, the sheet can show its marks and the Yes, Maybe and No tally. Copy summary copies a plain-text readout, and the sheet prints as a hallway handout."
+    },
+    {
+      "lead": "Legislator previews.",
+      "text": "On a computer, point at a legislator's name to open a preview with context for the page you are on. On a bill or count page it can show whether they sponsor the bill, how they voted, your team's count mark and their latest words on it. On a committee or hearing page it can show their role and their latest words in that room."
+    },
+    {
+      "lead": "Room conflicts on the Calendar.",
+      "text": "In Day or Week view, the Calendar flags hearings that matter to you when they start within an hour of each other in different rooms. Select a conflict to see the hearings in that window."
+    },
+    {
+      "lead": "The Friday brief.",
+      "text": "In Reports, Build brief makes a report of what changed since the date you marked it sent for that list or client, or the past seven days if you have not marked one. It lists bills that need a decision, what changed, and meetings on those bills over the next week. Mark brief sent sets the starting date for next time."
+    },
+    {
+      "lead": "Changed lines on amendments.",
+      "text": "Each amendment alert has a Changed lines card with the amendment's status, the bill version posted after it and its date when available, and the changed lines when they are available, or a link to the amendment PDF. If your plan includes reviews, Ask reviewers about this opens a request with the amendment and the sections you picked."
+    },
+    {
+      "lead": "Reviewer groups and Support as amended.",
+      "text": "If your plan includes reviews, save the people you ask often as a group in this browser, then pick the group to add everyone to a request. Reviewers can now answer Support as amended. Each request has Copy summary, which copies the bill, your position, the tally and every answer as plain text."
+    },
+    {
+      "lead": "Paste a bill list from a spreadsheet.",
+      "text": "On Watch lists, choose Paste spreadsheet, or Import bills if you have no lists yet, and paste bill numbers from Excel, an email or a CSV file. Check the matches, then choose Create watch list. Any support or oppose positions and notes you include are saved with the matched bills.",
+      "shots": [
+        "import"
+      ]
+    }
+  ],
+  "shots": {
+    "brief": {
+      "alt": "Building the Friday brief in Reports",
+      "width": 1440,
+      "height": 900,
+      "route": "#/reports/new?kind=brief",
+      "steps": [
+        {
+          "wait": 1500
+        }
+      ]
+    },
+    "import": {
+      "alt": "Import bills on a watch list, with a pasted bill list",
+      "width": 1440,
+      "height": 900,
+      "route": "#/lists",
+      "steps": [
+        {
+          "waitFor": "[data-import-bills]"
+        },
+        {
+          "click": "[data-import-bills]"
+        },
+        {
+          "waitFor": ".cd-import textarea"
+        },
+        {
+          "type": ".cd-import textarea",
+          "text": "HB1018 - support\nSB4 - oppose - rate review"
+        },
+        {
+          "wait": 800
+        }
+      ]
+    }
+  }
+}

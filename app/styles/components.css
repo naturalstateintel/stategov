@@ -1,0 +1,1016 @@
+/* Shared components. Markup comes from SG.ui.* in app/core/ui.js; every value is a token.
+   Surfaces may lay these out but never restyle them (componentscan "fork" rule): add a
+   variant here instead. Class names carry the sg- prefix so they never collide. */
+
+/* ---------- icons, mark ---------- */
+.sg-i {
+  width: 20px; height: 20px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+.sg-mark { flex: none; color: var(--ink); }
+.sg-field .sg-mark, .sg-hero .sg-mark { color: var(--on-field); }
+
+/* ---------- time, live dot, reason, kind ---------- */
+.sg-time {
+  display: inline-flex; flex: none;
+  font-family: var(--mono); font-variant-numeric: tabular-nums; letter-spacing: 0;
+  font-size: var(--t-13); color: var(--ink3); white-space: nowrap;
+}
+/* rule 65: a live card's time reads in ink, not brass (brass has four jobs) */
+.sg-time--brass { color: var(--ink); }
+.sg-field .sg-time, .sg-hero .sg-time { color: var(--on-field-2); }
+.sg-field .sg-time--brass, .sg-hero .sg-time--brass { color: var(--on-field); }
+/* the live dot: a solid teal disc that breathes, never a pale ring or halo around it (OWN-E6). It rests at full strength
+   most of the cycle, so a still frame almost always shows it whole; reduced motion holds it whole. */
+/* OWN-O8: live text takes the live colour, never brass (brass marks only what changed for you): the darker live teal on paper,
+   the bright teal on a field or a photo and on dark paper. Pair it with SG.ui.dot() before the words. */
+.sg-live-t { color: var(--live-fill); }
+.sg-field .sg-live-t, .sg-hero .sg-live-t, .on-photo .sg-live-t, .sg-live-t--field { color: var(--teal); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sg-live-t { color: var(--teal); } }
+[data-theme="dark"] .sg-live-t { color: var(--teal); }
+.sg-dot {
+  position: relative; display: inline-block; flex: none;
+  width: 8px; height: 8px; border-radius: 50%; background: var(--teal);
+  animation: sg-pulse var(--dur-pulse) var(--ease-out) infinite;
+}
+@keyframes sg-pulse { 0%, 62%, 100% { opacity: 1; } 81% { opacity: .5; } }
+.sg-kind {
+  display: flex; align-items: center; gap: var(--s-2); min-width: 0;
+  font-size: var(--t-13); font-weight: 600; letter-spacing: .005em; color: var(--ink2);
+}
+/* rule 28: a long kind ("Saved by June Halvorsen") wraps to a second line, never clips; the tick or dot holds the first line */
+.sg-kind > span { min-width: 0; text-wrap: pretty; overflow-wrap: anywhere; line-height: var(--lh-snug); }
+.sg-kind:has(> span) { align-items: first baseline; }
+.sg-field .sg-kind { color: var(--on-field-2); }
+.sg-kind .sg-tick { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+.sg-tick--slate { background: var(--slate); }
+.sg-tick--spruce { background: var(--spruce); }
+.sg-tick--walnut { background: var(--walnut); }
+.sg-tick--brass { background: var(--calm-dot); }
+.sg-tick--photo { background: var(--ink2); }
+/* on a field of its own hue the square is filled in the field's ink (rule 14: never a hollow square that reads as a checkbox) */
+/* the kind square draws one way everywhere (rule 43): its hue, filled; on any field it keeps the hue and takes a light edge */
+.sg-field .sg-kind .sg-tick, .sg-hero .sg-kind .sg-tick { box-shadow: 0 0 0 1.5px var(--on-field-2); }
+.sg-field--brass .sg-tick--brass { box-shadow: 0 0 0 1.5px var(--on-brass-2); }
+.sg-reason {
+  display: inline-flex; align-items: center; gap: 8px; min-width: 0;
+  font-size: var(--t-13); font-weight: 600; color: var(--ink2);
+}
+/* the reason bar is neutral; brass only on a row that changed for you (rule 14) */
+.sg-reason::before { content: ""; width: 3px; height: 12px; border-radius: 1px; background: var(--ink3); flex: none; }
+.sg-reason--brass::before { background: var(--ink); }
+.sg-reason > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sg-reason--brass { color: var(--ink); }
+.sg-field .sg-reason { color: var(--on-field); }
+.sg-field .sg-reason::before { background: var(--on-field-3); }
+.sg-field .sg-reason--brass::before { background: var(--on-field); }
+.sg-field--brass .sg-reason::before { background: var(--on-brass); }
+
+/* the icon sprite lives once in the page, out of sight */
+.sg-sprite { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+
+/* ---------- portraits, chips, buttons, kbd, marks ---------- */
+.sg-portrait {
+  display: block; flex: none; object-fit: cover; object-position: 50% 22%;
+  border-radius: var(--r-portrait); background: var(--pressed);
+  aspect-ratio: 4 / 5; width: 48px; height: auto;
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+.sg-portrait--s { width: 32px; border-radius: calc(var(--r-portrait) - 4px); }
+.sg-portrait--m { width: 48px; }
+.sg-portrait--l { width: 72px; }
+.sg-portrait--xl { width: 112px; }
+.sg-portrait--sq { aspect-ratio: 1; object-position: 50% 18%; }
+.sg-field .sg-portrait, .sg-hero .sg-portrait { background: var(--on-field-glass); }
+
+.sg-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px;
+  border-radius: var(--r-chip); border: 1px solid var(--rule-strong); background: var(--raised);
+  font-size: var(--t-13); font-weight: 500; color: var(--ink2); white-space: nowrap;
+  font-variant-numeric: tabular-nums; letter-spacing: var(--track-meta);
+}
+.sg-chip .sg-i { width: 15px; height: 15px; }
+/* the active chip: paper with an ink edge and ink text, never a black fill */
+.sg-chip--on { background: var(--raised); border-color: var(--ink); color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 .5px var(--ink); }
+.sg-chip--brass { background: var(--calm-badge); border-color: transparent; color: var(--calm-badge-ink); }
+.sg-chip--slate { color: color-mix(in oklab, var(--slate) 55%, var(--ink)); }
+.sg-field .sg-chip, .sg-hero .sg-chip { background: var(--on-field-glass); border-color: var(--on-field-rule); color: var(--on-field); }
+
+.sg-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2);
+  height: 40px; padding: 0 16px; border-radius: var(--r-row);
+  font-size: var(--t-15); font-weight: 600; white-space: nowrap; user-select: none;
+  transition: transform var(--dur-1) var(--ease-spring), background-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+.sg-btn .sg-i { width: 18px; height: 18px; }
+.sg-btn:active { transform: scale(var(--press-btn)); }
+/* primary: a solid ink fill with no edge or drop (W30A neutral system); secondary is raised paper on one hairline */
+.sg-btn--primary { background: var(--ink); color: var(--raised); box-shadow: none; }
+.sg-btn--primary:hover { background: color-mix(in oklab, var(--ink) 88%, var(--raised)); }
+/* the one filled button on a page (its one primary action: "Follow these 5", "Add to team", "Export PDF") */
+.sg-btn--fill { background: var(--ink); color: var(--raised); box-shadow: none; }
+.sg-btn--fill:hover { background: color-mix(in oklab, var(--ink) 88%, var(--raised)); }
+.sg-btn--fill:disabled, .sg-btn--fill[aria-disabled="true"] { background: color-mix(in oklab, var(--ink) 30%, var(--raised)); color: var(--raised); box-shadow: none; }
+.sg-btn--secondary { background: var(--raised); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule-strong); }
+.sg-btn--spruce { background: var(--field-spruce); color: var(--on-field); box-shadow: var(--shadow-object); }
+.sg-btn--spruce .sg-dot { margin-inline: 2px; }
+/* rule 42: Watch (live) and Clip read as two colours. The live fill is teal (cream text 4.7:1) and its dot turns cream;
+   the clip fill is the dark spruce. Neither sits as a fill beside the other. */
+.sg-btn--live { background: var(--field-live); color: var(--on-field); box-shadow: var(--shadow-object); }
+.sg-btn--live .sg-dot { margin-inline: 2px; background: var(--on-field); }
+.sg-btn--clip { background: var(--field-clip); color: var(--on-field); box-shadow: var(--shadow-object); }
+.sg-btn--live:hover, .sg-btn--clip:hover, .sg-btn--spruce:hover { filter: brightness(1.08); }
+.sg-btn--secondary:hover { background: var(--raised2); }
+.sg-btn--quiet { background: transparent; color: var(--ink2); padding: 0 10px; box-shadow: none; }
+.sg-btn--quiet:hover { background: var(--hover); color: var(--ink); }
+.sg-btn--s { height: 32px; padding: 0 12px; font-size: var(--t-13); border-radius: var(--r-chip); }
+.sg-btn--s .sg-i { width: 16px; height: 16px; }
+.sg-btn--icon { width: 40px; padding: 0; flex: none; }
+.sg-btn--icon.sg-btn--s { width: 32px; }
+.sg-btn--lg { height: 52px; border-radius: var(--r-card); font-size: var(--t-17); padding: 0 22px; }
+.sg-btn--lg.sg-btn--icon { width: 52px; padding: 0; }
+.sg-btn--lg .sg-i { width: 20px; height: 20px; }
+.sg-field .sg-btn--primary { background: var(--cream-btn); color: var(--cream-btn-ink); box-shadow: 0 10px 24px -14px var(--veil); }
+/* spruce holds on photos and fields at every width (clips own spruce); a light edge keeps it off the dark of the photo */
+.sg-field .sg-btn--spruce, .sg-hero .sg-btn--spruce { background: var(--field-spruce); color: var(--on-field); box-shadow: inset 0 0 0 var(--line) var(--on-field-rule), 0 10px 24px -14px var(--veil); }
+.sg-field .sg-btn--live, .sg-hero .sg-btn--live { background: var(--field-live); color: var(--on-field); box-shadow: inset 0 0 0 var(--line) var(--on-field-rule), 0 10px 24px -14px var(--veil); }
+.sg-field .sg-btn--clip, .sg-hero .sg-btn--clip { background: var(--field-clip); color: var(--on-field); box-shadow: inset 0 0 0 var(--line) var(--on-field-rule), 0 10px 24px -14px var(--veil); }
+.sg-field .sg-btn--secondary, .sg-field .sg-btn--quiet { background: var(--on-field-glass); color: var(--on-field); box-shadow: inset 0 0 0 1px var(--on-field-rule); }
+.sg-field .sg-btn--quiet:hover { background: var(--on-field-glass-2); }
+.sg-field--brass .sg-btn--primary { background: var(--on-brass); color: var(--cream-btn); }
+.sg-field--brass .sg-btn--secondary, .sg-field--brass .sg-btn--quiet { background: var(--on-brass-rule); color: var(--on-brass); box-shadow: none; }
+.sg-btn[disabled] { opacity: .45; pointer-events: none; }
+
+.sg-kbd {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 20px; padding: 0 5px;
+  border-radius: calc(var(--r-chip) - 3px); border: 1px solid var(--rule-strong); border-bottom-width: 2px;
+  background: var(--raised2); color: var(--ink3);
+  font-family: var(--font); font-size: var(--t-13); font-weight: 600; line-height: 1; letter-spacing: .02em;
+}
+
+.sg-flag {
+  display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 6px;
+  border-radius: calc(var(--r-chip) - 3px); vertical-align: middle;
+  font-size: var(--t-13); font-weight: 600; letter-spacing: 0; line-height: 1; white-space: nowrap; word-spacing: normal;
+  font-family: var(--font); font-stretch: 100%; font-weight: 500; letter-spacing: 0; /* a badge reads lighter than a Geist 600 heading around it */
+}
+/* Generated reads apart from brass ("changed for you"): neutral ink and a dashed edge, no hue (OWN-E58, rule 29) */
+.sg-flag--gen { color: var(--ink2); border: 1px dashed color-mix(in oklab, var(--ink2) 70%, transparent); }
+/* the quiet inline mark at the end of a generated text or in its Sources line (rule 40): text-sized, no chip height */
+.sg-flag--inline { height: auto; padding: 0 5px; margin-inline-start: .3em; font-size: max(var(--t-12), .8em); font-weight: 500; vertical-align: .08em; line-height: 1.2; }
+/* Demo is metadata: an ultra-quiet hairline tag that never competes with a status, a count or a button */
+.sg-flag--demo { color: var(--ink3); background: var(--hover); box-shadow: inset 0 0 0 1px var(--rule); }
+/* rule 49: the transcript end mark "Uncorrected transcript", in the Generated mark's type and colour (.8em, 500, ink2) with no
+   edge: never a chip and never a line of its own. It ends a quote's meta or a Sources line; the panel-foot form adds
+   "through 9:11:57 AM". Each part stays whole (rule 52). */
+.sg-machine { display: inline; font-size: var(--machine-size, max(var(--t-12), .8em)); font-weight: 500; line-height: 1.2; letter-spacing: 0; color: var(--ink2); white-space: nowrap; }
+.sg-machine-t { white-space: nowrap; }
+.sg-machine--foot { white-space: normal; }
+.sg-machine--field, .sg-field .sg-machine, .sg-hero .sg-machine, .on-photo .sg-machine { color: var(--on-field-2); }
+.sg-field .sg-flag--gen, .sg-hero .sg-flag--gen { color: var(--on-field-2); border-color: var(--on-field-2); }
+.sg-field .sg-flag--demo, .sg-hero .sg-flag--demo { color: var(--on-field-2); box-shadow: inset 0 0 0 1px var(--on-field-rule); background: transparent; }
+.sg-hero .sg-flag, .sg-card.has-photo .sg-flag { background: var(--veil); }
+.sg-field--brass .sg-flag--gen, .sg-field--brass .sg-flag--demo { color: var(--on-brass-2); border-color: var(--on-brass-rule); }
+.sg-field--brass .sg-flag--demo { box-shadow: inset 0 0 0 1px var(--on-brass-rule); }
+
+/* ---------- day bars (16 x 5) ---------- */
+.sg-bars { display: inline-grid; grid-template-columns: repeat(var(--n, 5), var(--daybar-w)); column-gap: var(--daybar-gap); row-gap: 4px; align-items: start; justify-items: center; }
+.sg-bar { display: block; width: var(--daybar-w); height: var(--daybar-h); border-radius: 1px; background: var(--bar-off); }
+.sg-bar.is-on { background: var(--calm-bar); }
+.sg-bar.is-today { box-shadow: 0 0 0 1px var(--calm-today); }
+.sg-bars-lab { font-size: var(--t-13); font-weight: 500; color: var(--ink3); line-height: 1; white-space: nowrap; }
+.sg-bars-lab.is-today { font-weight: 700; color: var(--calm-today); }
+.sg-side .sg-bars-lab.is-today { color: var(--calm-today); }
+.sg-field .sg-bar { background: var(--on-field-rule); }
+.sg-field .sg-bar.is-on { background: var(--on-field-2); }
+.sg-field .sg-bars-lab { color: var(--on-field-2); }
+.sg-field .sg-bars-lab.is-today { color: var(--on-field); }
+/* a day bar held through a roll-call landing, then filled brass from the left on its beat */
+.sg-bar.is-on { background: linear-gradient(var(--calm-bar), var(--calm-bar)) left / 100% 100% no-repeat, var(--bar-off); }
+.sg-field .sg-bar.is-on { background: linear-gradient(var(--on-field-2), var(--on-field-2)) left / 100% 100% no-repeat, var(--on-field-rule); }
+.sg-bar.is-on.is-hold { background-size: 0% 100%; }
+/* the landing's "day" beat (980 ms) fills Wednesday's bar over --dur-lamp: full at 1,100 ms */
+.sg-bar.is-fill { animation: sg-bar-fill var(--dur-lamp) var(--ease-out) both; }
+@keyframes sg-bar-fill { from { background-size: 0% 100%; } to { background-size: 100% 100%; } }
+
+/* ---------- the hemicycle (SG.ui.rollCall, SG.ui.hemicycle, SG.ui.seatKey): every seat arc and its legend, one drawing.
+   Lit beads in recessed sockets on three rows (five for the House), an ink tick at the threshold; the expected vote is a ghost ring
+   on the socket, a team mark a pip inside it ---------- */
+.sg-rc, .sg-hc, .sg-seatkey, .sg-seatlamp {
+  --rc-sock: color-mix(in oklab, var(--ink) 12%, var(--raised)); --rc-sock-in: color-mix(in oklab, var(--ink) 30%, transparent); --rc-lip: var(--raised);
+  --rc-y-hi: var(--lamp-y-hi); --rc-y: var(--lamp-y); --rc-y-lo: var(--lamp-y-lo); --rc-n: var(--nay); --rc-x: var(--lamp-x); --rc-brass: var(--brass); --rc-tick: var(--ink); /* brass: pulse */
+  --rc-ink: var(--ink); --rc-ink2: var(--ink3); --rc-yes: var(--yea-ink); --rc-no: var(--nay-ink);
+  --rc-gy: color-mix(in oklab, var(--lamp-y) 72%, transparent); --rc-gn: color-mix(in oklab, var(--nay) 72%, transparent);
+  --rc-my: var(--lamp-y); --rc-mn: var(--nay);
+}
+.sg-rc, .sg-hc { display: grid; gap: var(--s-2h); min-width: 0; width: 100%; }
+.sg-field :is(.sg-rc, .sg-hc, .sg-seatkey, .sg-seatlamp), .sg-hero :is(.sg-rc, .sg-hc, .sg-seatkey, .sg-seatlamp), .sg-rc--field {
+  --rc-sock: color-mix(in oklab, var(--on-field) 16%, transparent); --rc-sock-in: color-mix(in oklab, var(--slate) 70%, transparent); --rc-lip: color-mix(in oklab, var(--on-field) 24%, transparent);
+  --rc-y-hi: var(--lamp-y-hi-field); --rc-y: var(--lamp-y-field); --rc-y-lo: var(--lamp-y-lo-field); --rc-n: var(--lamp-n-ring-field); --rc-x: var(--lamp-x-field); --rc-tick: var(--on-field); --rc-brass: var(--brass-on-field); /* brass: pulse */
+  --rc-ink: var(--on-field); --rc-ink2: var(--on-field-2); --rc-yes: var(--lamp-y-field); --rc-no: var(--lamp-n-ring-field);
+  --rc-gy: color-mix(in oklab, var(--lamp-y-field) 78%, transparent); --rc-gn: color-mix(in oklab, var(--lamp-n-ring-field) 78%, transparent);
+  --rc-my: var(--lamp-y-field); --rc-mn: var(--lamp-n-ring-field);
+}
+/* dark paper: the unlit sockets keep a visible edge */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) :is(.sg-rc, .sg-hc, .sg-seatkey, .sg-seatlamp):not(.sg-rc--field) { --rc-sock: color-mix(in oklab, var(--ink) 20%, var(--raised)); --rc-lip: color-mix(in oklab, var(--ink) 10%, transparent); }
+}
+/* dark paper: the expected vote reads (rule 68, today-dark@1440 rail): the ghost seats take more of their colour; never on a field */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) :is(.sg-rc, .sg-hc):not(.sg-rc--field):not(:is(.sg-field, .sg-hero) *) { --rc-gmix: 66%; --rc-gy: color-mix(in oklab, var(--lamp-y-hi) 80%, transparent); }
+}
+:root[data-theme="dark"] :is(.sg-rc, .sg-hc):not(.sg-rc--field):not(:is(.sg-field, .sg-hero) *) { --rc-gmix: 66%; --rc-gy: color-mix(in oklab, var(--lamp-y-hi) 80%, transparent); }
+[data-theme="dark"] :is(.sg-rc, .sg-hc, .sg-seatkey, .sg-seatlamp):not(.sg-rc--field) { --rc-sock: color-mix(in oklab, var(--ink) 20%, var(--raised)); --rc-lip: color-mix(in oklab, var(--ink) 10%, transparent); }
+.sg-rc-arc { position: relative; container-type: inline-size; }
+.sg-rc-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+/* the needed tick is a fixed threshold, not news: ink on paper, on-field ink on a field (brass stays for moved, excused and the new) */
+.sg-rc-tick { stroke: var(--rc-tick); stroke-width: 3.5px; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.sg-rc-l {
+  position: absolute; width: var(--d); aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: var(--r-round);
+  background: var(--rc-sock); box-shadow: inset 0 1px 2px var(--rc-sock-in), 0 1px 0 var(--rc-lip);
+}
+/* the expected vote: a ghost ring on the socket */
+/* expected: a ghost of the lamp on the same seat, a pale wash of the hue inside its ring (a filled seat, never a hollow radio ring) */
+/* an expected seat is an unlit lamp tinted by Tuesday's vote: a solid matte disc, never a ring (rule 14: nothing reads as a radio button) */
+.sg-rc-l.is-gy { background: color-mix(in oklab, var(--rc-gy) var(--rc-gmix, 42%), var(--rc-sock)); box-shadow: inset 0 1px 2px var(--rc-sock-in), 0 1px 0 var(--rc-lip); }
+.sg-rc-l.is-gn { background: color-mix(in oklab, var(--rc-gn) var(--rc-gmix, 42%), var(--rc-sock)); box-shadow: inset 0 1px 2px var(--rc-sock-in), 0 1px 0 var(--rc-lip); }
+/* a team mark: the whole socket in a stronger matte tint of the hue (maybe: half the socket in the yes tint, so it reads apart from both), never a ring with a pip;
+   the lamp covers it when the roll reaches the seat */
+.sg-rc-l > em { position: absolute; inset: 0; border-radius: inherit; background: color-mix(in oklab, var(--rc-my) 78%, var(--rc-sock)); box-shadow: inset 0 1px 2px var(--rc-sock-in); }
+.sg-rc-l.is-mn > em { background: color-mix(in oklab, var(--rc-mn) 78%, var(--rc-sock)); }
+.sg-rc-l.is-mm > em { background: linear-gradient(90deg, color-mix(in oklab, var(--rc-my) 78%, var(--rc-sock)) 50%, var(--rc-sock) 50%); }
+.sg-rc[data-rc-state="after"] .sg-rc-l > em { opacity: 0; }
+.sg-rc-l.is-v { opacity: .45; }
+.sg-rc-l.is-me::after { content: ""; position: absolute; inset: -40%; border-radius: inherit; box-shadow: 0 0 0 1.5px var(--rc-ink); }
+.sg-rc-l > b { position: absolute; inset: 0; border-radius: inherit; opacity: 0; }
+.sg-rc-l.is-y > b {
+  opacity: 1;
+  background: radial-gradient(circle at 36% 28%, color-mix(in oklab, var(--rc-y-hi) 55%, var(--on-field)) 0 12%, var(--rc-y-hi) 30%, var(--rc-y) 62%, var(--rc-y-lo) 100%);
+  box-shadow: 0 1px 1px color-mix(in oklab, var(--rc-y-lo) 55%, transparent), inset 0 -1px 1px color-mix(in oklab, var(--rc-y-lo) 70%, transparent);
+}
+.sg-rc-l.is-n > b {
+  opacity: 1;
+  background: radial-gradient(circle at 36% 28%, color-mix(in oklab, var(--rc-n) 45%, var(--on-field)) 0 12%, var(--rc-n) 52%, color-mix(in oklab, var(--rc-n) 70%, var(--walnut)) 100%);
+  box-shadow: 0 1px 1px color-mix(in oklab, var(--rc-n) 45%, transparent), inset 0 -1px 1px color-mix(in oklab, var(--rc-n) 60%, var(--walnut));
+}
+/* a lit lamp has a sheen, never a halo. Excused or not voting: a matte grey disc on the socket; a moved seat (expected yes,
+   excused) is a matte brass disc. Nothing reads as a ring or a radio button (rule 12). */
+.sg-rc-l.is-x > b { opacity: 1; background: color-mix(in oklab, var(--rc-x) 70%, var(--rc-sock)); box-shadow: inset 0 1px 1px color-mix(in oklab, var(--rc-sock-in) 70%, transparent); }
+.sg-rc-l.sg-rc-moved > b { opacity: 1; background: var(--rc-brass); box-shadow: inset 0 -1px 1px color-mix(in oklab, var(--rc-brass) 60%, var(--walnut)); }
+/* the line under the arc: the pre-vote line until the head beat rolls it out, then the recorded line (one reserved box) */
+.sg-rc-lines > .sg-rc-line.is-post { visibility: hidden; }
+.sg-rc[data-rc-line="post"] .sg-rc-lines > .sg-rc-line.is-pre { visibility: hidden; }
+.sg-rc[data-rc-line="post"] .sg-rc-lines > .sg-rc-line.is-post { visibility: visible; }
+/* rule 64: while the two lines overlap at the head beat, both are drawn (the old leaving, the new rising) */
+.sg-rc[data-rc-line="both"] .sg-rc-lines > .sg-rc-line { visibility: visible; }
+/* the threshold tick goes with the line that states its number (after the vote the card no longer says "18 needed") */
+.sg-rc-tick { transition: opacity var(--dur-1) var(--ease-out); }
+.sg-rc[data-rc-line="post"] .sg-rc-tick { opacity: 0; }
+.sg-rc-c { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); display: flex; align-items: flex-end; gap: var(--s-3); }
+.sg-rc-t { display: grid; justify-items: center; gap: 2px; font-size: var(--t-13); font-weight: var(--w-semi); color: var(--rc-ink2); line-height: 1.1; }
+.sg-rc-t > b {
+  /* sized to the arc's inner opening (11% of its width), so the tallies never touch the inner row of seats */
+  font-size: clamp(22px, 11cqi, 44px); font-weight: var(--display-weight); line-height: .95; font-family: var(--display-font); font-stretch: var(--display-stretch); letter-spacing: var(--display-track);
+  font-variant-numeric: tabular-nums; min-width: 2ch; text-align: center;
+}
+.sg-rc-t.is-y > b { color: var(--rc-yes); }
+.sg-rc-t.is-n > b { color: var(--rc-no); }
+/* one line under the arc */
+.sg-rc-line { margin: 0; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--rc-ink2); font-variant-numeric: tabular-nums; text-wrap: balance; }
+.sg-rc-line > span:first-child { font-weight: var(--w-semi); color: var(--rc-ink); }
+.sg-rc-c--need { align-items: center; }
+.sg-rc-lines { display: grid; }
+.sg-rc-lines > .sg-rc-line { grid-area: 1 / 1; }
+/* the legend: each swatch is a seat, drawn as the arc draws it */
+.sg-seatkey { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); margin: 0; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--rc-ink2); }
+.sg-seatkey-k { font-weight: var(--w-semi); color: var(--rc-ink); }
+.sg-seatkey-i { display: inline-flex; align-items: center; gap: var(--s-1h); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sg-seatkey .sg-rc-l { position: relative; transform: none; width: 11px; flex: none; }
+/* one seat glyph as phrasing content (SG.ui.seatLamp): the key swatch inside a row or a button */
+.sg-rc-l.sg-seatlamp { position: relative; display: inline-block; vertical-align: -.1em; transform: none; width: 11px; flex: none; }
+/* the strip: one row of beads, the tick an ink bar between seats */
+.sg-rc--strip .sg-rc-arc { display: grid; grid-template-columns: repeat(var(--n, 35), minmax(0, 1fr)); align-items: center; padding-block: var(--s-1h); }
+.sg-rc--strip .sg-rc-l { position: relative; transform: none; width: min(calc(100% - 2px), var(--lamp-w-lg)); justify-self: center; }
+.sg-rc--strip .sg-rc-tick { position: absolute; top: 0; bottom: 0; left: var(--at, 50%); width: 3px; border-radius: var(--r-tick); background: var(--rc-tick); transform: translateX(-50%); }
+.sg-rc--strip .sg-rc-c { position: static; transform: none; justify-content: flex-start; }
+/* a five-row chamber: the tallies sit under the arc, centred, clear of the inner seats */
+.sg-rc--under .sg-rc-c { position: static; transform: none; justify-content: center; margin-top: calc(-1 * var(--s-1h)); }
+.sg-rc--under .sg-rc-t { grid-auto-flow: column; align-items: baseline; gap: var(--s-1h); }
+.sg-rc--under .sg-rc-t > b { font-size: var(--t-26); min-width: 0; }
+.sg-rc--strip .sg-rc-t { grid-auto-flow: column; align-items: baseline; gap: var(--s-1h); }
+.sg-rc--strip .sg-rc-t > b { font-size: var(--t-26); min-width: 0; }
+/* rule 48, one phone vote card: on a phone a roll call is the lamps and the line under the arc, and the card's head says the
+   result (Today's HB1001 and SB1 cards, Bill, Count). No tallies inside or under the arc; o.tallies: true keeps them. */
+@container shell (width < 1024px) {
+  .sg-rc:not(.sg-rc--tallies) .sg-rc-c:not(.sg-rc-c--need) { display: none; }
+}
+
+/* ---------- lamps: one per seat; yea fills, nay rings, a dash for not voting ---------- */
+.sg-lamps {
+  --l-ghost: var(--lamp-ghost); --l-ghost-ring: var(--lamp-ghost-ring);
+  --l-y-hi: var(--lamp-y-hi); --l-y: var(--lamp-y); --l-y-lo: var(--lamp-y-lo);
+  --l-n-ring: var(--lamp-n-ring); --l-n-fill: var(--lamp-n-fill); --l-x: var(--lamp-x); --l-mark: var(--mark-line); --l-brass: var(--brass); /* brass: pulse */
+  position: relative; display: block; width: 100%;
+}
+.sg-field .sg-lamps, .sg-lamps--field {
+  --l-ghost: var(--lamp-ghost-field); --l-ghost-ring: var(--lamp-ghost-ring-field);
+  --l-y-hi: var(--lamp-y-hi-field); --l-y: var(--lamp-y-field); --l-y-lo: var(--lamp-y-lo-field);
+  --l-n-ring: var(--lamp-n-ring-field); --l-n-fill: transparent; --l-x: var(--lamp-x-field); --l-mark: var(--mark-line-field); --l-brass: var(--brass-on-field); /* brass: pulse */
+}
+.sg-lamps--arc { aspect-ratio: 240 / 128; }
+.sg-lamps--arc .sg-lamp { position: absolute; width: var(--ls, 4.9%); transform: translate(-50%, -50%); }
+.sg-lamps-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.sg-lamps-svg line { stroke: var(--l-mark); stroke-width: 1.5; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.sg-lamps--strip { display: grid; grid-template-columns: repeat(var(--n, 35), minmax(0, 1fr)); align-items: center; height: calc(var(--lamp-w) * 2); }
+.sg-lamps--strip .sg-lamp { width: min(calc(100% - 1.5px), var(--lamp-w)); justify-self: center; }
+.sg-lamp { display: block; aspect-ratio: 1; border-radius: 50%; background: var(--l-ghost); }
+/* rule 14: no hollow rings as glyphs; an unlit no, an unknown and a vacant seat are filled discs */
+.sg-lamp.is-n { background: color-mix(in oklab, var(--l-n-ring) 38%, var(--l-ghost)); }
+.sg-lamp.is-x { aspect-ratio: auto; height: 2px; border-radius: 1px; background: var(--l-x); }
+.sg-lamp.is-u { background: var(--l-ghost); }
+.sg-lamp.is-v { background: var(--l-ghost); opacity: .5; }
+.sg-lamps[data-mode="expected"] .sg-lamp.is-y { background: color-mix(in oklab, var(--l-y) 40%, var(--l-ghost)); }
+.sg-lamps[data-mode="expected"] .sg-lamp.is-n { background: color-mix(in oklab, var(--l-n-ring) 50%, var(--l-ghost)); }
+.sg-lamps.is-lit .sg-lamp.is-y { background: radial-gradient(circle at 36% 30%, var(--l-y-hi) 0%, var(--l-y) 46%, var(--l-y-lo) 100%); }
+.sg-lamps.is-lit .sg-lamp.is-n { background: var(--l-n-fill); box-shadow: inset 0 0 0 1.8px var(--l-n-ring); }
+.sg-lamps.is-lighting .sg-lamp {
+  animation: sg-lamp-on var(--dur-lamp) var(--ease-spring) both;
+  animation-delay: calc(var(--i, 0) * var(--lamp-step));
+}
+@keyframes sg-lamp-on { 0% { opacity: 0; scale: .3; } 70% { opacity: 1; scale: 1.18; } 100% { opacity: 1; scale: 1; } }
+/* count states (a lamp's state: firm | maybe | moved), as custom properties read by the rules above: a team mark, a maybe and a moved seat in brass */
+.sg-lamp--firm { --l-ghost: var(--l-y); --l-ghost-ring: var(--l-n-ring); }
+/* maybe draws as the seat does: half lit in the yes hue, half socket (brass stays for moved and excused) */
+.sg-lamps .sg-lamp.sg-lamp--maybe.sg-lamp--maybe { background: linear-gradient(90deg, var(--l-y) 50%, var(--l-ghost) 50%); }
+.sg-lamp--moved { --l-y-hi: var(--l-brass); --l-y: var(--l-brass); --l-y-lo: var(--l-brass); --l-ghost: var(--l-brass); --l-ghost-ring: var(--l-brass); --l-n-ring: var(--l-brass); --l-x: var(--l-brass); }
+/* one seat called out (the member on their own page): a brass ring around the lamp */
+.sg-lamps--strip .sg-lamp--mark { position: relative; }
+.sg-lamp--mark::after { content: ""; position: absolute; inset: calc(-1 * var(--s-1)); border-radius: var(--r-round); box-shadow: 0 0 0 var(--line-mid) var(--l-mark); pointer-events: none; }
+.sg-lamps-mark { position: absolute; width: 1.5px; background: var(--l-mark); border-radius: 1px; transform-origin: 50% 100%; }
+.sg-lamps--strip .sg-lamps-mark { top: -3px; bottom: -3px; left: var(--at, 50%); transform: translateX(-50%); }
+.sg-lamps--strip.is-2row { grid-template-rows: repeat(2, auto); grid-auto-flow: column; row-gap: 3px; height: auto; }
+.sg-lamps--strip .sg-lamps-mark.is-top { bottom: calc(50% - .5px); }
+.sg-lamps--strip .sg-lamps-mark.is-bottom { top: calc(50% - .5px); }
+.sg-lamps-need {
+  position: absolute; left: 50%; bottom: 2%; transform: translateX(-50%); white-space: nowrap; text-align: center;
+  font-size: var(--t-13); font-weight: 600; color: var(--ink3); line-height: 1.2;
+}
+.sg-field .sg-lamps-need { color: var(--on-field-2); }
+.sg-lamps-need b { display: block; font-size: var(--t-22); font-weight: var(--display-weight); color: var(--ink); font-variant-numeric: tabular-nums; font-family: var(--display-font); font-stretch: var(--display-stretch); letter-spacing: var(--display-track); }
+.sg-field .sg-lamps-need b { color: var(--on-field); }
+
+/* ---------- colour fields ---------- */
+.sg-field {
+  position: relative; isolation: isolate; overflow: hidden; color: var(--on-field);
+  background: var(--field-ink);
+}
+.sg-field::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--field-sheen); pointer-events: none; }
+.sg-field::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background-image: var(--grain); background-size: 160px 160px; opacity: .11; mix-blend-mode: overlay;
+}
+.sg-field--ink { background: var(--field-ink); }
+.sg-field--slate { background: var(--field-slate); }
+.sg-field--spruce { background: var(--field-spruce); }
+.sg-field--walnut { background: var(--field-walnut); }
+.sg-field--brass { background: var(--field-brass); color: var(--on-brass); } /* brass: result */
+.sg-field--brass .sg-kind, .sg-field--brass .sg-reason, .sg-field--brass .sg-reason .sg-i, .sg-field--brass .sg-time { color: var(--on-brass-2); }
+.sg-field--photo { background: var(--field-photo); }
+.sg-lit {
+  background: var(--lit-num); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: var(--lit-num-shadow);
+}
+.sg-field--brass .sg-lit { background: none; color: var(--on-brass); filter: none; }
+
+/* a photo box that crops burned-in lower thirds: --crop is the share cut from the bottom */
+.sg-photo { position: relative; overflow: hidden; background: var(--field-photo); }
+.sg-photo > img {
+  position: absolute; left: 0; top: 0; width: 100%; height: calc(100% / (1 - var(--crop, 0)));
+  object-fit: cover; object-position: var(--pos, 50% 30%);
+}
+
+/* a still with its lower third cut off (SG.ui.still): 16:9 unless --still-ar says otherwise; fill covers its positioned parent */
+.sg-still { display: block; aspect-ratio: var(--still-ar, 16 / 9); }
+.sg-still--fill { position: absolute; inset: 0; aspect-ratio: auto; }
+.sg-still-cap { position: absolute; z-index: 1; left: var(--s-3); bottom: var(--s-3); max-width: calc(100% - var(--s-6)); }
+
+/* ---------- deck card (phone): one item per screen ---------- */
+.sg-card {
+  container-type: size;
+  display: flex; flex-direction: column; height: 100%; width: 100%;
+  padding: calc(var(--safe-t) + 64px) 20px calc(var(--capsule-h) + 30px + var(--safe-b));
+}
+.sg-card > * { position: relative; }
+.sg-card-in { display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; max-width: 560px; margin: 0 auto; }
+.sg-card .sg-photo { position: absolute; left: 0; right: 0; top: 0; height: var(--photo-h, 56%); }
+.sg-card .sg-photo::after {
+  content: ""; position: absolute; inset: 0;
+  background: var(--scrim-top) top / 100% 28% no-repeat, var(--scrim-join) bottom / 100% 60% no-repeat;
+}
+.sg-card.has-photo .sg-card-top, .sg-card.has-photo .sg-card-why { text-shadow: 0 1px 2px var(--veil); }
+.sg-card-why { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2) var(--s-3); }
+.sg-card-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: 28px; }
+.sg-card-onair {
+  position: absolute; top: calc(var(--safe-t) + 14px); left: 20px; right: 20px; z-index: 2;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none;
+}
+.sg-card-onair > * { pointer-events: auto; }
+/* the one still caption (rule 11): "<who or what> · <time>" on dark glass, the same chip at every width, on every photo */
+.sg-photo-cap {
+  display: inline-block; max-width: 100%; height: 24px; padding: 0 var(--s-2); line-height: 24px;
+  border-radius: var(--r-chip); color: var(--on-field);
+  background: color-mix(in srgb, var(--field-photo) 64%, transparent);
+  -webkit-backdrop-filter: var(--blur-glass); backdrop-filter: var(--blur-glass);
+  box-shadow: inset 0 0 0 var(--line) var(--on-field-rule);
+  font-family: var(--font); font-size: var(--t-12); font-weight: 600; letter-spacing: 0; word-spacing: normal; font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: none;
+}
+.sg-card-body { display: flex; flex-direction: column; justify-content: flex-end; flex: 1; min-height: 0; gap: var(--s-4); padding-top: var(--s-4); }
+.sg-card-h {
+  font-family: var(--display-font); font-stretch: var(--display-stretch); font-weight: var(--display-weight); letter-spacing: var(--display-track);
+  font-size: clamp(32px, min(11cqi, 6.6cqh), 60px); line-height: 1.0; text-wrap: balance;
+}
+.sg-card-dek { font-size: var(--t-15); line-height: 1.4; color: var(--on-field-2); max-width: 34ch; }
+.sg-field--brass .sg-card-dek { color: var(--on-brass-2); }
+.sg-card-big { display: flex; align-items: flex-end; gap: var(--s-4); line-height: .86; }
+.sg-big {
+  font-family: var(--display-font); font-stretch: var(--display-stretch); font-weight: var(--display-weight); letter-spacing: -0.035em; font-variant-numeric: tabular-nums;
+  font-size: clamp(76px, min(30cqi, 15cqh), 150px); line-height: .84;
+}
+.sg-big-unit { display: block; font-family: var(--font); margin-top: var(--s-2); font-size: var(--t-13); font-weight: 600; letter-spacing: .01em; color: var(--on-field-2); font-stretch: 100%; }
+.sg-field--brass .sg-big-unit { color: var(--on-brass-2); }
+.sg-big-sep { width: 1.5px; align-self: stretch; margin: 8px 2px; background: var(--on-field-rule); }
+.sg-card-foot { display: flex; flex-direction: column; gap: var(--s-3); padding-top: var(--s-4); }
+.sg-card-act { display: flex; gap: var(--s-2); }
+.sg-card-act .sg-btn--primary, .sg-card-act .sg-btn--spruce, .sg-card-act .sg-btn--live, .sg-card-act .sg-btn--clip { flex: 1; }
+.sg-card .sg-lamps--arc { max-width: 340px; }
+/* the deck card as a list card (Today's Now item on the phone): rounded, lifted, a smaller head; the surface sets its height */
+.sg-card--inline { border-radius: var(--r-card); box-shadow: var(--shadow-object); }
+.sg-card--inline .sg-card-h { font-size: var(--t-22); line-height: 1.1; }
+/* the feed tile drawn large on a card with no photo, numbers, lamps or quote: calendar leaf, clock or seal.
+   cqh is the card's content box (the screen less the top inset and the capsule); below 500px there is no room */
+.sg-card-mark { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-3); margin-bottom: auto; flex: none; }
+.sg-mark-lab { font-size: var(--t-13); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--on-field); }
+/* brass text only where it holds 4.5:1 (ink and photo fields); slate, spruce and walnut keep cream */
+.sg-field--ink .sg-mark-lab, .sg-field--photo .sg-mark-lab { color: var(--on-field); }
+.sg-field--brass .sg-mark-lab { color: var(--on-brass-2); }
+.sg-mark-n {
+  font-family: var(--display-font); font-stretch: var(--display-stretch); font-weight: var(--display-weight); letter-spacing: -0.04em; font-variant-numeric: tabular-nums;
+  font-size: clamp(104px, min(50cqi, 25cqh), 232px); line-height: .84;
+}
+.sg-mark-n--time { display: flex; align-items: baseline; gap: var(--s-2); font-size: clamp(88px, min(36cqi, 18cqh), 176px); }
+.sg-mark-u { font-family: var(--font); font-size: var(--t-17); font-weight: 600; letter-spacing: .02em; font-stretch: 100%; color: var(--on-field-2); }
+.sg-mark-seal {
+  --seal: clamp(104px, min(40cqi, 22cqh), 160px);
+  display: grid; place-items: center; width: var(--seal); height: var(--seal); border-radius: 50%;
+  background: var(--on-field-glass); box-shadow: inset 0 0 0 1.5px var(--on-field-rule); color: var(--on-field);
+}
+.sg-mark-seal .sg-i { width: calc(var(--seal) * .42); height: calc(var(--seal) * .42); }
+.sg-field--brass .sg-mark-seal { background: var(--on-brass-glass); box-shadow: inset 0 0 0 1.5px var(--on-brass-rule); color: var(--on-brass); }
+@container (max-height: 500px) { .sg-card-mark { display: none; } }
+
+/* quote block: speaker portrait, name, chamber and district, time */
+.sg-quote { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--s-3); row-gap: var(--s-3); align-items: end; }
+.sg-quote-text {
+  /* letter spacing 0 at every size: tight tracking ran words together ("toppersonal") at the large sizes */
+  grid-column: 1 / -1; font-size: var(--t-22); line-height: 1.28; font-weight: 500; letter-spacing: 0; word-spacing: normal;
+  text-wrap: pretty; quotes: "\201C" "\201D";
+}
+.sg-quote-text::before { content: open-quote; margin-left: -0.42em; }
+.sg-quote-text::after { content: close-quote; }
+.sg-quote .sg-portrait { width: 44px; }
+.sg-quote-by { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sg-quote-name { font-size: var(--t-15); font-weight: 600; }
+/* the seat line wraps by parts; each part after the first carries its dot in the gap before it, so a part that starts a
+   line has its dot clipped and never leads with "·" (rule 49: the end mark never on its own line behind a dot) */
+.sg-quote-seat { --seat-gap: calc(var(--s-2) * 2 + 4px); display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--seat-gap); overflow: hidden; font-size: var(--t-13); color: var(--ink2); }
+.sg-quote-seat > span { white-space: nowrap; }
+.sg-quote-at { display: inline-flex; align-items: center; }
+/* rule 58: the time and the end mark are two whole parts of the seat row (no group of their own), so at 360 the time keeps
+   its line and "Uncorrected transcript" takes the next one whole; each part's dot sits in the gap and is clipped at a line
+   start, so a dot never ends or starts a line */
+.sg-quote-end { display: contents; font-weight: inherit; }
+.sg-quote-seat > .sg-quote-end > *, .sg-quote-seat > .sg-quote-at { white-space: nowrap; flex: none; max-width: 100%; }
+.sg-quote-seat .sg-quote-sep { display: inline-block; flex: none; width: var(--seat-gap); margin-left: calc(-1 * var(--seat-gap)); text-align: center; font-size: var(--t-13); font-weight: 400; }
+.sg-field .sg-quote-seat, .on-photo .sg-quote-seat, .sg-hero .sg-quote-seat { color: var(--on-field-2); }
+/* SG.ui.metaRow: any meta line built the same way (Watch's speaker meta, a row's place and time) */
+.sg-meta { --seat-gap: calc(var(--s-2) * 2 + 4px); display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--seat-gap); min-width: 0; overflow: hidden; }
+.sg-meta-i { white-space: nowrap; flex: none; max-width: 100%; }
+.sg-meta .sg-quote-sep { display: inline-block; width: var(--seat-gap); margin-left: calc(-1 * var(--seat-gap)); text-align: center; font-weight: 400; }
+.sg-quote--l .sg-quote-text { font-size: clamp(22px, 2.1vw, 28px); }
+.sg-quote--l .sg-portrait { width: 52px; }
+.sg-quote--paper .sg-quote-text { font-size: var(--t-17); }
+/* small: a quote that shares a phone card with a count strip */
+.sg-quote--s { column-gap: var(--s-2h); row-gap: var(--s-2h); }
+.sg-quote--s .sg-quote-text { font-size: var(--t-17); line-height: 1.34; }
+.sg-quote--s .sg-portrait { width: 40px; }
+
+/* count strip: expected against needed, on the card */
+.sg-count {
+  display: grid; gap: 10px; padding: 14px 14px 12px; border-radius: var(--r-card);
+  background: var(--field-slate); box-shadow: inset 0 0 0 1px var(--on-field-rule), 0 12px 28px -18px var(--veil);
+  color: var(--on-field);
+}
+.sg-count-foot { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); }
+.sg-count-ex { font-size: var(--t-17); font-weight: 600; font-variant-numeric: tabular-nums; }
+.sg-count-need { font-size: var(--t-13); font-weight: 600; color: var(--on-field-2); white-space: nowrap; }
+.sg-count-basis { font-size: var(--t-13); color: var(--on-field-2); }
+.sg-count--paper { background: var(--raised); color: var(--ink); box-shadow: var(--shadow-object), var(--edge-object); }
+.sg-count--paper .sg-count-need, .sg-count--paper .sg-count-basis { color: var(--ink3); }
+
+/* the "..." control */
+.sg-more { color: var(--ink3); }
+.sg-more:hover { color: var(--ink); }
+
+/* ---------- deck container: vertical snap, quiet position indicator ---------- */
+.sg-deck { position: relative; }
+.sg-deck-slot { height: var(--deck-h, 100dvh); scroll-snap-align: start; scroll-snap-stop: always; }
+.sg-deck-pos {
+  position: fixed; right: max(6px, var(--safe-r)); top: 50%; transform: translateY(-50%); z-index: var(--z-shell);
+  display: flex; flex-direction: column; gap: 5px; pointer-events: none;
+}
+.sg-deck-pos > i {
+  display: block; width: 3px; height: 10px; border-radius: 2px; background: var(--on-field-3);
+  transition: height var(--dur-2) var(--ease-spring), background-color var(--dur-2) var(--ease-out);
+}
+.sg-deck-pos > i.is-on { height: 22px; background: var(--calm-dot); }
+.sg-deck-pos--paper > i { background: var(--rule-strong); }
+
+/* caught-up end card */
+.sg-end {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  gap: var(--s-3); height: 100%; padding: var(--s-6) var(--s-5) calc(var(--capsule-h) + 30px + var(--safe-b));
+  background: var(--ground); color: var(--ink);
+}
+.sg-end-h { font-family: var(--display-font); font-stretch: var(--display-stretch); font-weight: var(--display-weight); letter-spacing: var(--display-track); font-size: var(--t-30); line-height: 1.05; }
+.sg-end-next { font-size: var(--t-15); color: var(--ink2); }
+.sg-end-k { font-weight: var(--w-semi); }
+/* the week's results (rule 68): one tile per result the clock has passed, its bill, result and time under it; only the
+   day's result is brass (its tile is .sg-field--brass) */
+.sg-end-res { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-3); max-width: 100%; }
+.sg-end-res > li { display: grid; justify-items: center; align-content: start; gap: var(--s-2); width: calc(var(--tile-w) + var(--s-5)); }
+.sg-end-cap { margin: 0; display: grid; gap: var(--s-0); font-size: var(--t-12); line-height: 1.3; color: var(--ink2); font-variant-numeric: tabular-nums; text-align: center; }
+.sg-end-cap b { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink); }
+.sg-end-res > li.sg-end-line { width: 100%; font-size: var(--t-13); line-height: 1.3; color: var(--ink2); text-wrap: balance; }
+.sg-end--row { height: auto; padding: var(--s-7) var(--s-4); background: transparent; }
+/* the end card is paper even when a deck slot wraps it in a field, so its button keeps the paper look */
+.sg-end .sg-btn--primary { background: var(--ink); color: var(--raised); box-shadow: none; }
+.sg-end .sg-btn--secondary { background: var(--raised); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule-strong); }
+.sg-end .sg-btn--secondary:hover { background: var(--raised2); }
+
+/* ---------- desktop hero: the room, the quote on a scrim ---------- */
+.sg-hero {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr;
+  overflow: hidden; border-radius: var(--r-hero); min-height: 420px; color: var(--on-field); background: var(--field-photo);
+  box-shadow: var(--shadow-lift), var(--ring-field);
+}
+/* 16:8.6 from the width only: a padding sizer never feeds the min-content width the way aspect-ratio plus min-height does */
+.sg-hero::before { content: ""; grid-area: 1 / 1 / 3 / 2; padding-top: 53.75%; }
+.sg-hero > .sg-photo { position: absolute; inset: 0; }
+.sg-hero > .sg-photo::after { content: ""; position: absolute; inset: 0; background: var(--scrim-top) top / 100% 30% no-repeat, var(--scrim-deep) bottom / 100% 82% no-repeat; }
+.sg-hero-top { position: relative; z-index: 2; grid-area: 1 / 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-3); padding: 22px 28px 0; }
+.sg-hero-tr { display: flex; align-items: center; gap: var(--s-3); min-width: 0; margin-left: auto; }
+.sg-hero-tr > .sg-btn { flex: none; }
+.sg-hero-tr .sg-photo-cap { min-width: 0; }
+.sg-hero-body { position: relative; grid-area: 2 / 1; align-self: end; min-width: 0; display: grid; gap: var(--s-4); padding: var(--s-6) 32px 28px; }
+.sg-hero-kind { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; }
+.sg-hero-h {
+  font-family: var(--display-font); font-stretch: var(--display-stretch); font-weight: var(--display-weight); letter-spacing: var(--display-track);
+  font-size: clamp(40px, 3.9vw, 56px); line-height: .98; max-width: 16ch; text-wrap: balance;
+}
+.sg-hero-dek { font-size: var(--t-17); line-height: 1.4; color: var(--on-field-2); max-width: 46ch; }
+/* rule 53: the lamp row rides in the hero only while the rail folds below it (1024 to 1279) */
+.sg-hero-count { display: none; width: min(100%, 360px); }
+@container shell (min-width: 1024px) and (max-width: 1279px) {
+  .sg-hero-count { display: block; }
+}
+.sg-hero-foot { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s-4) var(--s-5); }
+.sg-hero-foot .sg-quote { flex: 1 1 320px; min-width: 0; max-width: 60ch; }
+.sg-hero-act { display: flex; gap: var(--s-2); flex: none; }
+.sg-hero .sg-btn--primary { background: var(--cream-btn); color: var(--cream-btn-ink); }
+.sg-hero .sg-btn--secondary { background: var(--on-field-glass); color: var(--on-field); box-shadow: inset 0 0 0 1px var(--on-field-rule); }
+.sg-hero .sg-kind, .sg-hero .sg-reason, .sg-hero .sg-reason .sg-i { color: var(--on-field-2); }
+/* the hero as a compact strip (Today's Now item): a card radius, the still as a rounded thumbnail, a smaller head, and the
+   count's line set off from the reason by a hairline. The surface lays it out */
+.sg-hero--strip { border-radius: var(--r-card); box-shadow: var(--shadow-object); }
+.sg-hero--strip > .sg-photo { border-radius: var(--r-row); }
+.sg-hero--strip .sg-hero-h { font-size: var(--t-22); line-height: 1.1; }
+.sg-hero--strip .sg-hero-body:has(.sg-reason) > .sg-hero-count { padding-left: var(--s-3); box-shadow: inset var(--line) 0 0 var(--on-field-rule); }
+
+/* ---------- desktop feed row: tile, headline, reason, time, "..." ---------- */
+.sg-feed { display: block; }
+.sg-row {
+  position: relative; display: grid; grid-template-columns: var(--tile-w) minmax(0, 1fr) auto; column-gap: var(--s-4);
+  align-items: center; min-height: var(--tile-h); padding: var(--s-1h) var(--s-2) var(--s-1h) 0; cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+.sg-row::before { content: ""; position: absolute; inset: 4px -8px; border-radius: var(--r-row); background: var(--hover); opacity: 0; transition: opacity var(--dur-1) var(--ease-out); pointer-events: none; }
+.sg-row:hover::before, .sg-row:focus-visible::before { opacity: 1; }
+.sg-row:focus-visible, .sg-menu-i:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); }
+.sg-row:active .sg-tile { transform: scale(var(--press-card)); }
+.sg-row-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.sg-row-meta { display: flex; align-items: center; gap: var(--s-2); min-width: 0; font-size: var(--t-13); color: var(--ink3); }
+.sg-row-meta .sg-kind { font-size: var(--t-13); }
+.sg-row-h {
+  font-size: var(--t-17); font-weight: 600; line-height: 1.24; letter-spacing: -0.008em; color: var(--ink);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+/* the reason keeps its words: when the Generated flag has no room beside it (phone widths), the flag takes a second
+   line and the row grows past --row-h; on the desktop column both fit and every row stays one height */
+.sg-row-why { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); min-width: 0; }
+.sg-row-why .sg-flag { flex: none; height: calc(var(--t-13) + var(--s-1)); padding: 0 var(--s-1h); }
+.sg-row .sg-more { align-self: start; margin-top: 2px; }
+.sg-row.is-new::after {
+  content: ""; position: absolute; left: -16px; top: 50%; width: 8px; height: 8px; margin-top: -4px;
+  border-radius: 50%; background: var(--calm-dot); pointer-events: none;
+}
+
+/* tiles: the small colour field on the left of a row */
+.sg-tile {
+  position: relative; display: grid; place-items: center; width: var(--tile-w); height: var(--tile-h);
+  border-radius: var(--r-row); overflow: hidden; flex: none; box-shadow: var(--shadow-object);
+  transition: transform var(--dur-1) var(--ease-spring);
+}
+.sg-tile .sg-tile-n { font-family: var(--display-font); font-stretch: var(--display-stretch); font-weight: var(--display-weight); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: .9; }
+.sg-tile-vote { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-1h); width: 100%; height: 100%; padding: var(--s-2) var(--s-1h); text-align: center; }
+.sg-tile-vote { container: sg-tile-vote / inline-size; }
+/* the numeral scales with the tile (33cqi is 17px at the 64px tile) and drops under a 48px tile, where the arc alone carries the vote (rule 43, search rows at --pal-ic) */
+.sg-tile-vote .sg-tile-n { font-size: min(var(--t-17), 33cqi); color: var(--on-field); }
+@container sg-tile-vote (width < 36px) { .sg-tile-vote .sg-tile-n { display: none; } }
+/* OWN-O64: under 36 px an arc with no number says nothing, so the lamp tile shows the plain bill tile Today uses (paper, the
+   doc mark) and the row beside it gives the tally in words (SG.ui.billTally, "House 79-17") */
+.sg-tile-alt { display: none; }
+@container sg-tile-vote (width < 36px) {
+  .sg-tile-vote .sg-tile-arc { display: none; }
+  .sg-tile-vote .sg-tile-alt { display: grid; place-items: center; position: absolute; inset: 0; border-radius: inherit; background: var(--raised); color: var(--ink); box-shadow: inset 0 0 0 var(--line) var(--rule-strong); }
+  .sg-tile-vote .sg-tile-alt .sg-i { width: 18px; height: 18px; }
+}
+.sg-tile-arc { display: block; width: 100%; height: auto; overflow: visible; }
+.sg-tile-arc circle { fill: var(--rc-sock, var(--on-field-rule)); }
+.sg-tile-arc .is-y { fill: var(--lamp-y-field); }
+.sg-tile-arc .is-n { fill: var(--lamp-n-ring-field); }
+/* excused or not voting: a matte disc, never a ring; .is-o: an unlit socket (no roll call yet) */
+.sg-tile-arc .is-x { fill: color-mix(in oklab, var(--on-field-2) 55%, transparent); }
+.sg-tile-arc .is-o { fill: var(--on-field-rule); }
+.sg-tile-vote .sg-tile-n + .sg-tile-u, .sg-tile-u { font-size: var(--t-13); font-weight: 600; color: var(--on-field-2); line-height: 1; }
+.sg-tile-vote > div { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.sg-tile-date { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.sg-tile-date .sg-tile-u { font-size: var(--t-13); letter-spacing: .02em; }
+.sg-tile-date .sg-tile-n { font-size: 32px; }
+.sg-tile-time .sg-tile-n { font-size: 24px; }
+.sg-tile-face { position: absolute; inset: 5px 5px 18px; border-radius: 7px; object-fit: cover; object-position: 50% 22%; width: calc(100% - 10px); height: calc(100% - 23px); }
+.sg-tile-play { position: absolute; left: 0; right: 0; bottom: 3px; display: flex; justify-content: center; color: var(--on-field); }
+.sg-tile-play .sg-i { width: 12px; height: 12px; }
+.sg-tile .sg-photo { position: absolute; inset: 0; }
+.sg-tile--brass { color: var(--on-brass); }
+/* the brass tile (the vote that just landed): dark lamps and the brass ink, so its arc reads as clearly as a slate neighbour's */
+.sg-tile--brass .sg-tile-arc circle { fill: color-mix(in oklab, var(--on-brass) 22%, transparent); }
+.sg-tile--brass .sg-tile-arc .is-y { fill: var(--lamp-y-brass); }
+.sg-tile--brass .sg-tile-arc .is-n { fill: var(--lamp-n-brass); }
+.sg-tile--brass .sg-tile-arc .is-x { fill: color-mix(in oklab, var(--on-brass) 40%, transparent); }
+.sg-tile--brass .sg-tile-vote .sg-tile-n { color: var(--on-brass); }
+.sg-tile--brass .sg-tile-vote .sg-tile-n + .sg-tile-u, .sg-tile--brass .sg-tile-u { color: color-mix(in oklab, var(--on-brass) 78%, transparent); }
+/* paper with an ink edge: a date or time with no room frame and no owner hue (never black, never walnut outside local) */
+.sg-tile--paper { background: var(--raised); color: var(--ink); box-shadow: inset 0 0 0 var(--line) var(--rule-strong), var(--shadow-object); }
+.sg-tile--paper .sg-tile-u, .sg-tile--paper .sg-tile-vote .sg-tile-n + .sg-tile-u { color: var(--ink2); }
+.sg-tile--paper .sg-tile-n { color: var(--ink); }
+.sg-tile--brass .sg-i { width: 26px; height: 26px; stroke-width: 2.2; }
+
+/* ---------- the list (B): .sg-list .sg-list-i ----------
+   A list of rows on the page's ground between hairlines, hairlines between the rows, no card (Tal, Dec 1). .sg-list holds the rows (a div,
+   or a ul of li); each row that is itself the tap target is .sg-list-i: B's row padding, a hover and a press. A row that
+   holds its own link or controls stays a plain child and keeps the hairline. The surface keeps its row's content, grid
+   and any denser padding; the list owns the hairlines and the row states. */
+.sg-list {
+  display: grid; min-width: 0; margin: 0; padding: 0; list-style: none;
+  border-radius: 0; background: none; box-shadow: var(--hair-t), var(--hair-b);
+}
+.sg-list > * + * { box-shadow: var(--hair-t); }
+.sg-list-i { display: block; min-width: 0; padding: var(--s-3) var(--s-4); color: var(--ink); transition: background-color var(--dur-1) var(--ease-out); }
+:is(a, button).sg-list-i:hover { background: var(--hover); }
+:is(a, button).sg-list-i:active { transform: scale(var(--press-card)); }
+.sg-list-i:focus-visible { outline-offset: calc(-1 * var(--line-strong)); border-radius: 0; }
+
+/* ---------- rail panels (desktop, from B) ----------
+   Tal, Dec 1: no white cards on the off-white ground. A panel is a group on the page's own canvas: a typographic head
+   over its rows, set apart from its neighbours by one hairline (the rail draws it, see shell.css). Elevation stays for
+   what floats: popovers, sheets, modals, the segmented control, the Clip Studio. */
+.sg-panel {
+  display: grid; gap: var(--s-3); padding: 0; border-radius: 0;
+  background: none; box-shadow: none;
+}
+/* no card in a card: a panel inside another card is flat (SG.ui.panel({flat: true}), and any panel nested in a panel) */
+.sg-panel--flat, .sg-panel .sg-panel { padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.sg-panel + .sg-panel, .sg-panel--flat + .sg-panel--flat { padding-top: var(--s-4); border-top: var(--line) solid var(--rule); }
+.sg-panel-h { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: 24px; }
+/* B's card head: 17 semibold, tight */
+.sg-panel-t { font-size: var(--t-17); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-snug); }
+.sg-panel-k { display: flex; align-items: center; gap: var(--s-2); font-size: var(--t-13); font-weight: 600; color: var(--ink3); }
+.sg-panel-link { font-size: var(--t-13); font-weight: 600; color: var(--ink2); padding: 4px 6px; margin: -4px -6px; border-radius: var(--r-chip); }
+.sg-panel-link:hover { background: var(--hover); color: var(--ink); }
+.sg-panel-sep { height: 1px; background: var(--rule); margin: 2px 0; }
+.sg-rail-count .sg-lamps { margin: 2px 0 0; }
+.sg-ex { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
+.sg-ex > div { display: flex; flex-direction: column; gap: 2px; }
+.sg-ex-n { font-family: var(--display-font); font-stretch: var(--display-stretch); font-weight: var(--display-weight); letter-spacing: var(--display-track); font-size: var(--t-30); line-height: 1; font-variant-numeric: tabular-nums; }
+.sg-ex-n.is-y { color: var(--yea-ink); }
+.sg-ex-n.is-n { color: var(--nay-ink); }
+.sg-ex-l { font-size: var(--t-13); font-weight: 600; color: var(--ink3); }
+.sg-basis { font-size: var(--t-13); color: var(--ink3); }
+.sg-next { display: grid; }
+.sg-next-i {
+  display: grid; grid-template-columns: minmax(0, 1fr) 64px; column-gap: var(--s-3); align-items: start;
+  padding: var(--s-1h) 0;
+}
+.sg-next-i:first-child { padding-top: 0; }
+/* rule 68: a time given in words ("15 min after both chambers adjourn") runs the row's full width above the title, one line
+   when short; a row with no room thumbnail gives its words the whole width */
+.sg-next-i--words > .sg-next-when { grid-column: 1 / -1; margin-bottom: var(--s-0); }
+.sg-next-i--one > .sg-next-when { white-space: nowrap; }
+.sg-next-i:not(:has(> .sg-next-th)) { grid-template-columns: minmax(0, 1fr); }
+.sg-next-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sg-next-when { font-family: var(--mono); font-size: var(--t-13); color: var(--ink2); font-variant-numeric: tabular-nums; }
+/* soon (inside 30 min) is not now: brass stays for what just happened, so soon reads as ink at full weight */
+.sg-next-i.is-soon .sg-next-when { color: var(--ink); font-weight: 600; }
+.sg-next-what { font-size: var(--t-15); font-weight: 600; line-height: 1.25; }
+.sg-next-sub { font-size: var(--t-13); color: var(--ink3); line-height: 1.3; }
+.sg-next-th { width: 64px; height: 48px; border-radius: var(--r-row); overflow: hidden; box-shadow: var(--shadow-object); }
+.sg-next-th.sg-field { display: grid; place-items: center; }
+.sg-local { display: grid; grid-template-columns: 56px minmax(0, 1fr); column-gap: var(--s-3); align-items: center; }
+.sg-local .sg-tile { width: 56px; height: 64px; }
+.sg-local .sg-tile-date .sg-tile-n { font-size: 26px; }
+.sg-local-t { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.sg-local-what { font-size: var(--t-15); font-weight: 600; line-height: 1.25; }
+.sg-local-when { font-size: var(--t-13); color: var(--ink2); }
+.sg-local-also { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: var(--t-13); color: var(--ink3); }
+
+/* ---------- menus, sheets, popovers ---------- */
+/* a menu is as wide as its widest row (264 at least), so a segmented control or a chip is never clipped */
+.sg-menu-items { display: grid; gap: inherit; }
+.sg-menu { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; min-width: 264px; padding: 6px; }
+.sg-menu-head { display: grid; gap: var(--s-2); padding: 8px 8px 10px; }
+.sg-menu-label { font-size: var(--t-13); font-weight: 600; color: var(--ink3); }
+.sg-menu-head-t { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-width: 0; }
+.sg-menu-head-t .sg-menu-label { min-width: 0; text-wrap: pretty; }
+.sg-menu-i {
+  display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 40px; padding: 8px 10px; border-radius: 9px;
+  font-size: var(--t-15); line-height: var(--lh-snug); color: var(--ink); text-align: start;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+.sg-menu-i .sg-i { width: 18px; height: 18px; color: var(--ink2); }
+/* labels wrap, never truncate (rule 28); an inline mark (Demo) wraps to its own line when space runs out */
+.sg-menu-i > span { flex: 1; min-width: 0; text-wrap: pretty; }
+.sg-menu-i > span > .sg-flag { margin-inline-start: var(--s-1); }
+/* a Demo or Generated mark on a row stays whole; the label gives way with an ellipsis */
+.sg-menu-i > .sg-flag { flex: none; overflow: visible; }
+.sg-menu-i:hover, .sg-menu-i:focus-visible { background: var(--hover); }
+.sg-menu-i.is-on .sg-i { color: var(--ink); }
+.sg-menu-i .sg-menu-aside { flex: none; font-size: var(--t-13); color: var(--ink3); }
+.sg-menu-check { flex: none; display: grid; place-items: center; margin-left: auto; color: var(--ink); }
+/* the check is a span too: outrank the growing label rule so it keeps its own width and the aside stays flush right */
+.sg-menu-i > .sg-menu-check { flex: none; overflow: visible; }
+.sg-menu-i .sg-menu-check .sg-i { color: var(--ink); }
+/* a menu with a checked row keeps the check column on every row, so the asides line up */
+.sg-menu:has(.sg-menu-check) .sg-menu-i:not(.is-on)::after { content: ""; flex: none; width: 18px; }
+.sg-menu--sheet:has(.sg-menu-check) .sg-menu-i:not(.is-on)::after { width: 21px; }
+.sg-menu-sep { height: 1px; margin: 5px 8px; background: var(--rule); }
+.sg-menu--sheet { width: auto; min-width: 0; padding: var(--s-1) var(--s-2) var(--s-2); }
+.sg-menu--sheet .sg-menu-i { min-height: calc(var(--hit) + var(--s-2)); font-size: var(--t-17); padding: var(--s-2) var(--s-3); }
+.sg-menu--sheet .sg-menu-i .sg-i { width: 21px; height: 21px; }
+
+.sg-glass {
+  background: var(--glass); -webkit-backdrop-filter: var(--blur-glass); backdrop-filter: var(--blur-glass);
+  box-shadow: var(--shadow-glass);
+}
+.sg-pop { border-radius: var(--r-card); color: var(--ink); width: max-content; max-width: min(420px, calc(100vw - var(--s-6))); }
+.sg-sheet {
+  border-radius: var(--r-sheet-top) var(--r-sheet-top) 0 0; color: var(--ink);
+  padding: var(--s-2) 0 calc(var(--s-3) + var(--safe-b));
+}
+.sg-sheet-grab { display: block; width: var(--grip-w); height: var(--grip-h); margin: 0 auto var(--s-1h); border-radius: var(--r-pill); background: var(--rule-strong); }
+.sg-sheet-h { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); padding: var(--s-1h) var(--s-4h) var(--s-2h); }
+/* a long phone sheet keeps its title and Close in view */
+.sg-sheet > .sg-sheet-h {
+  position: sticky; top: calc(-1 * var(--s-2)); z-index: var(--z-raise);
+  background: var(--glass); -webkit-backdrop-filter: var(--blur-glass); backdrop-filter: var(--blur-glass);
+}
+.sg-sheet-t { font-size: var(--t-17); font-weight: 600; }
+/* % of the layer, not the window, so a dialog inside a device frame measures the frame */
+.sg-dialog { width: min(var(--dialog-w), calc(100% - var(--s-6))); border-radius: var(--r-hero); color: var(--ink); padding: var(--s-2) 0 var(--s-3); }
+
+/* All / Major / Off: each option as wide as its label (never under --seg-min, never wrapped). --wide fills its row with
+   equal options (a menu, the clock); --fill fills its row on a phone and sizes to its labels from 1024 */
+.sg-seg {
+  display: inline-grid; grid-auto-flow: column; grid-auto-columns: auto; gap: 2px; height: 32px; padding: 2px;
+  border-radius: var(--r-chip); background: var(--pressed);
+}
+.sg-seg > button {
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  min-width: var(--seg-min); padding: 0 10px; border-radius: calc(var(--r-chip) - 2px); white-space: nowrap;
+  font-size: var(--t-13); font-weight: 600; color: var(--ink2);
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+.sg-seg > button:hover { color: var(--ink); }
+.sg-seg > button[aria-pressed="true"] { background: var(--raised); color: var(--ink); box-shadow: var(--shadow-object); }
+/* dark: the selected segment is raised with a lighter fill than its track, as iOS does (OWN-E33) */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .sg-seg:where(:not(.sg-seg--pills, .sg-seg--underline)) > button[aria-pressed="true"] { background: color-mix(in oklab, var(--ink) 24%, var(--raised)); box-shadow: var(--shadow-object), inset 0 1px 0 color-mix(in oklab, var(--ink) 14%, transparent); }
+}
+[data-theme="dark"] .sg-seg:where(:not(.sg-seg--pills, .sg-seg--underline)) > button[aria-pressed="true"] { background: color-mix(in oklab, var(--ink) 24%, var(--raised)); box-shadow: var(--shadow-object), inset 0 1px 0 color-mix(in oklab, var(--ink) 14%, transparent); }
+.sg-seg--wide { display: grid; width: 100%; grid-auto-columns: 1fr; }
+@container shell (width < 1024px) {
+  .sg-seg--fill { display: grid; width: 100%; }
+  .sg-seg--fill > button { min-width: 0; }
+}
+/* Preference presets and status navigation share the segmented control's input behavior. */
+.sg-seg.sg-seg--pills, .sg-seg.sg-seg--underline { width: fit-content; max-width: 100%; height: auto; padding: 0; background: none; box-shadow: none; }
+.sg-seg--pills { gap: var(--s-1h); }
+.sg-seg--pills > button { min-height: var(--s-6); padding-inline: var(--s-3); border-radius: var(--r-pill); background: var(--raised); box-shadow: var(--ring); }
+.sg-seg--pills > button small { margin-left: var(--s-1h); font-size: var(--t-12); font-weight: var(--w-regular); }
+.sg-seg.sg-seg--pills > button[aria-pressed="true"] { background: var(--ink); color: var(--ground); box-shadow: var(--ring); }
+.sg-seg--underline { gap: var(--s-3); }
+.sg-seg--underline > button { min-height: var(--hit); padding-inline: var(--s-1); border-radius: 0; }
+.sg-seg.sg-seg--underline > button[aria-pressed="true"] { background: none; box-shadow: inset 0 calc(-1 * var(--line-strong)) 0 var(--ink); color: var(--ink); }
+@media (max-width: 479px) {
+  .sg-seg--pills > button { flex-direction: column; padding-inline: var(--s-2); }
+  .sg-seg--pills > button small { margin-left: 0; }
+}
+/* phone: every small button and segment is a full 44 touch target (Apple HIG, WCAG 2.5.5); min-height wins over any
+   surface's fixed height, so the desktop sizes above stay as they are */
+@media (max-width: 720px), (pointer: coarse) {
+  .sg-btn { min-height: var(--hit); }
+  .sg-btn--s, .sg-btn--icon, .sg-btn--icon.sg-btn--s { min-width: var(--hit); }
+  .sg-seg { min-height: calc(var(--hit) + var(--s-1)); }
+  .sg-seg > button { min-height: var(--hit); }
+  /* a one-word chip ("All" in the search scopes) is 44 wide as well, its word centred */
+  a.sg-chip, button.sg-chip { min-height: var(--hit); min-width: var(--hit); justify-content: center; }
+  /* the panel's corner link: 44 tall, the negative margin gives it back so the panel head keeps its height */
+  .sg-panel-link { display: inline-flex; align-items: center; min-height: var(--hit); margin-block: -13px; }
+}
+.sg-menu--sheet .sg-seg { height: 44px; border-radius: var(--r-row); }
+.sg-menu--sheet .sg-seg > button { font-size: var(--t-15); border-radius: calc(var(--r-row) - 2px); }
+
+/* Sources sheet */
+.sg-src { display: grid; padding: 0 8px; }
+.sg-src-i { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s-3); align-items: center; padding: 12px; border-top: 1px solid var(--rule); border-radius: var(--r-row); }
+.sg-src-i:first-child { border-top: 0; }
+a.sg-src-i:hover { background: var(--hover); }
+.sg-src-k { display: block; font-size: var(--t-13); font-weight: 600; color: var(--ink3); margin-bottom: 2px; }
+.sg-src-k.is-gen { color: var(--ochre-ink); }
+.sg-src-t { display: block; font-size: var(--t-15); line-height: 1.3; }
+.sg-src-u { display: block; margin-top: 2px; font-size: var(--t-13); color: var(--ink3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sg-src-i .sg-i { width: 16px; height: 16px; color: var(--ink3); }
+.sg-src-none { padding: 12px 20px; font-size: var(--t-15); color: var(--ink2); }
+
+/* an opened decimal point (ui.prose): a heavier dot with air either side, so 3.7 never reads 37 at 13 px */
+.sg-dec { padding-inline: .06em; font-weight: 700; }
+
+/* a row title clamped at a line count (ui.row {clamp}); its full text is in the title attribute */
+.sg-row-h--clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--clamp, 3); line-clamp: var(--clamp, 3); overflow: hidden; }
+
+/* toasts with Undo */
+.sg-toast {
+  display: flex; align-items: center; gap: var(--s-3); min-height: 48px; max-width: min(460px, calc(100vw - 32px));
+  padding: 6px 6px 6px 16px; border-radius: var(--r-card); background: var(--toast-bg); color: var(--on-field);
+  box-shadow: var(--shadow-float); font-size: var(--t-15);
+}
+.sg-toast > span { flex: 1; min-width: 0; padding: 6px 0; }
+.sg-toast .sg-i { width: 18px; height: 18px; color: var(--on-field-2); }
+.sg-toast-undo { height: 36px; padding: 0 12px; border-radius: var(--r-row); font-weight: 600; color: var(--on-field); box-shadow: inset 0 0 0 1px var(--on-field-rule); }
+.sg-toast-undo:hover { background: var(--on-field-glass); }
+
+/* the brass line: lands above the reader without moving them */
+.sg-landed {
+  display: flex; align-items: center; gap: var(--s-3); min-height: 48px; padding: 10px 14px 10px 12px;
+  border-radius: var(--r-row); background: var(--brass-wash); box-shadow: inset 3px 0 0 var(--brass); /* brass: result */
+  font-size: var(--t-15); font-weight: 600; color: var(--ink);
+}
+.sg-landed .sg-time { margin-left: auto; color: var(--brass-text); } /* brass: result */
+.sg-landed .sg-i { width: 18px; height: 18px; color: var(--brass-text); } /* brass: result */
+
+/* empty and unknown states: unknown is never zero */
+.sg-empty { display: grid; justify-items: center; gap: var(--s-3); padding: var(--s-7) var(--s-5); text-align: center; }
+.sg-empty-i { display: grid; place-items: center; width: 52px; height: 52px; border-radius: var(--r-card); background: var(--raised); color: var(--ink2); box-shadow: var(--shadow-object), var(--edge-object); }
+.sg-empty-i .sg-i { width: 24px; height: 24px; }
+.sg-empty-t { font-size: var(--t-17); font-weight: 600; }
+.sg-empty-b { font-size: var(--t-15); color: var(--ink2); max-width: 38ch; line-height: 1.45; }
+/* unknown is said in words ("Time not posted"), never drawn as zero and never with a ring that reads as a radio button */
+.sg-unknown { display: inline; color: var(--ink3); font-size: inherit; }
+.sg-field .sg-unknown { color: var(--on-field-2); }
+
+/* press feedback for whole cards and objects */
+.sg-press { transition: transform var(--dur-1) var(--ease-spring); }
+.sg-press:active { transform: scale(var(--press-card)); }
+
+/* ---------- one line that never widens its box: the only way to use nowrap inside a document panel (PLAN 3.8 rule 4) ---------- */
+.sg-clip { min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* ---------- forms: one text field, one text area, one padded form body for sheets and dialogs ---------- */
+.sg-form { display: grid; gap: var(--s-2); padding: 0 var(--s-4) var(--s-3); }
+.sg-dialog .sg-form { padding-inline: var(--s-3); }
+.sg-form-l { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); }
+.sg-input, .sg-textarea {
+  width: 100%; padding: 0 var(--s-3);
+  border: var(--line) solid var(--rule-strong); border-radius: var(--r-row); background: var(--raised); color: var(--ink);
+  font-family: var(--font); font-size: var(--t-17);
+}
+.sg-input { height: var(--hit); }
+.sg-textarea { min-height: calc(var(--hit) * 2); padding-block: var(--s-2h); line-height: var(--lh-body); resize: vertical; }
+.sg-input::placeholder, .sg-textarea::placeholder { color: var(--ink3); }
+.sg-input:focus-visible, .sg-textarea:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: 2px; }
+.sg-input[aria-invalid="true"], .sg-textarea[aria-invalid="true"] { border-color: var(--ochre); }
+.sg-form-err { font-size: var(--t-13); color: var(--ochre-ink); }
+
+/* ---------- tally: a labelled lamp strip (SG.ui.tally) ---------- */
+.sg-tally { display: grid; gap: var(--s-1h); min-width: 0; padding-block: var(--s-1); }
+.sg-tally-l { font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink2); }
+.sg-tally-b { margin-left: var(--s-2); font-weight: var(--w-regular); letter-spacing: normal; color: var(--ink3); }
+.sg-field .sg-tally-l { color: var(--on-field-2); }
+.sg-field .sg-tally-b { color: var(--on-field-2); }
+.sg-tally--lg { --lamp-w: var(--lamp-w-lg); }
+
+/* ---------- Back on the page (SG.ui.back) ---------- */
+.sg-back { margin: 0 0 var(--s-1) calc(-1 * var(--s-2)); }
+
+/* sheets and dialogs: a near-opaque glass ground, so nothing behind (the cream Watch button) smears through Share or Sources */
+.sg-sheet.sg-glass, .sg-dialog.sg-glass {
+  background: color-mix(in oklab, var(--raised) 96%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3); backdrop-filter: blur(24px) saturate(1.3);
+}
+.sg-sheet-grab { width: 40px; height: 5px; margin-top: var(--s-1); background: color-mix(in oklab, var(--ink) 22%, transparent); }
+
+/* word spaces: Instrument Sans draws a .19em space (.14em at the condensed width), so at semibold "SB1 passed",
+   "HB1001 Senate count" and "Rep. Les Eaves" read as one word. Type that carries numbers and names gets its space back. */
+:where(h1, h2, h3, h4, .display, .sg-row-h, .sg-panel-t, .sg-card-h, .sg-hero-h, .sg-end-h, .sg-sheet-t, .sg-quote-name, .sg-quote-by,
+  .sg-next-what, .sg-next-sub, .sg-rc-line, .sg-seatkey, .sg-tally-l, .sg-ex-l, .sg-menu-i, .sg-kind, .sg-row-why, .sg-basis, .sg-src-t, .sg-chip) { word-spacing: normal; }
+/* display headlines break in balanced lines; a person's pause can still force a break with <br> */
+:where(h1, h2, .display, .sg-card-h, .sg-hero-h, .sg-end-h, .sg-row-h) { text-wrap: balance; }
+
+/* teammate initials: each teammate keeps one hue from the palette (SG.ui.teamInitials, SG.ui.teamHue) */
+.sg-initials.sg-hue--umber { background: var(--hue-umber); color: var(--on-field); }
+.sg-initials.sg-hue--clay { background: var(--hue-clay); color: var(--on-field); }
+.sg-initials.sg-hue--plum { background: var(--hue-plum); color: var(--on-field); }
+.sg-initials.sg-hue--stone { background: var(--hue-stone); color: var(--on-field); }
+
+/* a lit badge (SG.ui.badge): a round object lit like a lamp, for a finished state such as "Clip ready".
+   Spruce by default (clips own spruce); yea green is for votes only */
+.sg-badge {
+  --b: 40px; flex: none; display: inline-grid; place-items: center; width: var(--b); height: var(--b); border-radius: var(--r-round);
+  color: var(--on-field);
+  background: radial-gradient(circle at 50% 28%, color-mix(in oklab, var(--spruce) 58%, var(--on-field)) 0%, var(--spruce) 55%, color-mix(in oklab, var(--spruce) 72%, var(--field-photo)) 100%);
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--on-field) 45%, transparent), inset 0 -1px 2px color-mix(in oklab, var(--spruce) 60%, var(--field-photo)), 0 6px 16px -6px var(--spruce);
+}
+.sg-badge .sg-i { width: 52%; height: 52%; }
+.sg-badge--brass {
+  background: radial-gradient(circle at 50% 28%, color-mix(in oklab, var(--slate) 58%, var(--on-field)) 0%, var(--slate) 55%, color-mix(in oklab, var(--slate) 72%, var(--field-photo)) 100%);
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--on-field) 50%, transparent), 0 6px 16px -6px var(--slate);
+}
+.sg-badge--s { --b: 24px; }
+
+
+/* ---------- pilot layout primitives (W30A, for the Stage B surfaces) ---------- */
+/* a metric strip on the page's ground (Tal, Dec 1: no card): a hairline over and under, the cells cut by hairlines;
+   on a narrow row the cells wrap two up */
+.sg-kpi-strip {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0;
+  border-radius: 0; background: none; box-shadow: var(--hair-t), var(--hair-b);
+}
+.sg-kpi-cell { display: grid; align-content: start; gap: var(--s-1); min-width: 0; padding: var(--s-3) var(--s-4); background: none; box-shadow: inset var(--line) 0 0 var(--rule); }
+.sg-kpi-cell:first-child { padding-inline-start: 0; box-shadow: none; }
+.sg-kpi-k { font-size: var(--t-12); font-weight: var(--w-medium); color: var(--ink3); line-height: var(--lh-snug); overflow-wrap: break-word; }
+.sg-kpi-v { font-size: var(--t-22); font-weight: var(--w-semi); color: var(--ink); line-height: 1.1; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.sg-kpi-sub { font-size: var(--t-12); color: var(--ink2); line-height: var(--lh-snug); overflow-wrap: break-word; }
+@media (max-width: 720px) {
+  .sg-kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sg-kpi-cell:nth-child(odd) { padding-inline-start: 0; box-shadow: none; }
+  .sg-kpi-cell:nth-child(n + 3) { border-top: var(--line) solid var(--rule); }
+}
+
+/* a properties rail: flat key and value rows between hairlines, no card */
+.sg-prop-list { display: grid; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.sg-prop-row {
+  display: grid; grid-template-columns: minmax(96px, 36%) minmax(0, 1fr); align-items: baseline; gap: var(--s-3);
+  min-width: 0; padding: var(--s-2) 0; box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule);
+}
+.sg-prop-row:last-child { box-shadow: none; }
+.sg-prop-k { margin: 0; font-size: var(--t-13); color: var(--ink3); line-height: var(--lh-snug); overflow-wrap: break-word; }
+.sg-prop-v { margin: 0; min-width: 0; font-size: var(--t-13); color: var(--ink); line-height: var(--lh-snug); overflow-wrap: break-word; }
+
+/* a status: a 6px dot and plain text beside it, never a pill */
+.sg-status-dot { display: inline-flex; align-items: center; gap: var(--s-1h); font-size: var(--t-13); color: var(--ink2); white-space: nowrap; }
+.sg-status-dot::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: var(--r-round); background: var(--ink3); }
+.sg-status-dot--live::before { background: var(--teal); }
+.sg-status-dot--yea::before { background: var(--yea); }
+.sg-status-dot--nay::before { background: var(--nay); }
+.sg-status-dot--warn::before { background: var(--ochre); }
+.sg-status-dot--muted::before { background: var(--lamp-ghost-ring); }
+
+/* F-122: an agenda item's state (SG.ui.agendaState). Deferred is editorial metadata, never the brass "new" mark: a quiet
+   hairline tag in secondary ink. Pulled from deferred is quieter still, plain text with no edge. */
+.sg-defer {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 var(--s-1h); margin-inline-start: var(--s-1);
+  border-radius: calc(var(--r-chip) - 3px); vertical-align: middle; flex: none;
+  font-family: var(--font); font-size: var(--t-12); font-weight: var(--w-medium); line-height: 1; letter-spacing: 0; white-space: nowrap;
+  color: var(--ink3); background: var(--hover); box-shadow: inset 0 0 0 1px var(--rule-strong);
+}
+.sg-defer--pulled { height: auto; padding: 0; background: none; box-shadow: none; font-style: italic; }

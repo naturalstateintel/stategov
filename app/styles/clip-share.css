@@ -1,0 +1,39 @@
+/* An older clip share link's page (clip-share.html): the moment's video, the words from the transcript and the hearing
+   they came from, on paper with no shell. Every value is a token from tokens.css. Shared components (.sg-btn) keep
+   their own look; this file only lays them out. */
+
+body { background: var(--ground); color: var(--ink); }
+.cs { min-height: 100dvh; display: flex; flex-direction: column; }
+
+.cs-bar { display: flex; align-items: center; height: var(--nav-h); padding: 0 var(--gutter); padding-top: env(safe-area-inset-top); border-bottom: var(--line) solid var(--rule); }
+.cs-brand { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--t-17); font-weight: var(--w-semi); letter-spacing: var(--track-tight); }
+.cs-brand svg { flex: none; }
+
+.cs-main { width: 100%; max-width: 1180px; margin: 0 auto; padding: var(--s-5) var(--gutter) var(--s-7); flex: 1; }
+.cs-line { max-width: var(--col-max); margin: var(--s-6) auto; font-size: var(--t-17); line-height: var(--lh-snug); color: var(--ink2); }
+
+/* the moment: video on top on a phone; video beside the words on a wide screen */
+.cs-clip { display: grid; gap: var(--s-5); }
+.cs-stage { overflow: hidden; border-radius: var(--r-card); background: var(--field-photo); aspect-ratio: 16 / 9; }
+.cs-video { width: 100%; height: 100%; object-fit: contain; }
+
+.cs-kicker { font-size: var(--t-13); font-weight: var(--w-medium); letter-spacing: var(--track-meta); color: var(--ink3); }
+.cs-quote { margin-top: var(--s-2); font-size: var(--t-22); line-height: var(--lh-quote); font-weight: var(--w-semi); letter-spacing: var(--track-tight); text-wrap: pretty; overflow-wrap: anywhere; }
+.cs-quote--long { font-size: var(--t-17); line-height: var(--lh-body); font-weight: var(--w-medium); letter-spacing: 0; }
+.cs-from { margin-top: var(--s-5); padding-top: var(--s-4); border-top: var(--line) solid var(--rule); }
+.cs-hearing { font-size: var(--t-17); font-weight: var(--w-semi); line-height: var(--lh-snug); letter-spacing: var(--track-tight); }
+.cs-meta { margin-top: var(--s-1); font-size: var(--t-13); color: var(--ink3); }
+.cs-dot { padding: 0 var(--s-2); }
+.cs-acts { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-5); }
+
+/* a link that no longer opens a moment */
+.cs-gone { max-width: var(--col-max); margin: var(--s-7) auto 0; }
+.cs-gone-h { font-size: var(--t-30); line-height: var(--lh-head); font-weight: var(--w-semi); letter-spacing: var(--display-track); }
+.cs-gone-p { margin: var(--s-3) 0 var(--s-5); font-size: var(--t-17); line-height: var(--lh-snug); color: var(--ink2); }
+
+@media (min-width: 1024px) {
+  .cs-main { padding-top: var(--s-6); }
+  .cs-clip { grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); gap: var(--s-6); align-items: start; }
+  .cs-quote { font-size: var(--t-26); }
+  .cs-quote--long { font-size: var(--t-19); line-height: var(--lh-body); }
+}

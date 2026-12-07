@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://stategov.io/schemas/bundle.schema.json",
+  "title": "StateGov Main Data Bundle (window.__DATA__)",
+  "type": "object",
+  "required": ["built_at", "clock", "state", "people"],
+  "properties": {
+    "built_at": { "type": "string" },
+    "clock": {
+      "type": "object",
+      "required": ["replay_date", "now", "tz"],
+      "properties": {
+        "replay_date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "now": { "type": "string" },
+        "tz": { "type": "string" },
+        "label": { "type": "string" }
+      }
+    },
+    "state": {
+      "type": "object",
+      "required": ["session", "bills", "votes", "actions", "hearings", "committees"],
+      "properties": {
+        "session": { "type": ["string", "object"] },
+        "bills": { "type": ["array", "object"] },
+        "votes": { "type": ["array", "object"] },
+        "actions": { "type": ["array", "object"] },
+        "events": { "type": ["array", "object"] },
+        "hearings": { "type": ["array", "object"] },
+        "committees": { "type": ["array", "object"] }
+      }
+    },
+    "people": {
+      "type": "object",
+      "required": ["legislators", "committees"],
+      "properties": {
+        "legislators": { "type": ["array", "object"] },
+        "committees": { "type": ["array", "object"] },
+        "roll_calls": { "type": ["array", "object"] },
+        "bill_status": { "type": ["array", "object"] }
+      }
+    },
+    "moments": { "type": "object" },
+    "local": { "type": "object" },
+    "ask": { "type": "object" },
+    "team": { "type": "object" }
+  }
+}

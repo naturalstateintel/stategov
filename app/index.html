@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="">
+<title>StateGov</title>
+<!-- The theme a viewer picked wins over the system before the first paint; SG.shell.theme() keeps it. -->
+<script>try { var t = JSON.parse(localStorage.getItem("sg1:theme") || "null"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<!-- Runtime configuration (window.SG_CONFIG): hosted defaults in production, zero-auth local defaults when self-hosted. -->
+<script src="config.js"></script>
+<!-- The front door: on the live site a reader who is not signed in goes to the sign-in page (signin.html), which
+     returns them here signed in. There is no sample account on the live site. A local test server, the phone app's shell
+     and Vercel preview deploys (behind Vercel's own login) still open on the sample account; sg1:wall = "1" turns the door on there for a test.
+     #/security opens without signing in, so it can go in an email to a reviewer; any other page from there meets the door. -->
+<script>(function () {
+  try {
+    var cfg = window.SG_CONFIG || {};
+    var wallHost = String(cfg.authWallHost || "").toLowerCase();
+    var hasAuth = !!(cfg.clerkPublishableKey && cfg.authMode !== "local");
+    /* the live host with a trailing dot is the same site under another origin: send it to the real one */
+    var host = location.hostname.toLowerCase();
+    if (wallHost && /^https?:$/.test(location.protocol) && host === wallHost + ".") {
+      document.documentElement.style.visibility = "hidden";
+      return location.replace("https://" + wallHost + location.pathname + location.search + location.hash);
+    }
+    var wall = hasAuth && ((wallHost && host === wallHost) || localStorage.getItem("sg1:wall") === "1");
+    if (!wall || !/^https?:$/.test(location.protocol)) return;
+    var a = JSON.parse(localStorage.getItem("sg1:auth_me") || "null");
+    if (a && a.id && a.name) return;
+    var open = function () { return /^#\/security(?:[?/]|$)/.test(location.hash); };
+    var door = function () {
+      document.documentElement.style.visibility = "hidden";
+      location.replace("signin.html?back=" + encodeURIComponent(location.href));
+    };
+    if (!open()) return door();
+    document.documentElement.setAttribute("data-open-page", "security");
+    window.addEventListener("hashchange", function () { if (!open()) door(); });
+  } catch (e) {}
+})();</script>
+<!-- Device frame for shots and demos: ?device=ios before the hash draws the iOS status bar and safe areas at phone widths.
+     Mobile Safari without it draws nothing extra; in the apps the system draws the status bar. -->
+<script>try { if (/(?:^|[?&])device=ios(?:&|$)/.test(location.search)) document.documentElement.setAttribute("data-frame", "ios"); } catch (e) {}</script>
+<!-- One mode: the live product. Old saved time keys are cleared on boot. -->
+<script>(function () {
+  window.__SG_TIME__ = { missing: [] };
+  try { ["sg1:time_mode", "sg1:time_past_day", "sg1:replay_t"].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
+})();</script>
+<link rel="preload" href="fonts/Geist-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="styles/tokens.css">
+<link rel="stylesheet" href="styles/base.css">
+<link rel="stylesheet" href="styles/components.css">
+<link rel="stylesheet" href="styles/shell.css">
+<link rel="stylesheet" href="styles/doc.css">
+<link rel="stylesheet" href="styles/share.css">
+<!-- surface styles -->
+<link rel="stylesheet" href="styles/today.css">
+<link rel="stylesheet" href="styles/watch.css">
+<link rel="stylesheet" href="styles/watch-desk.css">
+<link rel="stylesheet" href="styles/bill.css">
+<link rel="stylesheet" href="styles/desk-command-bar.css">
+<link rel="stylesheet" href="styles/count.css">
+<link rel="stylesheet" href="styles/people.css">
+<link rel="stylesheet" href="styles/hearing.css">
+<link rel="stylesheet" href="styles/hearings.css">
+<link rel="stylesheet" href="styles/onair.css">
+<link rel="stylesheet" href="styles/catchup.css">
+<link rel="stylesheet" href="styles/clip.css">
+<link rel="stylesheet" href="styles/ask.css">
+<link rel="stylesheet" href="styles/team.css">
+<link rel="stylesheet" href="styles/onboarding.css">
+<link rel="stylesheet" href="styles/following.css">
+<link rel="stylesheet" href="styles/inbox.css">
+<link rel="stylesheet" href="styles/connect.css">
+<link rel="stylesheet" href="styles/clips.css">
+<link rel="stylesheet" href="styles/bills.css">
+<link rel="stylesheet" href="styles/marks.css">
+<link rel="stylesheet" href="styles/directory.css">
+<link rel="stylesheet" href="styles/committee.css">
+<link rel="stylesheet" href="styles/college.css">
+<link rel="stylesheet" href="styles/feedback.css">
+<link rel="stylesheet" href="styles/amend-alerts.css">
+<link rel="stylesheet" href="styles/floor.css">
+<link rel="stylesheet" href="styles/dayline.css">
+<link rel="stylesheet" href="styles/dock.css">
+<link rel="stylesheet" href="styles/peek.css">
+<link rel="stylesheet" href="styles/motion.css">
+<link rel="stylesheet" href="styles/journey.css">
+<link rel="stylesheet" href="styles/weekline.css">
+<link rel="stylesheet" href="styles/calendar.css">
+<link rel="stylesheet" href="styles/reports.css">
+<link rel="stylesheet" href="styles/security.css">
+<link rel="stylesheet" href="styles/changelog.css">
+<link rel="stylesheet" href="styles/upgrade.css">
+</head>
+<body>
+<a class="sg-skip" href="#view" data-skip>Skip to main content</a>
+<!-- SG.shell.mount() builds the sidebar, top bar, phone header, rail and capsule around #view. -->
+<div class="sg-shell" data-shell>
+  <div class="sg-app">
+    <main class="sg-col" data-scroll-root tabindex="-1">
+      <div class="sg-frame">
+        <div id="view" class="sg-view"></div>
+      </div>
+    </main>
+  </div>
+</div>
+<!-- The live data set. The publisher (scripts/publish/) uploads each data file it rebuilds to the Blob store
+     under a name made from its content, then rewrites one small pointer, d/current.js (vercel.json sends /d/ to the
+     store), which maps each file's path here to its object: window.__SG_DATA__ = {v, published_at, base, map}.
+     window.__SG_SRC__(path) is where a data file loads from: its object when the pointer names it, else the copy this
+     deploy carries. With no pointer (a local server, the offline copy in the apps, the store down) every file
+     loads from the deploy. -->
+<script>(function () {
+  window.__SG_SRC__ = function (p) {
+    var D = window.__SG_DATA__;
+    return D && D.map && D.base && D.map[p] ? D.base + D.map[p] : p;
+  };
+  if (!(window.SG_CONFIG && window.SG_CONFIG.liveDataPointer === false)) document.write('<script src="/d/current.js"><\/script>');
+})();</script>
+<!-- A set that already failed in this tab (a file of it would not load; app/core/live.js) stays off: the page uses the
+     deploy's copy until a newer set is live. -->
+<script>(function () {
+  var D = window.__SG_DATA__, off = null;
+  try { off = JSON.parse(sessionStorage.getItem("sg1:live_off") || "null"); } catch (e) {}
+  if (D && off && off === D.v) { window.__SG_TIME__.liveFailedV = D.v; window.__SG_DATA__ = null; }
+})();</script>
+<!-- the data bundle, in order, before core -->
+<script>(function () {
+  var T = window.__SG_TIME__, dir = "data/present/";
+  T.files = ["bundle", "billtext", "transcripts", "feed", "bills", "college"];
+  T.live = window.__SG_SRC__(dir + "bundle.js") !== dir + "bundle.js";
+  T.files.forEach(function (f) { document.write('<script src="' + window.__SG_SRC__(dir + f + ".js") + '" onerror="window.__SG_TIME__.missing.push(\'' + f + '\')"><\/script>'); });
+  /* a live set brings its bill text and calendar indexes in the same batch, so a failed index falls back with the rest */
+  if (T.live) ["billtext/index", "floor/index"].forEach(function (f) { document.write('<script src="' + window.__SG_SRC__("data/" + f + ".js") + '" onerror="window.__SG_TIME__.missing.push(\'' + f + '\')"><\/script>'); });
+})();</script>
+<!-- A live file that did not load: the whole set comes from the deploy instead, so the parts never mix two builds.
+     The pointer is dropped, so the indexes, bill text and calendars that load later come from the deploy too. -->
+<script>(function () {
+  var T = window.__SG_TIME__;
+  if (!T.live || !T.missing.length) return;
+  T.live = false; T.liveFailed = T.missing.slice(); T.missing = [];
+  T.liveFailedV = window.__SG_DATA__.v;
+  try { sessionStorage.setItem("sg1:live_off", JSON.stringify(T.liveFailedV)); } catch (e) {}
+  window.__SG_DATA__ = null;
+  ["__DATA__", "__PROV__", "__TRANSCRIPTS__", "__BILLTEXT__", "__FEED__", "__BILLS__", "__COLLEGE__", "__BILLTEXT_IDX__", "__FLOOR_IDX__"].forEach(function (k) { try { delete window[k]; } catch (e) { window[k] = undefined; } });
+  T.files.forEach(function (f) { document.write('<script src="data/present/' + f + '.js" onerror="window.__SG_TIME__.missing.push(\'' + f + '\')"><\/script>'); });
+})();</script>
+<!-- Data that did not load. A missing part (bills, college, feed, text, transcripts) leaves the rest live and the shell
+     names what is missing (T.partial). A missing bundle is asked for once more past any cache (a deploy can be
+     mid-swap); when that also fails the shell shows a reload prompt (T.bundleFailed). -->
+<script>(function () {
+  var T = window.__SG_TIME__;
+  if (!T.missing.length && window.__DATA__) return;
+  if (window.__DATA__) { T.partial = T.missing.slice(); T.stale = true; return; }
+  T.retried = true;
+  T.missing = [];
+  var bust = "?r=" + Date.now();
+  T.files.forEach(function (f) { document.write('<script src="data/present/' + f + '.js' + bust + '" onerror="window.__SG_TIME__.missing.push(\'' + f + '\')"><\/script>'); });
+})();</script>
+<script>(function () {
+  var T = window.__SG_TIME__;
+  if (!T.retried) return;
+  if (window.__DATA__) { if (T.missing.length) { T.partial = T.missing.slice(); T.stale = true; } return; }
+  T.bundleFailed = true; T.reason = "bundle";
+})();</script>
+<!-- the bill text index; each bill's text loads when first read -->
+<script>if (!window.__BILLTEXT_IDX__) document.write('<script src="data/billtext/index.js"><\/script>');</script>
+<!-- what each bill's own text says about its emergency clause and effective date (scripts/build_bill_facts.py) -->
+<script src="data/billtext/facts.js"></script>
+<!-- the sessions the builds know, with the live one marked (data/sessions.json, scripts/build_sessions_js.py) -->
+<script src="data/sessions.js"></script>
+<!-- What's new: every changelog entry, newest first (app/data/changelog/<id>/entry.json, scripts/changelog/build.mjs) -->
+<script src="data/changelog/index.js"></script>
+<!-- floor calendars (scripts/pull/floor.py): the day index; each session's full calendars load when a day opens -->
+<script>if (!window.__FLOOR_IDX__) document.write('<script src="data/floor/index.js"><\/script>');</script>
+<script src="core/sg.js"></script>
+<script src="data/subjects.js"></script>
+<script src="core/store.js"></script>
+<script src="core/app-feedback.js"></script>
+<script src="core/native.js"></script>
+<script src="core/clerk.js"></script>
+<script src="core/auth.js"></script>
+<script src="core/features.js"></script>
+<script src="core/clipapi.js"></script>
+<script src="core/whipapi.js"></script>
+<script src="core/platform.js"></script>
+<script src="core/workspace.js"></script>
+<script src="core/data.js"></script>
+<script src="core/onair.js"></script>
+<script src="core/sync.js"></script>
+<script src="core/live.js"></script>
+<script src="core/feedback-store.js"></script>
+<script src="core/alert-state.js"></script>
+<script src="core/alert-policy.js"></script>
+<script src="core/scope.js"></script>
+<script src="core/ui.js"></script>
+<script src="core/shell.js"></script>
+<script src="core/member.js"></script>
+<script src="components/doc-editor.js"></script>
+<script src="components/doc-canvas.js"></script>
+<script src="components/doc-panel.js"></script>
+<script src="components/doc-history.js"></script>
+<script src="components/doc-suggest.js"></script>
+<script src="components/doc-shell.js"></script>
+<script src="components/share-dialog.js"></script>
+<!-- surface components -->
+<script src="components/watch.js"></script>
+<script src="components/watch-desk.js"></script>
+<script src="components/bill.js"></script>
+<script src="components/desk-command-bar.js"></script>
+<script src="components/count.js"></script>
+<script src="components/people.js"></script>
+<script src="components/hearing.js"></script>
+<script src="components/onair.js"></script>
+<script src="components/catchup.js"></script>
+<script src="components/clip.js"></script>
+<script src="components/ask.js"></script>
+<script src="components/team.js"></script>
+<script src="components/onboarding.js"></script>
+<script src="components/bills.js"></script>
+<script src="components/marks.js"></script>
+<script src="components/college.js"></script>
+<script src="components/review-desk.js"></script>
+<script src="components/feedback.js"></script>
+<script src="components/amend-alerts.js"></script>
+<script src="components/track.js"></script>
+<script src="components/floor.js"></script>
+<script src="components/dayline.js"></script>
+<script src="components/dock.js"></script>
+<script src="components/peek.js"></script>
+<script src="components/motion.js"></script>
+<script src="components/journey.js"></script>
+<script src="components/weekline.js"></script>
+<script src="components/reports.js"></script>
+<script src="components/report-share.js"></script>
+<script src="surfaces/today.js"></script>
+<script src="surfaces/watch.js"></script>
+<script src="surfaces/bill.js"></script>
+<script src="surfaces/legislator.js"></script>
+<script src="surfaces/committee.js"></script>
+<script src="surfaces/hearing.js"></script>
+<script src="surfaces/count.js"></script>
+<script src="surfaces/clip.js"></script>
+<script src="surfaces/search.js"></script>
+<script src="surfaces/report.js"></script>
+<script src="surfaces/team.js"></script>
+<script src="surfaces/onboarding.js"></script>
+<script src="surfaces/settings.js"></script>
+<script src="surfaces/calendar.js"></script>
+<script src="surfaces/hearings.js"></script>
+<script src="surfaces/following.js"></script>
+<script src="surfaces/inbox.js"></script>
+<script src="surfaces/amend-alerts.js"></script>
+<script src="surfaces/connect.js"></script>
+<script src="surfaces/clips.js"></script>
+<script src="surfaces/bills.js"></script>
+<script src="surfaces/desk.js"></script>
+<script src="surfaces/directory.js"></script>
+<script src="surfaces/college.js"></script>
+<script src="surfaces/feedback.js"></script>
+<script src="surfaces/reports.js"></script>
+<script src="surfaces/security.js"></script>
+<script src="surfaces/changelog.js"></script>
+<script src="surfaces/open.js"></script>
+<script src="surfaces/upgrade.js"></script>
+<script>SG.start();</script>
+</body>
+</html>

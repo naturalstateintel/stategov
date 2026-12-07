@@ -1,0 +1,46 @@
+/* #/changelog (surfaces/changelog.js): What's new, laid out like a product changelog. Each entry is a two-column row on a
+   desk: the date (and a New mark) in a narrow left column that sticks while the entry scrolls, and the entry itself in a
+   reading column: the kind, the title, a one-line summary, the main screenshot at the column width, then a bulleted list
+   whose lines open with a bold lead. Item screenshots are small crops shown at their own size. On a phone the date sits
+   above the title. Entries are split by a hairline. Tokens only. */
+.pg.cl { gap: 0; max-width: calc(var(--col-max) + var(--col-max) / 4 + var(--s-6)); padding-bottom: var(--s-7); }
+.cl-e { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, 4fr); gap: var(--s-6); }
+.cl-e + .cl-e { margin-top: var(--s-7); padding-top: var(--s-7); box-shadow: inset 0 var(--line) 0 var(--rule); }
+
+.cl-e-side { position: sticky; top: var(--s-5); align-self: start; display: flex; flex-direction: column; gap: var(--s-1h); padding-top: var(--s-0); }
+.cl-e-date { font-size: var(--t-15); font-variant-numeric: tabular-nums; color: var(--ink2); }
+.cl-new { display: inline-flex; align-items: center; gap: var(--s-1h); font-size: var(--t-13); font-weight: var(--w-semi); color: var(--brass-text); } /* brass: new */
+.cl-new-dot { width: 6px; height: 6px; border-radius: var(--r-round); background: var(--brass-side); } /* brass: new */
+
+.cl-e-main { min-width: 0; max-width: var(--col-max); }
+.cl-e-t { margin: var(--s-2) 0 0; font-size: var(--t-26); font-weight: var(--w-semi); line-height: var(--lh-snug); letter-spacing: var(--track-tight); color: var(--ink); text-wrap: balance; }
+.cl-e-sum { margin: var(--s-2) 0 0; font-size: var(--t-17); line-height: var(--lh-body); color: var(--ink2); text-wrap: pretty; }
+
+.cl-items { margin: var(--s-5) 0 0; padding-left: var(--s-4h); list-style: disc outside; }
+.cl-item { padding-left: var(--s-1); color: var(--ink3); }
+.cl-item + .cl-item { margin-top: var(--s-3); }
+.cl-item-t { margin: 0; font-size: var(--t-15); line-height: var(--lh-body); color: var(--ink); text-wrap: pretty; }
+.cl-item-t strong { font-weight: var(--w-semi); }
+
+.cl-shot { margin: var(--s-3) 0 var(--s-2); }
+.cl-shot--hero { margin: var(--s-5) 0 0; }
+.cl-shot-a { display: inline-block; max-width: 100%; vertical-align: top; border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); overflow: hidden; }
+.cl-shot--hero .cl-shot-a { display: block; }
+.cl-shot-a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.cl-shot img { display: block; max-width: 100%; height: auto; }
+.cl-shot--hero img { width: 100%; }
+
+@media (max-width: 700px) {
+  .cl .pg-head:has(h1[data-shell-dup]) { margin-bottom: 0; }
+  .cl-e { grid-template-columns: minmax(0, 1fr); gap: var(--s-2); }
+  .cl-e-side { position: static; flex-direction: row; align-items: baseline; gap: var(--s-3); }
+  .cl-e-date { font-size: var(--t-13); color: var(--ink3); }
+  .cl-e-t { font-size: var(--t-22); }
+  .cl-e-sum { font-size: var(--t-15); }
+}
+
+@media print {
+  .cl-e { display: block; break-inside: avoid; }
+  .cl-e-side { position: static; }
+  .cl-e .cl-shot, .cl-new-dot { display: none; }
+}

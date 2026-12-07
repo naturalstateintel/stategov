@@ -1,0 +1,230 @@
+/* ---------- the document shell (components/doc-shell.js, doc-canvas.js, doc-panel.js, doc-history.js, doc-suggest.js) ----------
+   One bar, one raised page, at most one panel. The shell is a size container named doc, so it lays itself out by its own
+   width wherever it is mounted (a route, a pane, the component sheet):
+     700 and up    the bar shows its tools; a panel overlays the right edge of the page area
+     1176 and up   a panel takes its own 360px track and pushes the page area (816 page + 360 panel)
+     under 700     phone: Back, title, Share, More; full-bleed page with a 28px line-number gutter; the panel is a sheet
+   Panels cannot overflow by construction: minmax(0, ...) tracks only, and the panel root clips, contains and wraps. */
+
+.doc {
+  position: relative; container: doc / inline-size;
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100%; min-width: 0; min-height: 0;
+  background: var(--ground); color: var(--ink);
+}
+
+/* ---------- the bar: one row, 48px, sticky, hairline under it ---------- */
+.doc-bar {
+  position: sticky; top: 0; z-index: var(--z-raise);
+  display: flex; align-items: center; gap: var(--s-2);
+  min-width: 0; min-height: var(--doc-bar-h); padding: 0 var(--s-3);
+  background: var(--ground); border-bottom: var(--line) solid var(--rule);
+}
+.doc-bar-id { display: flex; align-items: center; gap: var(--s-1h); flex: 1 1 auto; min-width: 0; }
+.doc-bar-name { display: flex; flex-direction: column; justify-content: center; min-width: 0; flex: 0 1 auto; }
+.doc-title { margin: 0; min-width: 0; font-size: var(--t-15); font-weight: var(--w-semi); line-height: var(--lh-snug); color: var(--ink); }
+.doc-title--edit {
+  width: 100%; max-width: 100%; min-width: 0; height: var(--btn-h-sm); margin-left: calc(-1 * var(--s-1)); padding: 0 var(--s-1);
+  border: 0; border-radius: var(--r-small); background: transparent; text-overflow: ellipsis;
+  font-family: var(--font); font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink);
+}
+.doc-title--edit:hover { background: var(--hover); }
+.doc-title--edit:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: 0; background: var(--raised); }
+.doc-meta { margin: 0; font-size: var(--t-12); line-height: var(--lh-snug); color: var(--ink3); }
+
+.doc-rev {
+  display: inline-flex; align-items: center; gap: var(--s-1); flex: 0 1 auto; min-width: 0; max-width: 16em; overflow: hidden;
+  height: var(--chip-h-sm); padding: 0 var(--s-1h);
+  border: var(--line) solid var(--rule-strong); border-radius: var(--r-chip); background: var(--raised);
+  font-family: var(--font); font-size: var(--t-12); font-weight: var(--w-medium); color: var(--ink2);
+  white-space: nowrap; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.doc-rev:hover { background: var(--hover); }
+.doc-rev:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: 2px; }
+.doc-rev-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.doc-rev-s { flex: none; color: var(--ink3); }
+.doc-rev-s:empty, .doc-rev-l:empty { display: none; }
+.doc-rev-dot { display: none; flex: none; width: var(--dot-sm); height: var(--dot-sm); border-radius: var(--r-round); background: var(--ink2); }
+.doc-rev[data-state="dirty"] .doc-rev-dot { display: inline-block; }
+
+/* the row clips tools that do not fit; a ring's worth of padding, given back by the margin, keeps each focus ring inside the clip */
+.doc-bar-tools { display: flex; align-items: center; gap: var(--s-0); flex: 0 1 auto; min-width: 0; overflow: hidden; padding: var(--s-1); margin: calc(-1 * var(--s-1)); }
+.doc-select {
+  height: var(--btn-h-sm); padding: 0 var(--s-2); max-width: 100%;
+  border: var(--line) solid var(--rule-strong); border-radius: var(--r-btn); background: var(--raised);
+  font-family: var(--font); font-size: var(--t-13); color: var(--ink);
+}
+.doc-select:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: 2px; }
+.doc-tool[aria-pressed="true"], .doc-ptog[aria-pressed="true"] { background: var(--pressed); color: var(--ink); }
+.doc-bar-end { display: flex; align-items: center; gap: var(--s-1); flex: none; margin-left: auto; }
+.doc-bar-panels { display: flex; align-items: center; gap: var(--s-0); }
+.doc-badge {
+  display: inline-grid; place-items: center; min-width: var(--chip-h-xs); height: var(--chip-h-xs); padding: 0 var(--s-1);
+  border-radius: var(--r-pill); background: var(--pressed); color: var(--ink2);
+  font-size: var(--t-11); font-weight: var(--w-semi); font-variant-numeric: tabular-nums;
+}
+.doc-share-n { margin-left: var(--s-0); font-variant-numeric: tabular-nums; }
+
+/* ---------- the body: the page area and, when one is open, the panel ---------- */
+.doc-body { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
+.doc-main { grid-column: 1; min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: var(--s-5) var(--s-4) var(--s-8); }
+
+/* the page: raised, centred, at most 816px; measure 816 - 2 x 48 pad - 48 gutter = 672 */
+.doc-page {
+  position: relative; box-sizing: border-box; width: 100%; max-width: var(--doc-page); margin: 0 auto;
+  padding: var(--doc-pad);
+  border-radius: var(--r-card); background: var(--raised); box-shadow: var(--ring);
+}
+.doc-lines {
+  --doc-g: var(--doc-gutter);
+  padding-left: var(--doc-g); counter-reset: ln;
+  font-family: var(--font); font-size: var(--t-16); line-height: var(--lh-doc); color: var(--ink);
+  white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; caret-color: var(--ink);
+}
+.doc-lines:focus { outline: none; }
+.doc-lines:not([contenteditable]):focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: var(--s-1); }
+.doc-ln { position: relative; min-height: calc(var(--t-16) * var(--lh-doc)); counter-increment: ln; }
+/* the number lives in generated content: never in the text, never selected, never copied */
+.doc-ln::before {
+  content: counter(ln);
+  position: absolute; left: calc(-1 * var(--doc-g)); top: 0; width: calc(var(--doc-g) - var(--s-2));
+  text-align: right; pointer-events: none; -webkit-user-select: none; user-select: none;
+  font-size: var(--t-12); line-height: calc(var(--t-16) * var(--lh-doc)); color: var(--ink3); font-variant-numeric: tabular-nums;
+}
+.doc-ln[data-n]::before { content: attr(data-n); }
+.doc-ln[data-pulse] { animation: doc-pulse var(--dur-pulse) var(--ease-out); }
+@keyframes doc-pulse { from { background: var(--hover); } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .doc-ln[data-pulse] { animation: none; background: var(--hover); } }
+
+/* Show changes: added words underlined, removed words struck, the Arkansas bill convention */
+.doc-lines ins { text-decoration: underline; text-decoration-thickness: var(--line-strong); text-underline-offset: 3px; background: var(--diff-add-wash); color: var(--diff-add-ink); }
+.doc-lines del { text-decoration: line-through; background: var(--diff-del-wash); color: var(--diff-del-ink); }
+
+/* decorations: painted with the CSS Custom Highlight API, so they add no nodes and never move the caret */
+::highlight(doc-catch) { text-decoration: underline wavy var(--ochre); text-decoration-thickness: var(--line-strong); text-underline-offset: 3px; }
+::highlight(doc-comment) { background-color: var(--mk-cm); }
+::highlight(doc-suggest) { background-color: var(--diff-add-wash); text-decoration: underline; text-decoration-color: var(--diff-add-ink); }
+::highlight(doc-find) { background-color: var(--mk-yellow); color: var(--ink); }
+::highlight(doc-hl-1) { background-color: var(--mk-yellow); }
+::highlight(doc-hl-2) { background-color: var(--mk-green); }
+::highlight(doc-hl-3) { background-color: var(--mk-blue); }
+::highlight(doc-hl-4) { background-color: var(--mk-pink); }
+
+/* the selection bubble: the same bar over a selection on bills and drafts */
+.doc-bubble {
+  position: absolute; z-index: var(--z-raise); display: flex; gap: var(--s-0); padding: var(--s-0);
+  border-radius: var(--r-btn); background: var(--raised); box-shadow: var(--shadow-float);
+}
+.doc-bubble-b {
+  display: inline-flex; align-items: center; gap: var(--s-1); height: var(--btn-h-sm); padding: 0 var(--s-2);
+  border: 0; border-radius: var(--r-small); background: transparent; cursor: pointer; white-space: nowrap;
+  font-family: var(--font); font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink);
+}
+.doc-bubble-b:hover { background: var(--hover); }
+.doc-bubble-b:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: 0; }
+
+/* ---------- the panel: one at a time, 360px, overlay by default ---------- */
+.doc-panel {
+  position: absolute; top: 0; right: 0; bottom: 0; z-index: var(--z-raise);
+  display: flex; flex-direction: column;
+  width: min(100%, var(--doc-panel-w)); min-width: 0; max-width: var(--doc-panel-w);
+  overflow-x: clip; overflow-y: auto; overscroll-behavior: contain; contain: inline-size; overflow-wrap: anywhere;
+  background: var(--raised); border-left: var(--line) solid var(--rule); box-shadow: var(--shadow-panel);
+}
+.doc-panel:focus { outline: none; }
+.doc-panel-grab { display: none; }
+.doc-panel-h {
+  position: sticky; top: 0; z-index: var(--z-base);
+  display: flex; align-items: center; gap: var(--s-1); min-width: 0;
+  padding: var(--s-2) var(--s-2) var(--s-1) var(--s-3); background: var(--raised);
+}
+.doc-panel-t { flex: 1 1 auto; margin: 0; font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink); }
+.doc-panel-b { flex: 1 1 auto; min-width: 0; padding: var(--s-1) var(--s-3) var(--s-5); }
+.doc-panel-b > * { min-width: 0; }
+.doc-empty { margin: var(--s-3) 0; font-size: var(--t-14); color: var(--ink3); }
+
+@container doc (width >= 1176px) {
+  .doc[data-panel] > .doc-body { grid-template-columns: minmax(0, 1fr) minmax(0, var(--doc-panel-w)); }
+  .doc[data-panel] > .doc-body > .doc-panel {
+    position: relative; grid-column: 2; grid-row: 1; width: auto; align-self: stretch; box-shadow: none;
+  }
+}
+
+/* between phone and desk the panel toggles keep their icon and count, and drop the word */
+@container doc (width < 1024px) {
+  .doc-ptog > span:not(.doc-badge) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
+@container doc (width < 700px) {
+  .doc-bar { gap: var(--s-1); padding: 0 var(--s-1); }
+  .doc-bar-tools, .doc-bar-panels, .doc-rev, .doc-meta { display: none; }
+  .doc-main { padding: 0 0 var(--s-6); }
+  .doc-page { max-width: none; padding: var(--s-3) var(--s-2) var(--s-4); border-radius: 0; box-shadow: none; }
+  .doc-lines { --doc-g: var(--doc-gutter-sm); }
+  /* the panel is a sheet at 70% height with a grab handle; the text stays visible above it */
+  .doc-panel {
+    top: auto; left: 0; right: 0; width: auto; max-width: none; height: 70%;
+    border-left: 0; border-radius: var(--r-sheet-top) var(--r-sheet-top) 0 0; box-shadow: var(--shadow-panel);
+  }
+  .doc-panel-grab { display: block; flex: none; width: var(--grip-w); height: var(--grip-h); margin: var(--s-1) auto 0; border-radius: var(--r-pill); background: var(--rule-strong); }
+  .doc-panel-h { border-radius: var(--r-sheet-top) var(--r-sheet-top) 0 0; }
+}
+
+/* the phone editing toolbar (drafts): Undo, Redo, Comment, Show changes, More. It shows under 700 while the text has
+   focus, as the shell's last row, and SG.doc._pin lifts it above the on-screen keyboard */
+.doc-kbar { display: none; }
+@container doc (width < 700px) {
+  .doc[data-typing] > .doc-kbar {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--s-1); min-width: 0;
+    box-sizing: border-box; height: calc(var(--hit) + var(--safe-b)); padding: 0 var(--s-2) var(--safe-b);
+    background: var(--raised); border-top: var(--line) solid var(--rule);
+    position: relative; z-index: var(--z-raise);
+  }
+  .doc-kbar > * { min-width: 0; }
+}
+
+/* ---------- History panel ---------- */
+.doc-hist { display: grid; gap: var(--s-0); margin: 0; padding: 0; list-style: none; }
+.doc-hist-i { min-width: 0; border-radius: var(--r-row); }
+.doc-hist-i[data-on] { background: var(--pressed); }
+.doc-hist-b {
+  display: grid; gap: 2px; width: 100%; min-width: 0; padding: var(--s-2); text-align: left;
+  border: 0; border-radius: var(--r-row); background: transparent; cursor: pointer;
+  font-family: var(--font); color: var(--ink);
+}
+.doc-hist-b:hover { background: var(--hover); }
+.doc-hist-b:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: -2px; }
+.doc-hist-l { font-size: var(--t-14); font-weight: var(--w-semi); }
+.doc-hist-cur { justify-self: start; font-size: var(--t-12); font-weight: var(--w-medium); color: var(--ink2); }
+.doc-hist-m { font-size: var(--t-12); color: var(--ink3); }
+.doc-hist-acts { display: flex; flex-wrap: wrap; gap: var(--s-1); min-width: 0; padding: 0 var(--s-2) var(--s-2); }
+.doc-hist-acts > * { min-width: 0; max-width: 100%; }
+
+/* ---------- margin cards (suggestions now; comments use the same frame) ---------- */
+.doc-card {
+  display: grid; gap: var(--s-1); min-width: 0; padding: var(--s-2h) var(--s-3);
+  border-radius: var(--r-card); background: var(--raised); box-shadow: var(--ring);
+  font-size: var(--t-14); line-height: var(--lh-body); color: var(--ink);
+}
+.doc-card + .doc-card { margin-top: var(--s-2); }
+.doc-card-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-1); min-width: 0; }
+.doc-card-who { font-weight: var(--w-semi); min-width: 0; }
+.doc-card-org, .doc-card-t { font-size: var(--t-12); color: var(--ink3); min-width: 0; }
+.doc-card-q { margin: 0; min-width: 0; }
+.doc-card-q del { text-decoration: line-through; background: var(--diff-del-wash); color: var(--diff-del-ink); }
+.doc-card-q ins { text-decoration: underline; background: var(--diff-add-wash); color: var(--diff-add-ink); }
+.doc-card-k { font-size: var(--t-12); font-weight: var(--w-semi); color: var(--ink2); }
+.doc-card-acts { display: flex; flex-wrap: wrap; gap: var(--s-1); min-width: 0; }
+.doc-card-acts > * { min-width: 0; max-width: 100%; }
+.doc-card-state { margin: 0; font-size: var(--t-12); color: var(--ink3); }
+.doc-card[data-state="accepted"], .doc-card[data-state="rejected"] { background: var(--ground); }
+
+/* ---------- the component sheet ---------- */
+.doc-kit-stack { display: grid; gap: var(--s-4); }
+.doc-kit-bar { height: var(--doc-bar-h); overflow: hidden; border-radius: var(--r-card); box-shadow: var(--ring); }
+.doc-kit-page { height: 520px; overflow: hidden; border-radius: var(--r-card); box-shadow: var(--ring); }
+.doc-kit-cards { display: grid; gap: var(--s-2); padding: var(--s-3); }
+
+/* the "Suggest edit" form (SG.suggest.ask) */
+.doc-sgask { display: grid; gap: var(--s-2); min-width: 0; }
+.doc-sgask > * { min-width: 0; }

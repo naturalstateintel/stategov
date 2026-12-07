@@ -1,0 +1,24 @@
+{
+  "date": "2026-11-21",
+  "title": "Shared counts and a new sign-in",
+  "kind": "Improvement",
+  "summary": "Count is shared across your team, and sign-in moved to its permanent home.",
+  "items": [
+    {
+      "lead": "One count for the team.",
+      "text": "Marks, who holds each member, and member notes in Count are shared with everyone on your team who has Count. While a count is open, a teammate's mark shows up within a few seconds."
+    },
+    {
+      "lead": "Last mark wins.",
+      "text": "If two people mark the same member at once, the latest mark stays and Count tells you a teammate changed it. A mark made while your connection drops is sent when it comes back."
+    },
+    {
+      "lead": "Sign in once more.",
+      "text": "Sign-in moved to its permanent setup on Saturday, November 21. Your account, organization, lists and notes came along. Each device asks you to sign in once more."
+    },
+    {
+      "lead": "Email codes.",
+      "text": "If you used a password before, sign in with the code StateGov emails you. You can set a new password after you sign in."
+    }
+  ]
+}

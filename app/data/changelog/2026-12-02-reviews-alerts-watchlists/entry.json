@@ -1,0 +1,87 @@
+{
+  "date": "2026-12-02",
+  "title": "Watch lists, review replies and report exports",
+  "kind": "Improvement",
+  "summary": "Set priorities on your watch list, see when a reviewer replies, and download any report as a PDF or Word document.",
+  "hero": "watch-list",
+  "items": [
+    {
+      "lead": "Work through a watch list.",
+      "text": "Search by bill number, title, sponsor or note. Filter by priority, position or On agenda. Use a bill's menu to change its priority or position, or remove it from the list. Add a term under Keywords to see how many bills match."
+    },
+    {
+      "lead": "See what your reviewer will receive.",
+      "text": "On a bill, choose Send for review, then Preview as recipient to open the page your guest will see. Open Reviews in the sidebar to follow up on requests."
+    },
+    {
+      "lead": "Find guest replies in Alerts.",
+      "text": "When a guest answers a review request, open the reply from your Alerts inbox. In Settings, open Alerts to choose which events appear in the app and manage email and digest delivery.",
+      "shots": [
+        "alerts"
+      ]
+    },
+    {
+      "lead": "Start and export a report.",
+      "text": "Choose Weekly / Friday Brief, Needs Action Report, Full Watch List Status or Session Summary. Every report has Export PDF and Word (.docx) in its toolbar."
+    }
+  ],
+  "shots": {
+    "watch-list": {
+      "alt": "Watch list bills with a search field, Priority and Position menus, an On agenda filter and a menu on each bill",
+      "width": 1440,
+      "height": 900,
+      "route": "#/list/l-blue",
+      "steps": [
+        {
+          "theme": "light"
+        },
+        {
+          "waitFor": ".cdl-bf"
+        },
+        {
+          "type": "[data-cdl-bq]",
+          "text": "school"
+        },
+        {
+          "blur": true
+        }
+      ],
+      "clip": [
+        "#cdl-bills"
+      ],
+      "pad": 12
+    },
+    "alerts": {
+      "alt": "Alert settings showing in-app, email and digest switches for each event",
+      "width": 1440,
+      "height": 900,
+      "mock": "org",
+      "route": "#/settings",
+      "steps": [
+        {
+          "theme": "light"
+        },
+        {
+          "click": "[data-st-go=alerts]"
+        },
+        {
+          "scroll": ".st-matrix",
+          "top": 172
+        },
+        {
+          "blur": true
+        }
+      ],
+      "clip": [
+        "#st-alerts .st-sub-h",
+        ".st-matrix"
+      ],
+      "pad": [
+        16,
+        16,
+        4,
+        16
+      ]
+    }
+  }
+}

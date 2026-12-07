@@ -1,0 +1,44 @@
+{
+  "date": "2026-12-05",
+  "title": "Vote thresholds, any-bill counts and amendment triage",
+  "kind": "Feature",
+  "summary": "Check how many votes a bill needs, count its supporters and find amendments that change the bill.",
+  "hero": "votes-to-pass",
+  "items": [
+    {
+      "lead": "Votes to pass.",
+      "text": "On every Arkansas bill, The record shows the House and Senate votes needed. A majority takes 51 House votes and 18 Senate votes. Article 5, § 39 requires three-fourths for appropriations (75 House, 27 Senate), with majority exceptions for education, highways and debt. An emergency clause needs a separate roll call (67 House, 24 Senate). Choose Open count to go to the whip count."
+    },
+    {
+      "lead": "Count any bill.",
+      "text": "Start a count on any catalog bill in 2027R, 2026F, 2026S1 or 2025R. Use the full House or Senate roster, or count a matched standing committee. Carry committee marks to the floor and print a one-page Hallway Whip Sheet."
+    },
+    {
+      "lead": "Find amendments and older bills.",
+      "text": "Amendments carry Substantive, Technical or Cosmetic labels. Choose Hide cosmetic to focus on the first two. Search and Bills now include all 825 bills from 2025R alongside current sessions."
+    }
+  ],
+  "shots": {
+    "votes-to-pass": {
+      "alt": "The record on an Arkansas bill shows the House and Senate thresholds and the Open count link.",
+      "route": "#/bill/2026F:HB1018",
+      "width": 1440,
+      "steps": [
+        {
+          "theme": "light"
+        },
+        {
+          "waitFor": ".bill-vtp-go"
+        },
+        {
+          "scroll": ".bill-vtp:has(.bill-vtp-go)"
+        }
+      ],
+      "clip": [
+        ".bill-vtp:has(.bill-vtp-go)"
+      ],
+      "pad": 16,
+      "mock": "org"
+    }
+  }
+}

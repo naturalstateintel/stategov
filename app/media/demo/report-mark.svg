@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="88" viewBox="0 0 520 88" role="img" aria-label="Sample organization mark">
+  <!-- A made-up mark for the sample organization (Demo). Not any real institution's logo. -->
+  <g fill="none" stroke="#2F4B7A" stroke-width="3">
+    <path d="M44 6 L78 18 V44 C78 64 63 76 44 84 C25 76 10 64 10 44 V18 Z"/>
+  </g>
+  <g fill="#2F4B7A">
+    <circle cx="44" cy="26" r="4"/>
+    <circle cx="36" cy="36" r="4"/>
+    <circle cx="52" cy="36" r="4"/>
+    <circle cx="44" cy="46" r="4"/>
+    <circle cx="36" cy="56" r="3.4"/>
+    <circle cx="52" cy="56" r="3.4"/>
+    <rect x="42.5" y="44" width="3" height="28" rx="1.5"/>
+  </g>
+  <text x="98" y="44" font-family="Georgia, 'Noto Serif', 'Liberation Serif', serif" font-size="30" fill="#1C1916" letter-spacing="0.5">Larkspur State</text>
+  <text x="99" y="70" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13.5" fill="#4F4840" letter-spacing="2.6">UNIVERSITY SYSTEM</text>
+</svg>

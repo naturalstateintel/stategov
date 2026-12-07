@@ -1,0 +1,50 @@
+{
+  "date": "2026-12-05",
+  "title": "Team and private lists, anchored reviews and Letter print",
+  "kind": "Feature",
+  "summary": "Keep a watch list private, see which bill lines a reviewer marked and print working copies for a hearing.",
+  "hero": "it-handoff",
+  "items": [
+    {
+      "lead": "Choose who sees a list.",
+      "text": "When you create a watch list, choose Private to keep it on your account or Team to share it with your organization. Move a private list to Team in one click."
+    },
+    {
+      "lead": "Review exact bill language.",
+      "text": "Outside reviewers can attach a comment to a line or section with a verbatim quote. Organization admins can assign read-only Viewer seats. Open the IT handoff sheet from Connect or Security to copy or print it."
+    },
+    {
+      "lead": "Print on US Letter.",
+      "text": "Reports, briefs, bills, counts, legislator and committee dossiers, schedules and hearings print on white paper from light or dark mode. Committee dossiers expand the full roster for print."
+    }
+  ],
+  "shots": {
+    "it-handoff": {
+      "alt": "IT handoff sheet with Copy for IT and Print / PDF above the security details.",
+      "route": "#/security",
+      "width": 1440,
+      "steps": [
+        {
+          "theme": "light"
+        },
+        {
+          "click": "[data-it-sheet]"
+        },
+        {
+          "waitFor": ".it-sheet"
+        }
+      ],
+      "clip": [
+        "[role=\"dialog\"]:has(.it-sheet) .it-sec",
+        ".it-sheet .it-zero"
+      ],
+      "pad": [
+        64,
+        16,
+        12,
+        16
+      ],
+      "mock": "org"
+    }
+  }
+}

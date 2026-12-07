@@ -1,0 +1,647 @@
+/* Marks: highlights and comment threads on any document canvas (a bill's text, a draft, a kit sample), the way a shared
+   document works (Tal, Nov 19: "more akin to google docs, in terms of the markup and collab features").
+
+   M.attach(shell or canvas, key) paints the marks as canvas decorations. Select any run of the text: the canvas
+   bubble offers four highlight colors and Comment. A comment opens a thread in the Comments panel (level with its
+   words when the document is wide, a list narrower, the panel's sheet on the phone) that anyone in the organization
+   can reply to and resolve. Clicking marked words opens their thread or their highlight.
+
+   Records (SG.store "bill_marks", the reader's own, keyed by id):
+     hl  a highlight          {kind, bill, ver, a:[line, offset], b:[line, offset], q, color}
+     cm  a comment (thread)   {kind, bill, ver, a, b, q, text}
+     re  a reply              {kind, bill, of, text}
+     st  resolved or not      {kind, bill, of, done}   one per person per thread; the latest one counts
+   Every record carries by {id, name} and at; an edit adds ed. A line is the printed "page-line" ("2-14"); the offset
+   counts characters into that line's text. q is the marked words, so a mark whose words are no longer at its place
+   (the version's text was replaced) is listed, never painted on the wrong words.
+
+   In an organization, core/workspace.js keeps each person's records on the platform as notes "mk|<user>|<id>" the
+   whole organization reads, and everyone else's land in SG.store "org_marks". Signed out or on a personal account they
+   stay on this device. A viewer reads every mark and adds none. */
+(function () {
+  "use strict";
+  const SG = window.SG;
+  const ui = SG.ui;
+  const esc = (s) => SG.esc(s);
+  const M = ((SG.lane = SG.lane || {}).marks = {});
+  const MINE = "bill_marks", ORG = "org_marks";
+  const SRC = "setting:bill-review";
+  const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+  const arr = (v) => (Array.isArray(v) ? v : []);
+  M.COLORS = [["yellow", "Yellow"], ["green", "Green"], ["blue", "Blue"], ["pink", "Pink"]];
+
+  /* ---------- who ---------- */
+  const WS = () => { const w = SG.workspace; try { return w && w.isOrg() ? w : null; } catch (e) { return null; } };
+  M.me = () => {
+    const w = WS(), me = w && w.me();
+    return { id: me ? `u:${me.user_id}` : "me", name: (SG.account && SG.account.name) || "You" };
+  };
+  M.canWrite = () => { const w = WS(); return !w || w.canWrite(); };
+  M.orgName = () => { const w = WS(); return w ? w.orgName() : ""; };
+  const initialsOf = (name) => String(name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?";
+  const isMe = (by) => !!by && (by.id === M.me().id || by.id === "me");
+
+  /* ---------- the records ---------- */
+  const mine = () => obj(SG.store.get(MINE, {}));
+  const theirs = () => arr(SG.store.get(ORG, []));
+  const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const byAt = (x, y) => Date.parse(x.at || 0) - Date.parse(y.at || 0);
+  const pn = (at) => String(at || "").split("-").map(Number);
+  const byPlace = (x, y) => {
+    const a = pn(x.a && x.a[0]), b = pn(y.a && y.a[0]);
+    return (a[0] - b[0]) || (a[1] - b[1]) || ((x.a && x.a[1]) - (y.a && y.a[1])) || byAt(x, y);
+  };
+  M.records = (ref) => [
+    ...Object.values(mine()).map((r) => ({ ...r, mine: true })),
+    ...theirs().map((r) => ({ ...r, mine: false })),
+  ].filter((r) => r && r.bill === ref);
+  const put = (r) => {
+    const m = mine();
+    m[r.id] = r;
+    SG.store.set(MINE, m);
+    SG.emit("marks", { ref: r.bill });
+    return r;
+  };
+  const stamp = () => new Date().toISOString();
+  M.add = (x) => put({ id: rid(), ...x, by: M.me(), at: stamp() });
+  M.edit = (id, patch) => { const r = mine()[id]; return r ? put({ ...r, ...patch, ed: stamp() }) : null; };
+  /* removing a comment takes your replies and your resolve mark on it with it */
+  M.remove = (id) => {
+    const m = mine(), r = m[id];
+    if (!r) return;
+    delete m[id];
+    if (r.kind === "cm") Object.keys(m).forEach((k) => { if (m[k] && m[k].of === id) delete m[k]; });
+    SG.store.set(MINE, m);
+    SG.emit("marks", { ref: r.bill });
+  };
+  M.resolve = (ref, of, done) => put({ id: `st-${of}`, kind: "st", bill: ref, of, done: !!done, by: M.me(), at: stamp() });
+  M.highlights = (ref) => M.records(ref).filter((r) => r.kind === "hl");
+  /* each comment with its replies, whether it is resolved and by whom, in the order of the text */
+  M.threads = (ref) => {
+    const rs = M.records(ref);
+    return rs.filter((r) => r.kind === "cm").map((r) => {
+      const st = rs.filter((x) => x.kind === "st" && x.of === r.id).sort(byAt).pop();
+      return { ...r, replies: rs.filter((x) => x.kind === "re" && x.of === r.id).sort(byAt), done: !!(st && st.done), doneBy: st && st.done ? st.by : null };
+    }).sort(byPlace);
+  };
+  M.count = (ref) => M.threads(ref).filter((t) => !t.done).length;
+
+  /* ---------- the text: a canvas's lines (doc-canvas.js), where a selection sits ----------
+     root is a canvas's text root (.doc-lines); each line is a direct child [data-ln] whose textContent is the line's text */
+  const linesOf = (root) => (root ? [...root.children].filter((l) => l.hasAttribute && l.hasAttribute("data-ln")) : []);
+  /* a long quote keeps its first QMAX characters, so a record stays inside one note */
+  const QMAX = 1000;
+  /* the words between a and b, line by line (one space between lines) */
+  M.quoteAt = (root, a, b) => {
+    const ls = linesOf(root), i = ls.findIndex((l) => l.getAttribute("data-ln") === String(a[0])), j = ls.findIndex((l) => l.getAttribute("data-ln") === String(b[0]));
+    if (i < 0 || j < i) return null;
+    const out = [];
+    for (let k = i; k <= j; k++) {
+      const s = ls[k].textContent;
+      out.push(s.slice(k === i ? a[1] : 0, k === j ? b[1] : s.length));
+    }
+    return out.join(" ").replace(/\s+/g, " ").trim();
+  };
+  /* whole words: a selection ({a, b} from canvas.selection()) that starts or ends inside a word takes all of it */
+  M.snap = (root, sel) => {
+    if (!root || !sel || !sel.a || !sel.b) return null;
+    const ls = linesOf(root), la = ls.find((l) => l.getAttribute("data-ln") === String(sel.a[0])), lb = ls.find((l) => l.getAttribute("data-ln") === String(sel.b[0]));
+    if (!la || !lb) return null;
+    const W = /[\p{L}\p{N}'’-]/u, s0 = la.textContent, s1 = lb.textContent;
+    let i = Math.max(0, Math.min(+sel.a[1] || 0, s0.length)), j = Math.max(0, Math.min(+sel.b[1] || 0, s1.length));
+    while (i > 0 && W.test(s0[i - 1]) && W.test(s0[i] || "")) i--;
+    while (j < s1.length && W.test(s1[j]) && W.test(s1[j - 1] || "")) j++;
+    const a = [String(sel.a[0]), i], b = [String(sel.b[0]), j];
+    const q = (M.quoteAt(root, a, b) || "").slice(0, QMAX);
+    return q ? { a, b, q } : null;
+  };
+  /* [text node, offset] for a character offset into a line */
+  const pointAt = (el, off) => {
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let pos = 0, last = null;
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      last = n;
+      if (off <= pos + n.data.length) return [n, Math.max(0, off - pos)];
+      pos += n.data.length;
+    }
+    return last ? [last, last.data.length] : [el, 0];
+  };
+  /* a DOM Range over an anchor, or null when its lines are not in this text */
+  M.range = (root, a, b) => {
+    const ls = linesOf(root), la = ls.find((l) => l.getAttribute("data-ln") === String(a && a[0])), lb = ls.find((l) => l.getAttribute("data-ln") === String(b && b[0]));
+    if (!la || !lb) return null;
+    try {
+      const r = document.createRange(), [sn, so] = pointAt(la, +a[1] || 0), [en, eo] = pointAt(lb, +b[1] || 0);
+      r.setStart(sn, so);
+      r.setEnd(en, eo);
+      return r.collapsed ? null : r;
+    } catch (e) { return null; }
+  };
+  /* the top of an anchor's first line box in the viewport */
+  M.topOf = (root, x) => {
+    const r = x && M.range(root, x.a, x.b);
+    if (!r) return null;
+    const box = [...r.getClientRects()].find((b) => b.width > 0) || r.getBoundingClientRect();
+    return box ? box.top : null;
+  };
+
+  /* ---------- the pieces ---------- */
+  M.when = (iso) => {
+    const t = Date.parse(iso);
+    if (!Number.isFinite(t)) return "";
+    return SG.time.ymd(t) === SG.time.ymd(Date.now()) ? SG.time.clock(t) : SG.time.date(t);
+  };
+  const person = (by) => {
+    const name = isMe(by) ? "You" : (by && by.name) || "A member";
+    return { name, face: ui.initials({ id: (by && by.id) || name, initials: initialsOf(isMe(by) ? M.me().name : name), src: [] }, { cls: "mk-face" }) };
+  };
+  const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+  const one = (r, o = {}) => {
+    const p = person(r.by);
+    return `<div class="mk-c" data-mk-c="${esc(r.id)}">` +
+      `<div class="mk-c-h">${p.face}<span class="mk-c-w"><span class="mk-c-n" data-src="${SRC}">${esc(p.name)}</span>` +
+      `<span class="mk-c-t" data-src="${SRC}">${esc(M.when(r.at))}${r.ed ? " (edited)" : ""}</span></span>` +
+      (o.lead && o.canResolve ? `<button class="mk-ib" type="button" data-mk-act="${o.done ? "reopen" : "resolve"}" data-val="${esc(o.lead)}" aria-label="${o.done ? "Reopen" : "Resolve"}" title="${o.done ? "Reopen" : "Resolve"}">${ui.icon(o.done ? "again" : "check")}</button>` : "") +
+      (r.mine ? `<button class="mk-ib" type="button" data-mk-act="more" data-val="${esc(r.id)}" aria-label="More" title="More">${ui.icon("more")}</button>` : "") +
+      `</div><p class="mk-c-b" data-src="${SRC}">${esc(r.text)}</p></div>`;
+  };
+  /* a thread as a card. o.quote shows the marked words (lists and sheets); o.where names a thread not in this text */
+  M.card = (t, o = {}) => {
+    const w = M.canWrite();
+    return `<article class="mk-card" data-thread="${esc(t.id)}"${o.on ? " data-on" : ""}${t.done ? " data-done" : ""} tabindex="-1">` +
+      (o.quote || o.where ? `<button class="mk-q" type="button" data-mk-act="go" data-val="${esc(t.id)}"><span data-src="${SRC}">${esc(clip(t.q || "", 160))}</span>${o.where ? `<span class="mk-q-w" data-ui>${esc(o.where)}</span>` : ""}</button>` : "") +
+      one(t, { lead: t.id, canResolve: w, done: t.done }) +
+      t.replies.map((r) => one(r)).join("") +
+      (t.done ? `<p class="mk-done" data-src="${SRC}">Resolved by ${esc(person(t.doneBy).name)}</p>`
+        : w ? `<form class="mk-reply" data-mk-reply="${esc(t.id)}"><textarea class="mk-ta" rows="1" maxlength="2000" placeholder="Reply" aria-label="Reply"></textarea>` +
+          `<div class="mk-form-b">${ui.button("Cancel", { kind: "quiet", size: "s", cls: "sg-clip", attrs: 'data-mk-act="cancel"' })}${ui.button("Reply", { kind: "primary", size: "s", cls: "sg-clip", type: "submit", attrs: "disabled" })}</div></form>` : "") +
+      `</article>`;
+  };
+  /* the box for a new comment on the selected words */
+  M.draftCard = (d, o = {}) =>
+    `<article class="mk-card mk-card--draft" data-thread="draft" data-on>` +
+    (o.quote ? `<p class="mk-q mk-q--plain" data-src="${SRC}">${esc(clip(d.q, 160))}</p>` : "") +
+    `<div class="mk-c-h">${person(M.me()).face}<span class="mk-c-w"><span class="mk-c-n" data-ui>You</span></span></div>` +
+    `<form class="mk-new" data-mk-new><textarea class="mk-ta" rows="2" maxlength="2000" placeholder="${M.orgName() ? `Comment for ${esc(M.orgName())}` : "Comment"}" aria-label="Comment"></textarea>` +
+    `<div class="mk-form-b">${ui.button("Cancel", { kind: "quiet", size: "s", cls: "sg-clip", attrs: 'data-mk-act="cancel"' })}${ui.button("Comment", { kind: "primary", size: "s", cls: "sg-clip", type: "submit", attrs: "disabled" })}</div></form></article>`;
+  /* the bar over a selection: the four highlight colors and Comment */
+  M.barHTML = () => `<div class="mk-bar" role="toolbar" aria-label="Mark the selected text" data-mk-bar>` +
+    M.COLORS.map(([c, n]) => `<button class="mk-sw mk-sw--${c}" type="button" data-mk-act="hl" data-val="${c}" aria-label="Highlight ${n.toLowerCase()}" title="Highlight ${n.toLowerCase()}"></button>`).join("") +
+    `<span class="mk-bar-sep" aria-hidden="true"></span>` +
+    `<button class="mk-bar-c" type="button" data-mk-act="comment" title="Comment (⌘⌥M)">${ui.icon("comment")}<span data-ui>Comment</span></button></div>`;
+  /* a highlight's own menu: its colors, Comment and Remove (yours), or who made it (someone else's) */
+  M.hlMenu = (r) => {
+    if (!r.mine) return `<div class="mk-hlm"><p class="mk-hlm-who" data-src="${SRC}">Highlighted by ${esc(person(r.by).name)}, ${esc(M.when(r.at))}</p>` +
+      (M.canWrite() ? `<button class="mk-hlm-i" type="button" data-mk-act="hl-comment" data-val="${esc(r.id)}">${ui.icon("comment")}<span data-ui>Comment</span></button>` : "") + `</div>`;
+    return `<div class="mk-hlm"><div class="mk-hlm-sw">` + M.COLORS.map(([c, n]) =>
+      `<button class="mk-sw mk-sw--${c}" type="button" data-mk-act="hl-color" data-val="${esc(r.id)}" data-c="${c}" aria-label="${n}" aria-pressed="${String((r.color || "yellow") === c)}" title="${n}"></button>`).join("") + `</div>` +
+      `<button class="mk-hlm-i" type="button" data-mk-act="hl-comment" data-val="${esc(r.id)}">${ui.icon("comment")}<span data-ui>Comment</span></button>` +
+      `<button class="mk-hlm-i" type="button" data-mk-act="hl-remove" data-val="${esc(r.id)}">${ui.icon("x")}<span data-ui>Remove highlight</span></button></div>`;
+  };
+
+  /* ---------- marks on a document: M.attach(target, key, o) ----------
+     target is a shell (SG.doc.mount) or a bare canvas (SG.doc.canvas). key is any marks key: "bill:<key>" (with o.ver
+     per version) or "doc:<id>" for a draft or any other canvas. Highlights and open comments paint as canvas
+     decorations (hl-1 to hl-4, comment; the active thread on find); each marked line also carries data-hl (its colors)
+     and .mk-hl, or data-cm and .mk-cm, so a line can be found without the Highlight API. With a shell, selecting words
+     shows the canvas bubble (four colors, Comment and o.actions), and the Comments panel holds the threads: wide, each
+     card level with its words; narrower, a list with the quoted words; on the phone, the panel's sheet.
+       o.ver        the version the canvas shows (default "latest")
+       o.readOnly   paint only: no bubble, no panel
+       o.actions    extra bubble actions [{id, label, icon, run(sel)}]
+       o.verName    fn(ver) -> a version's name, for a thread on another version
+       o.onVer      fn(ver): show that version (a thread on it was opened)
+     Returns {key, panel, paint, refresh, setVer, comment, focus, layout, destroy}. paint() again after the canvas
+     text is redrawn (setText, showDiff(null)). */
+  const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
+  const CKEY = MAC ? "Cmd+Option+M" : "Ctrl+Alt+M";
+  const COLOR_N = { yellow: 1, green: 2, blue: 3, pink: 4 };
+  const fit = (ta) => { ta.style.height = "auto"; ta.style.height = `${Math.min(ta.scrollHeight, 240)}px`; };
+  /* inside a panel only .sg-clip may keep a line from wrapping (doc-panel.js): every nowrap control gets it */
+  const clipAll = (root) => root.querySelectorAll("button, a, select, label, span, p").forEach((el) => {
+    if (!el.closest(".sg-clip") && getComputedStyle(el).whiteSpace === "nowrap") el.classList.add("sg-clip");
+  });
+  M.attach = (target, key, o = {}) => {
+    const shell = target && target.canvas ? target : null;
+    const canvas = shell ? shell.canvas : target;
+    if (!canvas || !key) return null;
+    const ro = !!o.readOnly || !shell;
+    const st = { ver: o.ver || "latest", on: null, draft: null, showDone: false, gone: new Set(), dirty: false, body: null, T: 0, base: 0, raf: 0, pin: null };
+    const host = shell ? shell.el : canvas.el;
+    host.setAttribute("data-mk-key", key);
+    const root = () => canvas.lines;
+    const main = () => (shell ? shell.el.querySelector("[data-doc-scroll]") : null);
+    const canW = () => !ro && M.canWrite();
+    const ver = (r) => r.ver || "latest";
+    const here = (t) => ver(t) === st.ver && !st.gone.has(t.id);
+    const whereOf = (t) => (ver(t) !== st.ver ? `On ${(o.verName && o.verName(ver(t))) || "another version"}` : st.gone.has(t.id) ? "Not in this text now" : "");
+    const wide = () => !!shell && shell.el.clientWidth >= 1176;
+    const sheet = () => !!shell && shell.el.clientWidth < 700;
+    const clearSel = () => { try { const s = getSelection(); if (s && s.rangeCount && root().contains(s.anchorNode)) s.removeAllRanges(); } catch (e) { /* none */ } };
+
+    /* ---------- paint ---------- */
+    const paint = () => {
+      const r = root();
+      if (!r) return;
+      const ls = linesOf(r);
+      ls.forEach((l) => { l.classList.remove("mk-hl", "mk-cm"); l.removeAttribute("data-hl"); l.removeAttribute("data-cm"); });
+      if (r.hasAttribute("data-diff")) return;
+      const at = new Map(ls.map((l, i) => [l.getAttribute("data-ln"), i]));
+      const fits = (x) => {
+        const i = at.get(String(x.a && x.a[0])), j = at.get(String(x.b && x.b[0]));
+        if (i == null || j == null || j < i || (M.quoteAt(r, x.a, x.b) || "").slice(0, QMAX) !== x.q) { st.gone.add(x.id); return false; }
+        return true;
+      };
+      st.gone = new Set();
+      const hs = M.highlights(key).filter((x) => ver(x) === st.ver && fits(x));
+      const open = M.threads(key).filter((t) => ver(t) === st.ver && fits(t) && !t.done);
+      [1, 2, 3, 4].forEach((n) => canvas.decorate(`hl-${n}`, hs.filter((x) => (COLOR_N[x.color] || 1) === n)));
+      canvas.decorate("comment", open);
+      const act = st.draft || (st.on && open.find((t) => t.id === st.on)) || null;
+      canvas.decorate("find", act ? [act] : []);
+      const each = (x, fn) => { for (let k = at.get(String(x.a[0])); k <= at.get(String(x.b[0])); k++) fn(ls[k]); };
+      hs.forEach((x) => each(x, (l) => {
+        const cs = new Set((l.getAttribute("data-hl") || "").split(" ").filter(Boolean));
+        cs.add(x.color || "yellow");
+        l.classList.add("mk-hl");
+        l.setAttribute("data-hl", [...cs].join(" "));
+      }));
+      open.forEach((t) => each(t, (l) => { l.classList.add("mk-cm"); l.setAttribute("data-cm", ""); }));
+      if (shell) shell.setBadge("comments", M.count(key));
+    };
+
+    /* ---------- the bubble over a selection ---------- */
+    const highlight = (sel, c) => {
+      const an = M.snap(root(), sel);
+      if (!an || !canW()) return;
+      M.add({ kind: "hl", bill: key, ver: st.ver, a: an.a, b: an.b, q: an.q, color: c });
+      clearSel();
+    };
+    const bubble = () => {
+      if (!canW()) { canvas.bubble([]); return; }
+      const acts = M.COLORS.map(([c, n]) => ({ id: `hl-${c}`, label: `Highlight ${n.toLowerCase()}`, run: (sel) => highlight(sel, c) }));
+      acts.push({ id: "comment", label: "Comment", icon: "comment", run: (sel) => comment(sel) });
+      (o.actions || []).forEach((a) => acts.push(a));
+      canvas.bubble(acts);
+      const el = canvas.el.querySelector(":scope > .doc-bubble");
+      if (!el) return;
+      el.setAttribute("data-mk-bar", "");
+      el.setAttribute("aria-label", "Mark the selected text");
+      el.querySelectorAll("[data-bubble]").forEach((b) => {
+        const id = b.getAttribute("data-bubble");
+        const s = b.querySelector("span");
+        if (s) s.setAttribute("data-ui", "");
+        if (id.startsWith("hl-")) {
+          b.classList.add("mk-sw", `mk-sw--${id.slice(3)}`);
+          b.setAttribute("data-mk-act", "hl");
+          b.setAttribute("data-val", id.slice(3));
+          b.setAttribute("aria-label", b.title);
+        } else if (id === "comment") {
+          b.setAttribute("data-mk-act", "comment");
+          b.title = `Comment (${CKEY})`;
+          b.setAttribute("aria-keyshortcuts", MAC ? "Meta+Alt+M" : "Control+Alt+M");
+        }
+      });
+    };
+
+    /* ---------- the Comments panel ---------- */
+    const busy = () => {
+      const a = document.activeElement, b = st.body;
+      return !!(a && b && b.isConnected && b.contains(a) && a.tagName === "TEXTAREA" && a.value.trim());
+    };
+    const refresh = (force) => {
+      if (!shell || shell.panel.current() !== "comments") return;
+      if (!force && busy()) { st.dirty = true; return; }
+      st.dirty = false;
+      shell.panel.refresh("comments");
+    };
+    const render = (body) => {
+      st.body = body;
+      const ts = M.threads(key), done = ts.filter((t) => t.done).length, W = wide() && !st.showDone;
+      const show = ts.filter((t) => t.done === st.showDone);
+      const draft = st.draft && !st.showDone ? M.draftCard(st.draft, { quote: !W }) : "";
+      const cards = show.map((t) => M.card(t, { on: st.on === t.id, quote: !W || !here(t), where: W && here(t) ? "" : whereOf(t) })).join("");
+      const tog = done || st.showDone ? `<div class="mk-ph"><button class="sg-btn sg-btn--quiet sg-btn--s sg-clip mk-done-t" type="button" data-mk-act="show-done" aria-pressed="${st.showDone}"><span data-ui>${st.showDone ? "Open" : `Resolved ${done}`}</span></button></div>` : "";
+      const empty = draft || cards ? "" : `<p class="mk-empty" data-ui>${st.showDone ? "No resolved comments" : canW() ? "Select words in the text to comment." : "No comments yet."}</p>`;
+      const track = W && !!(draft || cards);
+      body.innerHTML = tog + (track ? `<div class="mk-track" data-mk-track>${draft}${cards}</div>` : `<div class="mk-list">${draft}${cards}</div>`) + empty;
+      shell.panel.el.toggleAttribute("data-mk-track", track);
+      if (!track) { shell.panel.el.removeAttribute("data-mk-track"); canvas.el.style.marginBottom = ""; }
+      clipAll(body);
+      if (track) layout();
+      if (st.draft && st.draft.focus) {
+        st.draft.focus = false;
+        const ta = body.querySelector(".mk-new textarea");
+        if (ta) requestAnimationFrame(() => { try { ta.focus({ preventScroll: true }); } catch (e) { ta.focus(); } });
+      }
+    };
+    const panel = { id: "comments", label: "Comments", icon: "comment", badge: () => M.count(key), render };
+    /* wide: each card level with its words. The active card sits level and the others make room above and below; the
+       column moves with the page as it scrolls */
+    const layout = () => {
+      const b = st.body, tr = b && b.isConnected && b.querySelector("[data-mk-track]"), sc = main();
+      if (!tr || !sc) return;
+      shell.panel.el.scrollTop = 0;
+      const mt = sc.getBoundingClientRect().top, GAP = 10;
+      const cards = [...tr.children].map((el, i) => ({ el, i, id: el.getAttribute("data-thread"), h: el.offsetHeight }));
+      const all = M.threads(key);
+      cards.forEach((c) => {
+        const x = c.id === "draft" ? st.draft : all.find((t) => t.id === c.id);
+        const top = x && (c.id === "draft" || here(x)) ? M.topOf(root(), x) : null;
+        c.want = top == null ? null : top - mt + sc.scrollTop;
+      });
+      const placed = cards.filter((c) => c.want != null).sort((x, y) => x.want - y.want || x.i - y.i);
+      const rest = cards.filter((c) => c.want == null);
+      const k = placed.findIndex((c) => c.id === (st.draft ? "draft" : st.on));
+      const pos = new Map();
+      if (k < 0) {
+        let y = 0;
+        placed.forEach((c) => { const v = Math.max(c.want, y); pos.set(c, v); y = v + c.h + GAP; });
+      } else {
+        pos.set(placed[k], placed[k].want);
+        for (let i = k + 1; i < placed.length; i++) { const p = placed[i - 1]; pos.set(placed[i], Math.max(placed[i].want, pos.get(p) + p.h + GAP)); }
+        for (let i = k - 1; i >= 0; i--) { const n = placed[i + 1]; pos.set(placed[i], Math.min(placed[i].want, pos.get(n) - placed[i].h - GAP)); }
+      }
+      const low = placed.length ? Math.min(...placed.map((c) => pos.get(c))) : 0;
+      if (low < 0) placed.forEach((c) => pos.set(c, pos.get(c) - low));
+      let end = placed.reduce((m, c) => Math.max(m, pos.get(c) + c.h + GAP), 0);
+      rest.forEach((c) => { pos.set(c, end); end += c.h + GAP; });
+      cards.forEach((c) => { c.el.style.top = `${Math.round(pos.get(c))}px`; c.el.toggleAttribute("data-on", c.id === st.on || c.id === "draft"); });
+      tr.style.height = `${Math.round(end)}px`;
+      /* room under the page for cards that run past its end */
+      canvas.el.style.marginBottom = "";
+      const room = end - (sc.scrollHeight - (parseFloat(getComputedStyle(sc).paddingBottom) || 0));
+      if (room > 0) canvas.el.style.marginBottom = `${Math.round(room)}px`;
+      /* a fresh track (after a re-render) has no transform yet, so measure where it sits untranslated */
+      tr.style.transform = "";
+      st.base = mt - tr.getBoundingClientRect().top;
+      slide();
+    };
+    const slide = () => {
+      const b = st.body, tr = b && b.isConnected && b.querySelector("[data-mk-track]"), sc = main();
+      if (!tr || !sc) return;
+      st.T = Math.round(st.base - sc.scrollTop);
+      tr.style.transform = `translateY(${st.T}px)`;
+    };
+    const openPanel = () => {
+      if (!shell) return;
+      if (shell.panel.current() === "comments") refresh(true); else shell.panel.open("comments");
+    };
+
+    /* ---------- actions ---------- */
+    const comment = (sel) => {
+      if (!canW() || !shell) return;
+      const an = M.snap(root(), sel || canvas.selection());
+      if (!an) return;
+      st.draft = { ...an, ver: st.ver, focus: true };
+      st.on = null;
+      st.showDone = false;
+      clearSel();
+      paint();
+      openPanel();
+    };
+    const focus = (id, x = {}) => {
+      const t = M.threads(key).find((y) => y.id === id);
+      if (!t) return;
+      if (ver(t) !== st.ver && typeof o.onVer === "function") o.onVer(ver(t));
+      st.on = id;
+      st.draft = null;
+      st.showDone = !!t.done;
+      paint();
+      if (x.jump && sheet() && shell) shell.panel.close();
+      else openPanel();
+      if (x.jump && here(t)) canvas.scrollTo(t.a);
+    };
+    const pinAt = (cx, cy) => {
+      if (st.pin) st.pin.remove();
+      const pr = canvas.el.getBoundingClientRect();
+      const pin = document.createElement("span");
+      pin.className = "mk-pin";
+      pin.setAttribute("aria-hidden", "true");
+      pin.style.left = `${Math.round(cx - pr.left)}px`;
+      pin.style.top = `${Math.round(cy - pr.top - 10)}px`;
+      canvas.el.appendChild(pin);
+      st.pin = pin;
+      return pin;
+    };
+    const hlMenu = (r, cx, cy) => {
+      const pin = pinAt(cx, cy);
+      const rec = ui.popover(pin, M.hlMenu(r), { label: "Highlight", focus: "button", onClose: () => { pin.remove(); if (st.pin === pin) st.pin = null; } });
+      if (!rec || !rec.panel) { pin.remove(); return; }
+      rec.panel.addEventListener("click", (e) => {
+        const b = e.target.closest && e.target.closest("[data-mk-act]");
+        if (!b) return;
+        const act = b.getAttribute("data-mk-act");
+        if (act === "hl-color") { M.edit(r.id, { color: b.getAttribute("data-c") }); ui.closeLayer(rec, true); }
+        else if (act === "hl-remove") { M.remove(r.id); ui.closeLayer(rec, true); }
+        else if (act === "hl-comment") { ui.closeLayer(rec, true); comment({ a: r.a, b: r.b }); }
+      });
+    };
+    /* where a click landed in the text, as [lineKey, offset] */
+    const caretAt = (cx, cy) => {
+      let node = null, off = 0;
+      try {
+        if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(cx, cy); if (p) { node = p.offsetNode; off = p.offset; } }
+        else if (document.caretRangeFromPoint) { const p = document.caretRangeFromPoint(cx, cy); if (p) { node = p.startContainer; off = p.startOffset; } }
+      } catch (e) { node = null; }
+      const r = root();
+      let ln = node && node.nodeType === 3 ? node.parentNode : node;
+      while (ln && ln.parentNode !== r) ln = ln.parentNode;
+      if (!ln || !ln.hasAttribute || !ln.hasAttribute("data-ln")) return null;
+      try { const g = document.createRange(); g.setStart(ln, 0); g.setEnd(node, off); return [ln.getAttribute("data-ln"), g.toString().length]; } catch (e) { return null; }
+    };
+    const onCanvasClick = (e) => {
+      if (!e.target.closest || e.target.closest(".doc-bubble, .mk-pin") || root().hasAttribute("data-diff")) return;
+      const s = getSelection();
+      if (s && !s.isCollapsed) return;
+      const p = caretAt(e.clientX, e.clientY);
+      if (!p) return;
+      const idx = new Map(linesOf(root()).map((l, i) => [l.getAttribute("data-ln"), i]));
+      const cmp = (x, y) => (idx.get(String(x[0])) - idx.get(String(y[0]))) || (x[1] - y[1]);
+      const inside = (x) => idx.has(String(x.a[0])) && idx.has(String(x.b[0])) && cmp(x.a, p) <= 0 && cmp(p, x.b) <= 0;
+      const t = M.threads(key).find((y) => !y.done && here(y) && inside(y));
+      if (t) {
+        if (shell) { e.preventDefault(); focus(t.id); } else if (typeof o.onThread === "function") o.onThread(t.id);
+        return;
+      }
+      const h = !ro && M.highlights(key).filter((y) => ver(y) === st.ver && !st.gone.has(y.id) && inside(y)).pop();
+      if (h) { e.preventDefault(); hlMenu(h, e.clientX, e.clientY); }
+    };
+    const cancelForm = (el) => {
+      const f = el.closest("form"), ta = f && f.querySelector("textarea");
+      if (f && f.matches("[data-mk-new]")) { if (ta) ta.value = ""; st.draft = null; paint(); refresh(true); return; }
+      if (f && f.matches("[data-mk-edit]")) { if (ta) ta.value = ""; refresh(true); return; }
+      if (ta) { ta.value = ""; fit(ta); ta.blur(); const go = f.querySelector('[type="submit"]'); if (go) go.disabled = true; }
+      if (st.dirty) refresh(true);
+    };
+    const editComment = (id) => {
+      const b = st.body, c = b && b.querySelector(`[data-mk-c="${CSS.escape(id)}"]`), r = M.records(key).find((x) => x.id === id && x.mine);
+      const p = c && c.querySelector(".mk-c-b");
+      if (!p || !r) return;
+      p.outerHTML = `<form class="mk-edit" data-mk-edit="${esc(id)}"><textarea class="mk-ta" rows="2" maxlength="2000" aria-label="Edit comment">${esc(r.text)}</textarea>` +
+        `<div class="mk-form-b">${ui.button("Cancel", { kind: "quiet", size: "s", cls: "sg-clip", attrs: 'data-mk-act="cancel"' })}${ui.button("Save", { kind: "primary", size: "s", cls: "sg-clip", type: "submit" })}</div></form>`;
+      const ta = c.querySelector("textarea");
+      if (ta) { fit(ta); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+      layout();
+    };
+    const moreMenu = (btn, id) => {
+      const rec = ui.popover(btn, `<div class="mk-hlm"><button class="mk-hlm-i" type="button" data-v="edit">${ui.icon("doc")}<span data-ui>Edit</span></button>` +
+        `<button class="mk-hlm-i" type="button" data-v="del">${ui.icon("x")}<span data-ui>Delete</span></button></div>`, { label: "Comment actions", focus: ".mk-hlm-i" });
+      if (!rec || !rec.panel) return;
+      rec.panel.addEventListener("click", (e) => {
+        const it = e.target.closest && e.target.closest("[data-v]");
+        if (!it) return;
+        ui.closeLayer(rec, true);
+        if (it.getAttribute("data-v") === "edit") editComment(id);
+        else { if (st.on === id) st.on = null; M.remove(id); }
+      });
+    };
+    const inComments = (x) => !!(st.body && st.body.isConnected && st.body.contains(x) && st.body.getAttribute("data-panel") === "comments");
+    const onPanelClick = (e) => {
+      const x = e.target && e.target.closest ? e.target : null;
+      if (!x || !inComments(x)) return;
+      const b = x.closest("[data-mk-act]");
+      if (b) {
+        e.preventDefault();
+        const act = b.getAttribute("data-mk-act"), val = b.getAttribute("data-val");
+        if (act === "resolve" || act === "reopen") {
+          if (act === "resolve" && st.on === val) st.on = null;
+          if (act === "reopen") { st.showDone = false; st.on = val; }
+          M.resolve(key, val, act === "resolve");
+        } else if (act === "more") moreMenu(b, val);
+        else if (act === "cancel") cancelForm(b);
+        else if (act === "show-done") { st.showDone = !st.showDone; st.on = null; paint(); refresh(true); }
+        else if (act === "go") focus(val, { jump: true });
+        return;
+      }
+      const card = x.closest(".mk-card");
+      if (card && !x.closest("textarea, button, form, a")) {
+        const id = card.getAttribute("data-thread");
+        if (id !== "draft" && id !== st.on) { st.on = id; paint(); refresh(true); }
+      }
+    };
+    const onPanelSubmit = (e) => {
+      const f = e.target;
+      if (!f || !f.matches || !f.closest(".mk-card") || !inComments(f)) return;
+      e.preventDefault();
+      const ta = f.querySelector("textarea"), text = ta ? ta.value.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim().slice(0, 2000) : "";
+      if (!text) return;
+      ta.value = "";
+      if (f.matches("[data-mk-new]") && st.draft) {
+        const d = st.draft;
+        st.draft = null;
+        st.on = M.add({ kind: "cm", bill: key, ver: d.ver, a: d.a, b: d.b, q: d.q, text }).id;
+      } else if (f.matches("[data-mk-reply]")) M.add({ kind: "re", bill: key, of: f.getAttribute("data-mk-reply"), text });
+      else if (f.matches("[data-mk-edit]")) M.edit(f.getAttribute("data-mk-edit"), { text });
+      paint();
+      refresh(true);
+    };
+    const onPanelInput = (e) => {
+      const ta = e.target;
+      if (!ta || ta.tagName !== "TEXTAREA" || !ta.closest(".mk-card") || !inComments(ta)) return;
+      fit(ta);
+      const f = ta.closest("form"), go = f && f.querySelector('[type="submit"]');
+      if (go) go.disabled = !ta.value.trim();
+      layout();
+    };
+    const onPanelKey = (e) => {
+      const ta = e.target;
+      if (!ta || ta.tagName !== "TEXTAREA" || !ta.closest(".mk-card") || !inComments(ta)) return;
+      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); const f = ta.closest("form"); if (f) f.requestSubmit(); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancelForm(ta); }
+    };
+    const onPanelOut = () => setTimeout(() => { if (st.dirty && !busy()) refresh(true); }, 0);
+    /* Cmd/Ctrl+Alt+M comments on the selection; Alt+Up and Alt+Down step through the open threads */
+    const onKey = (e) => {
+      if (!shell || e.defaultPrevented || !shell.el.isConnected || (ui.topLayer && ui.topLayer())) return;
+      const t = e.target;
+      if (!(shell.el.contains(t) || t === document.body || t === document.documentElement)) return;
+      if ((MAC ? e.metaKey : e.ctrlKey) && e.altKey && e.code === "KeyM") {
+        const sel = canvas.selection();
+        if (sel && canW()) { e.preventDefault(); comment(sel); }
+        return;
+      }
+      if (e.altKey && !e.metaKey && !e.ctrlKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && !(t && /^(TEXTAREA|INPUT|SELECT)$/.test(t.tagName))) {
+        const ts = M.threads(key).filter((x) => !x.done && here(x));
+        if (!ts.length) return;
+        e.preventDefault();
+        const i = ts.findIndex((x) => x.id === st.on);
+        const n = i < 0 ? (e.key === "ArrowDown" ? 0 : ts.length - 1) : (i + (e.key === "ArrowDown" ? 1 : -1) + ts.length) % ts.length;
+        focus(ts[n].id, { jump: true });
+      }
+    };
+    const onMarks = (e) => {
+      if (e && e.ref && e.ref !== key) return;
+      paint();
+      refresh();
+    };
+    let lastWide = wide();
+    const onResize = () => {
+      if (!shell) return;
+      const w = wide();
+      if (w !== lastWide) { lastWide = w; refresh(); } else layout();
+    };
+    const onScroll = () => { if (!st.raf) st.raf = requestAnimationFrame(() => { st.raf = 0; slide(); }); };
+
+    const offs = [SG.on("marks", onMarks)];
+    canvas.el.addEventListener("click", onCanvasClick);
+    if (shell) {
+      shell.panel.register(panel);
+      const p = shell.panel.el;
+      p.addEventListener("click", onPanelClick);
+      p.addEventListener("submit", onPanelSubmit);
+      p.addEventListener("input", onPanelInput);
+      p.addEventListener("keydown", onPanelKey, true);
+      p.addEventListener("focusout", onPanelOut);
+      offs.push(shell.panel.onChange((id) => { if (id !== "comments") { st.body = null; shell.panel.el.removeAttribute("data-mk-track"); canvas.el.style.marginBottom = ""; if (st.draft) { st.draft = null; paint(); } } }));
+      const sc = main();
+      if (sc) sc.addEventListener("scroll", onScroll, { passive: true });
+      document.addEventListener("keydown", onKey);
+      window.addEventListener("resize", onResize);
+    }
+    bubble();
+    paint();
+    const api = {
+      key, panel,
+      paint() { paint(); layout(); },
+      refresh,
+      layout,
+      setVer(v) { st.ver = v || "latest"; st.draft = null; paint(); refresh(); },
+      comment,
+      focus,
+      bubble,
+      destroy() {
+        offs.forEach((u) => { try { if (typeof u === "function") u(); } catch (e) { /* gone */ } });
+        canvas.el.removeEventListener("click", onCanvasClick);
+        if (shell) {
+          const p = shell.panel.el;
+          p.removeEventListener("click", onPanelClick);
+          p.removeEventListener("submit", onPanelSubmit);
+          p.removeEventListener("input", onPanelInput);
+          p.removeEventListener("keydown", onPanelKey, true);
+          p.removeEventListener("focusout", onPanelOut);
+          const sc = main();
+          if (sc) sc.removeEventListener("scroll", onScroll);
+          document.removeEventListener("keydown", onKey);
+          window.removeEventListener("resize", onResize);
+        }
+        if (st.raf) cancelAnimationFrame(st.raf);
+        if (st.pin) st.pin.remove();
+        ["hl-1", "hl-2", "hl-3", "hl-4", "comment", "find"].forEach((l) => canvas.decorate(l, []));
+      },
+    };
+    return api;
+  };
+
+  /* ---------- the master sheet ---------- */
+  const kit = SG.kit;
+  if (kit && typeof kit.add === "function") {
+    const at = new Date(Date.now() - 36e5).toISOString();
+    const t = { id: "k1", kind: "cm", q: "boards and commissions charged with the management and control of penal or correctional institutions", text: "This reaches the Board of Corrections. Flag for the criminal justice section.",
+      by: { id: "u:kit-a", name: "Sam Reader" }, at, done: false, replies: [{ id: "k2", kind: "re", text: "Agreed. I will draft the referral.", by: { id: "u:kit-b", name: "Pat Member" }, at }] };
+    kit.add({ id: "marks", group: "Blocks", name: "Text marks and comments", frame: "phone",
+      helper: "SG.lane.marks (components/marks.js) · M.barHTML() over a selection · M.card(thread) · M.draftCard(anchor) · M.hlMenu(highlight) · M.attach(shell or canvas, key) on any document",
+      variants: ["the selection bar: four highlights and Comment", "a thread with a reply", "a resolved thread", "a new comment"],
+      demo: () => `<div class="mk-kit">${M.barHTML()}${M.card(t, { quote: true })}${M.card({ ...t, id: "k3", done: true, doneBy: { id: "u:kit-a", name: "Sam Reader" }, replies: [] }, { quote: true })}${M.draftCard({ q: t.q }, { quote: true })}</div>` });
+  }
+})();

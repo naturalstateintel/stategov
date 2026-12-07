@@ -1,0 +1,72 @@
+/* On air: a meeting in session from the platform's live feed (components/onair.js) */
+
+/* the Live now card */
+.onair-card {
+  display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; padding: var(--s-4);
+  border-radius: var(--r-hero); background: var(--raised); box-shadow: var(--shadow-object), var(--ring);
+}
+.onair-card-h { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-width: 0; }
+.onair-live { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); }
+.onair-card-t { font-size: var(--t-22); font-weight: var(--w-bold); letter-spacing: var(--track-tight); line-height: var(--lh-head); color: var(--ink); text-wrap: balance; }
+.onair-card-t:hover { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: var(--s-1); }
+.onair-card > .hearing-card-m { margin-top: calc(-1 * var(--s-2)); }
+.onair-card-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
+
+/* agenda progress: one tick a posted item */
+.onair-prog { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+.onair-prog > i { width: 10px; height: 4px; border-radius: var(--r-pill); background: var(--rule); }
+.onair-prog > i[data-state="done"] { background: var(--ink3); }
+.onair-prog > i[data-state="now"] { width: 18px; background: var(--teal); }
+
+/* what is up: a ruled row */
+.onair-now {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: first baseline; gap: var(--s-1) var(--s-3);
+  padding: var(--s-3) 0; box-shadow: var(--hair-t), var(--hair-b);
+}
+.onair-now-k { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink3); }
+.onair-now-t { margin: 0; min-width: 0; font-size: var(--t-15); font-weight: var(--w-semi); line-height: var(--lh-snug); color: var(--ink); text-wrap: pretty; overflow-wrap: anywhere; }
+.onair-now-at { font-size: var(--t-13); font-variant-numeric: tabular-nums; color: var(--ink3); white-space: nowrap; }
+.onair-bill { margin-left: var(--s-2); font-weight: var(--w-semi); color: var(--ink2); white-space: nowrap; }
+a.onair-bill { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: var(--s-1); }
+
+/* the live page */
+.onair-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-5); }
+.onair-main { display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; }
+.onair-side { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+@media (min-width: 980px) {
+  .onair-grid { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; }
+  .onair-side { position: sticky; top: calc(var(--topbar-h) + var(--s-4)); }
+}
+.onair-stage { overflow: hidden; border-radius: var(--r-hero); background: var(--field-photo); box-shadow: var(--shadow-object), var(--ring); }
+.onair-video { display: block; width: 100%; aspect-ratio: 16 / 9; background: var(--field-photo); }
+.onair-stage--off { display: grid; place-items: center; aspect-ratio: 16 / 9; background: var(--raised); }
+.onair-out {
+  display: inline-flex; align-items: center; gap: var(--s-2); align-self: flex-start; min-height: var(--btn-h-sm); padding: 0 var(--s-2);
+  border-radius: var(--r-small); font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink2);
+}
+.onair-out:hover { background: var(--hover); color: var(--ink); }
+
+/* the agenda as the clerk marks it */
+.onair-agenda { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.onair-ag { display: grid; grid-template-columns: var(--rail-time-w) minmax(0, 1fr); gap: var(--s-3); padding: var(--s-2h) 0; box-shadow: var(--hair-b); }
+.onair-ag:last-child { box-shadow: none; }
+.onair-ag-at { font-size: var(--t-13); font-variant-numeric: tabular-nums; color: var(--ink3); white-space: nowrap; }
+.onair-ag-b { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; }
+.onair-ag-t { font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2); text-wrap: pretty; overflow-wrap: anywhere; }
+.onair-ag-who { font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); text-wrap: pretty; }
+.onair-ag[data-state="next"] .onair-ag-t { color: var(--ink3); }
+.onair-ag[data-state="now"] .onair-ag-t { font-weight: var(--w-semi); color: var(--ink); }
+.onair-ag[data-state="now"] .onair-ag-at { font-weight: var(--w-semi); color: var(--live-fill); }
+/* the bright teal on dark paper, as .sg-live-t */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .onair-ag[data-state="now"] .onair-ag-at { color: var(--teal); } }
+[data-theme="dark"] .onair-ag[data-state="now"] .onair-ag-at { color: var(--teal); }
+
+/* the live transcript */
+.onair-tx-lines {
+  display: flex; flex-direction: column; gap: var(--s-2); max-height: calc(var(--row-h) * 3.5); overflow-y: auto; overscroll-behavior: contain;
+  padding: var(--s-3) var(--s-4); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--ring);
+}
+.onair-tx-l { margin: 0; font-size: var(--t-15); line-height: var(--lh-body); color: var(--ink); text-wrap: pretty; }
+.onair-tx-l[data-partial] { color: var(--ink3); }
+.onair-tx-foot { margin: var(--s-2) 0 0; }
+.onair-tx-empty { padding: var(--s-4); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--ring); }

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>Public bill tracker | StateGov</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/styles/tokens.css">
+<link rel="stylesheet" href="/styles/base.css">
+<link rel="stylesheet" href="/styles/components.css">
+<link rel="stylesheet" href="/styles/public-tracker.css">
+<script src="/config.js" defer></script>
+<script src="/data/public-trackers.js" defer></script>
+<script src="/core/public-tracker.js" defer></script>
+</head>
+<body>
+<a href="#bills" class="sg-skip">Skip to bills</a>
+<div class="tracker">
+  <header>
+    <div class="mast">
+      <p id="organization"></p>
+      <button id="theme" type="button" aria-label="Dark mode" aria-pressed="false">Dark mode</button>
+    </div>
+    <nav id="presets" aria-label="Sample trackers" hidden></nav>
+    <h1 class="display" id="title">Public bill tracker</h1>
+    <div class="meta" id="meta"></div>
+  </header>
+  <main>
+    <div class="controls" id="controls" hidden>
+      <div class="toolbar">
+        <label>Search bills<input id="search" type="search" autocomplete="off" placeholder="Bill number, title or sponsor"></label>
+        <label>Position or status<select id="status"><option>All</option><option>Support</option><option>Monitor</option><option>Oppose</option><option>Enacted</option><option>Active</option></select></label>
+        <button id="print" type="button">Print / Save PDF</button>
+      </div>
+      <div id="categories" role="group" aria-label="Filter bills by subject"></div>
+    </div>
+    <div id="bills" tabindex="-1">
+      <p id="message" role="status">Loading bills...</p>
+      <noscript>Enable JavaScript to read this tracker.</noscript>
+      <div id="sections"></div>
+    </div>
+  </main>
+  <footer><a href="https://stategov.io" target="_blank" rel="noopener">Tracked with StateGov</a></footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,12 @@
+/* Geist, variable (wght 100 to 900), latin subset: the display face (--display-font in tokens.css), Tal's pick, option D
+   (review/type-options.html). Source: @fontsource-variable/geist@5.2.8 on cdn.jsdelivr.net
+   (files/geist-latin-wght-normal.woff2), vendored 2026-11-06 so the app runs offline.
+   License: SIL Open Font License 1.1, Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font);
+   full text in Geist-OFL.txt beside this file. */
+@font-face {
+  font-family: "Geist";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("Geist-Variable-latin.woff2") format("woff2");
+}

@@ -1,0 +1,481 @@
+/* local lane styles: Local (local government inside StateGov). Every rule hangs off a lane class
+   (.local root or a .local-* block). Shared components are never restyled here; a block that
+   sits on a shared class only gets layout. Walnut is the lane's field; today is a filled ink tile. */
+
+/* ---------- page ---------- */
+.local { display: block; min-width: 0; }
+.local > * + * { margin-top: var(--s-4); }
+.local > [data-rail-fold]:empty { display: none; }
+.local-phone { display: block; }
+
+/* ---------- the walnut heroes: this week, a meeting, a board ---------- */
+.local-lead, .local-mhead, .local-bhead {
+  border-radius: var(--r-hero); padding: var(--s-4) var(--s-4) var(--s-5);
+  display: grid; gap: var(--s-3); box-shadow: var(--shadow-field-card);
+}
+.local-lead-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-3); min-width: 0; }
+.local-pill {
+  display: inline-flex; align-items: center; gap: var(--s-1h); min-height: var(--hit); min-width: 0; max-width: 100%;
+  padding: 0 var(--s-3); border-radius: var(--r-pill); font: inherit; font-size: var(--t-14); font-weight: var(--w-semi);
+  color: var(--on-field); background: var(--on-field-glass); border: 1px solid var(--on-field-rule); cursor: pointer; text-decoration: none;
+  transition: background var(--dur-1) var(--ease-out);
+}
+.local-pill:hover { background: var(--on-field-glass-2); }
+.local-pill:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.local-pill > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.local-pill .local-pin, .local-pill .local-glyph { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
+.local-pill > svg:last-child:not(.local-pin):not(.local-glyph) { width: var(--icon-sm); height: var(--icon-sm); opacity: .8; flex: none; }
+.local-pill-long { display: none; }
+.local-pill--static { cursor: default; }
+.local-pill--static:hover { background: var(--on-field-glass); }
+.local-kick { font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--on-field-2); margin-top: var(--s-2); }
+.local-h1 {
+  font-size: var(--t-30); font-weight: var(--display-weight); font-family: var(--display-font); font-stretch: var(--display-stretch);
+  letter-spacing: var(--display-track); line-height: var(--lh-display); color: var(--on-field); text-wrap: balance;
+  animation: local-rise var(--dur-3) var(--ease-out) both;
+}
+.local-say { font-size: var(--t-17); line-height: var(--lh-snug); color: var(--on-field-2); max-width: var(--ch-hero-dek); text-wrap: pretty; }
+.local-say--s { font-size: var(--t-14); color: var(--on-field-2); }
+.local-say:empty { display: none; }
+@keyframes local-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* glyphs: one shape per level, so colour is never the only cue */
+.local-glyph { width: .9em; height: .9em; flex: none; fill: currentColor; color: var(--walnut); vertical-align: -0.08em; }
+.local-lead .local-glyph, .local-mhead .local-glyph, .local-bhead .local-glyph, .local-verdict .local-glyph { color: var(--on-field); }
+.local-pin { width: 1em; height: 1em; flex: none; fill: currentColor; }
+
+/* ---------- the week strip (S3) ---------- */
+/* a day with a meeting widens to hold its time on one line ("5:30 PM"); the other days share the rest */
+.local-week { list-style: none; margin: var(--s-2) 0 0; padding: 0; display: flex; gap: var(--s-1); }
+.local-week > .local-day { flex: 1 1 0; min-width: 0; }
+.local-week > .local-day[data-has] { flex: 1 0 auto; padding-inline: var(--s-1h); }
+.local-day {
+  display: grid; justify-items: center; align-content: start; gap: var(--s-1); padding: var(--s-2) 0 var(--s-2h);
+  border-radius: var(--r-card); min-height: calc(var(--hit) * 2); color: var(--on-field);
+}
+/* a past day reads quieter by weight and tone, never by opacity: its words stay at 5:1 or better on the field (OWN-O17); only its glyphs keep the 62% tone */
+.local-day[data-past], .local-day[data-past] .local-mark-t { color: var(--on-field-2); }
+.local-day[data-past] .local-day-n { font-weight: var(--w-medium); }
+.local-day[data-past] .local-glyph { color: var(--on-field-3); }
+.local-day[data-has] { background: var(--on-field-glass); }
+.local-day-w { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--on-field-2); }
+.local-day-long { display: none; }
+.local-day-n { font-size: var(--t-19); font-weight: var(--w-bold); line-height: var(--lh-num); font-variant-numeric: tabular-nums; }
+/* today: the one date-strip mark in the app, a filled ink tile with paper numerals; no ring, no brass */
+.local-day[data-today] { background: var(--ink); box-shadow: none; color: var(--raised); opacity: 1; }
+.local-day[data-today] .local-day-w, .local-day[data-today] .local-day-n, .local-day[data-today] .local-mark-t { color: var(--raised); }
+.local-day-m { display: grid; gap: var(--s-1); justify-items: center; }
+.local-mark-g { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; font-size: var(--t-13); font-variant-numeric: tabular-nums; }
+.local-mark-t { display: inline; line-height: var(--lh-snug); white-space: nowrap; color: var(--on-field); font-weight: var(--w-semi); }
+.local-mark-ap { font-weight: var(--w-medium); color: var(--on-field-2); }
+.local-mark-t--none { display: none; }
+/* the hero's strip (rule 66): a meeting day carries one glyph per meeting; the rows below say the day and time */
+.local-mark-g--glyphs { flex-direction: row; gap: var(--s-1); padding-top: var(--s-0); }
+.local-mark-g--glyphs .local-glyph { width: var(--icon-sm); height: var(--icon-sm); }
+
+/* ---------- meeting rows (S4, S15) ---------- */
+.local-next { display: grid; gap: 0; margin-top: var(--s-1); }
+.local-next-h { margin: 0 0 var(--s-1); font-size: var(--t-13); font-weight: var(--w-semi); color: var(--on-field-2); letter-spacing: var(--track-meta); }
+.local-mrows { display: grid; }
+.local-mrow {
+  /* the date column fits "Wed, May 20" at every width; a longer date widens its own row, never runs into the glyph (OWN-O42) */
+  display: grid; grid-template-columns: minmax(5.75rem, max-content) minmax(0, 1fr); gap: var(--s-1) var(--s-3); align-items: start;
+  padding: var(--s-3) 0; border-bottom: 1px solid var(--rule); cursor: pointer; min-width: 0;
+}
+/* no when column (rule 66): the hero's headline says the shared day and time once */
+.local-mrow--nowhen { grid-template-columns: minmax(0, 1fr); }
+.local-mrow--nowhen > .local-mrow-side { grid-column: 1; }
+.local-mrow--glass { padding: var(--s-3) 0; border: 0; border-top: 1px solid var(--on-field-rule); border-radius: 0; background: none; color: var(--on-field); }
+.local-mrow--facts.local-mrow--glass { padding-bottom: 0; }
+.local-mrow-tag { display: inline-flex; align-items: center; }
+a.local-mrow-when { color: inherit; text-decoration: none; }
+a.local-mrow-when:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.local-mrow-when { display: grid; gap: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.local-mrow-when b { font-size: var(--t-15); font-weight: var(--w-bold); }
+.local-mrow-c { font-size: var(--t-13); color: var(--ink2); }
+.local-mrow--glass .local-mrow-c { color: var(--on-field-2); }
+.local-mrow-main { display: grid; gap: 2px; min-width: 0; }
+/* OWN-O39: when the name wraps, its glyph stays centred on the first line */
+.local-mrow-name > .local-glyph { margin-top: calc((1lh - .9em) / 2); }
+.local-mrow-name { display: inline-flex; align-items: flex-start; gap: var(--s-1h); font-size: var(--t-15); font-weight: var(--w-semi); color: inherit; text-decoration: none; min-width: 0; }
+.local-mrow-name > span { min-width: 0; overflow-wrap: break-word; }
+.local-mrow-name:hover > span { text-decoration: underline; text-underline-offset: 3px; }
+.local-mrow--facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); cursor: default; font-size: var(--t-13); }
+.local-mrow-p { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--t-13); color: var(--ink2); min-width: 0; }
+.local-mrow-p .local-pin { width: 12px; height: 12px; opacity: .8; }
+.local-mrow--glass .local-mrow-p { color: var(--on-field-2); }
+.local-mrow-side { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); font-size: var(--t-13); color: var(--ink3); white-space: nowrap; }
+.local-mrow--glass .local-mrow-side { color: var(--on-field-2); }
+.local-dir {
+  display: inline-flex; align-items: center; gap: 2px; min-height: var(--chip-h); font-size: var(--t-13); font-weight: var(--w-semi);
+  color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--rule-strong);
+}
+.local-mrow--glass .local-dir { color: var(--on-field); border-bottom-color: var(--on-field-rule); }
+.local-dir svg { width: 14px; height: 14px; }
+.local-dir--paper { color: var(--ink); border-bottom-color: var(--rule-strong); margin-top: var(--s-3); }
+.local-mrows .local-mrow:last-child { border-bottom: 0; }
+.local-mrow:not([data-href]) { cursor: default; }
+/* a rail panel is narrow: the side column drops under the name */
+/* side by side under the hero (rail fold) the panels share a row height: keep content at the top */
+.local-panel { align-content: start; }
+.local-panel .local-mrow { grid-template-columns: minmax(5.75rem, max-content) minmax(0, 1fr); }
+.local-panel .local-mrow-side { grid-column: 2; display: flex; justify-content: flex-start; }
+/* OWN-O9 (r6): the This meeting card's count sits right on its list, with no empty band between them */
+.local-panel .local-mrow--facts { padding: 0 0 var(--s-2); }
+.local-panel .local-mrow--facts + .local-also { margin-top: var(--s-1); }
+
+/* ---------- since, chips (S5, S6) ---------- */
+.local-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); }
+.local-kick-a { display: inline-flex; align-items: center; min-height: var(--s-5); margin-block: calc(-1 * var(--s-1)); color: inherit; text-decoration: none; }
+.local-kick-a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.local-since { display: flex; align-items: center; gap: var(--s-1h); font-size: var(--t-14); color: var(--ink2); }
+.local-since svg { width: var(--icon-sm); height: var(--icon-sm); color: var(--ink3); flex: none; }
+.local-since[data-new] { color: var(--ink); font-weight: var(--w-semi); }
+.local-since[data-new] svg { color: var(--ink); }
+.local-chips {
+  display: flex; gap: var(--s-2); overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
+  margin: 0 calc(-1 * var(--gutter)); padding: 2px var(--gutter);
+}
+.local-chips::-webkit-scrollbar { display: none; }
+/* the strip's end padding does not scroll in a flex row; a spacer keeps the last chip off the edge */
+.local-chips::after { content: ""; flex: 0 0 calc(var(--gutter) - var(--s-2)); }
+.local-chip { flex: none; gap: var(--s-1h); }
+.local-chip .local-glyph { width: 12px; height: 12px; }
+
+/* ---------- sections ---------- */
+.local-sec { margin-top: var(--s-6); min-width: 0; }
+.local > .local-sec:first-child { margin-top: 0; }
+.local-sec-h { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); }
+.local-sec-h .local-h2 { margin: 0 0 var(--s-2); }
+.local-sec-n { font-size: var(--t-14); color: var(--ink3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.local-h2 { min-width: 0; }
+.local-more { margin-top: var(--s-2); }
+.local-quiet { font-size: var(--t-14); color: var(--ink3); line-height: var(--lh-snug); }
+.local-note { font-size: var(--t-13); color: var(--ink3); line-height: var(--lh-snug); margin-top: var(--s-2); max-width: var(--ch-body); }
+.local-month { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink3); letter-spacing: var(--track-meta); margin-top: var(--s-4); }
+.local-mrows > .local-month:first-child { margin-top: 0; }
+.local-feed .local-glyph--kick { width: 10px; height: 10px; }
+
+/* outcome not posted yet, a short list of meetings */
+.local-pend { list-style: none; margin: 0; padding: 0; display: grid; }
+.local-pend-a {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--s-3);
+  min-height: var(--hit); padding: var(--s-3) 0; border-bottom: 1px solid var(--rule); color: var(--ink); text-decoration: none;
+}
+.local-pend li:last-child .local-pend-a { border-bottom: 0; }
+.local-pend-t { display: grid; font-size: var(--t-15); font-weight: var(--w-semi); }
+.local-pend-t span { font-size: var(--t-13); font-weight: var(--w-regular); color: var(--ink2); }
+.local-pend-n { font-size: var(--t-13); color: var(--ink3); }
+.local-pend-a > svg:last-child { width: var(--icon-sm); height: var(--icon-sm); color: var(--ink3); }
+
+/* ---------- boards and follows (S20) ---------- */
+.local-boards { list-style: none; margin: 0 0 var(--s-3); padding: 0; display: grid; }
+.local-board { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); padding: var(--s-2) 0; border-bottom: 1px solid var(--rule); }
+.local-board:last-child { border-bottom: 0; }
+.local-board-a { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s-2); align-items: baseline; color: var(--ink); text-decoration: none; min-width: 0; }
+.local-board-t { display: grid; min-width: 0; }
+/* r6: a long board name breaks in balanced lines, never one word alone ("Russellville School / District / Board of Education") */
+.local-board-n { font-size: var(--t-15); font-weight: var(--w-semi); text-wrap: balance; }
+.local-board-s { font-size: var(--t-13); color: var(--ink2); }
+/* LANE (local-body-school@1440): a board's next date and time stay whole beside a wide Following button; the
+   label may sit above it, the date never splits */
+.local-board-s [data-say^="date"], .local-bp-s [data-say^="date"] { white-space: nowrap; }
+/* OWN-O43: the posting caveat under a Next row, on its own quiet line so the date stays whole */
+.local-next-post { display: block; font-size: var(--t-13); }
+/* rule 49: "Next" is a label before the step (label weight, no colon), never running text */
+.local-next-k { font-weight: var(--w-semi); color: var(--ink); letter-spacing: var(--track-meta); margin-inline-end: var(--s-1); }
+.local-follow {
+  display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--hit); padding: 0 var(--s-3);
+  font: inherit; font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink); cursor: pointer;
+  background: transparent; border: 1px solid var(--rule-strong); border-radius: var(--r-pill);
+  transition: background var(--dur-1) var(--ease-out);
+}
+.local-follow svg { width: 14px; height: 14px; }
+.local-follow:hover { background: var(--hover); }
+.local-follow[aria-pressed="true"] { background: var(--pressed); border-color: transparent; color: var(--ink); }
+.local-follow:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* your reps: local items that reach the state */
+.local-bridge { display: grid; gap: var(--s-3); }
+.local-brs { list-style: none; margin: 0; padding: 0; display: grid; }
+.local-br-a { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s-2); align-items: baseline; padding: var(--s-2) 0; border-bottom: 1px solid var(--rule); color: var(--ink); text-decoration: none; }
+.local-br:last-child .local-br-a { border-bottom: 0; }
+.local-br-t { display: grid; gap: 2px; min-width: 0; }
+.local-br-n { font-size: var(--t-14); font-weight: var(--w-semi); line-height: var(--lh-snug); }
+.local-br-s { font-size: var(--t-13); color: var(--ink2); }
+.local-br-k { font-size: var(--t-13); color: var(--ink3); }
+
+/* ---------- crumbs and item header (S9) ---------- */
+.local-crumb { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); font-size: var(--t-14); color: var(--ink2); }
+.local-crumb-a { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--hit); color: inherit; text-decoration: none; }
+.local-crumb-a:hover span { text-decoration: underline; text-underline-offset: 3px; }
+.local-crumb-a svg:not(.local-glyph) { width: var(--icon-sm); height: var(--icon-sm); }
+.local-crumb-sep { color: var(--ink3); }
+/* below the desk the phone header carries Back, so the trail drops its own back arrow */
+@container shell (width < 1024px) {
+  .local-crumb-a:first-child > svg { display: none; }
+  .local-bar .local-allb { display: none; }
+  /* rule 56: narrowed to one board, the phone bar names it; the scope line keeps only the week */
+  .local-kick-b { display: none; }
+  /* rule 58: a posted item title shows whole on the phone, never stopped at three lines with an ellipsis */
+  .local-row-h { --local-clamp: none; }
+  /* OWN-O37: on phones a section's count sits under its head, never in a column beside it */
+  .local-sec-h { flex-direction: column; align-items: flex-start; gap: 0; margin-bottom: var(--s-2); }
+  .local-sec-h .local-h2 { margin: 0; }
+}
+.local > .local-crumb + * { margin-top: var(--s-1); }
+.local-ihead { display: grid; gap: var(--s-2); }
+.local-ikick { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink3); letter-spacing: var(--track-meta); }
+.local-ih1 {
+  font-size: var(--t-30); font-weight: var(--display-weight); font-family: var(--display-font); font-stretch: var(--display-stretch);
+  letter-spacing: var(--display-track); line-height: var(--lh-display); color: var(--ink); text-wrap: balance; overflow-wrap: break-word;
+}
+/* the Generated mark beside a generated title: meta size, not the title's (the inline mark is .8em of this) */
+.local-ih1-g { font-size: var(--t-15); font-weight: var(--w-medium); letter-spacing: 0; word-spacing: 0; vertical-align: .35em; white-space: nowrap; }
+.local-imeta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--t-14); color: var(--ink2); }
+.local-imeta a { display: inline-flex; align-items: center; gap: var(--s-1h); color: inherit; text-decoration: none; min-height: var(--chip-h); }
+.local-imeta a:hover span { text-decoration: underline; text-underline-offset: 3px; }
+.local-acts { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-2); }
+.local-acts--field { margin-top: var(--s-1); }
+/* rule 58 (r5w2): at 360 the icon-only Share wrapped alone under Follow and Add to calendar; a narrower column gap keeps the row on one line */
+@container shell (width < 380px) { .local-acts { column-gap: var(--s-1); } }
+
+/* the posted wording, one tap away */
+.local-posted { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.local-posted > summary {
+  display: flex; align-items: center; gap: var(--s-1h); min-height: var(--hit); cursor: pointer; list-style: none;
+  font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink2);
+}
+.local-posted > summary::-webkit-details-marker { display: none; }
+.local-posted > summary svg { width: var(--icon-sm); height: var(--icon-sm); }
+.local-posted[open] > summary { color: var(--ink); }
+/* OWN-O43: a disclosure shows its chevron, turned when open */
+.local-chev-d { margin-left: auto; color: var(--ink3); transition: transform var(--dur-2) var(--ease-out); }
+.local-posted > summary .local-chev-d, .local-routine > summary .local-chev-d { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
+.local-posted[open] > summary .local-chev-d, .local-routine[open] > summary .local-chev-d { transform: rotate(180deg); }
+.local-posted-t, .local-posted-x { font-size: var(--t-15); line-height: var(--lh-body); color: var(--ink2); padding-left: var(--s-3); border-left: 2px solid var(--walnut); margin-bottom: var(--s-3); max-width: var(--ch-body); }
+.local-posted-f { display: grid; gap: var(--s-1); margin: 0 0 var(--s-3); font-size: var(--t-14); }
+.local-posted-f div { display: flex; gap: var(--s-2); }
+.local-posted-f dt { color: var(--ink3); min-width: 5rem; }
+.local-posted-f dd { margin: 0; color: var(--ink); }
+.local-posted .local-quiet { margin-bottom: var(--s-3); }
+
+/* ---------- the outcome (S10, S11) ---------- */
+.local-verdict { border-radius: var(--r-hero); padding: var(--s-4); display: grid; gap: var(--s-2); box-shadow: var(--shadow-field-card); }
+.local-verdict-top { display: flex; align-items: center; gap: var(--s-3); }
+.local-seal {
+  display: grid; place-items: center; width: var(--hit); height: var(--hit); flex: none; border-radius: var(--r-portrait);
+  background: var(--on-field-glass); box-shadow: inset 0 0 0 1px var(--on-field-rule); color: var(--on-field);
+}
+.local-seal svg { width: var(--icon); height: var(--icon); }
+.local-verdict[data-state="pending"] .local-seal, .local-verdict[data-state="upcoming"] .local-seal { color: var(--on-field-2); }
+.local-verdict-t { display: grid; gap: 2px; min-width: 0; }
+.local-verdict-l { font-size: var(--t-22); font-weight: var(--w-bold); line-height: var(--lh-tight); letter-spacing: var(--track-tight); color: var(--on-field); }
+.local-verdict-k, .local-verdict-d { font-size: var(--t-14); color: var(--on-field-2); }
+.local-verdict-n { font-size: var(--t-14); line-height: var(--lh-snug); color: var(--on-field-2); max-width: var(--ch-body); }
+.local-motion { display: grid; gap: var(--s-1); border-top: 1px solid var(--on-field-rule); margin-top: var(--s-1); padding-top: var(--s-3); }
+.local-motion-k { margin: 0; font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--on-field-2); }
+.local-motion-q { margin: 0; font-size: var(--t-15); line-height: var(--lh-body); color: var(--on-field); max-width: 62ch; }
+
+/* the roll-call grid */
+.local-roll { min-width: 0; }
+.local-voters { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: var(--s-2); }
+/* rule 58 (r5w2): gap s-2 so a two-word name ("Jason Cunningham") stays on one line in the three-up tile at 1440 */
+.local-voter-a {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-2);
+  padding: var(--s-2) var(--s-3); border-radius: var(--r-card); background: var(--raised); box-shadow: inset 0 0 0 1px var(--rule);
+  color: var(--ink); text-decoration: none; min-height: var(--hit);
+}
+.local-voter-a:hover { box-shadow: inset 0 0 0 1px var(--rule-strong); }
+.local-voter-t { display: grid; min-width: 0; }
+.local-voter-n { font-size: var(--t-15); font-weight: var(--w-semi); overflow-wrap: break-word; }
+.local-voter-s { font-size: var(--t-13); color: var(--ink3); }
+.local-pos { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--t-13); font-weight: var(--w-bold); color: var(--ink2); }
+.local-pos svg { width: 14px; height: 14px; }
+.local-voter[data-pos="yes"] .local-pos { color: var(--yea-ink); }
+.local-voter[data-pos="no"] .local-pos { color: var(--nay-ink); }
+.local-ini {
+  display: inline-grid; place-items: center; width: var(--initials); height: var(--initials); flex: none;
+  border-radius: var(--r-portrait); background: var(--field-walnut); color: var(--on-field);
+  font-size: var(--t-13); font-weight: var(--w-bold); letter-spacing: var(--track-meta);
+}
+.local-ini--lg { width: var(--portrait-md); height: var(--portrait-md); font-size: var(--t-22); }
+
+/* amounts as printed (S8) */
+.local-amts { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
+.local-amt { display: grid; gap: 2px; padding: var(--s-2) 0; border-bottom: 1px solid var(--rule); }
+.local-amt:last-child { border-bottom: 0; }
+.local-amt-n { font-size: var(--t-22); font-weight: var(--w-bold); font-variant-numeric: tabular-nums; letter-spacing: var(--track-tight); color: var(--ink); }
+.local-amt-c { font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2); max-width: var(--ch-body); }
+
+/* source (S13) */
+.local-srcs { display: grid; gap: var(--s-2); justify-items: start; }
+.local-receipt { font-size: var(--t-13); color: var(--ink3); }
+.local-srows { display: grid; width: 100%; }
+.local-srow {
+  display: grid; grid-template-columns: 6rem minmax(0, 1fr) auto; grid-template-areas: "k t i" ". u i"; align-items: center; align-content: center; column-gap: var(--s-3);
+  padding: var(--s-2) 0; border-bottom: 1px solid var(--rule); color: var(--ink); text-decoration: none; min-height: var(--hit);
+}
+.local-srow:last-child { border-bottom: 0; }
+/* the kind reads on the title's line (baseline), not centred between title and host; rows pack instead of stretching apart */
+.local-srow-k { grid-area: k; align-self: baseline; font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink3); }
+.local-srow-t { grid-area: t; align-self: baseline; font-size: var(--t-15); font-weight: var(--w-semi); overflow-wrap: break-word; }
+.local-srow-u { grid-area: u; font-size: var(--t-13); color: var(--ink2); overflow-wrap: break-word; }
+.local-srow > svg { grid-area: i; width: var(--icon-sm); height: var(--icon-sm); color: var(--ink3); }
+.local-srow--off .local-srow-t { color: var(--ink2); font-weight: var(--w-regular); }
+
+/* same matter (S12) */
+.local-thread { display: grid; gap: var(--s-2); }
+.local-thread-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--t-15); }
+.local-steps { list-style: none; margin: 0; padding: 0 0 0 var(--s-4); display: grid; gap: var(--s-3); border-left: 2px solid var(--rule-strong); }
+.local-step { display: grid; gap: 2px; position: relative; }
+.local-step::before { content: ""; position: absolute; left: calc(-1 * var(--s-4) - 5px); top: .45em; width: 8px; height: 8px; border-radius: 2px; background: var(--walnut); }
+.local-step[aria-current="step"]::before { background: var(--ink); box-shadow: 0 0 0 3px var(--rule-strong); }
+.local-step-d { font-size: var(--t-13); color: var(--ink3); font-variant-numeric: tabular-nums; }
+.local-step-b { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--t-13); color: var(--ink2); }
+.local-step-t { font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink); text-decoration: none; line-height: var(--lh-snug); }
+a.local-step-t:hover { text-decoration: underline; text-underline-offset: 3px; }
+.local-step[aria-current="step"] .local-step-t { color: var(--ink); }
+.local-step-o { font-size: var(--t-13); color: var(--ink2); }
+
+/* take part (S14) */
+.local-take { display: grid; gap: var(--s-2); justify-items: start; }
+.local-take-l { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
+.local-take-one { margin: 0; font-size: var(--t-15); line-height: var(--lh-snug); color: var(--ink); }
+.local-take-gap { margin: 0; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); }
+.local-take-i { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s-3); align-items: start; font-size: var(--t-15); line-height: var(--lh-snug); color: var(--ink); }
+.local-take-n {
+  display: grid; place-items: center; width: var(--chip-h); height: var(--chip-h); border-radius: var(--r-small);
+  background: var(--pressed); font-size: var(--t-13); font-weight: var(--w-bold); color: var(--ink2);
+}
+
+/* ---------- meeting and board pages (S15, S16) ---------- */
+.local-pnote { display: flex; align-items: flex-start; gap: var(--s-2); font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2); }
+.local-pnote svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; margin-top: 2px; color: var(--ink3); }
+.local-routine { margin-top: var(--s-3); border-top: 1px solid var(--rule); }
+.local-routine > summary { display: flex; align-items: center; min-height: var(--hit); cursor: pointer; font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink2); }
+.local-pubs { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); }
+.local-pub { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--t-15); color: var(--ink); }
+.local-pub svg { width: var(--icon-sm); height: var(--icon-sm); color: var(--walnut); }
+.local-pub[data-on="false"] { color: var(--ink3); }
+.local-pub[data-on="false"] svg { color: var(--ink3); }
+.local-site { display: inline-flex; align-items: center; gap: var(--s-1); margin-top: var(--s-3); min-height: var(--hit); font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--rule-strong); }
+.local-site svg { width: var(--icon-sm); height: var(--icon-sm); }
+.local-people { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: var(--s-2); }
+.local-person {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s-3); align-items: center; padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-card); background: var(--raised); box-shadow: inset 0 0 0 1px var(--rule); color: var(--ink); text-decoration: none; min-height: var(--hit);
+}
+.local-person:hover { box-shadow: inset 0 0 0 1px var(--rule-strong); }
+.local-person-t { display: grid; min-width: 0; }
+.local-person-n { font-size: var(--t-15); font-weight: var(--w-semi); }
+.local-person-s { font-size: var(--t-13); color: var(--ink3); overflow-wrap: break-word; }
+/* rule 58 (r5w2): a hyphened role word ("Co-Chairman") never splits at its hyphen */
+.local-nw { white-space: nowrap; }
+/* r6: a row title's last line never holds one word alone ("preservation" and its Generated mark at 360): the lines
+   balance, so the mark's word always has company (pretty left "employees Generated" alone at 360) */
+.local-row-h { text-wrap: balance; }
+.local-person-v { margin-top: var(--s-0); font-size: var(--t-13); color: var(--ink2); font-variant-numeric: tabular-nums; }
+
+/* ---------- member page (S17) ---------- */
+.local-phead { display: flex; align-items: center; gap: var(--s-4); }
+.local-phead-t { display: grid; gap: var(--s-1); min-width: 0; }
+/* margin-top comes from the page rhythm (.local > * + *): a zero margin here pressed the seat card against the head */
+.local-seats { list-style: none; margin-inline: 0; margin-bottom: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.local-seat a { display: inline-flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-card); background: var(--raised); box-shadow: inset 0 0 0 1px var(--rule); color: var(--ink); text-decoration: none; }
+.local-seat a > span { display: grid; font-size: var(--t-13); color: var(--ink2); }
+.local-seat b { font-size: var(--t-15); color: var(--ink); font-weight: var(--w-semi); }
+.local-mvs { list-style: none; margin: 0; padding: 0; display: grid; }
+/* one meeting, said once: its head sits over its vote rows */
+.local-mvgs { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-4); }
+.local-mvg-h { padding: var(--s-1) 0 var(--s-2); border-bottom: 1px solid var(--rule); font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); line-height: var(--lh-snug); color: var(--ink2); }
+.local-mv-more { margin: var(--s-2) 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); font-size: var(--t-14); color: var(--ink2); }
+.local-mv-a { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: var(--s-3); align-items: start; padding: var(--s-3) 0; border-bottom: 1px solid var(--rule); color: var(--ink); text-decoration: none; }
+.local-mv:last-child .local-mv-a { border-bottom: 0; }
+.local-mv-p { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--t-14); font-weight: var(--w-bold); color: var(--ink2); padding-top: 2px; }
+.local-mv-p svg { width: 14px; height: 14px; }
+.local-mv[data-pos="yes"] .local-mv-p { color: var(--yea-ink); }
+.local-mv[data-pos="no"] .local-mv-p { color: var(--nay-ink); }
+.local-mv-t { display: grid; gap: 2px; min-width: 0; }
+.local-mv-n { font-size: var(--t-15); font-weight: var(--w-semi); line-height: var(--lh-snug); }
+.local-mv-s { font-size: var(--t-13); color: var(--ink2); }
+
+/* ---------- rail panels ---------- */
+.local-bp { display: grid; gap: var(--s-2); justify-items: start; }
+.local-bp-a { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink); text-decoration: none; }
+.local-bp-s { font-size: var(--t-13); color: var(--ink2); }
+.local-also { list-style: none; margin: var(--s-2) 0 0; padding: 0; display: grid; gap: var(--s-1); }
+.local-also a { display: block; padding: var(--s-1) 0; font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink); text-decoration: none; }
+.local-also a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.local-also-k { display: block; margin-top: calc(-1 * var(--s-1)); padding-bottom: var(--s-1); font-size: var(--t-13); color: var(--ink3); }
+
+/* ---------- the place switcher (S1, S2), in a sheet or dialog ---------- */
+/* OWN-O48: the switcher's body lines up with the sheet title's 20 px (the sheet body pads 4, this pads 16), the popover pads its own 20 */
+.local--layer { display: grid; padding: 0 var(--s-4) var(--s-4); }
+.local--layer.local--pop { width: 22rem; max-width: 100%; padding: var(--s-4h); }
+.local-place { display: grid; gap: var(--s-3); }
+.local-place-cur { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-card); background: var(--raised); box-shadow: inset 0 0 0 1px var(--rule); }
+.local-place-cur > .local-pin { width: var(--icon); height: var(--icon); color: var(--walnut); }
+.local-place-t { display: grid; min-width: 0; }
+.local-place-t b { font-size: var(--t-17); font-weight: var(--w-bold); color: var(--ink); }
+.local-place-t span { font-size: var(--t-13); color: var(--ink2); }
+.local-place-cur > svg:last-child:not(.local-pin) { width: var(--icon); height: var(--icon); color: var(--ink); }
+.local-zip { display: grid; gap: var(--s-2); }
+.local-zip-l { font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); }
+.local-zip-row { display: flex; gap: var(--s-2); }
+.local-zip-in {
+  flex: 1; min-width: 0; height: var(--control-h); padding: 0 var(--s-3); font: inherit; font-size: var(--t-15); color: var(--ink);
+  background: var(--raised); border: 1px solid var(--rule-strong); border-radius: var(--r-btn);
+}
+.local-zip-in:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.local-zip-out { font-size: var(--t-13); color: var(--ink2); }
+.local-zip-out:empty { margin-top: calc(-1 * var(--s-2)); }
+
+.local--empty { display: grid; justify-items: center; gap: var(--s-4); padding-top: var(--s-7); }
+.local-empty-act { display: flex; justify-content: center; }
+
+/* Meeting titles and board links also appear in narrow rail panels. */
+a.local-mrow-name, .local-bp-a, a.local-step-t { min-height: var(--s-5); }
+
+@media (max-width: 699px) {
+  .local :is(a[href], button, summary, input), .local-panel a[href] { min-height: var(--hit); }
+  .local .local-kick-a { margin-block: 0; }
+  .local a.local-mrow-name { align-items: center; }
+  .local a.local-mrow-name > .local-glyph { margin-top: 0; }
+  .local .local-also a, .local a.local-mrow-when { align-content: center; }
+  .local .local-board-a { align-content: center; }
+  .local-sec-h { flex-wrap: wrap; gap: 0 var(--s-3); }
+  .local-sec-n { white-space: normal; margin-bottom: var(--s-2); }
+}
+
+/* ---------- desktop: sidebar, top bar, one reading column, the rail from 1280 ---------- */
+@container shell (min-width: 1024px) {
+  .local-phone { display: none; }
+  .local-lead, .local-mhead, .local-bhead { padding: var(--s-5) var(--s-6) var(--s-6); gap: var(--s-3); }
+  .local-h1 { font-size: var(--t-52); }
+  .local-ih1 { font-size: var(--t-40); }
+  .local-say { font-size: var(--t-19); }
+  .local-week { gap: var(--s-2); }
+  .local-day-long { display: inline; }
+  .local-pill-long { display: inline; }
+  .local-pill-short { display: none; }
+  .local-day-short { display: none; }
+  .local-day { min-height: calc(var(--hit) * 2.2); }
+  .local-mark-t { display: inline; font-size: var(--t-13); }
+  .local-mark-t--none { display: inline; font-weight: var(--w-medium); color: var(--on-field-2); }
+  .local-verdict { padding: var(--s-5) var(--s-6); }
+  .local-verdict-l { font-size: var(--t-30); }
+  .local-chips { margin: 0; padding: 2px 0; flex-wrap: wrap; overflow: visible; }
+  .local-chips::after { display: none; }
+  .local-mrow { grid-template-columns: minmax(6rem, max-content) minmax(0, 1fr) auto; }
+  .local-mrow--nowhen { grid-template-columns: minmax(0, 1fr) auto; }
+  .local-mrow-side { grid-column: auto; display: grid; justify-items: end; }
+  .local-mrow--nowhen > .local-mrow-side { grid-column: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .local-h1 { animation: none; }
+  .local-pill, .local-follow { transition: none; }
+}
+/* Instrument Sans draws a narrow space at semibold and display stretch: open it on headlines and names (critic item 5) */
+.local-h1, .local-ih1, .local-br-n, .local-mrow-name, .local-pend-t, .local-board-n, .local-voter-n, .local-srow-t, .local-step-t, .local-person-n, .local-mv-n, .local-verdict-l { word-spacing: normal; }

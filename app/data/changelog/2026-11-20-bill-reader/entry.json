@@ -1,0 +1,141 @@
+{
+  "date": "2026-11-20",
+  "title": "Highlights and comments on bill text",
+  "kind": "Feature",
+  "summary": "Mark up a bill's text with your team, the way you would a shared document.",
+  "hero": "reader",
+  "mock": "org",
+  "items": [
+    {
+      "lead": "Highlight or comment.",
+      "text": "Select words in the bill text. A small bar offers four highlight colors and Comment.",
+      "shots": [
+        "select"
+      ]
+    },
+    {
+      "lead": "Shared with your organization.",
+      "text": "Everyone in your organization sees your highlights and comments, and you see theirs."
+    },
+    {
+      "lead": "Reply and resolve.",
+      "text": "Teammates who can edit can reply to a comment or mark it resolved. On a wide screen each comment sits beside its words. On a phone, tap the marked words to open the thread."
+    },
+    {
+      "lead": "A cleaner Review tab.",
+      "text": "Status and Position share one row, your note reads like a comment, and Needs discussion and Following are one tap each.",
+      "shots": [
+        "review"
+      ]
+    },
+    {
+      "lead": "Where to find it.",
+      "text": "Open a bill and choose Read and mark up. Comments counts the open threads. Viewers can read every mark but cannot add one."
+    }
+  ],
+  "shots": {
+    "reader": {
+      "alt": "Bill text with a yellow highlight and a teammate's comment, with a reply, beside the marked words",
+      "width": 1440,
+      "height": 1000,
+      "route": "#/bill/2027R:SB2",
+      "phone": "reader-phone",
+      "steps": [
+        {
+          "click": "button:has-text('Read and mark up')"
+        },
+        {
+          "waitFor": ".bill-rd-host mark.mk--cm",
+          "after": 800
+        }
+      ],
+      "clip": [
+        ".bill-rd-host [data-ln='1-19']",
+        ".bill-rd-host [data-ln='1-27']",
+        ".bill-rd-host .mk-card"
+      ],
+      "pad": [
+        10,
+        16,
+        16,
+        24
+      ]
+    },
+    "reader-phone": {
+      "alt": "A comment thread open in a sheet on a phone, with a reply",
+      "width": 390,
+      "route": "#/bill/2027R:SB2",
+      "steps": [
+        {
+          "click": "button:has-text('Read and mark up')"
+        },
+        {
+          "waitFor": ".bill-rd-host mark.mk--cm"
+        },
+        {
+          "click": ".bill-rd-host mark.mk--cm",
+          "after": 1000
+        }
+      ],
+      "clip": [
+        ".sg-sheet"
+      ],
+      "pad": 8
+    },
+    "select": {
+      "alt": "Words selected in the bill text, with the highlight colors and Comment above them",
+      "width": 1440,
+      "height": 1000,
+      "route": "#/bill/2027R:SB2",
+      "steps": [
+        {
+          "click": "button:has-text('Read and mark up')"
+        },
+        {
+          "waitFor": ".bill-rd-host mark.mk--cm"
+        },
+        {
+          "select": ".bill-rd-host [data-ln='1-26'] .bill-ln-t",
+          "words": "public convenience and necessity"
+        }
+      ],
+      "clip": [
+        ".mk-bar",
+        ".bill-rd-host [data-ln='1-22']",
+        ".bill-rd-host [data-ln='1-27']"
+      ],
+      "pad": [
+        16,
+        24,
+        16,
+        24
+      ]
+    },
+    "review": {
+      "alt": "The Review tab beside the bill text, with Status, Position, your note and the watch lists",
+      "width": 1440,
+      "height": 1000,
+      "route": "#/bill/2027R:SB2",
+      "steps": [
+        {
+          "click": "button:has-text('Read and mark up')"
+        },
+        {
+          "waitFor": ".bill-rd-host mark.mk--cm"
+        },
+        {
+          "click": ".bill-rd-host [data-rd-pane='review']"
+        },
+        {
+          "blur": true
+        }
+      ],
+      "clip": [
+        ".bill-rd-host .mk-tabs",
+        ".bill-rd-host .mk-pane:not(.mk-pane--c)"
+      ],
+      "pad": 0,
+      "maxH": 470
+    }
+  }
+}

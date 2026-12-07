@@ -1,0 +1,88 @@
+/* Catch me up (components/catchup.js): the entry in the transcript's find row, the panel body (a sheet on the phone,
+   the transcript column on the desk), pick mode, and the quiet For you mark beside a transcript passage.
+   Tokens only (tokens.css holds every colour, font, easing and duration). */
+
+/* the entry: a ring button beside the find field, as "Jump to now" */
+.cu-open {
+  display: inline-flex; align-items: center; gap: var(--s-1); flex: none; height: var(--control-h); padding: 0 var(--s-2h) 0 var(--s-2);
+  border-radius: var(--r-row); font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); box-shadow: var(--ring);
+  white-space: nowrap; transition: transform var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+.cu-open .sg-i { width: var(--icon-sm); height: var(--icon-sm); }
+.cu-open:hover { color: var(--ink); box-shadow: var(--ring-hover); }
+.cu-open:active { transform: scale(var(--press-btn)); background: var(--hover); }
+.hearing-page[data-finding] .cu-open, .hearing-page[data-catchup-pick] .cu-open { display: none; }
+
+/* the body: the window, then For you, What happened, Who spoke, each a run of ruled rows (never cards) */
+.cu { display: flex; flex-direction: column; gap: var(--s-4); padding-bottom: var(--s-2); }
+.cu-from { display: flex; flex-direction: column; gap: var(--s-2); }
+.cu-k { margin: 0; font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink2); }
+.cu-win { margin: 0; font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink); font-variant-numeric: tabular-nums; }
+.cu-gen { margin: 0; font-size: var(--t-14); line-height: var(--lh-body); color: var(--ink); }
+.cu-sec > .hearing-sub { margin-top: 0; }
+.cu-lead { margin: 0 0 var(--s-1); font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2); }
+.cu-l { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.cu-row {
+  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: var(--s-3);
+  padding: var(--s-2); margin: 0 calc(-1 * var(--s-2)); border-radius: var(--r-row);
+}
+.cu-row + .cu-row::before { content: ""; position: absolute; left: var(--s-2); right: var(--s-2); top: 0; height: var(--line); background: var(--rule); }
+/* the time chip is the hearing's play chip (.hearing-spk-go); here it only keeps one width so the rows line up */
+.cu-go { min-width: calc(var(--s-8) + var(--s-5)); justify-content: flex-start; }
+.cu-b { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; }
+.cu-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); margin: 0; font-size: var(--t-14); line-height: var(--lh-snug); font-weight: var(--w-semi); color: var(--ink); }
+.cu-h a { color: inherit; text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: var(--s-1); }
+.cu-h a:hover { text-decoration-color: currentColor; }
+.cu-kind { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); }
+.cu-who { color: var(--ink); }
+a.cu-who { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: var(--s-1); }
+.cu-dur { font-size: var(--t-13); font-weight: 400; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.cu-q { margin: 0; font-size: var(--t-14); line-height: var(--lh-body); color: var(--ink2); overflow-wrap: break-word; text-wrap: pretty; }
+.cu-more { margin: var(--s-1) 0 0; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); }
+.cu-foot { margin: 0; font-size: var(--t-13); color: var(--ink3); }
+
+/* pick mode: one bar under the find row; a tap on a passage or the record bar sets the start */
+.cu-pick {
+  display: flex; align-items: center; gap: var(--s-2) var(--s-3); padding: var(--s-2) 0;
+  font-size: var(--t-14); line-height: var(--lh-snug); font-weight: var(--w-semi); color: var(--ink);
+}
+.cu-pick-t { flex: 1; min-width: 0; }
+.hearing-page[data-catchup-pick] .hearing-seg { cursor: crosshair; }
+.hearing-page[data-catchup-pick] .hearing-tx .hearing-tools { display: none; }
+
+/* the For you mark: a quiet rule down the passage's gutter, in view at any scroll; the citation's ink rule wins */
+.hearing-seg[data-foryou]::before {
+  content: ""; position: absolute; left: 0; top: var(--s-2); bottom: var(--s-2);
+  width: 2px; border-radius: var(--r-pill); background: var(--ink3);
+}
+.hearing-seg[data-foryou][data-cite]::before { content: none; }
+
+/* ---------- phone and tablet: the panel is a sheet; pick mode pins its bar under the tabs ---------- */
+@container shell (width < 1024px) {
+  .cu-open { height: var(--hit); }
+  .cu-desk { display: none; }
+  .cu-pick {
+    position: sticky; top: calc(var(--hearing-stick, 0px) + var(--hearing-tabs, 0px)); z-index: var(--z-raise);
+    margin: 0 calc(-1 * var(--hearing-gr)) 0 calc(-1 * var(--hearing-gl)); padding: var(--s-2) var(--hearing-gr) var(--s-2) var(--hearing-gl);
+    background: var(--ground); box-shadow: var(--hair-b);
+  }
+  /* the sheet body pads 4px; 16px more puts the content on the sheet title's 20px line, as the other sheets do */
+  .sg-sheet .cu { padding: var(--s-2) var(--s-4) var(--s-4); }
+}
+@container shell (width < 420px) {
+  .cu-open { padding: 0 var(--s-2); }
+}
+
+/* ---------- desktop: the panel takes the transcript column; the video stays in view ---------- */
+@container shell (width >= 1024px) {
+  .hearing-page[data-catchup] .hearing-tx { display: none; }
+  .cu-desk {
+    position: sticky; top: var(--s-5); display: flex; flex-direction: column; min-height: 0; min-width: 0;
+    height: calc(100cqh - var(--topbar-h) - 2 * var(--s-5)); overflow: hidden;
+    border-radius: var(--r-card); background: var(--raised); box-shadow: var(--shadow-object), var(--ring);
+  }
+  .cu-desk-h { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-2h) var(--s-3) var(--s-2h) var(--s-4); box-shadow: var(--hair-b); }
+  .cu-desk-t { margin: 0; font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink); }
+  .cu-desk-b { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--s-3) var(--s-4); }
+  .hearing-tx .cu-pick { flex: none; padding: var(--s-2h) var(--s-3); box-shadow: var(--hair-b); }
+}

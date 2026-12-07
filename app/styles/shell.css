@@ -1,0 +1,1074 @@
+/* Shell: the frame around #view. Every value is a token from tokens.css.
+   Breakpoints are container queries on .sg-shell, so a device frame on the component sheet
+   lays out exactly like the screen it stands for:
+     below 1024   phone: phone header, full-bleed deck, glass capsule and search circle
+     1024 up      desktop: sidebar 248, top bar 56, one reading column, page max 1160
+     1280 up      the right rail becomes a column; from 1024 to 1279 it folds under the hero
+                  (into [data-rail-fold] when the surface leaves one, else under the view).
+   .sg-shell also sets layout containment, which makes it the containing block for the fixed
+   parts inside it (deck position, layers, toasts). */
+
+.sg-shell {
+  container: shell / size;
+  contain: layout style;
+  position: relative;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--ground);
+  color: var(--ink);
+  --gutter: var(--s-4);
+  --deck-h: 100cqh;
+}
+.sg-app { position: relative; height: 100%; }
+#view, .sg-view { min-width: 0; }
+/* a new place arrives as a short staggered rise (SG.shell enterView, SG.lane.motion.arrive): the view and the rail carry
+   [data-enter] while their first-screen blocks come up --rise-y and fade in, one after another, each over --dur-rise, the
+   last starting within --rise-span. The blocks move, by Web Animations that leave nothing behind; the view and the rail
+   themselves never do, since a transform or a filter on them would re-anchor the fixed layers inside a view. What lies
+   below the fold is simply there. enterView skips the deck and the reader, which bring their own arrival.
+   [data-enter] is a mark only: it says an arrival is in flight. No rule hangs on it, so a click lands on a block from
+   its first frame. */
+.sg-col { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior-y: contain; }
+.sg-col:focus { outline: none; }
+[data-rail-fold]:empty { display: none; }
+
+/* a section heading in the reading column: <h2 class="sg-sec">, B's section head (22 semibold, tight). In the rail and in
+   a sheet it steps down to B's card head (17), the size of a panel's title */
+.sg-sec {
+  margin: var(--s-6) 0 var(--s-3);
+  font-size: var(--t-22); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-snug);
+  color: var(--ink);
+}
+.sg-rail .sg-sec, .sg-sheet .sg-sec, .sg-panel .sg-sec { font-size: var(--t-17); }
+/* flush only at the top of the page, a sheet or a panel; inside a lane's wrapper a heading keeps its space */
+.sg-view > .sg-sec:first-child, .sg-view > * > .sg-sec:first-child, .sg-sheet-b > .sg-sec:first-child, .sg-panel > .sg-sec:first-child { margin-top: 0; }
+
+/* ---------- the page frame (SG.ui.page, ui.section, ui.tabs) ----------
+   Every page: a header (title, key facts, primary actions), optional tabs, then the page's column. Below 1024 the column
+   is --col-max centred in the frame; from 1024 up every page fills the frame from its left edge (W35A), so every header,
+   tab bar, toolbar and list starts at the same x and spans the same canvas. Running prose inside it keeps --measure. Sections are ui.section: an h2 and its body, --s-6 apart. A list in the column is
+   .pg-rows: flat rows between hairlines, no card; a card (.sg-panel) is for the rail. */
+.pg { display: flex; flex-direction: column; width: 100%; min-width: 0; max-width: var(--col-max); margin-inline: auto; }
+.pg--wide { max-width: none; }
+.pg-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--s-3) var(--s-4); margin: 0 0 var(--s-5); }
+.pg-head-t { flex: 1 1 18em; min-width: 0; display: grid; gap: var(--s-2); }
+.pg-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); min-width: 0; }
+.pg-title {
+  margin: 0; font-size: var(--t-30); font-family: var(--display-font); font-stretch: var(--display-stretch); font-weight: var(--display-weight);
+  letter-spacing: var(--display-track); line-height: var(--lh-head); color: var(--ink); text-wrap: balance; overflow-wrap: break-word;
+}
+/* the kicker over a page title (o.kicker): short labels or counts, never a sentence; its lead figure in ink, the rest in
+   ink3 after a dot */
+.pg-kick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1h) var(--s-2); margin: 0; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); }
+.pg-kick-n { color: var(--ink); font-weight: var(--w-semi); font-variant-numeric: tabular-nums; }
+.pg-kick-i::before { content: "\00B7"; margin-right: var(--s-2); color: var(--ink3); }
+.pg-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2); }
+.pg-fact { display: inline-flex; align-items: center; gap: var(--s-1); min-width: 0; overflow-wrap: break-word; }
+/* the actions keep their width beside the title; alone on a narrow row they shrink to it and wrap, never past the edge */
+.pg-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); flex: 0 1 auto; min-width: 0; max-width: 100%; }
+/* page tabs: one underline pattern for every page-level tab or jump bar (o.tabs here; the jump bars on Today, a bill, Bills
+   and Feedback ride the same rules, found by their jump hooks). No fill behind any tab: a 1px rule under the row, the open
+   tab in ink at medium weight on a 2px ink bar that sits on the rule. :root lifts the jump bars over their page sheets' own
+   underline rules, whose gap, padding, size and weight differ page to page; drop it and the four bars stop matching. The
+   focus outline sits inside each tab so a bar that scrolls sideways on the phone never clips it. */
+.pg-tabs {
+  display: flex; gap: var(--s-3); margin: calc(-1 * var(--s-2)) 0 var(--s-5); padding: 0; overflow-x: auto; scrollbar-width: none;
+  box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule);
+}
+:root nav[aria-label]:has(> [data-td-jump], > [data-bill-jump], > [data-bills-jump], > [data-fb-jump]) { gap: var(--s-3); padding-block: 0; box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule); }
+/* a tab row with a control at its end (o.tabs.end): the row carries the rule and the gap, the tablist scrolls inside it */
+.pg-tabrow { display: flex; align-items: center; gap: var(--s-2); min-width: 0; margin: calc(-1 * var(--s-2)) 0 var(--s-5); box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule); }
+.pg-tabrow > .pg-tabs { flex: 1 1 auto; min-width: 0; margin: 0; box-shadow: none; }
+.pg-tabs-end { flex: none; display: flex; align-items: center; gap: var(--s-2); }
+.pg-tab, :root nav[aria-label]:has(> [data-td-jump], > [data-bill-jump], > [data-bills-jump], > [data-fb-jump]) > :is(a, button) {
+  display: inline-flex; align-items: center; gap: var(--s-1h); flex: none; padding: var(--s-1h) var(--s-1);
+  border-radius: 0; background: transparent; box-shadow: inset 0 calc(-2 * var(--line)) 0 transparent;
+  font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink2); white-space: nowrap; text-decoration: none;
+  transition: color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+/* W45A: every underline tab keeps one weight in every state, so opening a tab never shifts its neighbours sideways; the
+   open tab reads by ink and the 2px bar alone. The page bars (Today, Bills, Watch, Hearings, Committee, Connect, Security,
+   Team, Search scopes) are found by their hooks, not their classes, and html:root outranks their own sheets, which load
+   after this one and set medium on the open tab only. Count keeps its own even semibold bar. */
+html:root :is(nav[aria-label="On this page"] > :is(a, button):not([data-act|="count"]), nav[aria-label="Sections"] > button[data-jump], a[data-ask-scope]) { font-weight: var(--w-medium); }
+.pg-tab { min-height: var(--btn-h-sm); }
+.pg-tab:hover, :root nav[aria-label]:has(> [data-td-jump], > [data-bill-jump], > [data-bills-jump], > [data-fb-jump]) > :hover { background: transparent; color: var(--ink); }
+.pg-tab[aria-selected="true"], :root nav[aria-label]:has(> [data-td-jump], > [data-bill-jump], > [data-bills-jump], > [data-fb-jump]) > :is([aria-current], [data-td-jump]:first-child) {
+  background: transparent; color: var(--ink); font-weight: var(--w-medium); box-shadow: inset 0 calc(-2 * var(--line)) 0 var(--ink);
+}
+.pg-tab:focus-visible, :root nav[aria-label]:has(> [data-td-jump], > [data-bill-jump], > [data-bills-jump], > [data-fb-jump]) > :focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); }
+.pg-tab-n { font-size: var(--t-12); color: var(--ink3); font-variant-numeric: tabular-nums; }
+.pg-panel:focus { outline: none; }
+.pg-sec { min-width: 0; }
+.pg-sec + .pg-sec { margin-top: var(--s-6); }
+.pg-sec-h { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); margin: 0 0 var(--s-3); min-width: 0; }
+.pg-sec-h > .sg-sec { margin: 0; min-width: 0; }
+.pg-sec-h > .sg-flag { margin-right: auto; }
+.pg-sec-link { flex: none; font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); padding: var(--s-1) var(--s-1h); margin: calc(-1 * var(--s-1)) calc(-1 * var(--s-1h)); border-radius: var(--r-chip); }
+.pg-sec-link:hover { background: var(--hover); color: var(--ink); }
+.pg-rows { display: grid; min-width: 0; box-shadow: var(--hair-t), var(--hair-b); }
+.pg-rows > * + * { box-shadow: var(--hair-t); }
+/* the desktop page heading: B's 40 title, and sections a step further apart */
+@container shell (min-width: 1024px) {
+  .pg-title { font-size: var(--t-40); }
+  .pg-sec + .pg-sec { margin-top: var(--s-7); }
+}
+
+/* ---------- phone, below 1024 ---------- */
+@container shell (width < 1024px) {
+  /* .sg-shell raises the weight above the base .sg-side and .sg-top rules further down */
+  .sg-shell .sg-side, .sg-shell .sg-top, .sg-shell .sg-rail { display: none; }
+  /* touch: search drops its key hints and offers Cancel */
+  .sg-shell .sg-pal-foot, .sg-shell .sg-pal-in .sg-kbd { display: none; }
+  .sg-shell .sg-pal-x { display: inline-flex; }
+  /* search on a phone, iOS 26: it grows out of the tab bar's search circle (shell.js), results fill the screen and the
+     field sits at the bottom where the tab bar was, a glass close circle beside it. A touch list has no keyboard
+     selection, so no row wears one; a section header never carries the clock (the nav bar and the capsule do). */
+  .sg-shell .sg-pal { padding-top: var(--safe-t); }
+  /* OWN-O65: "Search" as a pushed screen's nav bar gives its title */
+  .sg-shell .sg-pal-tt {
+    display: block; order: -2; flex: none; margin: 0; text-align: center; color: var(--ink);
+    padding: calc((var(--phead-h) - var(--t-17) * var(--lh-snug)) / 2) var(--gutter);
+    font-size: var(--t-17); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-snug);
+  }
+  .sg-shell .sg-pal-in {
+    order: 9; height: auto; gap: var(--s-2); box-shadow: none;
+    padding: var(--s-2) calc(var(--gutter) + var(--safe-r)) var(--cap-b) calc(var(--gutter) + var(--safe-l));
+  }
+  .sg-shell .sg-pal-f {
+    height: var(--capsule-h); padding: 0 var(--s-4); border-radius: var(--r-capsule); color: var(--ink2);
+    background: var(--lg-fill); -webkit-backdrop-filter: var(--blur-lg); backdrop-filter: var(--blur-lg); box-shadow: var(--lg-shadow);
+  }
+  .sg-shell .sg-pal-x {
+    justify-content: center; width: var(--capsule-h); height: var(--capsule-h); padding: 0; border-radius: var(--r-round); color: var(--ink);
+    background: var(--lg-fill); -webkit-backdrop-filter: var(--blur-lg); backdrop-filter: var(--blur-lg); box-shadow: var(--lg-shadow);
+  }
+  .sg-shell .sg-pal-x .sg-i { width: var(--icon-lg); height: var(--icon-lg); }
+  .sg-shell .sg-pal-x:active { transform: scale(var(--press-btn)); }
+  /* rows scroll under a soft edge above the field, never cut by it */
+  .sg-shell .sg-pal-list { padding-bottom: var(--s-6); -webkit-mask-image: var(--mask-list); mask-image: var(--mask-list); }
+  .sg-shell .sg-pal-i[aria-selected="true"] { background: none; box-shadow: none; }
+  /* the glass Back in the nav bar is the only way back on a phone: a page's breadcrumb trail drops */
+  .sg-shell .sg-view nav[aria-label="Breadcrumb"], .sg-shell .sg-view [data-crumb] { display: none; }
+}
+/* the app's own shell also hides the sidebar by viewport, so no WebView quirk can show it on a phone */
+@media (max-width: 1023.98px) {
+  .sg-shell[data-shell] .sg-side, .sg-shell[data-shell] .sg-top, .sg-shell[data-shell] .sg-rail { display: none; }
+}
+.sg-frame {
+  min-height: 100%;
+  padding: calc(var(--phead-h) + var(--safe-t) + var(--s-2)) calc(var(--gutter) + var(--safe-r)) var(--cap-clear) calc(var(--gutter) + var(--safe-l));
+}
+.sg-col { scroll-padding-top: calc(var(--phead-h) + var(--safe-t) + var(--s-2)); }
+
+/* the deck runs full bleed under the header and the capsule, one card per screen */
+.sg-col:has(.sg-deck) { scroll-snap-type: y mandatory; scroll-padding-top: 0; }
+.sg-col:has(.sg-deck) .sg-frame, body[data-chrome="bleed"] .sg-frame { padding: 0; }
+
+/* ---------- phone chrome, iOS 26 ----------
+   The nav bar sits under the status bar (env(safe-area-inset-top) in the apps, the device frame's 59 in shots).
+   A top page shows a large title, a pushed page ([data-pushed], SG.shell.back) the glass Back circle and an inline
+   title; the clock is the subtitle on every page. No slab behind the bar: a scroll edge (paper fading to
+   clear, lightly blurred) softens what scrolls under it. Over the deck and bleed pages the bar sits on a scrim. */
+.sg-phead {
+  position: absolute; top: 0; left: 0; right: 0; z-index: var(--z-shell);
+  display: flex; align-items: center; gap: var(--s-3);
+  height: calc(var(--phead-h) + var(--safe-t));
+  padding: var(--safe-t) calc(var(--gutter) + var(--safe-r)) 0 calc(var(--gutter) + var(--safe-l));
+  color: var(--ink);
+}
+.sg-phead::before {
+  content: ""; position: absolute; inset: 0;
+  background: var(--edge-top);
+  -webkit-backdrop-filter: var(--blur-lg); backdrop-filter: var(--blur-lg);
+  -webkit-mask-image: var(--mask-bar); mask-image: var(--mask-bar);
+  pointer-events: none;
+}
+/* the fold, as on iOS 26: over the first 24 of scroll (--fold, 0 to 1, set by the shell on scroll) the edge grows to run 24
+   past the bar, paper behind the title and the clock fading to clear below, and the large title lifts and fades; past 24
+   the inline title and the clock fade in ([data-compact]). Nothing snaps between 0 and 24. */
+.sg-phead { --fold: 0; }
+/* P2-11: the bar's own area stays solid paper at every fold, so text scrolled a few px under it never ghosts through the
+   clock: the edge always runs at least 8 past the bar (the page's own top padding), so the fade sits below the clock */
+.sg-phead::before { bottom: calc(-1 * max(var(--s-2), var(--s-5) * var(--fold))); }
+.sg-phead[data-compact]::before { bottom: calc(-1 * var(--s-5)); }
+.sg-phead:not([data-compact]):not([data-pushed]) .sg-phead-tt { opacity: calc(1 - var(--fold)); transform: translateY(calc(-1 * var(--s-1) * var(--fold))); }
+.sg-phead[data-compact]:not([data-pushed]) .sg-phead-t { animation: sg-fold-in var(--dur-1) var(--ease-out) both; }
+@keyframes sg-fold-in { from { opacity: 0; } }
+.sg-phead > * { position: relative; }
+/* the StateGov mark beside a tab root's large title (Tal, Nov 16: the bar read blank). It lifts and fades with the large
+   title, and a pushed or folded bar drops it for Back and the centred inline title */
+/* the mark stays 32; its box is a full 44 touch target, pulled into the gutter so the title does not move */
+.sg-phead-brand {
+  display: grid; place-items: center; flex: none; min-width: var(--hit); min-height: var(--hit);
+  margin-left: calc(-1 * var(--s-1h)); margin-right: calc(-1 * (var(--s-1) + var(--s-1h))); opacity: calc(1 - var(--fold));
+}
+.sg-phead[data-pushed] .sg-phead-brand, .sg-phead[data-compact] .sg-phead-brand { display: none; }
+.sg-phead-t { flex: 1; min-width: 0; display: grid; align-content: center; gap: var(--s-0); }
+/* a top page: the large title */
+.sg-phead-tt {
+  min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-size: var(--t-30); font-weight: var(--w-bold); letter-spacing: var(--display-track); line-height: var(--t-30-lh);
+}
+/* the clock: the live date, the one clock on a phone screen. It rides the large title's line at rest (below) */
+.sg-phead-sub {
+  display: flex; width: max-content; max-width: 100%; min-width: 0; overflow: hidden; line-height: var(--lh-snug);
+}
+/* P1-6: the date shows only where the hour is the point of the page (Today, Watch, Calendar, Hearings; the shell sets
+   data-clock on the route) */
+.sg-phead:not([data-clock]) .sg-phead-sub { display: none; }
+/* Today on a phone (Tal, Nov 6: the title and the clock were cramped): its own bar height token, so the large title,
+   the date and the first card below it keep an even rhythm. Every rule that places the page under the bar reads
+   --phead-h, so the page moves with it */
+@container shell (width < 1024px) {
+  body[data-route="today"]:not([data-pushed]) .sg-app { --phead-h: var(--phead-h-today); }
+  body[data-route="today"]:not([data-pushed]) .sg-phead:not([data-compact]) .sg-phead-t { gap: var(--s-1h); }
+}
+/* a record's name as the large title (SG.shell.title(text, src, {phone: true}), [data-record]): the display cut of the page
+   headings, so a long name ("Larkspur Public Affairs") fits beside the avatar */
+/* the large title at rest is a display role: Geist 600 (--display-font); folded or pushed it is the inline nav title, Instrument Sans */
+.sg-phead:not([data-pushed]):not([data-compact]):not([data-own-title]) .sg-phead-tt { font-family: var(--display-font); font-weight: var(--display-weight); }
+.sg-phead[data-record]:not([data-pushed]):not([data-compact]) .sg-phead-tt { font-family: var(--display-font); font-weight: var(--display-weight); font-stretch: var(--display-stretch); }
+/* a pushed page, or a top page scrolled under the bar ([data-compact]): the title inline and centred */
+.sg-phead[data-pushed] .sg-phead-t, .sg-phead[data-compact] .sg-phead-t { justify-items: center; text-align: center; }
+.sg-phead[data-pushed] .sg-phead-tt, .sg-phead[data-compact] .sg-phead-tt { max-width: 100%; font-size: var(--t-17); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-snug); }
+/* with no Back on the left, the avatar's width on the left keeps the folded title on the screen's centre line */
+.sg-phead[data-compact]:not([data-pushed]) .sg-phead-t { padding-left: calc(var(--hit) + var(--s-3)); }
+/* one title per screen (rule 27): a page with its own large heading ([data-own-title], set by the shell when the view has a
+   visible h1) shows no nav title at rest. The inline title fades in as that heading scrolls under the bar (--tfold, 0 to 1
+   over the heading's height), and the clock sits on the bar's centre line until it does, then eases down under the title.
+   Both move with the finger; nothing cuts. */
+.sg-phead { --tfold: 1; }
+/* rule 45: the fold is a tab root's (Today, Watch, Local, Team). A pushed screen ([data-pushed]) shows its inline nav title
+   at rest whatever the page draws, and the page's first heading reads as a content head (below) */
+.sg-shell .sg-app > .sg-phead[data-own-title]:not([data-pushed]) .sg-phead-t { justify-items: center; text-align: center; animation: none; padding-left: calc(var(--hit) + var(--s-3)); }
+.sg-app > .sg-phead[data-own-title]:not([data-pushed]) .sg-phead-tt {
+  max-width: 100%; font-size: var(--t-17); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-snug);
+  opacity: var(--tfold); transform: none;
+}
+.sg-app > .sg-phead[data-own-title]:not([data-pushed]) .sg-phead-sub { transform: translateY(calc((1 - var(--tfold)) * -0.5 * (var(--t-17) * var(--lh-snug) + var(--s-0)))); }
+/* rule 56: a pushed screen names itself once. When its page marks a content title ([data-nav-title], set [data-nav-own] by
+   the shell), the inline title is hidden at rest and fades in over dur-1 once that title has passed under the bar
+   ([data-title-in]), and out again when it comes back; until then the clock sits on the bar's centre line. A pushed list
+   page with no content title (Hearings, Calendar, Client reports, Ready to clip) keeps its inline title at rest. */
+.sg-phead[data-pushed][data-nav-own] .sg-phead-tt { opacity: 0; transition: opacity var(--dur-1) var(--ease-out); }
+.sg-phead[data-pushed][data-nav-own] .sg-phead-sub { transform: translateY(calc(-0.5 * (var(--t-17) * var(--lh-snug) + var(--s-0)))); transition: transform var(--dur-1) var(--ease-out); }
+.sg-phead[data-pushed][data-nav-own][data-title-in] .sg-phead-tt { opacity: 1; }
+.sg-phead[data-pushed][data-nav-own][data-title-in] .sg-phead-sub { transform: none; }
+/* OWN-O54: the plain-text line under a tab root's large title (SG.shell.rootLine): body text, never a second heading.
+   Parts keep whole and wrap between them; the dot sits in the gap, so a line never starts or ends with it (rule 58). */
+.sg-root-line {
+  --dot-gap: calc(var(--s-2) * 2 + var(--s-1));
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--dot-gap); min-width: 0; overflow: hidden;
+  margin: 0 0 var(--s-4); font-size: var(--t-15); font-weight: var(--w-regular); line-height: var(--lh-body); color: var(--ink2);
+}
+.sg-root-line-i { flex: none; max-width: 100%; white-space: nowrap; }
+.sg-root-line-dot { display: inline-block; width: var(--dot-gap); margin-left: calc(-1 * var(--dot-gap)); text-align: center; color: var(--ink3); }
+/* an inline title too long for the bar steps down to 15 before it would cut (shell.js fitTitle) */
+.sg-phead[data-fit="s"][data-pushed] .sg-phead-tt, .sg-phead[data-fit="s"][data-compact] .sg-phead-tt, .sg-app > .sg-phead[data-fit="s"][data-own-title] .sg-phead-tt { font-size: var(--t-15); }
+/* rule 45 in the page, phone only. A pushed screen (body[data-pushed]): the page's first heading (the shell marks it
+   [data-shell-h1]) and any heading a lane marks [data-head="content"] read as a content head, 22 in the display cut, never
+   the 30 large title; a first heading that only repeats the nav title is read once, in the bar ([data-shell-dup]). A tab
+   root that draws its own large title marks it [data-head="large"]: the bar's large-title type, folding into the bar.
+   [data-head="content"] reads as a content head on a tab root too, under the bar's own large title (Team). */
+@container shell (width < 1024px) {
+  body[data-pushed] .sg-view h1[data-shell-h1], .sg-view [data-head="content"] {
+    font-size: var(--t-22); line-height: var(--lh-head); font-family: var(--display-font); font-weight: var(--display-weight); letter-spacing: var(--display-track);
+  }
+  body[data-pushed] .sg-view h1[data-shell-dup] { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* that heading's flag (ui.page o.flag) joins the kicker's line, so a Demo mark never stands alone where the title was */
+  body[data-pushed] .sg-view .pg-head-t:has(> .pg-title-row > h1[data-shell-dup]) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+  body[data-pushed] .sg-view .pg-title-row:has(> h1[data-shell-dup]) { display: contents; }
+  body[data-pushed] .sg-view .pg-head-t:has(> .pg-title-row > h1[data-shell-dup]) > .pg-facts { flex-basis: 100%; }
+  body:not([data-pushed]) .sg-view [data-head="large"] {
+    font-size: var(--t-30); line-height: var(--t-30-lh); font-family: var(--display-font); font-weight: var(--display-weight); letter-spacing: var(--display-track);
+  }
+}
+/* Back: a Liquid Glass circle, in the nav bar and wherever a full-screen flow draws its own (SG.shell.parts.back) */
+.sg-phead-back, .sg-back-glass {
+  display: grid; place-items: center; flex: none;
+  width: var(--hit); height: var(--hit); border-radius: var(--r-round); color: var(--ink);
+  background: var(--lg-fill); -webkit-backdrop-filter: var(--blur-lg); backdrop-filter: var(--blur-lg); box-shadow: var(--lg-shadow);
+}
+.sg-phead-back .sg-i, .sg-back-glass .sg-i { width: var(--icon); height: var(--icon); }
+.sg-phead-back:active, .sg-back-glass:active { transform: scale(var(--press-btn)); }
+.sg-back-glass--field { background: var(--lg-fill-field); box-shadow: var(--lg-shadow-field); color: var(--on-field); }
+/* the signed-in sample user: the tile carries its own small Demo mark on its lower edge */
+.sg-you { position: relative; display: grid; place-items: center; flex: none; width: var(--hit); height: var(--hit); border-radius: var(--r-row); }
+.sg-you:active { transform: scale(var(--press-btn)); }
+/* the mark sits centred under the tile with room inside its edge (4 a side), within the tap target's width. It hangs 2
+   below the tile, never over the initials (R4: "Demo label overlaps the NF avatar"; R6: "the Demo chip has no padding") */
+.sg-you > .sg-flag {
+  position: absolute; left: 50%; top: calc((var(--hit) + var(--initials-md)) / 2 + 2px); transform: translateX(-50%);
+  justify-content: center; max-width: var(--hit);
+  height: var(--chip-h-xs); padding: 0 var(--s-1); font-size: var(--t-12); letter-spacing: -0.01em; font-stretch: var(--narrow-stretch);
+  color: var(--ink2); background: var(--raised); border-color: var(--rule-strong);
+}
+
+/* over the deck, a field or a bleed page: cream on the photo's scrim */
+.sg-phead--field, .sg-app:has(.sg-view .sg-deck:not([data-at-end])) .sg-phead, body[data-chrome="bleed"] .sg-phead {
+  color: var(--on-field); text-shadow: var(--text-shadow-field);
+}
+.sg-phead--field::before, .sg-app:has(.sg-view .sg-deck:not([data-at-end])) .sg-phead::before, body[data-chrome="bleed"] .sg-phead::before {
+  inset: 0 0 calc(-1 * var(--s-5)) 0; background: var(--scrim-bar); -webkit-backdrop-filter: none; backdrop-filter: none; -webkit-mask-image: none; mask-image: none;
+}
+/* scrolled over a photo or field (E10): the bar takes a dark glass that fades in with the scroll (--fold), under the
+   status bar, the title and the clock, with a soft 24 edge below, so no shelf text or thumbnail reads through them */
+.sg-phead--field::after, .sg-app:has(.sg-view .sg-deck:not([data-at-end])) .sg-phead::after, body[data-chrome="bleed"] .sg-phead::after {
+  content: ""; position: absolute; inset: 0 0 calc(-1 * var(--s-5)) 0; z-index: var(--z-under);
+  background: var(--bar-glass-field); -webkit-backdrop-filter: var(--blur-lg); backdrop-filter: var(--blur-lg);
+  -webkit-mask-image: var(--mask-bar); mask-image: var(--mask-bar);
+  opacity: var(--fold); pointer-events: none;
+}
+.sg-phead--field .sg-phead-back, .sg-app:has(.sg-view .sg-deck:not([data-at-end])) .sg-phead-back, body[data-chrome="bleed"] .sg-phead-back {
+  background: var(--lg-fill-field); box-shadow: var(--lg-shadow-field); color: var(--on-field);
+}
+.sg-phead .sg-you > .sg-flag { text-shadow: none; }
+/* a pushed screen on the narrowest phones (360): Back, the title and the clock need the whole bar, as on iOS, where a pushed
+   screen carries no account button. The tile keeps its width (hidden), so the title stays on the centre line; the tab
+   root it came from still shows the tile and its Demo mark */
+@container shell (max-width: 374px) {
+  .sg-phead[data-pushed] .sg-you { visibility: hidden; pointer-events: none; }
+}
+/* under the phone header, a deck card's photo caption starts below the header */
+.sg-app:has(.sg-view .sg-deck) .sg-card-onair { top: calc(var(--phead-h) + var(--safe-t) + var(--s-1)); }
+/* the phone hero (rule 16, OWN-E1, OWN-E2; layout B): a deck card marked data-hero puts its still under the large
+   title and the replay line, full bleed (the card's 20 px side padding), at 16:9 or the lane's pixel cap (--photo-h),
+   and starts its words at the still's lower edge: the status line, headline, arc and button follow the still and the
+   spare height falls under the button. Nothing sits on the still: no title, no replay line, no caption chip (the
+   status line under it names the room and the time). The still gives up height, down to --still-min, before the
+   words would run under the capsule. */
+.sg-card[data-hero] {
+  --still-h: min(var(--photo-h, 100%), calc((100cqw + 40px) * 9 / 16));
+}
+.sg-card[data-hero] > .sg-photo {
+  position: relative; top: auto; left: auto; right: auto;
+  flex: 0 1 var(--still-h); height: auto; min-height: var(--still-min);
+  margin: var(--s-2) -20px 0;
+}
+/* the join runs 1 px past the box: a 16:9 still has a fractional height, and a tile sized to it can leave the
+   still's last device pixel unscrimmed as a bright line */
+.sg-card[data-hero] > .sg-photo::after { background: var(--scrim-join) 0 calc(100% + 1px) / 100% calc(30% + 2px) no-repeat; }
+.sg-card[data-hero] > .sg-card-onair { display: none; }
+.sg-card[data-hero] > .sg-card-in { flex: 1 0 auto; min-height: auto; }
+.sg-card[data-hero] .sg-card-body { flex: none; justify-content: flex-start; }
+
+/* the status bar the device frame draws (html[data-frame=ios], set by the shot harness at phone widths) */
+html[data-frame="ios"] { --safe-top: var(--device-top); --safe-bottom: var(--device-bottom); }
+.sg-sbar { display: none; }
+@container shell (width < 1024px) {
+  html[data-frame="ios"] .sg-sbar {
+    position: absolute; top: 0; left: 0; right: 0; z-index: var(--z-sbar);
+    display: flex; align-items: center; justify-content: space-between;
+    height: var(--safe-t); color: var(--ink); pointer-events: none; transition: color var(--dur-1) var(--ease-out);
+    font-family: var(--mono); font-size: var(--t-17); font-weight: var(--w-semi); line-height: var(--lh-tight); letter-spacing: var(--track-tight);
+  }
+  /* light text over the field, never over the paper search once it covers the bar (data-shown, set when the search has grown in; data-out as it leaves) */
+  html[data-frame="ios"] .sg-shell:not(:has(> .sg-layer--pal[data-shown]:not([data-out]))) .sg-app:has(.sg-view .sg-deck:not([data-at-end])) .sg-sbar,
+  html[data-frame="ios"] body[data-chrome="bleed"] .sg-shell:not(:has(> .sg-layer--pal[data-shown]:not([data-out]))) .sg-sbar { color: var(--on-field); }
+}
+.sg-sbar-t, .sg-sbar-g { display: flex; align-items: center; justify-content: center; gap: var(--s-1h); width: calc(50% - var(--island-half)); }
+.sg-sbar-g { padding-left: var(--s-1); }
+.sg-sbar svg { flex: none; height: var(--sbar-glyph-h); width: auto; }
+
+/* capsule: four tabs in Liquid Glass (Today, Watch, Team, and the Menu button), the search circle beside it */
+.sg-cap {
+  position: absolute; z-index: var(--z-capsule);
+  left: calc(var(--gutter) + var(--safe-l)); right: calc(var(--gutter) + var(--safe-r));
+  bottom: var(--cap-b);
+  display: flex; justify-content: center; gap: var(--s-2);
+  pointer-events: none;
+}
+.sg-tabs, .sg-circle {
+  pointer-events: auto;
+  background: var(--lg-fill);
+  -webkit-backdrop-filter: var(--blur-lg); backdrop-filter: var(--blur-lg);
+  box-shadow: var(--lg-shadow);
+}
+.sg-tabs {
+  flex: 1; max-width: var(--cap-max); display: flex; align-items: center; gap: var(--s-0);
+  height: var(--capsule-h); padding: var(--s-1h); border-radius: var(--r-capsule);
+}
+.sg-tab {
+  flex: 1; min-width: 0; height: var(--tab-h);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-0);
+  border-radius: var(--r-capsule); color: var(--ink2);
+  font-size: var(--t-12); font-weight: var(--w-medium); line-height: var(--lh-tight);
+  transition: background-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out);
+}
+.sg-tab .sg-i { width: var(--icon-lg); height: var(--icon-lg); }
+.sg-tab[aria-current="page"] { background: var(--hover); color: var(--ink); }
+.sg-tab[aria-current="page"] .sg-i { color: var(--calm-today); }
+.sg-tab:active { transform: scale(var(--press-btn)); }
+.sg-circle {
+  flex: none; display: grid; place-items: center;
+  width: var(--capsule-h); height: var(--capsule-h); border-radius: var(--r-round); color: var(--ink);
+}
+.sg-circle .sg-i { width: var(--icon-lg); height: var(--icon-lg); }
+.sg-circle:active { transform: scale(var(--press-btn)); }
+/* OWN-O6: search's own screens (Ask and its answers) select the search circle as a tab is selected: the selected tab's
+   wash inside the glass, inset as the tab's pill is, and the ink glyph (brass has four jobs, rule 65) */
+.sg-circle[aria-current="page"] { background-image: radial-gradient(circle closest-side, var(--hover) calc(100% - var(--s-1h)), transparent calc(100% - var(--s-1h))); }
+.sg-circle[aria-current="page"] .sg-i { color: var(--calm-today); }
+
+.sg-cap--field .sg-tabs, .sg-cap--field .sg-circle,
+.sg-app:has(.sg-view .sg-deck:not([data-at-end])) .sg-tabs, .sg-app:has(.sg-view .sg-deck:not([data-at-end])) .sg-circle {
+  background: var(--lg-fill-field); box-shadow: var(--lg-shadow-field); color: var(--on-field);
+}
+.sg-cap--field .sg-tab, .sg-app:has(.sg-view .sg-deck:not([data-at-end])) .sg-tab { color: var(--on-field-2); }
+.sg-cap--field .sg-tab[aria-current="page"], .sg-app:has(.sg-view .sg-deck:not([data-at-end])) .sg-tab[aria-current="page"] { background: var(--capsule-on); color: var(--on-field); }
+.sg-cap--field .sg-tab[aria-current="page"] .sg-i, .sg-app:has(.sg-view .sg-deck:not([data-at-end])) .sg-tab[aria-current="page"] .sg-i { color: var(--on-field); }
+.sg-cap--field .sg-circle[aria-current="page"], .sg-app:has(.sg-view .sg-deck:not([data-at-end])) .sg-circle[aria-current="page"] { background-image: radial-gradient(circle closest-side, var(--capsule-on) calc(100% - var(--s-1h)), transparent calc(100% - var(--s-1h))); }
+.sg-cap--field .sg-circle[aria-current="page"] .sg-i, .sg-app:has(.sg-view .sg-deck:not([data-at-end])) .sg-circle[aria-current="page"] .sg-i { color: var(--on-field); }
+.sg-cap--field :focus-visible, .sg-app:has(.sg-view .sg-deck:not([data-at-end])) .sg-cap :focus-visible { outline-color: var(--on-field); }
+
+/* the bottom scroll edge: what scrolls under the capsule fades into the page, so no word peeks between the capsule and the circle */
+.sg-edge-b {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: var(--z-capsule);
+  height: var(--edge-b-h);
+  background: var(--edge-bottom);
+  -webkit-backdrop-filter: var(--blur-edge); backdrop-filter: var(--blur-edge);
+  -webkit-mask-image: var(--mask-up); mask-image: var(--mask-up);
+  pointer-events: none;
+}
+/* over the deck the bottom edge darkens the photo instead; a bleed page is dark only at the top, so its bottom keeps the paper edge */
+.sg-app:has(.sg-view .sg-deck:not([data-at-end])) .sg-edge-b {
+  background: var(--edge-field);
+}
+
+body[data-chrome="focus"] .sg-cap, body[data-chrome="focus"] .sg-edge-b { display: none; }
+/* no chrome at all (set-up): no bar, capsule, sidebar or top bar; the page starts under the status bar */
+body[data-chrome="none"] .sg-phead, body[data-chrome="none"] .sg-cap, body[data-chrome="none"] .sg-edge-b { display: none; }
+@container shell (width < 1024px) {
+  /* OWN-O44: set-up has no nav bar, so the status bar keeps the bar's scroll edge alone: status-bar tall at rest, it
+     softens what scrolls under the clock and battery and grows with the fold as a page's bar does. Nothing in it. */
+  body[data-chrome="none"] .sg-phead { display: flex; height: var(--safe-t); padding: 0; pointer-events: none; }
+  body[data-chrome="none"] .sg-phead > * { display: none; }
+  /* at rest nothing is under it, so it shows only once the page scrolls (--fold, 0 to 1 over the first 24) */
+  body[data-chrome="none"] .sg-phead::before { opacity: var(--fold); }
+  body[data-chrome="none"] .sg-frame { padding-top: calc(var(--safe-t) + var(--s-4)); padding-bottom: calc(var(--safe-b) + var(--s-5)); }
+  /* a flow with a sticky footer ([data-flow-foot]) runs to the screen's bottom: the footer pads itself to the home
+     indicator (--flow-foot-b) over its paper edge (--flow-foot-bg), so nothing shows below it, scrolled or not */
+  body[data-chrome="none"] .sg-frame:has([data-flow-foot]) { padding-bottom: 0; }
+}
+
+/* initials: a radius-10 tile, like a portrait */
+.sg-initials {
+  display: inline-grid; place-items: center; flex: none;
+  width: var(--initials); height: var(--initials); border-radius: var(--r-portrait);
+  background: var(--field-slate); color: var(--on-field); box-shadow: var(--initials-edge);
+  font-size: var(--t-13); font-weight: var(--w-bold); letter-spacing: var(--track-meta); line-height: var(--lh-tight);
+}
+.sg-initials--md { width: var(--initials-md); height: var(--initials-md); font-size: var(--t-13); }
+.sg-initials--lg { width: var(--initials-lg); height: var(--initials-lg); font-size: var(--t-15); }
+
+/* ---------- desktop, 1024 up ---------- */
+@container shell (min-width: 1024px) {
+  .sg-app {
+    display: grid;
+    grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+    grid-template-rows: var(--topbar-h) minmax(0, 1fr);
+  }
+  .sg-phead, .sg-cap, .sg-edge-b { display: none; }
+  .sg-side { grid-column: 1; grid-row: 1 / -1; }
+  .sg-top { grid-column: 2; grid-row: 1; }
+  .sg-col { position: relative; inset: auto; grid-column: 2; grid-row: 2; scroll-padding-top: var(--s-4); scroll-snap-type: none; }
+  .sg-frame, .sg-col:has(.sg-deck) .sg-frame, body[data-chrome="bleed"] .sg-frame {
+    max-width: var(--page-max); min-height: 0; margin: 0 auto;
+    padding: var(--s-5) var(--gutter) var(--s-7);
+  }
+  /* W35A: one canvas. Every page's column fills the frame from its left edge, with or without a rail, so no page sits
+     in a narrower centred strip than its neighbours */
+  .pg { max-width: none; margin-inline: 0; }
+  /* running prose keeps a readable line inside the full-width column; zero specificity, so a surface's own measure wins */
+  :where(.pg) :where(p) { max-width: var(--measure); }
+  .sg-rail:not([hidden]) {
+    display: grid; gap: var(--s-5); align-content: start;
+    grid-template-columns: repeat(auto-fit, minmax(var(--fold-min), 1fr));
+    margin-top: var(--s-5);
+  }
+  [data-rail-fold] > .sg-rail:not([hidden]) { margin: 0; }
+  /* the rail's groups sit on the page's ground, each under one hairline: no cards */
+  .sg-rail:not([hidden]) > :not(:empty) { padding-top: var(--s-4); box-shadow: var(--hair-t); }
+  [data-rail-fold]:not(:empty) { margin: var(--s-4) 0 var(--s-5); }
+  body[data-chrome="focus"] .sg-app { grid-template-columns: 0 minmax(0, 1fr); }
+  body[data-chrome="focus"] .sg-side { visibility: hidden; }
+  body[data-chrome="none"] .sg-app { grid-template-columns: 0 minmax(0, 1fr); grid-template-rows: 0 minmax(0, 1fr); }
+  body[data-chrome="none"] .sg-side, body[data-chrome="none"] .sg-top { visibility: hidden; overflow: hidden; }
+  body[data-chrome="none"] .sg-frame { padding-top: var(--s-7); }
+}
+@container shell (min-width: 1100px) {
+  .sg-app { --gutter: var(--s-5); }
+}
+@container shell (min-width: 1440px) {
+  .sg-app { --gutter: var(--s-6); }
+}
+@container shell (min-width: 1280px) {
+  .sg-frame:has(> .sg-rail:not([hidden])) {
+    display: grid; grid-template-columns: minmax(0, 1fr) var(--rail-w); gap: var(--s-6); align-items: start;
+  }
+  .sg-frame > .sg-rail:not([hidden]) {
+    position: sticky; top: var(--s-5); margin: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* beside the page the first group opens the rail with no rule over it */
+  .sg-frame > .sg-rail:not([hidden]) > :not(:empty):first-child { padding-top: 0; box-shadow: none; }
+}
+
+/* ---------- sidebar ---------- */
+.sg-side {
+  display: flex; flex-direction: column; min-height: 0;
+  background: var(--side); box-shadow: var(--hair-r);
+}
+/* P2-21: the skip link waits above the viewport until focused, and its float shadow bled down into the sidebar's top-left
+   corner (and the phone's status bar) as a faint smear; it casts no shadow until it is shown */
+a[data-skip]:not(:focus):not(:focus-visible) { box-shadow: none; }
+.sg-brand-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); flex: none; padding-right: var(--s-5); }
+.sg-brand {
+  display: flex; align-items: center; gap: var(--s-2h); flex: none;
+  height: var(--brand-h); padding: 0 var(--s-5);
+  font-size: var(--t-17); letter-spacing: var(--track-tight);
+}
+.sg-brand b { font-weight: var(--w-semi); }
+.sg-brand .sg-mark { width: var(--brand-mark); height: var(--brand-mark); }
+/* rule 55: the places (Today to Team) are pinned under the logo and never scroll away; a hairline under them shows once
+   the lists below have scrolled */
+.sg-side-main { flex: none; padding: 0 var(--s-3); transition: box-shadow var(--dur-1) var(--ease-out); }
+.sg-side-main:has(+ .sg-side-scroll[data-scrolled]) { box-shadow: var(--hair-b); }
+/* the list scrolls under a fade above the viewer's tile, so a row past the fold reads as more to scroll, never as cut;
+   the bottom padding lets the last row scroll clear of the fade, with room for the shell to land the list on a whole
+   row (OWN-O41) */
+.sg-side-scroll {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--s-3) calc(var(--s-6) + var(--s-8));
+  -webkit-mask-image: var(--mask-list); mask-image: var(--mask-list);
+}
+/* W39B: under the pinned places the list fades over 24px, not 32, so at 900 tall the first client rows read whole above
+   the account card and only the row past the fold softens */
+.sg-side-scroll:not([data-scrolled]) { -webkit-mask-image: var(--mask-bar); mask-image: var(--mask-bar); }
+/* scrolled, the list fades under the logo as well, so a row going up reads as more to scroll, never as cut (OWN-O41) */
+.sg-side-scroll[data-scrolled] { -webkit-mask-image: var(--mask-list-top); mask-image: var(--mask-list-top); }
+/* the places and the lists, between the logo and the account */
+.sg-side-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+/* a window too short to pin the places above a useful list: the places and the lists scroll together, apart from the page,
+   so the wheel and the keyboard reach every row. W31A: the pinned places (about 590px), the logo and the account (about
+   170px) leave a useful list only from about 880px tall; below that, at 1024 to 1280 wide on a laptop, the list's bottom
+   room alone pushed it under the account card, so the whole body scrolls from there down */
+@media (max-height: 879.98px) {
+  .sg-side-body {
+    display: block; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(var(--s-6) + var(--s-8));
+    -webkit-mask-image: var(--mask-list); mask-image: var(--mask-list);
+  }
+  .sg-side-body[data-scrolled] { -webkit-mask-image: var(--mask-list-top); mask-image: var(--mask-list-top); }
+  .sg-side-body > .sg-side-scroll { overflow: visible; padding-bottom: 0; -webkit-mask-image: none; mask-image: none; }
+  .sg-side-main:has(+ .sg-side-scroll[data-scrolled]) { box-shadow: none; }
+}
+.sg-nav { display: grid; gap: var(--s-0); }
+/* W30A: the places under three small section heads (Daily, Legislation, Team), each group a little apart from the next */
+.sg-side-group { display: grid; gap: var(--s-0); min-width: 0; }
+.sg-side-group + .sg-side-group { margin-top: var(--s-2); }
+.sg-side-group-h {
+  margin: 0; padding: var(--s-1) var(--s-3) var(--s-1);
+  font-size: var(--t-11); font-weight: var(--w-medium); line-height: var(--lh-snug); letter-spacing: var(--track-caps); text-transform: uppercase;
+  color: var(--ink3); overflow-wrap: break-word;
+}
+.sg-nav-i {
+  display: flex; align-items: center; gap: var(--s-3); width: 100%; min-width: 0;
+  height: var(--nav-h); padding: 0 var(--s-3); border-radius: var(--r-row);
+  color: var(--ink2); font-size: var(--t-14); font-weight: var(--w-regular);
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+/* W39B: the pinned places sit 2px tighter than a list row (34 high, still well over the 24px target), so the places and the
+   first client rows fit above the account card at 1440x900 */
+.sg-side-main .sg-nav-i { height: calc(var(--nav-h) - var(--s-0)); }
+.sg-nav-i > span:not(.sg-nav-n):not(.sg-bars) { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sg-nav-i .sg-i { flex: none; width: var(--icon); height: var(--icon); color: inherit; }
+.sg-nav-i .sg-kbd { margin-left: auto; }
+.sg-nav-i:hover { background: var(--hover); color: var(--ink); }
+/* B (2026-11-16): the current place is a flat pressed fill in ink at medium weight, no raised card or shadow */
+.sg-nav-i[aria-current="page"] { background: var(--pressed); color: var(--ink); font-weight: var(--w-medium); }
+.sg-nav-i[aria-current="page"] .sg-i { color: var(--calm-today); }
+.sg-nav-i:active { transform: scale(var(--press-card)); }
+/* rule 68: a route moves the current mark in one frame (core/shell.js snapNav), so no frame shows two selected items */
+.sg-shell[data-nav-snap] :is(.sg-nav-i, .sg-tab, .sg-circle) { transition: none; }
+/* followed names wrap to two lines beside the day bars, so "House Revenue & Taxation" shows whole */
+.sg-nav-i--sub { height: auto; min-height: var(--nav-sub-h); padding-top: var(--s-1); padding-bottom: var(--s-1); gap: var(--s-2h); font-weight: var(--w-regular); }
+.sg-nav-i--sub > span:not(.sg-nav-n):not(.sg-bars) {
+  white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: var(--lh-snug);
+  text-wrap: balance; /* "Senate Revenue / & Tax", never "Senate Revenue & / Tax" */
+}
+.sg-nav-i--sub .sg-bars { flex: none; margin-left: auto; --daybar-w: var(--daybar-w-side); }
+.sg-nav-i--quiet { color: var(--ink3); }
+.sg-nav-i--quiet .sg-i { width: var(--icon-sm); height: var(--icon-sm); }
+.sg-nav-n {
+  flex: none; display: inline-grid; place-items: center; margin-left: auto;
+  min-width: var(--chip-h-sm); height: var(--chip-h-sm); padding: 0 var(--s-1h); border-radius: var(--r-pill);
+  background: var(--calm-badge); color: var(--calm-badge-ink); /* rule 65: client badges are ink, not brass */
+  font-size: var(--t-13); font-weight: var(--w-semi); font-variant-numeric: tabular-nums;
+}
+/* a place a paid plan unlocks (core/shell.js gateOf): the row reads quieter and ends in a small lock and the plan's name */
+.sg-nav-i--lock { color: var(--ink3); }
+.sg-nav-lock {
+  flex: none; display: inline-flex; align-items: center; gap: var(--s-0); margin-left: auto;
+  height: var(--chip-h-sm); padding: 0 var(--s-1h); border-radius: var(--r-pill);
+  background: var(--calm-badge); color: var(--calm-badge-ink);
+  font-size: var(--t-11); font-weight: var(--w-semi); letter-spacing: 0; white-space: nowrap;
+}
+.sg-nav-i .sg-nav-lock .sg-i, .sg-menu .sg-nav-lock .sg-i { width: var(--icon-xs); height: var(--icon-xs); }
+/* the reader's plan and its way up, over the account in the sidebar and in the Menu sheet: "Free plan · Upgrade" */
+.sg-side > [data-side="plan"] { flex: none; padding: var(--s-2); }
+.sg-side > [data-side="plan"]:empty { display: none; }
+.sg-plan {
+  display: flex; align-items: center; gap: var(--s-1h); min-height: var(--nav-h); padding: 0 var(--s-3);
+  border-radius: var(--r-row); box-shadow: var(--edge-object);
+  font-size: var(--t-13); color: var(--ink2);
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+.sg-plan:hover { background: var(--hover); color: var(--ink); }
+.sg-plan:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sg-plan-sep { color: var(--ink3); }
+.sg-plan-up { font-weight: var(--w-semi); color: var(--ink); }
+.sg-plan--menu { margin: var(--s-2) 0; }
+.sg-side-h {
+  padding: var(--s-5) var(--s-3) var(--s-1h);
+  font-size: var(--t-12); font-weight: var(--w-medium); color: var(--ink3);
+}
+/* Clients: the firm's client list is team data, so the block carries its own Demo mark */
+.sg-side-h--flag { display: flex; align-items: center; gap: var(--s-2); }
+/* Following: one row of day initials over the bars column says which day each bar is; today in ink at full weight */
+.sg-side-h--days { display: flex; align-items: flex-end; gap: var(--s-2); }
+.sg-side-h--days > span:first-child { flex: 1; min-width: 0; }
+/* the Following head links #/following (the whole list on its own page): the head's own words, ink on hover and when open */
+.sg-side-hl {
+  flex: 1; min-width: 0; display: inline-flex; align-items: center; min-height: var(--s-5); margin-block: calc(-1 * var(--s-1));
+  color: inherit; border-radius: var(--r-row); transition: color var(--dur-1) var(--ease-out);
+}
+.sg-side-hl:hover, .sg-side-hl[aria-current="page"] { color: var(--ink); }
+.sg-side-days {
+  flex: none; display: inline-grid; grid-template-columns: repeat(var(--n, 5), var(--daybar-w-side)); column-gap: var(--daybar-gap); justify-items: center;
+  font-family: var(--mono); font-size: var(--t-13); font-weight: var(--w-medium); letter-spacing: 0; line-height: var(--lh-tight); color: var(--ink3);
+}
+.sg-side-days > b { font-weight: inherit; }
+.sg-side-days > b.is-today { font-weight: var(--w-bold); color: var(--calm-today); }
+.sg-side-sub {
+  padding: var(--s-3) var(--s-3) var(--s-1);
+  font-size: var(--t-12); font-weight: var(--w-medium); color: var(--ink3);
+}
+.sg-foot {
+  display: flex; align-items: center; gap: 0; flex: none;
+  padding: var(--s-2) var(--s-2) calc(var(--s-2) + var(--safe-b)); box-shadow: var(--hair-t);
+}
+/* W31A: the account sits on its own ground above a hairline, and the body above it never paints into it at any height */
+.sg-side > .sg-foot { position: relative; z-index: 1; background: var(--side); }
+.sg-side > .sg-side-body { overflow: hidden; }
+@media (max-height: 879.98px) { .sg-side > .sg-side-body { overflow-y: auto; } }
+.sg-foot-me {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-2);
+  padding: var(--s-1h) var(--s-1); border-radius: var(--r-row); text-align: left;
+}
+.sg-foot-me:hover { background: var(--hover); }
+.sg-foot-t { display: grid; gap: var(--s-0); min-width: 0; }
+/* the viewer's Demo mark: the signed-in sample account and its firm (the Clients block carries its own; follows are settings, no mark) */
+/* rule 58 (no lone label word): the name and its Demo mark share one line. The mark is the compact flag (the row-why size)
+   and the foot keeps its gaps tight so "Nadia Ferrante  Demo" fits the 248 px sidebar (150 px for 147); a longer name
+   still keeps its whole line, and only then does the mark wrap under it */
+.sg-foot-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-0) var(--s-1); min-width: 0; }
+.sg-foot-top .sg-flag { flex: none; height: calc(var(--t-12) + 6px); padding: 0 5px; font-size: var(--t-12); }
+/* names wrap rather than cut off, so nothing is lost under wider text spacing (WCAG 1.4.12) */
+.sg-foot-name { min-width: 0; max-width: 100%; overflow-wrap: break-word; font-size: var(--t-14); font-weight: var(--w-semi); }
+.sg-foot-firm { display: flex; align-items: center; min-width: 0; font-size: var(--t-13); color: var(--ink3); }
+.sg-foot-firm > span:first-child { text-wrap: balance; min-width: 0; overflow-wrap: break-word; }
+.sg-foot .sg-foot-set { flex: none; width: 36px; min-width: 36px; height: 36px; padding: 0; }
+/* P0-5: the sample account is one row: "Sample account", the firm under it, and one compact Sign in at the end
+   (core/auth.js); signed in, the row is the reader's own and the end is Settings */
+.sg-foot--sample { gap: var(--s-1); }
+.sg-foot .sg-foot-in { flex: none; margin-right: var(--s-1); }
+/* rule 58 in the 248 px sidebar: beside Sign in the text column is 110 px, so "Sample account" dropped its Demo mark and
+   "Larkspur Public Affairs" its last word onto lines of their own. Sign in takes a row under the text, lined up with it,
+   so the name and its mark share one line and the firm keeps its whole name; the foot stays about as tall as before */
+.sg-side .sg-foot--sample { flex-wrap: wrap; row-gap: var(--s-1); }
+.sg-side .sg-foot--sample .sg-foot-me { flex: 1 1 100%; }
+.sg-side .sg-foot--sample .sg-foot-in { margin: 0 var(--s-1) 0 calc(var(--s-1) + 30px + var(--s-2)); }
+/* rule 58 in the phone sheet at 360: "Add to Manufacturers report" and its Demo mark miss one line by a few px, which left
+   "report" alone over the mark. The row's icon gap, inline padding and the mark's extra margin tighten on the narrowest phones so the label fits */
+@media (max-width: 374px) {
+  .sg-sheet .sg-menu--sheet .sg-menu-i { gap: var(--s-2); padding-inline: var(--s-1h); }
+  .sg-sheet .sg-menu--sheet .sg-menu-i > span > .sg-flag { margin-inline-start: 0; }
+}
+
+/* a pinned notice's scroll edge (OWN-minor, hearing-notyet): an element marked data-edge="below" (sticky or relative)
+   draws a --sheet-edge-h fade of its own ground under itself, so rows scrolling up under it fade out instead of
+   cutting at a hard line; --edge-fill names the fill when the notice is not on the page ground */
+[data-edge="below"]::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 100%; height: var(--sheet-edge-h); pointer-events: none;
+  background: var(--edge-fill, var(--ground)); mask-image: var(--mask-sheet-edge);
+}
+
+/* the stage (SG.shell.stage()): one layer for an image in flight between two pages (quote to room). It sits over the
+   reading column and under the status bar, the nav bar, the tab capsule, the sidebar and the top bar, so the chrome stays
+   on top and still through the move. It is the containing block for its children (contain: layout paint), so they place
+   themselves in its own coordinates (SG.shell.stage.box(rect)) and never paint past it: the whole screen on a phone, the
+   reading column on a desktop. */
+.sg-stage { position: absolute; inset: 0; z-index: var(--z-stage); contain: layout paint; pointer-events: none; }
+.sg-stage:empty { visibility: hidden; } /* laid out while empty, so SG.shell.stage.box() measures the reading column before the first child (not 0,0) */
+/* the hand-off copy (SG.shell.handoff.leave, rule 46): the outgoing page's words only, in their own stacking context under
+   every moving layer, so no card edge, fill, shadow, photo or line of its text draws over the picture in flight, and the
+   incoming view shows through it from the first frame */
+/* every copy on the stage (the kit's handoff copy and a lane's own [data-ghost]) is its own stacking context, so none of its
+   positioned text can climb over the moving layer (rule 46) */
+.sg-stage > .sg-ghost, .sg-stage > [data-ghost] { z-index: 0; isolation: isolate; pointer-events: none; }
+.sg-stage > .sg-ghost *, .sg-stage > .sg-ghost *::before, .sg-stage > .sg-ghost *::after {
+  outline: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; animation: none !important; transition: none !important;
+}
+/* no fills, edges or shadows, except the roll-call lamps (a board keeps its dots) and each card's field (data-ghost-field,
+   set by SG.shell.handoff.leave where a fill stands apart from the page, so light words on a dark card stay readable) */
+.sg-stage > .sg-ghost :not(.sg-rc-l, .sg-rc-l *), .sg-stage > .sg-ghost :not(.sg-rc-l, .sg-rc-l *)::before, .sg-stage > .sg-ghost :not(.sg-rc-l, .sg-rc-l *)::after {
+  background: none !important; border-color: transparent !important; box-shadow: none !important;
+}
+.sg-stage > .sg-ghost [data-ghost-field] { background: var(--ghost-field) !important; }
+.sg-stage > .sg-ghost :is(img, video, picture, canvas, iframe, [data-handoff-hide]) { visibility: hidden !important; }
+@container shell (min-width: 1024px) {
+  .sg-stage { grid-column: 2; grid-row: 2; }
+}
+
+/* ---------- top bar ----------
+   B (2026-11-16): the bar is glass over a hairline at every scroll position. Once the reading column scrolls
+   ([data-lift], one attribute from the passive scroll listener in components/motion.js) what scrolls up passes under
+   a soft edge (the phone header's scroll edge, --lift-edge deep). The
+   column is the grid row under the bar, so the edge hangs over the column's first px; the bar's own stacking level
+   (--z-base) keeps it under the stage and every layer. */
+.sg-top {
+  position: relative; z-index: var(--z-base);
+  display: flex; align-items: center; gap: var(--s-3); min-width: 0; min-height: var(--topbar-h);
+  padding: 0 var(--gutter); background: var(--ground);
+}
+.sg-top::before, .sg-top::after {
+  content: ""; position: absolute; left: 0; right: 0; pointer-events: none;
+  transition: opacity var(--dur-1) var(--ease-out);
+}
+.sg-top::after { opacity: 0; }
+.sg-top::before { top: 0; bottom: 0; z-index: var(--z-under); background: var(--glass); box-shadow: var(--hair-b); }
+.sg-top::after {
+  top: 100%; height: var(--lift-edge); background: var(--edge-top);
+  -webkit-backdrop-filter: var(--blur-edge); backdrop-filter: var(--blur-edge);
+  -webkit-mask-image: var(--mask-bar); mask-image: var(--mask-bar);
+}
+.sg-top[data-lift]::after { opacity: 1; }
+.sg-top-t {
+  display: flex; align-items: center; gap: var(--s-2); min-width: 0;
+  font-size: var(--t-15); font-weight: var(--w-semi); letter-spacing: var(--track-tight);
+}
+.sg-top-tt { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* one back pattern (rule 39): "‹ <parent page name>" at the leading edge (SG.shell.back(href, {label})); the page's own
+   heading is its title, so a page with a visible h1 drops the top-bar title ([data-own-title], rule 27) */
+/* rule 55: the back link reads as a link (quieter ink, medium weight) and the title as the title (ink, semibold),
+   with clear space between, so "‹ Watch" and "Clip" never read as one phrase */
+.sg-top-back {
+  display: inline-flex; align-items: center; gap: var(--s-1); flex: none; min-width: 0;
+  height: var(--control-h); margin-left: calc(-1 * var(--s-2)); padding: 0 var(--s-2) 0 var(--s-1); border-radius: var(--r-row);
+  color: var(--ink3); font-size: var(--t-14); font-weight: var(--w-medium); white-space: nowrap;
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+.sg-top-back .sg-i { width: var(--icon); height: var(--icon); color: inherit; }
+.sg-top-back:not([hidden]) + .sg-top-t { margin-left: var(--s-3); }
+.sg-top-back:hover { background: var(--hover); color: var(--ink); }
+.sg-top-back:active { transform: scale(var(--press-btn)); }
+/* OWN-O13: a focus tool (Clip) keeps its name in the bar beside the back link: its page heading states the moment's
+   state ("You can clip it once it ends."), not the screen's name */
+body:not([data-chrome="focus"]) .sg-top[data-own-title] .sg-top-t { display: none; }
+.sg-top-flag { display: flex; flex: none; }
+.sg-top-flag:empty { display: none; }
+.sg-top-acts { display: flex; align-items: center; gap: var(--s-2); flex: none; }
+.sg-top-acts:empty { display: none; }
+.sg-top-sp { flex: 1; min-width: var(--s-2); }
+/* B's search field: raised paper on a soft edge, the ⌘K key a pressed chip, the height of the bar's buttons */
+.sg-search {
+  display: flex; align-items: center; gap: var(--s-2); flex: none;
+  width: var(--search-w-sm); height: var(--btn-h-sm); padding: 0 var(--s-1h) 0 var(--s-2h);
+  border-radius: var(--r-btn); background: var(--raised); box-shadow: var(--edge-object);
+  color: var(--ink3); font-size: var(--t-13);
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+.sg-search .sg-i { width: var(--icon-sm); height: var(--icon-sm); }
+.sg-search .sg-kbd { margin-left: auto; height: var(--chip-h-xs); border: 0; border-radius: var(--r-small); background: var(--pressed); color: var(--ink2); font-size: var(--t-12); font-weight: var(--w-medium); }
+.sg-search:hover { background: var(--raised2); color: var(--ink2); }
+
+/* ---------- layers: popover, sheet, dialog, palette ---------- */
+.sg-layer { position: fixed; inset: 0; z-index: var(--z-layer); }
+.sg-veil { position: absolute; inset: 0; background: var(--veil); }
+.sg-layer--pop > .sg-veil { background: transparent; }
+.sg-layer > :not(.sg-veil) { position: relative; z-index: var(--z-base); }
+.sg-layer > :not(.sg-veil):focus { outline: none; }
+.sg-layer--pop > .sg-pop {
+  position: absolute; max-height: calc(100% - var(--s-4)); overflow-y: auto; overscroll-behavior: contain;
+}
+.sg-layer--sheet { display: flex; align-items: flex-end; justify-content: center; }
+.sg-layer--sheet > .sg-sheet {
+  width: min(100%, var(--cap-max)); max-height: calc(100% - var(--safe-t) - var(--s-7));
+  overflow-y: auto; overscroll-behavior: contain;
+}
+/* an iOS 26 sheet on the phone. At its medium detent it is Liquid Glass floating 8 in from the screen's edges, corners
+   concentric with the device's; a sheet taller than 80% of the screen ([data-detent="large"], measured on open) docks to
+   the edges, nearly opaque, its top corners at the device radius, and stops just under the status bar, so it never cuts
+   through the nav title or the clock. Sheets drawn in the page (the Clip panel) take the device radius through --r-sheet. */
+@container shell (width < 1024px) {
+  .sg-app { --r-sheet: var(--r-sheet-top); }
+  .sg-layer--sheet > .sg-sheet {
+    width: min(calc(100% - 2 * var(--s-2)), var(--cap-max)); margin-bottom: var(--s-2);
+    max-height: calc(100% - max(var(--safe-t), var(--s-5)) - var(--s-4));
+    border-radius: var(--r-sheet-float);
+    padding-bottom: max(var(--s-3), calc(var(--safe-b) - var(--s-2)));
+    background: var(--sheet-glass); -webkit-backdrop-filter: var(--blur-lg); backdrop-filter: var(--blur-lg);
+    box-shadow: var(--lg-shadow);
+  }
+  /* a medium sheet never scrolls (taller would make it large), so its title sits on the sheet's own glass, no second fill */
+  .sg-layer--sheet > .sg-sheet:not([data-detent="large"]) > .sg-sheet-h { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .sg-layer--sheet > .sg-sheet[data-detent="large"] > .sg-sheet-h { background: var(--sheet-fill); }
+  .sg-layer--sheet > .sg-sheet[data-detent="large"] > .sg-sheet-h::after {
+    content: ""; position: absolute; left: 0; right: 0; top: 100%; height: var(--sheet-edge-h); pointer-events: none;
+    background: var(--sheet-fill); -webkit-mask-image: var(--mask-sheet-edge); mask-image: var(--mask-sheet-edge);
+  }
+  .sg-layer--sheet > .sg-sheet[data-detent="large"] {
+    width: min(100%, var(--cap-max)); margin-bottom: 0;
+    max-height: calc(100% - max(var(--safe-t), var(--s-5)) - var(--s-2));
+    border-radius: var(--r-sheet-top) var(--r-sheet-top) 0 0;
+    padding-bottom: calc(var(--s-3) + var(--safe-b));
+    background: var(--sheet-fill);
+  }
+}
+.sg-layer--dialog { display: grid; place-items: center; padding: var(--gutter); }
+.sg-layer--dialog > .sg-dialog { width: min(100%, var(--dialog-w)); max-height: calc(100% - var(--s-7)); display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
+/* on the desk a tall dialog keeps clear of the 56 top bar: it centres in the space under the bar, never over it */
+@container shell (width >= 1024px) {
+  .sg-layer--dialog { padding-top: calc(var(--topbar-h) + var(--s-7)); padding-bottom: var(--s-5); }
+  .sg-layer--dialog > .sg-dialog { max-height: 100%; }
+}
+/* OWN-O31: a dialog taller than the window keeps its head and scrolls its body under a soft 24 px bottom edge, never a hard
+   cut through a row (settings@1100 sliced "Invite links"); 12 px of bottom room here plus the content's own (16 px in
+   .ob-sheet, 24 px in Settings) keeps the last row clear of the fade at rest, without a deep empty foot (Invite links) */
+.sg-layer--dialog > .sg-dialog > .sg-sheet-h { flex: none; }
+.sg-layer--dialog > .sg-dialog > .sg-sheet-b {
+  flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: var(--s-3);
+  -webkit-mask-image: var(--mask-bar); mask-image: var(--mask-bar);
+}
+/* OWN-O34: a sheet or dialog stacked on a sheet or dialog softens the one under it, so the parent's rows never read crisp
+   through the child's glass (settings-sources@390, settings-links@390) or around its edge (the same at 1440); the parent
+   comes back when the child closes */
+.sg-layer--sheet > .sg-sheet, .sg-layer--dialog > .sg-dialog { transition: filter var(--dur-2) var(--ease-out); }
+.sg-layer:is(.sg-layer--sheet, .sg-layer--dialog):has(~ .sg-layer:is(.sg-layer--sheet, .sg-layer--dialog):not([data-out])) > :is(.sg-sheet, .sg-dialog) { filter: var(--blur-soft); }
+.sg-sheet-b { padding: 0 var(--s-1); }
+.sg-dialog .sg-sheet-b { padding: 0 var(--s-2); }
+.sg-menu-foot { display: flex; justify-content: flex-end; padding: 0 var(--s-3) var(--s-2); }
+
+/* search sits in the middle of the window at every width: the top is where its tallest box would be centred, so typing
+   grows the list downward and the field never jumps */
+.sg-layer--pal {
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: max(calc(var(--gutter) + var(--safe-t)), calc((100dvh - var(--pal-max-h)) / 2)) var(--gutter) var(--gutter);
+}
+.sg-pal-tt { display: none; }
+/* on the desk search opens over the busiest band of Today (the dark on-air card, the teal Watch key): it takes the
+   near-opaque ground of a sheet or dialog (components.css), so no colour smears under the result rows, light or dark */
+@container shell (width >= 1024px) {
+  .sg-layer--pal > .sg-pal.sg-glass {
+    background: color-mix(in oklab, var(--raised) 96%, transparent);
+    -webkit-backdrop-filter: blur(24px) saturate(1.3); backdrop-filter: blur(24px) saturate(1.3);
+  }
+}
+.sg-pal {
+  display: flex; flex-direction: column; width: min(100%, var(--palette-w)); max-height: min(100%, var(--pal-max-h));
+  border-radius: var(--r-sheet); overflow: hidden; color: var(--ink);
+}
+.sg-pal-in {
+  display: flex; align-items: center; gap: var(--s-3); flex: none;
+  height: var(--pal-in); padding: 0 var(--s-4); box-shadow: var(--hair-b); color: var(--ink3);
+}
+.sg-pal-in .sg-i { width: var(--icon); height: var(--icon); }
+.sg-pal-in input {
+  flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; color: var(--ink);
+  font-size: var(--t-17); outline: none;
+}
+.sg-pal-in input::placeholder { color: var(--ink3); }
+.sg-pal-f { display: flex; align-items: center; gap: var(--s-3); flex: 1; min-width: 0; height: 100%; }
+.sg-pal-x {
+  display: none; align-items: center; flex: none; min-height: var(--hit); padding: 0 var(--s-1);
+  border: 0; background: none; font-size: var(--t-17); font-weight: var(--w-medium); color: var(--ink2); cursor: pointer;
+}
+.sg-pal-list { flex: 1; min-height: 0; max-height: calc(var(--pal-row) * 8); overflow-y: auto; overscroll-behavior: contain; padding: var(--s-2); }
+.sg-pal-list:empty { display: none; }
+.sg-pal-h {
+  display: flex; align-items: center; gap: var(--s-2);
+  padding: var(--s-2) var(--s-3) var(--s-1); font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink3);
+}
+.sg-pal-i {
+  display: flex; align-items: center; gap: var(--s-3);
+  min-height: var(--pal-row); padding: var(--s-1h) var(--s-3); border-radius: var(--r-row); color: var(--ink);
+}
+.sg-pal-i > span:nth-child(2) { flex: 1; min-width: 0; }
+.sg-pal-i[aria-selected="true"] { background: var(--hover); box-shadow: var(--ring); }
+.sg-pal-ic {
+  display: grid; place-items: center; flex: none; overflow: hidden;
+  width: var(--pal-ic); height: var(--pal-ic); border-radius: var(--r-portrait);
+  background: var(--raised2); box-shadow: var(--ring); color: var(--ink2);
+}
+.sg-pal-ic img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; filter: var(--portrait-grade); }
+.sg-pal-ic .sg-i { width: var(--icon-md); height: var(--icon-md); }
+.sg-pal-t { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--t-15); font-weight: var(--w-semi); }
+.sg-pal-s { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--t-13); color: var(--ink3); }
+.sg-pal-empty { padding: var(--s-5) var(--s-4); font-size: var(--t-15); color: var(--ink2); }
+.sg-pal-foot {
+  display: flex; gap: var(--s-4); flex: none; padding: var(--s-2) var(--s-4);
+  box-shadow: var(--hair-t); font-size: var(--t-13); color: var(--ink3);
+}
+.sg-pal-foot > span { display: inline-flex; align-items: center; gap: var(--s-1); }
+
+/* ---------- the You sheet ---------- */
+.sg-me { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-1) var(--s-4) var(--s-4); }
+.sg-me-t { display: grid; gap: var(--s-0); flex: 1; min-width: 0; }
+.sg-me-top { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+.sg-me-top .sg-flag { flex: none; }
+.sg-me-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--t-17); font-weight: var(--w-semi); }
+.sg-me-firm { font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); }
+.sg-you-block { display: grid; gap: var(--s-2); padding: var(--s-3) var(--s-4); box-shadow: var(--hair-t); }
+.sg-you-block + .sg-menu { box-shadow: var(--hair-t); }
+.sg-you-pop { width: var(--you-w); padding: var(--s-3) 0 var(--s-1); }
+.sg-you-pop .sg-menu--sheet .sg-menu-i { height: var(--btn-h-desk); font-size: var(--t-15); }
+
+/* ---------- the Menu sheet (phone): one short list (Tal, Nov 5 r2) ----------
+   The viewer's tile on top, then the places, Following and Client reports, then Settings, each row a full hit target at a
+   thumb's size, hairlines between the blocks as in the You sheet. What is followed and the clients open on their pages. */
+.sg-drawer { display: grid; padding: 0 var(--s-2) var(--s-2); }
+.sg-drawer .sg-menu-me { width: 100%; gap: var(--s-3); padding: var(--s-1) var(--s-3) var(--s-3); }
+.sg-drawer .sg-menu-me:hover { background: none; }
+.sg-drawer .sg-menu-me .sg-foot-name { font-size: var(--t-17); }
+.sg-drawer > .sg-nav { padding: var(--s-2) 0; box-shadow: var(--hair-t); }
+.sg-drawer .sg-nav-i { height: var(--hit); gap: var(--s-3); font-size: var(--t-15); }
+.sg-drawer .sg-nav-i .sg-i { width: var(--icon-lg); height: var(--icon-lg); }
+.sg-drawer .sg-nav-i[aria-current="page"] { background: var(--hover); box-shadow: none; }
+/* Client reports: the Demo mark sits after the words, not pushed to the far edge */
+.sg-drawer .sg-nav-i.sg-drawer-rep > span:not(.sg-flag) { flex: 0 1 auto; }
+.sg-drawer .sg-nav-i.sg-drawer-rep > span.sg-flag { flex: none; overflow: visible; }
+/* P1-5: the seat's six places first, the rest behind one More row that opens in place */
+.sg-drawer-more { display: grid; padding: var(--s-2) 0; box-shadow: var(--hair-t); }
+.sg-drawer .sg-drawer-more-b { width: 100%; text-align: left; }
+.sg-drawer .sg-drawer-more-b > span:not(.sg-i) { flex: 1; }
+.sg-drawer .sg-drawer-more-b .sg-drawer-chev { width: var(--icon); height: var(--icon); color: var(--ink3); transition: transform var(--dur-2) var(--ease-out); }
+.sg-drawer .sg-drawer-more-b[aria-expanded="true"] .sg-drawer-chev { transform: rotate(180deg); }
+.sg-drawer-rest { display: grid; }
+.sg-drawer-rest[hidden] { display: none; }
+.sg-drawer-rest > .sg-nav { padding: 0; }
+
+/* ---------- toasts and arrivals ---------- */
+.sg-toasts {
+  position: absolute; z-index: var(--z-toast); left: 0; right: 0;
+  bottom: calc(var(--capsule-h) + var(--s-5) + var(--safe-b));
+  display: grid; justify-items: center; gap: var(--s-2);
+  padding: 0 var(--gutter); pointer-events: none;
+}
+.sg-toasts > * { pointer-events: auto; width: min(100%, var(--toast-max)); }
+/* rule 20: when the toast would cover what it confirms, ui.toast moves its host under the page head (.is-top) */
+.sg-toasts.is-top { top: calc(var(--phead-h) + var(--safe-t) + var(--s-2)); bottom: auto; }
+/* a document page: toasts rest at the foot, above the phone editing toolbar, clear of the document bar (ui.toast) */
+.sg-toasts.is-doc, .sg-toasts.is-doc.is-top { top: auto; bottom: calc(var(--hit) + var(--s-3) + var(--safe-b)); }
+@container shell (min-width: 1024px) {
+  .sg-toasts { bottom: var(--s-5); left: var(--sidebar-w); }
+  .sg-toasts.is-top { top: calc(var(--topbar-h) + var(--s-3)); bottom: auto; }
+  .sg-toasts.is-doc, .sg-toasts.is-doc.is-top { top: auto; bottom: var(--s-5); }
+  body[data-doc-route]:not([data-side-open]) .sg-toasts { left: var(--side-strip); }
+}
+/* with the rail as its own column, the toast centres on the main column and ends before the rail */
+@container shell (min-width: 1280px) {
+  .sg-shell:has(.sg-frame > .sg-rail:not([hidden])) .sg-toasts { right: calc(var(--rail-w) + var(--s-6)); }
+}
+.sg-landed-host {
+  position: sticky; top: calc(var(--phead-h) + var(--safe-t) + var(--s-2)); z-index: var(--z-float);
+  display: flex; justify-content: center; height: 0; overflow: visible;
+}
+.sg-landed-host:empty { display: none; }
+.sg-landed-host > .sg-landed { background: var(--raised); box-shadow: var(--shadow-float), var(--mark-brass); } /* brass: result */
+@container shell (min-width: 1024px) {
+  .sg-landed-host { top: var(--s-3); }
+}
+
+/* an item the reader asked to see less of */
+.is-less { opacity: .4; }
+
+/* ---------- device frames (the component sheet and screen shots) ---------- */
+.sg-device {
+  position: relative; flex: none; overflow: hidden;
+  border-radius: var(--r-hero); box-shadow: var(--shadow-lift), var(--ring);
+  background: var(--ground);
+}
+.sg-device[data-w="390"], .sg-device[data-w="360"] { border-radius: var(--r-device); }
+.sg-device > .sg-shell { transform-origin: 0 0; }
+/* the frame's rounded clip does not cut a sheet's backdrop blur, so a docked sheet in a frame rounds its own bottom corners
+   to match (a floating phone sheet already has its concentric radius all round) */
+.sg-device:not([data-w="390"], [data-w="360"]) .sg-layer--sheet > .sg-sheet { border-bottom-left-radius: var(--r-hero); border-bottom-right-radius: var(--r-hero); }
+.sg-device:is([data-w="390"], [data-w="360"]) .sg-layer--sheet > .sg-sheet[data-detent="large"] { border-bottom-left-radius: var(--r-device); border-bottom-right-radius: var(--r-device); }
+
+/* one Back at a time: on the phone the header's Back replaces the page's own */
+@container shell (width < 1024px) {
+  .sg-app:has(.sg-phead-back:not([hidden])) .sg-view .sg-back { display: none; }
+}
+
+/* the date on a phone (Tal, Nov 11): no pill in the bar. At rest a tab root's date rides the large title's line as
+   plain text ("Today  Wed, Nov 11") and fades with the title on the fold; folded, pushed, or under a page's own heading,
+   the bar shows the title alone. */
+@container shell (width < 1024px) {
+  .sg-phead:not([data-pushed]):not([data-compact]):not([data-own-title]) .sg-phead-t { display: flex; align-items: baseline; gap: var(--s-2h); }
+  .sg-phead:not([data-pushed]):not([data-compact]):not([data-own-title]) .sg-phead-tt { flex: 0 1 auto; }
+  .sg-phead-sub {
+    flex: none; overflow: visible; font-size: var(--t-17); font-weight: var(--w-medium); line-height: var(--lh-snug);
+    font-variant-numeric: tabular-nums; color: inherit; opacity: calc((1 - var(--fold)) * .6);
+  }
+  .sg-phead[data-pushed] .sg-phead-sub,
+  .sg-phead[data-compact] .sg-phead-sub,
+  .sg-phead[data-own-title] .sg-phead-sub { display: none; }
+}
+
+/* ---------- a document route (SG.shell.docChrome, SG.doc.focus) ----------
+   The document shell brings its own bar, so the app's top bar, phone header and capsule step aside and the view runs
+   edge to edge with the shell scrolling its own page. On a desktop the sidebar folds to its 56px icon strip (Search,
+   the places, the account) with a toggle at the top; the toggle or Cmd/Ctrl+\ opens the full sidebar again. */
+.sg-side-tog, .sg-side-find { display: none; }
+/* the frame a document route's chrome changes in: the column's empty boxes hide while what they hold stays (core/shell.js) */
+[data-doc-hold] { visibility: hidden; }
+:where([data-doc-hold]) > :where(:not([data-doc-hold])) { visibility: visible; }
+body[data-doc-route] .sg-phead, body[data-doc-route] .sg-cap, body[data-doc-route] .sg-edge-b { display: none; }
+body[data-doc-route] .sg-col { overflow: hidden; }
+body[data-doc-route] .sg-frame, body[data-doc-route] .sg-col .sg-frame {
+  height: 100%; min-height: 0; max-width: none; margin: 0;
+  padding: var(--safe-t) var(--safe-r) 0 var(--safe-l);
+}
+body[data-doc-route] .sg-view { height: 100%; }
+@container shell (min-width: 1024px) {
+  body[data-doc-route] .sg-app { grid-template-columns: var(--side-strip) minmax(0, 1fr); grid-template-rows: 0 minmax(0, 1fr); }
+  body[data-doc-route][data-side-open] .sg-app { grid-template-columns: var(--sidebar-w) minmax(0, 1fr); }
+  body[data-doc-route] .sg-side { visibility: visible; }
+  body[data-doc-route] .sg-top { visibility: hidden; overflow: hidden; }
+  body[data-doc-route] .sg-frame, body[data-doc-route] .sg-col .sg-frame { padding: 0; }
+  body[data-doc-route] .sg-side-tog {
+    display: inline-grid; place-items: center; flex: none;
+    width: var(--hit); height: var(--hit); padding: 0; border-radius: var(--r-row); color: var(--ink2);
+  }
+  body[data-doc-route] .sg-side-tog:hover { background: var(--hover); color: var(--ink); }
+  body[data-doc-route] .sg-side-tog .sg-i { width: var(--icon); height: var(--icon); }
+  body[data-doc-route] .sg-side-find { display: flex; margin-bottom: var(--s-1); }
+  body[data-doc-route] .sg-brand-row { padding-right: var(--s-2); }
+  /* the strip: icons only; each place keeps its name in the accessibility tree and as a tooltip (core/shell.js) */
+  body[data-doc-route]:not([data-side-open]) .sg-brand-row { justify-content: center; height: var(--brand-h); padding: 0; }
+  body[data-doc-route]:not([data-side-open]) .sg-brand,
+  body[data-doc-route]:not([data-side-open]) .sg-side-group-h,
+  body[data-doc-route]:not([data-side-open]) .sg-side-scroll,
+  body[data-doc-route]:not([data-side-open]) .sg-foot-set,
+  body[data-doc-route]:not([data-side-open]) .sg-foot-in,
+  body[data-doc-route]:not([data-side-open]) .sg-nav-i .sg-kbd { display: none; }
+  body[data-doc-route]:not([data-side-open]) .sg-side-main { padding: 0 var(--s-1h); }
+  body[data-doc-route]:not([data-side-open]) .sg-nav-i { justify-content: center; gap: 0; padding: 0; }
+  body[data-doc-route]:not([data-side-open]) .sg-nav-i > span,
+  body[data-doc-route]:not([data-side-open]) .sg-foot-t {
+    position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  body[data-doc-route]:not([data-side-open]) .sg-foot-t * { flex-wrap: nowrap; white-space: nowrap; }
+  body[data-doc-route]:not([data-side-open]) .sg-foot { justify-content: center; padding-inline: 0; }
+  body[data-doc-route]:not([data-side-open]) .sg-foot-me { flex: none; padding: var(--s-1); }
+}

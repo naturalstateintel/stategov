@@ -1,0 +1,45 @@
+{
+  "date": "2026-11-23",
+  "title": "Code sign-in, this session's bills in Search, and your real team",
+  "kind": "Improvement",
+  "summary": "Signing in emails you a code by default, Search sticks to the 2027 session unless you ask for older ones, and Team lists the people in your organization.",
+  "hero": "team",
+  "mock": "org",
+  "items": [
+    {
+      "lead": "Sign in with a code.",
+      "text": "After you enter your email, StateGov sends you a code to type in. If your account has a password, Use my password is one tap away. If you sign in with your password, this device goes straight to the password step next time."
+    },
+    {
+      "lead": "Search shows 2027 bills.",
+      "text": "With Past sessions set to Hide, the default, Search and the Search box show only 2027 Regular Session bills. To search older bills, open Settings and set Past sessions to Show. If a bill number has no 2027 match, Search says so and points you to that setting."
+    },
+    {
+      "lead": "Team lists your organization.",
+      "text": "The Team page shows everyone in your organization. You appear first, marked You. Each person is listed as Admin or Member."
+    }
+  ],
+  "shots": {
+    "team": {
+      "alt": "The Team page listing three members of Sample Firm, with the reader first and marked You",
+      "width": 1280,
+      "height": 600,
+      "route": "#/team",
+      "steps": [
+        {
+          "wait": 1500
+        }
+      ],
+      "clip": [
+        ".tm-faces",
+        ".tm-members"
+      ],
+      "pad": [
+        110,
+        24,
+        24,
+        24
+      ]
+    }
+  }
+}

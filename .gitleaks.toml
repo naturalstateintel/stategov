@@ -1,0 +1,10 @@
+title = "StateGov OSS gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Bundled public legislative record UUIDs and bill keys (verified non-credentials)"
+paths = [
+  '''app/data/(present/)?bundle\.js$''',
+]

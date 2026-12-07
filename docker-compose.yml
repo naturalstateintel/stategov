@@ -1,0 +1,22 @@
+services:
+  stategov:
+    build: .
+    image: stategov:local
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      SG_EDITION: community
+      SG_AUTH_MODE: "${SG_AUTH_MODE:-local}"
+      SG_DEFAULT_MODE: "${SG_DEFAULT_MODE:-past}"
+      SG_PLATFORM_API: "${SG_PLATFORM_API:-}"
+      SG_MEDIA_API: "${SG_MEDIA_API:-}"
+      SG_CLIP_API: "${SG_CLIP_API:-}"
+      SG_WHIP_API: "${SG_WHIP_API:-}"
+      SG_LIVE_FEED_API: "${SG_LIVE_FEED_API:-}"
+      SG_FEEDBACK_API: "${SG_FEEDBACK_API:-}"
+      SG_MCP_URL: "${SG_MCP_URL:-}"
+      SG_CLERK_PUBLISHABLE_KEY: "${SG_CLERK_PUBLISHABLE_KEY:-}"
+      SG_SECURITY_CONTACT: "${SG_SECURITY_CONTACT:-security@naturalstateintel.com}"
+    # Optional: mount your own state data bundle generated via adapters/
+    # volumes:
+    #   - ./my-state-data:/usr/share/nginx/html/data:ro

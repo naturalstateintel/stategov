@@ -1,0 +1,95 @@
+.tracker {
+  max-width: var(--kit-max); margin: 0 auto; padding: var(--s-5) var(--s-7);
+  overflow-wrap: anywhere;
+}
+[data-embed] .tracker { max-width: none; margin: 0; padding: 0; }
+.mast, .toolbar, .meta, #presets, #categories, .byline { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); }
+.mast { justify-content: space-between; border-bottom: var(--line-strong) solid var(--ink); }
+#theme { gap: var(--s-1h); }
+/* the app's switch: off is an outlined track with an ink3 knob at the start, on is a filled ink track with a raised knob
+   at the end, so on never reads as off in either theme */
+#theme::before {
+  content: ""; flex: none; box-sizing: border-box; inline-size: var(--kbd-w); block-size: var(--s-3);
+  border-radius: var(--r-pill); border: var(--line) solid var(--ink3);
+  background: radial-gradient(circle at calc(var(--s-1h) - var(--line)) 50%, var(--ink3) calc(var(--s-1) - var(--line) / 2), transparent var(--s-1)) var(--raised);
+}
+#theme[aria-pressed="true"]::before {
+  border-color: var(--ink);
+  background: radial-gradient(circle at calc(100% - var(--s-1h) + var(--line)) 50%, var(--raised) calc(var(--s-1) - var(--line) / 2), transparent var(--s-1)) var(--ink);
+}
+#organization { font-weight: var(--w-semi); }
+#theme, #print, footer a, .official { color: var(--ink2); font-size: var(--t-13); }
+.tracker :is(button, select, input, a, summary) { min-height: var(--hit); }
+.tracker :is(button, a) { display: inline-flex; align-items: center; }
+.tracker button:hover, .tracker a:hover, .tracker summary:hover .bill-title { text-decoration: underline; }
+#title { font-size: clamp(var(--t-30), 4vw, var(--t-52)); margin: var(--s-6) 0 var(--s-3); text-align: start; }
+.meta, .byline, .action, #message { color: var(--ink2); font-size: var(--t-13); }
+.meta { gap: var(--s-3); margin-bottom: var(--s-5); }
+.badge, .position { padding: var(--s-0) var(--s-2); border-radius: var(--r-pill); background: var(--raised2); }
+.position { font-size: var(--t-12); color: var(--ink2); font-weight: var(--w-medium); }
+[data-position="Support"] { color: var(--yea-ink); }
+[data-position="Oppose"] { color: var(--nay-ink); }
+#presets { margin-top: var(--s-3); }
+#presets a, #categories button { padding: 0 var(--s-3); border-radius: var(--r-pill); font-size: var(--t-13); gap: var(--s-2); }
+#presets [aria-current], #categories [aria-pressed="true"] { background: var(--ink); color: var(--ground); }
+.controls { border-block: var(--line) solid var(--rule-strong); padding: var(--s-4) 0 var(--s-2); }
+.toolbar { gap: var(--s-4); align-items: end; }
+.toolbar label { display: grid; gap: var(--s-1); font-weight: var(--w-medium); font-size: var(--t-13); }
+.toolbar label:first-child { flex: 1; max-width: var(--dialog-w); }
+.toolbar input, .toolbar select {
+  width: 100%; min-width: 0; padding: var(--s-2) var(--s-3);
+  background: var(--raised); border: var(--line) solid var(--ink3); border-radius: var(--r-chip);
+  font-size: var(--t-16); font-weight: var(--w-regular);
+}
+.toolbar input::placeholder { color: var(--ink3); }
+#print { margin-inline-start: auto; }
+#categories { gap: var(--s-1); margin-top: var(--s-3); }
+#categories span { font-variant-numeric: tabular-nums; }
+#message:not(.vh) { margin: var(--s-5) 0; }
+#sections section { margin-top: var(--s-6); }
+#sections h2 { border-bottom: var(--line) solid var(--ink); padding-bottom: var(--s-2); font-size: var(--t-22); }
+.bill-row { display: grid; grid-template-columns: minmax(var(--s-8), 6em) minmax(0,1fr); gap: var(--s-3); border-bottom: var(--line) solid var(--rule-strong); padding: var(--s-2) 0; }
+.bill-ref { display: flex; flex-direction: column; align-items: flex-start; }
+.bill-ref a { font-weight: var(--w-semi); text-decoration: underline; text-underline-offset: var(--s-1); }
+.bill-ref small { color: var(--ink2); font-size: var(--t-12); }
+.bill-row summary { position: relative; list-style: none; cursor: pointer; padding: var(--s-2h) var(--s-6) var(--s-2h) 0; }
+.bill-row summary::-webkit-details-marker { display: none; }
+.bill-row summary::after { position: absolute; top: var(--s-2h); right: var(--s-2); content: "+"; color: var(--ink2); font-size: var(--t-19); }
+.bill-row details[open] summary::after { content: "−"; }
+.bill-title { font-size: var(--t-17); font-weight: var(--w-medium); line-height: var(--lh-quote); }
+.byline { gap: var(--s-2); margin-top: var(--s-1); }
+.action { display: block; margin-top: var(--s-1); }
+.stage { padding: 0 var(--s-1); border: var(--line) solid var(--rule-strong); border-radius: var(--r-tick); font-weight: var(--w-medium); }
+.bill-detail { border-inline-start: var(--line-strong) solid var(--rule-strong); padding-inline-start: var(--s-4); margin-block: var(--s-2) var(--s-3); max-width: var(--measure); }
+.bill-detail h3 { font-size: var(--t-14); margin-block: var(--s-3) var(--s-1); }
+.bill-detail li { padding-block: var(--s-1); }
+.bill-detail time { color: var(--ink2); margin-inline-end: var(--s-2); }
+.official, footer a { text-decoration: underline; text-underline-offset: var(--s-1); }
+footer { margin-top: var(--s-6); border-top: var(--line) solid var(--rule-strong); }
+@media (pointer: coarse) {
+  .tracker :is(button, select, input, a, summary), .sg-skip { min-inline-size: var(--hit); min-block-size: var(--hit); }
+}
+@media (max-width: 640px) {
+  .tracker { padding: var(--s-2) var(--s-4); }
+  #title { margin-top: var(--s-5); }
+  .toolbar { gap: var(--s-2); }
+  .toolbar label:first-child { flex-basis: 100%; max-width: none; }
+  #categories { gap: 0; }
+  .bill-row { grid-template-columns: 1fr; gap: 0; }
+  .bill-ref { flex-direction: row; align-items: center; gap: var(--s-3); }
+  .bill-row summary { padding-top: 0; }
+  .bill-row summary::after { top: 0; }
+}
+@page { size: letter portrait; margin: 0.65in; }
+@media print {
+  :root, body { background: var(--rp-paper); color: var(--rp-ink); }
+  .tracker { --ink: var(--rp-ink); --ink2: var(--rp-ink2); --rule-strong: var(--rp-rule); --raised2: var(--rp-paper); padding: 0; max-width: none; }
+  .controls, #theme, #presets, .sg-skip, .bill-row summary::after { display: none !important; }
+  #title { font-size: var(--t-30); }
+  .bill-row { break-inside: avoid; }
+  #sections h2 { break-after: avoid; }
+  .position { color: var(--rp-ink); }
+  .tracker :is(a, summary) { min-height: 0; }
+}
+
+.bill-row > .editorial-badge { grid-column: -2 / -1; }

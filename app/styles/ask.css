@@ -1,0 +1,271 @@
+/* Search lane: the search palette (Cmd-K, "/", the top bar field, the phone search circle) and #/search.
+   Every value is a token. Shared components are composed as they are; a selector that names a shared
+   class sets layout only. Search hits are ink with an underline, never brass (brass means changed for you). */
+
+/* ---------- palette: one sheet over the page ---------- */
+.ask-pal { width: min(100%, var(--palette-w)); }
+.ask-bar { flex: none; padding: var(--s-2) var(--s-3); box-shadow: var(--hair-b); }
+.ask-scopes {
+  display: flex; gap: var(--s-1h); overflow-x: auto; overscroll-behavior-x: contain;
+  scrollbar-width: none; scroll-padding-inline: var(--s-3);
+}
+.ask-scopes::-webkit-scrollbar { display: none; }
+.ask-scopes > * { flex: none; }
+.ask-list { max-height: calc(var(--pal-row) * 10); scroll-padding-block: var(--s-6); }
+.ask-in-f { display: flex; align-items: center; gap: var(--s-3); flex: 1; min-width: 0; height: 100%; }
+.ask-clear {
+  margin-left: auto; padding: var(--s-1) var(--s-1h); margin-right: calc(-1 * var(--s-1h));
+  border: 0; border-radius: var(--r-chip); background: none; font: inherit; font-weight: var(--w-semi); color: var(--ink2); cursor: pointer;
+}
+.ask-clear:hover { background: var(--hover); color: var(--ink); }
+.ask-opt--recent .ask-ic { background: transparent; box-shadow: none; color: var(--ink3); }
+.ask-foot { align-items: center; }
+
+/* ---------- rows ---------- */
+.ask-opt { position: relative; color: var(--ink); text-decoration: none; }
+.ask-tx { display: flex; flex-direction: column; gap: var(--s-0); }
+.ask-s > span + span[aria-hidden] { color: var(--ink3); }
+/* a row's record line wraps instead of cutting the fact that matters ("On the Se..."; OWN-O16, search@390); at 360 the
+   bill row's tally, sponsor and status take three lines ("... since 9:11 AM" stays whole; rule 58) */
+.ask-opt .ask-s { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; white-space: normal; text-overflow: clip; line-height: var(--lh-snug); text-wrap: pretty; }
+.ask-snip {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink2);
+}
+.ask-snip--q { quotes: "\201C" "\201D"; }
+.ask-snip--q::before { content: open-quote; }
+.ask-snip--q::after { content: close-quote; }
+.ask-el { color: var(--ink3); }
+/* OWN-O63: the match reads by weight and full ink, never an underline (an underline reads as a link); rule 65: no brass */
+mark.ask-hit { background: transparent; color: var(--ink); font-weight: var(--w-semi); text-decoration: none; }
+.ask-m {
+  display: flex; align-items: center; gap: var(--s-2); flex: none; margin-left: auto;
+  font-size: var(--t-13); color: var(--ink3); white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.ask-n { color: var(--ink2); }
+.ask-live { display: inline-flex; align-items: center; gap: var(--s-2); font-weight: var(--w-semi); color: var(--ink2); padding-right: var(--s-1); }
+.ask-dec { font-weight: var(--w-semi); color: var(--ink3); }
+/* a Related row's kind (Bill, Bill text, Said, Moment, Agenda, Exhibit): the excerpt alone does not say what opens */
+.ask-k {
+  padding: 0 var(--s-1h); border-radius: var(--r-chip); box-shadow: inset 0 0 0 var(--line) var(--rule);
+  font-size: var(--t-12); font-weight: var(--w-medium); letter-spacing: var(--track-meta); color: var(--ink2);
+}
+.ask-go { display: inline-flex; opacity: 0; }
+.ask-opt[aria-selected="true"] .ask-go { opacity: 1; }
+.ask-ini { font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink2); }
+.ask-opt--action .ask-ic { background: var(--raised); color: var(--ink); }
+.ask-opt--more .ask-ic { background: transparent; box-shadow: none; }
+.ask-opt--more .ask-t { font-size: var(--t-13); color: var(--ink2); }
+.ask-grp + .ask-grp { margin-top: var(--s-1); }
+.ask-h > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the dot before "Uncorrected transcript" in a group head: its own item, so the head's gap sits evenly on both sides */
+.ask-dot { flex: none; font-weight: var(--w-regular); color: var(--ink3); }
+/* the replay label beside a group that says "now"; the desktop top bar already shows it */
+.ask-note { padding: var(--s-1) var(--s-3) var(--s-2); font-size: var(--t-13); color: var(--ink3); }
+.ask-note--top { padding-top: var(--s-2); color: var(--ink2); }
+
+/* ---------- #/search ---------- */
+.ask { container: ask / inline-size; padding-bottom: var(--s-7); }
+.ask-field {
+  display: flex; align-items: center; gap: var(--s-2h); flex: 1; min-width: 0; height: var(--hit);
+  padding: 0 var(--s-3h); border-radius: var(--r-btn); background: var(--raised); box-shadow: var(--ring-strong); color: var(--ink3);
+}
+.ask-field:focus-within { box-shadow: var(--ring-strong), 0 0 0 var(--s-0) var(--focus); }
+.ask-field input {
+  flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; outline: none;
+  font: inherit; font-size: var(--t-17); color: var(--ink);
+}
+.ask-field input::placeholder { color: var(--ink3); }
+.ask-field input::-webkit-search-cancel-button { display: none; }
+
+/* the search block on the page */
+.ask-search { display: grid; gap: var(--s-3); }
+.ask-search .ask-bar { padding: 0; box-shadow: none; }
+.ask-search .ask-scopes { margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter); }
+.ask-res, .ask-search .ask-res { min-height: var(--s-7); }
+.ask-res .ask-grp { padding: 0 calc(-1 * 0px); }
+.ask-res .ask-opt { margin: 0 calc(-1 * var(--s-3)); }
+.ask-res .ask-opt:hover { background: var(--hover); }
+.ask-res .ask-h { padding-left: 0; padding-right: 0; }
+
+/* the page head: the title, then the search block */
+.askp { padding-top: var(--s-2); }
+.askp-head { display: grid; gap: var(--s-2h); }
+.askp-title {
+  margin: 0; max-width: 22ch; font-family: var(--display-font); font-weight: var(--display-weight); font-size: var(--t-40);
+  line-height: var(--lh-head); letter-spacing: var(--display-track); text-wrap: balance; word-spacing: normal;
+}
+.askp-sec { scroll-margin-top: calc(var(--topbar-h) + 64px); min-width: 0; }
+.askp-head + .askp-sec { margin-top: var(--s-6); }
+
+/* kit wrapper */
+.ask-kit { display: grid; gap: var(--s-4); padding: var(--s-4); }
+.ask-pal--kit { width: 100%; }
+.ask-pal--kit .ask-list { max-height: none; }
+
+/* ---------- widths ---------- */
+@container ask (width >= 640px) {
+  .ask-search .ask-scopes { margin: 0; padding: 0; flex-wrap: wrap; overflow: visible; }
+}
+@container ask (width < 380px) {
+  .ask-field { padding: 0 var(--s-3); gap: var(--s-2); }
+  .ask-field input { font-size: var(--t-15); }
+}
+@container shell (max-width: 1023.98px) {
+  .askp-title { font-size: var(--t-30); line-height: var(--t-30-lh); }
+}
+
+/* phone: search takes the whole screen, iOS style: the field at the top with Cancel beside it,
+   recent searches, then suggestions; the keyboard hints go */
+@container shell (width < 1024px) {
+  .ask-layer { align-items: stretch; padding: 0; }
+  .ask-pal {
+    width: 100%; height: 100%; max-height: none; border-radius: 0;
+    background: var(--ground); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  .ask-bar { padding: var(--s-1) var(--s-4) var(--s-2); }
+  .ask-scopes { margin: 0 calc(-1 * var(--s-4)); padding: 0 var(--s-4); scroll-padding-inline: var(--s-4); }
+  .ask-list { flex: 1; max-height: none; padding: var(--s-1) var(--s-2) calc(var(--safe-b) + var(--s-5)); }
+  .ask-go { display: none; }
+  .ask-m .sg-time { display: none; }
+  .ask-opt--said .ask-m .sg-time, .ask-opt--note .ask-m .sg-time, .ask-opt--moment .ask-m .sg-time { display: inline; }
+}
+@container shell (width < 420px) {
+  .ask-scopes { scroll-padding-inline: var(--s-4) var(--s-6); mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--s-6)), transparent); -webkit-mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--s-6)), transparent); }
+  /* the search sheet's scopes wrap to a second line rather than cut "Said in hearings" at the edge (critic, search@390) */
+  .ask-bar .ask-scopes { flex-wrap: wrap; row-gap: var(--s-1h); overflow: visible; mask-image: none; -webkit-mask-image: none; }
+  /* a line with a time keeps it: the time rides the title line and the excerpt takes the full width under it */
+  .ask-opt--said, .ask-opt--moment, .ask-opt--note {
+    display: grid; grid-template-columns: var(--pal-ic) minmax(0, 1fr) auto; column-gap: var(--s-3); row-gap: var(--s-0); align-items: center;
+  }
+  :is(.ask-opt--said, .ask-opt--moment, .ask-opt--note) .ask-ic { grid-row: 1 / span 2; }
+  :is(.ask-opt--said, .ask-opt--moment, .ask-opt--note) .ask-tx { display: contents; }
+  :is(.ask-opt--said, .ask-opt--moment, .ask-opt--note) .ask-t { grid-column: 2; grid-row: 1; min-width: 0; }
+  :is(.ask-opt--said, .ask-opt--moment, .ask-opt--note) .ask-snip { grid-column: 2 / 4; grid-row: 2; }
+  :is(.ask-opt--said, .ask-opt--moment, .ask-opt--note) .ask-m { grid-column: 3; grid-row: 1; }
+  /* a transcript line names its room in full: the name wraps, the time sits under it, then the words (OWN-O20) */
+  .ask-opt--said { grid-template-columns: var(--pal-ic) minmax(0, 1fr); align-items: start; }
+  .ask-opt--said .ask-ic { grid-row: 1 / span 3; }
+  .ask-opt--said .ask-t { grid-column: 2; grid-row: 1; white-space: normal; text-overflow: clip; text-wrap: pretty; }
+  .ask-opt--said .ask-m { grid-column: 2; grid-row: 2; justify-content: flex-start; margin-left: 0; }
+  .ask-opt--said .ask-snip { grid-column: 2; grid-row: 3; }
+}
+
+/* bill rows: the bill's own type plate instead of a document glyph */
+.ask-plate { font-size: var(--t-13); font-weight: var(--w-bold); letter-spacing: var(--track-meta); color: var(--ink); font-variant-numeric: tabular-nums; }
+.ask-opt--bill .ask-ic { background: var(--side); box-shadow: none; }
+.ask-ic--tile { --tile-w: 100%; --tile-h: 100%; overflow: visible; }
+
+/* a hearing row's icon is its room: the still's upper middle, without the portrait grade */
+.ask-room { object-position: 50% 30%; filter: none; }
+/* a tally (29-6) stays on one line */
+.ask-nw { white-space: nowrap; }
+
+/* ---------- #/search, w5d craft pass ---------- */
+/* desktop: the page fills the canvas like every other page (W35A) */
+.askp { max-width: none; }
+@container shell (width < 1024px) {
+  .ask-search { grid-template-columns: minmax(0, 1fr); }
+  .ask-search .ask-bar { min-width: 0; }
+}
+
+/* ---------- #/search, W32D: the neutral light and dark system ---------- */
+/* the field: one toolbar height (34px, a 44px target on the phone), the chip radius and the field edge */
+.ask-field--search { height: 34px; padding: 0 var(--s-2h); gap: var(--s-2); border-radius: var(--r-chip); box-shadow: var(--edge-input); }
+.ask-field--search:focus-within { box-shadow: var(--edge-input), inset 0 0 0 1.5px var(--focus); }
+.ask-field--search svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
+.ask-field--search input { font-size: var(--t-14); }
+/* the scopes: an underline tab bar on the rule, as Bills and Hearings; the current scope is ink at medium weight on a 2px ink bar */
+.ask-search .ask-bar .askp-tabs {
+  display: flex; flex-wrap: nowrap; gap: var(--s-4); margin: 0; padding: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule); mask-image: none; -webkit-mask-image: none;
+}
+.ask-search .ask-bar .askp-tabs::-webkit-scrollbar { display: none; }
+.askp-tab {
+  flex: none; display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--s-1); border-radius: 0;
+  box-shadow: inset 0 calc(-2 * var(--line)) 0 transparent; font-size: var(--t-13); font-weight: var(--w-regular); color: var(--ink2);
+  text-decoration: none; white-space: nowrap; transition: color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+.askp-tab:hover { color: var(--ink); }
+.askp-tab[aria-checked="true"] { color: var(--ink); font-weight: var(--w-medium); box-shadow: inset 0 calc(-2 * var(--line)) 0 var(--ink); }
+.askp-tab:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); }
+/* On the search page the group heading and ruled rows share the page edge. */
+.ask-search .ask-res .ask-grp:has(.ask-opt) { padding: 0; }
+.ask-search .ask-res .ask-grp + .ask-grp { margin-top: var(--s-4); }
+.ask-search .ask-res .ask-opt { margin-inline: 0; border-radius: 0; }
+.ask-search .ask-res .ask-opt + .ask-opt { box-shadow: inset 0 var(--line) 0 var(--rule); }
+/* F-124: on a bill found by the Arkansas Code section it cites, the section it matched, quiet, ahead of its title */
+.ask-code { color: var(--ink); font-weight: var(--w-medium); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ask-code-v { color: var(--ink3); font-weight: var(--w-regular); }
+@container shell (width < 1024px) {
+  .ask-field--search { height: var(--hit); }
+  .ask-field--search input { font-size: var(--t-17); }
+  .ask-search .ask-bar .askp-tabs { margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter); scroll-padding-inline: var(--gutter); }
+  .askp-tab { min-height: var(--hit); font-size: var(--t-14); }
+}
+
+@container shell (width < 420px) {
+  .ask-snip { text-wrap: balance; }
+  .ask-opt--bill:has(.ask-s)[data-key^="rel:"] {
+    display: grid;
+    grid-template-columns: var(--pal-ic) minmax(0, 1fr) auto;
+  }
+  .ask-opt--bill[data-key^="rel:"]:has(.ask-s) .ask-tx { display: contents; }
+  .ask-opt--bill[data-key^="rel:"]:has(.ask-s) .ask-m { grid-column: 3; grid-row: 1; }
+  .ask-opt--bill[data-key^="rel:"] .ask-s { grid-column: 1 / -1; grid-row: 2; }
+}
+
+@media (pointer: coarse) {
+  .askp-tab { min-width: var(--hit); min-height: var(--hit); justify-content: center; }
+}
+
+@media print {
+  @page editorial { size: letter portrait; margin: 0.5in 0.55in; }
+
+  html:root:has(.askp, .wt-channel) {
+    color-scheme: light;
+    print-color-adjust: exact;
+    --ground: var(--rp-paper);
+    --raised: var(--rp-paper);
+    --ink: var(--rp-ink);
+    --ink2: var(--rp-ink2);
+    --ink3: var(--rp-ink3);
+    --rule: var(--rp-rule);
+    background: var(--rp-paper) !important;
+  }
+  body:has(.askp, .wt-channel) {
+    page: editorial;
+    min-height: 0;
+    & .sg-shell { container-type: normal; }
+    & .sg-frame { min-height: 0; }
+    & :is(.sg-skip, .sg-dock, .dk, .dk-pad, [class^="sg-edge-"]) { display: none !important; }
+  }
+  :is(.askp, .wt-channel) {
+    display: block;
+    margin: 0;
+    padding: 0 !important;
+    & :where(*, *::before, *::after) {
+      background: none !important;
+      color: var(--rp-ink) !important;
+      box-shadow: none !important;
+      border-color: var(--rp-rule) !important;
+      outline: none !important;
+    }
+    & :is(h1, h2, h3, .ask-h) { break-after: avoid; }
+  }
+  .askp {
+    & :is(.ask-bar, .ask-field svg, kbd, .ask-go, .ask-ic, .ask-clear, .ask-opt--action, .ask-opt--more) { display: none !important; }
+    & :is(.ask-search, .ask-field, .ask-opt, .ask-tx, .ask-t, .ask-s, .ask-snip) {
+      display: block;
+      overflow: visible;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      -webkit-line-clamp: unset;
+    }
+    & .ask-field { height: auto; padding: 0; }
+    & .ask-field input { appearance: none; width: 100%; border: 0; font-size: var(--t-22); }
+    & .ask-field input:placeholder-shown { display: none; }
+    & .ask-opt { break-inside: avoid; padding: var(--s-2) 0; border-top: var(--line) solid var(--rp-rule); }
+    & mark { font-weight: var(--w-bold); }
+  }
+}

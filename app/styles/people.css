@@ -1,0 +1,793 @@
+/* People lane: the member page (#/legislator/:id) and the committee page (#/committee/:id).
+   Every value is a token. Shared sg- components are laid out here (size, place, margin) but never
+   restyled: colour, type and borders sit on people- classes only.
+   Colour owners: brass = the result, the pulse, the new row and the replay only (rule 65), teal = live, yea/nay = recorded votes only,
+   slate = counts and the team layer, spruce = moments.
+   Phone below 1024 (one column, pushed page with Back); desktop from 1024 (reading column, rail
+   folded under the head until 1280, then beside the column). */
+
+/* ---------- page ---------- */
+.people-page { display: flex; flex-direction: column; min-width: 0; }
+.people-sec { min-width: 0; }
+.people-sec[hidden] { display: none; }
+.people-vh {
+  position: absolute; width: var(--line); height: var(--line); margin: calc(-1 * var(--line)); padding: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.people-chev { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: var(--ink3); }
+.people-quiet { margin: 0; padding: var(--s-2) 0; font-size: var(--t-15); line-height: var(--lh-body); color: var(--ink3); }
+.people-kit { display: flex; flex-direction: column; gap: var(--s-4); }
+
+/* Back sits on the page's left edge: the quiet button's own padding is pulled into the gutter */
+
+/* B: the column's lists (roll calls, committees, bills, members) are the kit's raised list, which owns their row padding,
+   hairlines and hover. A row outside a list (the rail's roll calls, a Show all button) keeps a soft plate behind it, kept
+   inside the row's own stacking context; a list row keeps the plate only for the brass wash of a vote that just landed */
+.people-vote, .people-cm, .people-bill, .people-cnt-h, .people-rc, .people-more, .people-ag-bill {
+  position: relative; isolation: isolate;
+}
+.people-vote::before, .people-more::before {
+  content: ""; position: absolute; inset: var(--s-1) calc(-1 * var(--s-2)); z-index: -1;
+  border-radius: var(--r-row); background: var(--hover); opacity: 0; pointer-events: none;
+  transition: opacity var(--dur-1) var(--ease-out);
+}
+.people-vote--i::before { inset: 0; border-radius: 0; }
+.people-votes--rail .people-vote:hover::before, .people-more:hover::before { opacity: 1; }
+.people-cms-more, .people-bills--more { margin-top: var(--s-2); }
+.people-cms-more, .people-bills--more .people-more { box-shadow: none; }
+
+/* ---------- head: portrait, name, seat, follow ---------- */
+.people-head {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "face txt" "act act";
+  column-gap: var(--s-4); row-gap: var(--s-4); align-items: end;
+}
+.people-head--cm { grid-template-columns: minmax(0, 1fr); grid-template-areas: "txt" "act"; }
+.people-head--cm.has-hero { grid-template-areas: "txt" "act" "hero"; }
+/* B: the name on paper at every width; the room's latest frame sits under the head on the phone and beside it on desktop */
+.people-cm-hero { grid-area: hero; position: relative; margin: 0; }
+.people-cm-hero-ph {
+  position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden;
+  border-radius: var(--r-card); background: var(--field-photo); box-shadow: var(--edge-object);
+}
+.people-cm-hero .people-cm-cap { left: auto; right: var(--s-3); top: var(--s-3); bottom: auto; }
+.people-head-face { grid-area: face; align-self: start; display: flex; }
+.people-head-face { border-radius: var(--r-portrait); box-shadow: var(--edge-object); }
+/* rule 44: the seat on the board leads with the person (phone: under the name; desktop: beside it) */
+.people-head.has-seat { grid-template-areas: "face txt" "seat seat" "act act"; }
+.people-head-seat { grid-area: seat; display: grid; justify-items: start; gap: var(--s-1); min-width: 0; margin: 0; }
+.people-seat-arc { width: 100%; max-width: 200px; }
+.people-seat-cap { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-2); font-size: var(--t-13); font-weight: var(--w-semi); line-height: var(--lh-snug); color: var(--ink2); }
+.people-seat-cap > * { white-space: nowrap; }
+/* rule 58: the dot lives in the gap before the time; overflow clips it when the time starts a line */
+.people-seat-cap { overflow: hidden; }
+.people-seat-at { position: relative; }
+.people-seat-at::before { content: "\00b7"; position: absolute; right: 100%; width: var(--s-2); text-align: center; color: var(--ink3); }
+.people-head-txt { grid-area: txt; display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; align-self: center; }
+.people-name { overflow-wrap: break-word; }
+.people-seat {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); margin: 0;
+  font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2);
+}
+.people-ext {
+  display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--s-5);
+  font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); white-space: nowrap;
+  text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: var(--s-1);
+}
+.people-ext:hover { color: var(--ink); text-decoration-color: currentColor; }
+.people-ext .sg-i { width: var(--icon-xs); height: var(--icon-xs); }
+.people-head-act { grid-area: act; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); min-width: 0; }
+.people-follow-l { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink3); }
+.people-src-btn { margin-left: auto; white-space: nowrap; }
+/* rule 52: at 360 the Follow switch and Sources stay one row; the quiet button gives up its inline padding, not its word */
+@container shell (width < 400px) { .people-head-act { column-gap: var(--s-2); } .people-src-btn { padding-inline: var(--s-1); } }
+.people-lead { gap: var(--s-1) var(--s-4); }
+.people-lead-i { display: inline-flex; align-items: baseline; gap: var(--s-1h); }
+.people-lead-r { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink3); }
+.people-lead-i a { font-weight: var(--w-semi); color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: var(--s-1); }
+.people-lead-i a:hover { text-decoration-color: currentColor; }
+
+/* ---------- now: speaking, in session, next ---------- */
+.people-now {
+  display: grid; margin-top: var(--s-5); min-width: 0; overflow: hidden;
+  border-radius: var(--r-card); background: var(--raised); color: var(--ink);
+  box-shadow: var(--shadow-object), var(--ring);
+}
+.people-now.is-live { box-shadow: var(--shadow-object), inset 0 0 0 var(--line-mid) var(--teal); }
+/* B: on the member and committee pages a card is a raised surface with an edge, no lift */
+.people-page .people-now { box-shadow: var(--edge-object); }
+.people-page .people-now.is-live { box-shadow: var(--edge-object), inset 0 0 0 var(--line-mid) var(--teal); }
+.people-page .people-now--quiet { box-shadow: var(--ring); }
+.people-page .people-now--rail { box-shadow: none; }
+.people-now-ph { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: var(--field-photo); }
+/* hearing video carries a burned-in lower third: cut it the way the shared photo box does */
+.people-now-ph > img, .people-still > img, .people-cm-hero-ph > img {
+  position: absolute; left: 0; top: 0; width: 100%; height: calc(100% / (1 - var(--crop-senate)));
+  object-fit: cover; object-position: 53% 0%; filter: var(--photo-grade);
+}
+/* still captions are the kit chip (ui.stillCaption in .sg-photo-cap.sg-still-cap), placed by .sg-still-cap */
+.people-now-b { display: flex; flex-direction: column; gap: var(--s-1h); min-width: 0; padding: var(--s-4); }
+.people-now-air { display: flex; margin-bottom: var(--s-1); }
+.people-now-k { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); min-width: 0; font-size: var(--t-13); color: var(--ink3); }
+.people-now-since { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--t-13); color: var(--ink3); }
+.people-now-t {
+  margin: 0; font-size: var(--t-19); font-weight: var(--w-semi); line-height: var(--lh-snug);
+  letter-spacing: var(--track-tight); color: var(--ink);
+}
+.people-now-s { font-size: var(--t-13); color: var(--ink2); }
+.people-now-act { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-2); }
+.people-now--next {
+  grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--s-3);
+  padding: var(--s-3); color: var(--ink);
+}
+.people-now--next .people-now-b { padding: 0; gap: var(--s-0); }
+.people-now--next .people-now-k { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink3); }
+.people-now--next .people-now-t { font-size: var(--t-17); }
+.people-now--quiet { padding: var(--s-3) var(--s-4); box-shadow: var(--ring); background: transparent; }
+.people-now--quiet .people-quiet { padding: 0; }
+.people-now--rail { margin-top: 0; padding: 0; background: transparent; box-shadow: none; overflow: visible; }
+.people-now--rail.people-now--next { padding: var(--s-1) 0 0; }
+.people-now--rail.people-now--quiet { padding: var(--s-1) 0 0; }
+.people-now--rail.is-live { box-shadow: none; }
+.people-now--rail .people-now-b { padding: var(--s-1) 0 0; }
+.people-now--rail .people-now-t { font-size: var(--t-17); }
+/* rule 67 (round 6): the met-today rail card has no panel title over it ("Met today until 8:37 AM" is the line), so it sits at the top */
+.people-rail-met .people-now--rail.people-now--next, .people-rail-met .people-now--rail .people-now-b { padding-top: 0; }
+.people-rail-none .people-quiet { padding: 0; }
+
+/* ---------- moments strip ---------- */
+/* the machine transcript label under the Moments head (rule 24) */
+.people-mos-k { margin: 0 0 var(--s-2); font-size: var(--t-12, var(--t-13)); font-weight: var(--w-medium); line-height: var(--lh-snug); color: var(--ink3); }
+.people-mos {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 82%; gap: var(--s-3);
+  margin: 0 calc(-1 * var(--gutter)); padding: var(--s-1) var(--gutter) var(--s-3);
+  overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding: 0 var(--gutter);
+  scrollbar-width: none;
+}
+.people-mos::-webkit-scrollbar { display: none; }
+.people-mos.is-one { grid-auto-columns: 100%; }
+.people-mos-i { display: flex; min-width: 0; scroll-snap-align: start; }
+.people-mo {
+  display: flex; flex-direction: column; width: 100%; min-width: 0; overflow: hidden;
+  border-radius: var(--r-card); background: var(--raised); color: var(--ink);
+  box-shadow: var(--shadow-object), var(--ring);
+  transition: box-shadow var(--dur-1) var(--ease-out);
+}
+.people-mo:hover { box-shadow: var(--shadow-lift), var(--ring-hover); }
+/* rule 65 (round 6): a moment that just arrived rings in the calm dot tone; brass is only the result's */
+.people-mo.is-landed { box-shadow: var(--shadow-object), inset 0 0 0 var(--line-strong) var(--calm-dot); }
+.people-mo-ph { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; background: var(--field-spruce); }
+.people-mo-ph > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: var(--photo-grade); }
+.people-mo-ph > img[data-people-poster] { opacity: 0; }
+.people-mo-face { display: none; }
+/* a title-card poster (black slide with the bill number) gives way to the speaker's portrait on spruce */
+.people-mo.is-slide .people-mo-ph > img { display: none; }
+.people-mo-bill { display: none; }
+.people-mo.is-slide .people-mo-bill {
+  position: absolute; left: var(--s-4); top: var(--s-3); display: block;
+  font-size: var(--t-30); font-weight: var(--display-weight); font-family: var(--display-font); font-stretch: var(--display-stretch);
+  letter-spacing: var(--display-track); line-height: var(--lh-tight); color: var(--on-field);
+}
+.people-mo.is-slide .people-mo-face {
+  position: absolute; left: var(--s-4); bottom: var(--s-3); display: block; line-height: 0;
+  border-radius: var(--r-portrait); box-shadow: var(--shadow-field-card);
+}
+/* round 6 (OWN-O5): no frame of the speaker inside the moment: the portrait, larger and centred, on a dimmed, blurred
+   crop of the room, so the slide reads as designed and no face in the room reads beside the name */
+.people-mo.is-room .people-mo-ph > img.people-mo-room { display: block; filter: var(--blur-soft) var(--photo-grade); transform: scale(1.12); opacity: .7; }
+.people-mo.is-room .people-mo-ph::after { content: ""; position: absolute; inset: 0; background: var(--veil); }
+.people-mo.is-room .people-mo-face { left: 50%; top: 50%; bottom: auto; z-index: 1; transform: translate(-50%, -50%); }
+.people-mo.is-room .people-mo-bill { display: none; }
+.people-mo.is-room .people-mo-dur { z-index: 1; }
+.people-mo-dur {
+  position: absolute; right: var(--s-2); bottom: var(--s-2); display: inline-flex; align-items: center; gap: var(--s-1);
+  height: var(--s-5); padding: 0 var(--s-2); border-radius: var(--r-small);
+  background: var(--veil); color: var(--on-field);
+  font-family: var(--mono); font-size: var(--t-13); letter-spacing: 0;
+}
+.people-mo-dur .sg-i { width: var(--icon-xs); height: var(--icon-xs); }
+.people-mo-b { display: flex; flex-direction: column; gap: var(--s-2); flex: 1; min-width: 0; padding: var(--s-3) var(--s-4) var(--s-4); }
+.people-mo-k { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: var(--s-2); row-gap: var(--s-1); min-width: 0; }
+/* rule 49: the end mark rides with the time ("8:37 AM · Uncorrected transcript"), never alone on a line; on a narrow
+   card the time and its mark wrap together under the room, and the room's name keeps its words whole */
+.people-mo-tm { display: inline-flex; align-items: baseline; gap: var(--s-1); flex: none; white-space: nowrap; }
+.people-mo-by { font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink); }
+.people-mo-q {
+  margin: 0; font-size: var(--t-17); line-height: var(--lh-quote); color: var(--ink);
+  max-width: var(--ch-quote); text-wrap: pretty;
+}
+.people-mo-q::before { content: "\201C"; }
+.people-mo-q::after { content: "\201D"; }
+
+/* ---------- roll calls ---------- */
+.people-votes--rail { display: flex; flex-direction: column; }
+.people-vote { display: grid; grid-template-columns: var(--tile-w) minmax(0, 1fr) auto; column-gap: var(--s-3); align-items: center; color: var(--ink); }
+.people-votes--rail .people-vote { padding: var(--s-3) 0; box-shadow: var(--hair-b); }
+.people-vote.is-landed::before { opacity: 1; background: var(--brass-wash); } /* brass: result */
+.people-vote-txt { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; }
+.people-vote-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-2); min-width: 0; }
+.people-vote-h { font-size: var(--t-17); font-weight: var(--w-semi); line-height: var(--lh-snug); color: var(--ink); }
+.people-vote-sub {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  font-size: var(--t-14); font-weight: var(--w-regular); line-height: var(--lh-snug); color: var(--ink2);
+}
+.people-vote-dek { font-size: var(--t-13); color: var(--ink2); }
+.people-vote-pos {
+  display: flex; flex-direction: column; align-items: flex-end; gap: var(--s-0); min-width: var(--s-7);
+  font-size: var(--t-22); font-weight: var(--display-weight); font-family: var(--display-font); font-stretch: var(--display-stretch); line-height: var(--lh-tight);
+}
+.people-vote-pl { font-size: var(--t-13); font-weight: var(--w-semi); font-family: var(--font); font-stretch: normal; color: var(--ink3); }
+.people-vote-pos.is-yes { color: var(--yea-ink); }
+.people-vote-pos.is-no { color: var(--nay-ink); }
+.people-vote-pos.is-other { color: var(--ink2); }
+.people-vote-pos { font-size: var(--t-17); white-space: nowrap; }
+
+/* ---------- on your counts: the team layer (slate, Demo) ---------- */
+.people-team {
+  margin-top: var(--s-6); padding: var(--s-4); border-radius: var(--r-hero);
+  background: var(--raised); box-shadow: var(--edge-object);
+}
+.people-team-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin-bottom: var(--s-2); }
+.people-team-h .sg-sec { margin: 0; }
+.people-team-firm { margin-left: auto; font-size: var(--t-13); color: var(--ink3); }
+.people-cnt { position: relative; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) 0; box-shadow: var(--hair-b); }
+/* no panel inside the card: a landed row says it with the brass ring on its vote only (rule 29, "changed for you") */
+.people-cnt > * { position: relative; }
+.people-cnt-h { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: var(--s-5); color: var(--ink); }
+.people-cnt-name { font-size: var(--t-15); font-weight: var(--w-semi); }
+.people-cnt-row { display: flex; align-items: center; gap: var(--s-3); min-width: 0; }
+.people-cnt-state {
+  display: inline-flex; flex-direction: column; justify-content: center; flex: none; min-width: calc(var(--s-8) + var(--s-3));
+  padding: var(--s-1h) var(--s-3); border-radius: var(--r-row); background: var(--pressed);
+  font-size: var(--t-22); font-weight: var(--display-weight); font-family: var(--display-font); font-stretch: var(--display-stretch); line-height: var(--lh-tight); color: var(--ink);
+}
+.people-cnt-sl { margin-bottom: var(--s-0); font-size: var(--t-13); font-weight: var(--w-semi); font-family: var(--font); font-stretch: normal; color: var(--ink3); }
+.people-cnt-state.is-exp { box-shadow: inset 0 0 0 var(--line) var(--slate); }
+.people-cnt-state.is-voted.is-yes { color: var(--yea-ink); }
+.people-cnt-state.is-voted.is-no { color: var(--nay-ink); }
+.people-cnt.is-landed .people-cnt-state.is-voted, .people-cnt.is-moved .people-cnt-state.is-voted { box-shadow: inset 0 0 0 var(--line-mid) var(--calm-dot); }
+.people-cnt-why { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); flex: 1; min-width: 0; }
+.people-cnt-basis { margin: 0; font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2); }
+.people-cnt-src { flex: none; }
+.people-cnt-state.is-one { flex-direction: row; align-items: center; font-size: var(--t-17); white-space: nowrap; }
+.people-cnt-why.is-after { flex-direction: row; align-items: center; justify-content: flex-start; gap: var(--s-1); }
+.people-cnt-why.is-after .people-cnt-src { margin-left: 0; }
+.people-cnt-dot { color: var(--ink3); }
+/* rule 58: the result keeps its line ("Passed Senate 27-6" never breaks before "27-6" at 360) */
+.people-cnt-why.is-after > .people-cnt-basis { white-space: nowrap; }
+.people-cnt-when { margin: 0; font-size: var(--t-13); color: var(--ink2); }
+.people-cnt-moved { display: flex; align-items: center; gap: var(--s-2); margin: 0; font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink); }
+.people-cnt-moved::before { content: ""; width: var(--s-2); height: var(--s-2); border-radius: var(--r-tick); background: var(--calm-dot); flex: none; }
+.people-cnt-held { margin: 0; font-size: var(--t-14); color: var(--ink2); }
+.people-cnt-tot { margin: 0; font-size: var(--t-13); color: var(--ink3); font-variant-numeric: tabular-nums; }
+/* a count card's trail of the team's marks on this member: one line each, newest first, a hairline above the list */
+.people-mks { margin-top: var(--s-1); padding-top: var(--s-2); box-shadow: var(--hair-t); }
+.people-mks .people-team-t { margin-bottom: var(--s-1); }
+.people-mk-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); }
+.people-mk { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-2); font-size: var(--t-13); color: var(--ink2); }
+.people-mk-pos { flex: none; font-weight: var(--w-semi); color: var(--ink); }
+.people-mk-pos[data-pos="none"] { color: var(--ink3); }
+.people-mk-at { margin-left: var(--s-2); color: var(--ink3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.people-mk--more { color: var(--ink3); }
+.people-team-sub { margin-top: var(--s-4); }
+.people-team-t { margin: 0 0 var(--s-2); font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink3); }
+.people-ini {
+  display: inline-grid; place-items: center; flex: none; width: var(--initials-md); height: var(--initials-md);
+  border-radius: var(--r-small); background: var(--slate); color: var(--on-field);
+  font-size: var(--t-13); font-weight: var(--w-bold); letter-spacing: var(--track-meta);
+}
+.people-ini--lg { width: var(--initials-lg); height: var(--initials-lg); font-size: var(--t-15); }
+.people-as { display: flex; align-items: center; gap: var(--s-3); min-width: 0; }
+.people-as-t { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.people-as-n { font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink); text-wrap: balance; }
+/* rule 67 (round 6): the viewer is marked by the You chip used on Team, never "(you)" */
+.people-as-n .people-you { display: inline-block; margin-left: var(--s-2); padding: var(--s-0) var(--s-1h); border-radius: calc(var(--r-chip) - 3px); background: var(--hover); font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); white-space: nowrap; vertical-align: 1px; }
+.people-as-s { font-size: var(--t-13); color: var(--ink2); }
+.people-notes { display: flex; flex-direction: column; gap: var(--s-3); margin: 0 0 var(--s-3); padding: 0; list-style: none; }
+.people-note { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--s-3); align-items: start; }
+.people-note-b { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; }
+.people-note-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin: 0; font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); }
+.people-note-on { font-weight: var(--w-regular); color: var(--ink3); }
+.people-note-t { margin: 0; font-size: var(--t-15); line-height: var(--lh-body); color: var(--ink); overflow-wrap: anywhere; }
+.people-note-x {
+  align-self: start; min-height: var(--s-5); padding: 0; font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink3);
+  text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: var(--s-1);
+}
+.people-note-x:hover { color: var(--ink); }
+.people-note-new { display: grid; gap: var(--s-2); }
+.people-note-in {
+  width: 100%; min-height: calc(var(--hit) + var(--s-5)); padding: var(--s-2h) var(--s-3); resize: vertical;
+  border-radius: var(--r-row); background: var(--ground); color: var(--ink); box-shadow: var(--ring-strong);
+  font: inherit; font-size: var(--t-15); line-height: var(--lh-body);
+}
+.people-note-in::placeholder { color: var(--ink3); }
+.people-note-in:focus { outline: var(--line-strong) solid var(--focus); outline-offset: var(--s-0); }
+.people-note-new .sg-btn { justify-self: end; }
+.people-menu { min-width: 0; }
+
+/* ---------- committees a member sits on ---------- */
+.people-cm { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: var(--s-3); align-items: center; min-height: var(--hit); color: var(--ink); }
+.people-cm-t { display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; }
+.people-cm-n { font-size: var(--t-15); font-weight: var(--w-medium); line-height: var(--lh-snug); }
+.people-cm-w { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--t-13); color: var(--ink2); }
+.people-cm-k { color: var(--ink3); }
+.people-cm-role { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); }
+.people-cm-role.is-lead {
+  padding: var(--s-0) var(--s-2); border-radius: var(--r-small); background: var(--pressed); color: var(--ink);
+}
+
+/* ---------- bills ---------- */
+.people-bills--more { display: flex; flex-direction: column; }
+.people-bills-k { margin: 0 0 var(--s-2); font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink3); }
+/* rule 43: the first column holds the bill's lamp tile (SG.ui.billTile) at the kit's tile size; its number leads the text */
+.people-bill {
+  display: grid; grid-template-columns: var(--tile-w) minmax(0, 1fr) auto auto; column-gap: var(--s-3); align-items: center; color: var(--ink);
+}
+.people-bill--cm { grid-template-columns: calc(var(--s-8) + var(--s-2)) minmax(0, 1fr) auto; align-items: start; }
+.people-bill--cm .people-chev { align-self: center; }
+.people-bill-id { font-size: var(--t-15); font-weight: var(--w-bold); font-variant-numeric: tabular-nums; color: var(--ink); }
+.people-bill-t { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; }
+.people-bill-n { font-size: var(--t-15); line-height: var(--lh-snug); color: var(--ink); }
+.people-bill-s { font-size: var(--t-13); color: var(--ink2); }
+.people-bill-r { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); }
+.people-bill-o, .people-ag-out { display: inline-flex; align-items: flex-start; gap: var(--s-1h); font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); }
+.people-bill-o .sg-i, .people-ag-out .sg-i { width: var(--icon-sm); height: var(--icon-sm); }
+.people-more {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); width: 100%; min-height: var(--hit);
+  padding: var(--s-3) 0; text-align: left; box-shadow: var(--hair-b);
+  font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink);
+}
+.people-more--roster { justify-content: center; margin-top: var(--s-2); border-radius: var(--r-row); box-shadow: var(--ring-strong); }
+.people-more--roster::before { inset: 0; }
+.people-more--mos { box-shadow: none; padding-top: 0; }
+
+/* sponsored in an earlier session: the sheet body */
+.people-ses { display: flex; flex-direction: column; gap: var(--s-3); padding: 0 var(--s-4) var(--s-3); }
+.people-ses-sum { margin: 0; font-size: var(--t-15); color: var(--ink2); }
+.people-ses-l { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.people-ses-i { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3) 0; box-shadow: var(--hair-t); }
+.people-ses-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-3); }
+.people-ses-r, .people-ses-d { font-size: var(--t-13); color: var(--ink2); }
+.people-ses-t { margin: 0; font-size: var(--t-14); line-height: var(--lh-body); color: var(--ink); }
+
+/* ---------- committee: roster ---------- */
+.people-roster { display: flex; flex-direction: column; gap: var(--s-2); }
+.people-rc { display: flex; align-items: center; gap: var(--s-3); min-width: 0; color: var(--ink); }
+.people-rc-t { display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; }
+.people-rc-k { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink3); }
+.people-rc-n { font-size: var(--t-15); font-weight: var(--w-medium); line-height: var(--lh-snug); color: var(--ink); }
+.people-rc-d { font-size: var(--t-13); color: var(--ink2); }
+
+/* ---------- committee: meetings by day ---------- */
+.people-meets { display: flex; flex-direction: column; gap: var(--s-5); }
+.people-day { display: flex; flex-direction: column; gap: var(--s-3); }
+.people-day-h { margin: 0; font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink3); }
+.people-meet {
+  display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; padding: var(--s-4);
+  border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object);
+}
+.people-meet.is-live { box-shadow: var(--edge-object), inset 0 0 0 var(--line-mid) var(--teal); }
+.people-meet-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-3); min-width: 0; }
+.people-meet-where { font-size: var(--t-13); color: var(--ink3); text-align: right; }
+.people-meet-h { margin: 0; font-size: var(--t-19); font-weight: var(--w-bold); line-height: var(--lh-head); letter-spacing: var(--track-tight); color: var(--ink); }
+.people-meet-when { margin: 0; font-size: var(--t-14); color: var(--ink2); font-variant-numeric: tabular-nums; }
+.people-ag { display: flex; flex-direction: column; margin: var(--s-1) 0 0; padding: 0; list-style: none; }
+.people-ag-i {
+  display: grid; grid-template-columns: var(--s-5) minmax(0, 1fr); column-gap: var(--s-2); padding: var(--s-2) 0;
+  box-shadow: var(--hair-t);
+}
+.people-ag-i.is-bill { display: flex; flex-direction: column; gap: var(--s-1h); }
+.people-ag-bill { display: grid; grid-template-columns: calc(var(--s-8) + var(--s-2)) minmax(0, 1fr); column-gap: var(--s-3); color: var(--ink); }
+.people-ag-bill:hover .people-ag-n { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: var(--s-1); }
+.people-ag-out { padding-left: calc(var(--s-8) + var(--s-2) + var(--s-3)); }
+.people-ag-l { font-size: var(--t-13); font-weight: var(--w-bold); color: var(--ink3); font-variant-numeric: tabular-nums; }
+.people-ag-t { display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; }
+.people-ag-n { font-size: var(--t-15); line-height: var(--lh-snug); color: var(--ink); }
+.people-ag-s { font-size: var(--t-13); color: var(--ink3); }
+.people-ag-sub { margin: var(--s-1) 0 0; padding-left: var(--s-4); font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2); }
+.people-ag-sub li + li { margin-top: var(--s-1); }
+.people-stills { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); margin: 0 0 var(--s-2); }
+.people-still {
+  position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden;
+  border-radius: var(--r-row); background: var(--field-photo); box-shadow: var(--shadow-object);
+}
+.people-still-t {
+  position: absolute; left: var(--s-1h); bottom: var(--s-1h); padding: 0 var(--s-1);
+  border-radius: var(--r-small); background: var(--veil); color: var(--on-field);
+  font-family: var(--mono); font-size: var(--t-13); letter-spacing: 0; white-space: nowrap;
+}
+.people-meet-foot {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4);
+  margin-top: var(--s-1); padding-top: var(--s-3); box-shadow: var(--hair-t);
+}
+.people-meet-link { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--s-5); font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); }
+.people-meet-mo { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--t-13); color: var(--ink2); }
+.people-meet-mo::before { content: ""; width: var(--s-2h); height: var(--s-2h); border-radius: var(--r-tick); background: var(--spruce); flex: none; }
+
+/* ---------- phone widths only ---------- */
+@container shell (width < 1024px) {
+  .people-now.has-ph { grid-template-columns: minmax(0, 1fr); }
+  .people-team-firm { flex-basis: 100%; margin-left: 0; }
+}
+/* The component sheet has no app shell. Its side-by-side panes can also be narrow on a wide screen. */
+.people-kit:has(.people-bill-r) { container: people-kit / inline-size; }
+@container people-kit (max-width: 440px) {
+  .people-bills.sg-list { container: shell / inline-size; }
+}
+@media (max-width: 719px) {
+  .people-kit .people-bills.sg-list { container: shell / inline-size; }
+}
+@container shell (max-width: 719px) {
+  .people-bill:not(.people-bill--cm) {
+    grid-template-columns: var(--tile-w) minmax(0, 1fr) auto;
+    grid-template-areas: "tile copy copy" "tile role next";
+    row-gap: var(--s-1);
+  }
+  .people-bill:not(.people-bill--cm) > :first-child { grid-area: tile; }
+  .people-bill:not(.people-bill--cm) > .people-bill-t { grid-area: copy; align-self: end; }
+  .people-bill-r { grid-area: role; align-self: start; }
+  .people-bill-r + .people-chev { grid-area: next; }
+}
+/* at the narrowest phones Sources keeps its name; the follow row wraps before it clips */
+@container shell (width < 420px) {
+  .people-cnt-row { align-items: flex-start; }
+  .people-cnt-why { flex-direction: column; align-items: flex-start; gap: var(--s-1); }
+  .people-cnt-src { margin-left: calc(-1 * var(--s-2)); }
+  .people-bill--cm .people-chev { grid-column: 3; grid-row: 1 / span 2; }
+}
+
+/* ---------- folded rail, 1024 to 1279: the live meeting card already sits under the head ---------- */
+@container shell (width < 1280px) {
+  .people-rail-live { display: none; }
+  [data-rail-fold]:has(> .sg-rail > .people-rail-live:only-child) { display: none; }
+}
+
+/* ---------- desktop, 1024 up ---------- */
+@container shell (width >= 1024px) {
+  .people-only-phone { display: none; }
+  .people-head { grid-template-areas: "face txt" "face act"; column-gap: var(--s-5); row-gap: var(--s-3); }
+  .people-head.has-seat { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "face txt seat" "face act act"; }
+  .people-head.has-seat .people-head-seat { align-self: end; justify-items: end; }
+  .people-head--cm { grid-template-areas: "txt" "act"; }
+  .people-head--cm.has-hero { grid-template-columns: minmax(0, 1fr) minmax(0, 15rem); grid-template-areas: "txt hero" "act hero"; align-items: start; }
+  .people-head--cm.has-hero .people-cm-hero { align-self: start; }
+  .people-head-act { align-self: start; }
+  .people-src-btn { margin-left: 0; }
+  .people-now.has-ph { grid-template-columns: minmax(0, var(--rail-w)) minmax(0, 1fr); }
+  .people-now-b { padding: var(--s-4) var(--s-5); justify-content: center; }
+  .people-now-t { font-size: var(--t-22); }
+  .people-mos { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; padding: var(--s-1) 0 var(--s-2); overflow: visible; }
+  .people-mos.is-one { grid-template-columns: minmax(0, 1fr); }
+  .people-mos.is-one .people-mo { flex-direction: row; }
+  .people-mos.is-one .people-mo-ph { flex: none; width: 40%; aspect-ratio: 16 / 9; min-height: 0; }
+  .people-meet { padding: var(--s-4) var(--s-5) var(--s-4); }
+}
+
+/* ---------- round 1: the member page opens on their latest moment: the moment's own poster, fading into the field,
+   and the quote under it on the dark field (never over the frame, which can carry the chamber's own captions) ---------- */
+.people-hero { position: relative; display: grid; overflow: hidden; margin-top: var(--s-4); margin-bottom: var(--s-5); border-radius: var(--r-hero); box-shadow: var(--shadow-object), var(--edge-object); }
+/* the frame at its own scale: the box is the frame minus the broadcast lower third (the Senate feed's bottom 21 percent),
+   so the image fills the width with no zoom and the banner falls below the box. The quote sits under it on spruce, the moments' hue */
+.people-hero-ph { --crop: var(--crop-senate); position: relative; display: block; overflow: hidden; aspect-ratio: 9 / 4; background: var(--raised2); }
+.people-hero-ph img { position: absolute; left: 0; top: 0; display: block; width: 100%; height: calc(100% / (1 - var(--crop))); object-fit: cover; object-position: 50% 0; }
+.people-hero-on { position: relative; z-index: 1; display: grid; gap: var(--s-3); padding: var(--s-4) var(--s-4) var(--s-5); color: var(--on-field); }
+.people-hero-k { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); margin: 0; font-size: var(--t-13); color: var(--on-field-2); }
+@container shell (width >= 600px) { .people-hero-on { padding: var(--s-5) var(--s-5) var(--s-5); } }
+/* Instrument Sans draws a narrow space at semibold and display stretch (kit-ui word-spacing request) */
+.people-kicker, .people-name, .people-follow-l, .people-lead-r, .people-lead-i a, .people-now-t, .people-now-k, .people-mo-bill, .people-mo-by, .people-vote-h, .people-vote-pos, .people-vote-pl, .people-cnt-name, .people-cnt-state, .people-cnt-moved, .people-team-t, .people-as-n, .people-note-meta, .people-cm-n, .people-cm-role, .people-bill-id, .people-bill-r, .people-bill-o, .people-ag-out, .people-rc-k, .people-hero-k { word-spacing: normal; }
+
+/* OWN-O23: the committee rail's "Its bills now": each bill and where it is, one row each */
+.people-rbills { display: grid; gap: 0; }
+.people-rbill { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; column-gap: var(--s-3); padding: var(--s-2) 0; color: var(--ink); text-decoration: none; }
+.people-rbill + .people-rbill { border-top: 1px solid var(--rule); }
+.people-rbill-id { font-weight: var(--w-semi); font-size: var(--t-14); }
+.people-rbill-s { font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2); text-wrap: balance; }
+.people-rbill > svg { align-self: center; }
+.people-cliplink { margin: var(--s-3) 0 0; }
+
+/* the committee's glance on a phone (committee.js): next or now, then the last time it met, right under the name */
+.people-glance { display: grid; gap: var(--s-3); margin-top: var(--s-5); }
+.people-glance .people-now { margin-top: 0; }
+
+/* ---------- legislator page, redesign B (2026-11-16) ---------- */
+.people-page--member .people-sec--jump { position: sticky; top: 0; z-index: var(--z-raise); margin-top: var(--s-5); }
+.leg-who { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s-4); align-items: center; }
+.leg-face .leg-face-p, .leg-face img { width: var(--portrait-lg); height: var(--portrait-lg); border-radius: var(--r-portrait); object-fit: cover; }
+.leg-kick { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1h) var(--s-2); font-size: var(--t-13); color: var(--ink3); }
+.leg-kick-n { color: var(--ink); font-weight: var(--w-semi); }
+.leg-dot::before { content: "·"; margin-right: var(--s-2); color: var(--ink3); }
+.leg-title { margin: var(--s-1h) 0 0; font-family: var(--display-font); font-weight: var(--display-weight); font-size: var(--t-40); line-height: var(--lh-head); letter-spacing: var(--display-track); }
+/* W32C: the byline (their gavels) and then one action row under it, both on the title's edge */
+.leg-byline { margin-top: var(--s-4); display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-3); }
+.leg-chairs { margin: 0; font-size: var(--t-14); color: var(--ink2); }
+.leg-chairs a { text-decoration: none; color: inherit; }
+.leg-chairs b { color: var(--ink); font-weight: var(--w-medium); }
+.leg-chairs a:hover b { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+.leg-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+/* ArkLeg, Sources and Print travel as one group: beside Follow on a desk, sharing their own row on a phone */
+.leg-acts-b { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.leg-follow-l { font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink3); }
+/* the bar's gap above sits on its sticky section, so a stuck bar meets the top bar with no strip of page showing through */
+/* W32C: the section strip is an underline tab bar on the rule; the current tab is ink at medium weight on a 2px ink bar */
+.leg-jump { margin: 0; padding: 0; background: var(--ground-88); backdrop-filter: var(--blur-soft); -webkit-backdrop-filter: var(--blur-soft); box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule); display: flex; gap: var(--s-4); overflow-x: auto; scrollbar-width: none; }
+.leg-jump::-webkit-scrollbar { display: none; }
+.leg-jump-i {
+  flex: none; border: 0; background: none; padding: 0 var(--s-1); border-radius: 0; box-shadow: inset 0 calc(-2 * var(--line)) 0 transparent;
+  font-size: var(--t-13); font-weight: var(--w-regular); color: var(--ink2); white-space: nowrap; cursor: pointer;
+  transition: color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+.leg-jump-i:hover { color: var(--ink); }
+.leg-jump-i[aria-current] { color: var(--ink); font-weight: var(--w-medium); box-shadow: inset 0 calc(-2 * var(--line)) 0 var(--ink); }
+.leg-jump-i:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); }
+.leg-jump-n { color: var(--ink3); font-weight: var(--w-regular); margin-left: var(--s-1); }
+.people-page--member .people-sec--said, .people-page--member .people-sec--votes, .people-page--member .people-sec--counts, .people-page--member .people-sec--committees { margin-top: var(--s-7); scroll-margin-top: var(--s-8); }
+.leg-sec-h { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--s-1h) var(--s-2h); margin: 0 0 var(--s-4); }
+.leg-h2 { margin: 0; font-size: var(--t-22); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-snug); }
+.leg-aside { margin-left: auto; font-size: var(--t-13); color: var(--ink3); text-decoration: none; }
+a.leg-aside { color: var(--ink2); }
+a.leg-aside:hover { color: var(--ink); }
+.leg-tag-q { display: inline-flex; align-items: center; height: var(--chip-h-sm); padding: 0 var(--s-1h); border-radius: var(--r-small); background: var(--calm-badge); color: var(--calm-badge-ink); font-size: var(--t-12); font-weight: var(--w-medium); white-space: nowrap; }
+.leg-rows { border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); overflow: hidden; }
+.leg-row + .leg-row { box-shadow: inset 0 var(--line) 0 var(--rule); }
+.leg-row-b { width: 100%; display: grid; align-items: baseline; gap: var(--s-3); padding: var(--s-3) var(--s-4); border: 0; background: none; text-align: left; color: inherit; text-decoration: none; font: inherit; }
+.leg-row-b:hover { background: var(--hover); }
+.leg-row-b--said { grid-template-columns: 4.2em 13em 3.6em minmax(0, 1fr) var(--icon-sm); }
+.leg-row-b--com { grid-template-columns: 5.6em minmax(0, 1fr) auto; align-items: center; }
+.leg-n { font-size: var(--t-13); color: var(--ink3); font-weight: var(--w-medium); white-space: nowrap; }
+.leg-cite { font-size: var(--t-13); color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.leg-what { font-size: var(--t-15); color: var(--ink); min-width: 0; }
+.leg-row-b--com .leg-what { text-wrap: balance; }
+.leg-what small { white-space: nowrap; display: inline; margin-left: var(--s-1h); font-size: var(--t-13); color: var(--ink3); }
+.leg-end { font-size: var(--t-13); color: var(--ink3); white-space: nowrap; text-align: right; min-width: 9.5em; }
+.leg-live { display: inline-flex; align-items: center; gap: var(--s-1); color: var(--ink); }
+/* W32C: a row's verb or seat (Said, Chair, Member) is plain words, never a boxed chip; a gavel reads in ink */
+.leg-verb { justify-self: start; font-size: var(--t-13); font-weight: var(--w-regular); color: var(--ink3); white-space: nowrap; }
+.leg-verb--lead { color: var(--ink); font-weight: var(--w-medium); }
+.leg-chev { align-self: center; color: var(--ink3); width: var(--icon-sm); height: var(--icon-sm); }
+.leg-row[data-open] .leg-chev { transform: rotate(180deg); }
+.leg-diff { padding: 0 var(--s-4) var(--s-4); }
+.leg-quote { margin: 0; padding: var(--s-3) var(--s-4); border-radius: var(--r-row); background: var(--raised2); box-shadow: inset 0 0 0 var(--line) var(--rule); font-size: var(--t-15); line-height: 1.6; color: var(--ink); }
+.leg-quote time { display: inline-block; min-width: 3.4em; font-size: var(--t-12); color: var(--ink3); font-weight: var(--w-medium); }
+.leg-law-cite { display: flex; justify-content: space-between; align-items: center; gap: var(--s-3); margin-top: var(--s-2); font-size: var(--t-12); color: var(--ink3); }
+.leg-law-cite a { display: inline-flex; align-items: center; gap: var(--s-1); text-decoration: none; color: var(--ink2); white-space: nowrap; }
+.leg-law-cite a:hover { color: var(--ink); }
+.leg-law-cite a svg { width: var(--icon-sm); height: var(--icon-sm); }
+.leg-more { display: flex; justify-content: center; padding: var(--s-2h); box-shadow: inset 0 var(--line) 0 var(--rule); }
+.leg-more-b { border: 0; background: none; font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink2); padding: var(--s-1) var(--s-2h); border-radius: var(--r-chip); }
+.leg-more-b:hover { background: var(--hover); color: var(--ink); }
+.leg-more--all { box-shadow: none; margin-top: var(--s-3); }
+.leg-cut, .leg-cut-all { display: none; }
+.leg-grp + .leg-grp { margin-top: var(--s-5); }
+.leg-grp-h { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); padding-bottom: var(--s-2); }
+.leg-grp-h h3 { margin: 0; font-size: var(--t-15); font-weight: var(--w-semi); }
+.leg-grp-h span { font-size: var(--t-12); color: var(--ink3); white-space: nowrap; }
+/* rail */
+/* W32C: rail cards are raised hairline cards in both themes, as the bill page's rail */
+.leg-card { background: var(--raised); border-radius: var(--r-card); box-shadow: var(--edge-object); padding: var(--s-4); }
+.leg-card + .leg-card { margin-top: var(--s-4); }
+.leg-card-h { margin: 0 0 var(--s-4); font-size: var(--t-17); font-weight: var(--w-semi); letter-spacing: var(--track-tight); }
+.leg-now { display: grid; gap: var(--s-1); padding-bottom: var(--s-4); margin-bottom: var(--s-4); box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule); }
+.leg-now-l { font-size: var(--t-12); color: var(--ink3); font-weight: var(--w-medium); }
+.leg-now-t { text-wrap: balance; font-size: var(--t-19); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-snug); }
+.leg-now-s { font-size: var(--t-13); color: var(--ink2); }
+.leg-now-a { margin-top: var(--s-2); display: flex; gap: var(--s-2); }
+.leg-path { list-style: none; margin: 0; padding: 0; display: grid; }
+.leg-path li { position: relative; display: grid; grid-template-columns: var(--s-5) minmax(0, 1fr); align-items: center; column-gap: var(--s-1); min-height: var(--s-6); padding: var(--s-1) 0; font-size: var(--t-14); color: var(--ink2); }
+.leg-path li::before { content: ""; position: absolute; left: calc(var(--s-2) + 3px); top: 0; bottom: 0; width: var(--line-mid); background: var(--rule-strong); }
+.leg-path li:first-child::before { top: 50%; }
+.leg-path li:last-child::before { bottom: 50%; }
+.leg-path li:only-child::before { display: none; }
+.leg-pip { position: relative; width: var(--dot-sm); height: var(--dot-sm); margin-left: var(--s-2); border-radius: var(--r-tick); background: var(--raised); box-shadow: 0 0 0 var(--line-mid) var(--rule-strong); }
+.leg-here { color: var(--ink); font-weight: var(--w-medium); }
+.leg-here .leg-pip { background: var(--ground); box-shadow: 0 0 0 var(--line-strong) var(--calm-today); }
+.leg-path-t { text-wrap: balance; min-width: 0; line-height: var(--lh-snug); text-decoration: none; color: inherit; }
+.leg-path-t:hover { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+.leg-path-t small { display: block; font-size: var(--t-12); color: var(--ink3); font-weight: var(--w-regular); }
+.leg-when { grid-column: 2; font-size: var(--t-12); color: var(--ink3); text-wrap: balance; }
+/* the record: flat property rows (sg-prop-list) under the card's title */
+.leg-props { margin-top: calc(-1 * var(--s-2)); }
+/* the session names are long and their values short: the key takes the room, the value sits at the row's end */
+.leg-prop { grid-template-columns: minmax(0, 1fr) auto; min-height: calc(var(--s-6) + var(--s-2)); align-items: center; }
+.leg-prop > :last-child { text-align: right; }
+.leg-link { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; cursor: pointer; }
+.leg-links { display: flex; gap: var(--s-2); margin-top: var(--s-3); }
+.leg-links .sg-btn { flex: 1; }
+@media (max-width: 1023px) {
+  .leg-face .leg-face-p, .leg-face img { width: var(--portrait-md); height: var(--portrait-md); border-radius: var(--r-small); }
+  .leg-who { gap: var(--s-3); }
+  .leg-title { font-size: var(--t-30); line-height: var(--t-30-lh); }
+  .leg-acts { margin-left: 0; width: 100%; flex-wrap: wrap; }
+  .leg-acts-b { flex: 1 1 100%; flex-wrap: nowrap; }
+  .leg-acts-b > .sg-btn { flex: 1; }
+  .leg-acts > .sg-seg, .leg-acts > [role="radiogroup"] { flex: 1; }
+  /* the phone keeps ArkLeg in the record card under the head */
+  .leg-ark { display: none; }
+  .people-page--member .people-sec--jump { top: calc(var(--phead-h) + var(--safe-t)); margin-top: var(--s-4); }
+  .people-page--member .people-sec--railphone { margin-top: var(--s-5); }
+  .leg-jump { margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter); gap: var(--s-3); }
+  /* a tab cut at the screen edge fades out at the edge, so the strip reads as one that scrolls on. The fade shows only
+     while there is more to scroll: its opacity follows the strip's own scroll, and a strip that fits never draws it */
+  .leg-jump::after { content: ""; flex: none; position: sticky; right: calc(-1 * var(--gutter)); width: calc(var(--gutter) + var(--s-6)); margin: 0 0 var(--line) calc(-1 * (calc(var(--gutter) + var(--s-6)) + var(--s-3))); background: linear-gradient(to right, transparent, var(--ground)); pointer-events: none; opacity: 0; animation: leg-edge linear both; animation-timeline: scroll(nearest inline); }
+  @keyframes leg-edge { 0%, 92% { opacity: 1; } 100% { opacity: 0; } }
+  /* the fade follows the scroll, not the clock, so reduced motion keeps it */
+  @media (prefers-reduced-motion: reduce) { .leg-jump::after { animation-duration: auto !important; } }
+  .people-page--member .people-sec--said, .people-page--member .people-sec--votes, .people-page--member .people-sec--counts, .people-page--member .people-sec--committees { margin-top: var(--s-6); }
+  .leg-aside { margin-left: 0; width: 100%; }
+  .leg-row-b { padding: var(--s-3); }
+  .leg-diff { padding: 0 var(--s-3) var(--s-3); }
+  /* one fixed lead column, so Said and Asked rows start their text on the same line */
+  .leg-row-b--said { grid-template-columns: 3.5rem minmax(0, 1fr) var(--icon-sm); row-gap: var(--s-1); column-gap: var(--s-2h); }
+  .leg-row-b--said .leg-n { grid-area: 1 / 1; }
+  .leg-row-b--said .leg-cite { grid-area: 1 / 2; }
+  .leg-row-b--said .leg-verb { grid-area: 2 / 1; }
+  .leg-row-b--said .leg-what { grid-area: 2 / 2; }
+  .leg-row-b--said .leg-chev { grid-area: 1 / 3 / span 2; }
+  .leg-row-b--com { grid-template-columns: auto minmax(0, 1fr); row-gap: var(--s-1); align-items: baseline; }
+  .leg-row-b--com .leg-verb { grid-area: 1 / 1 / span 2; }
+  .leg-row-b--com .leg-what small { display: block; margin: 1px 0 0; }
+  .leg-row-b--com .leg-end { grid-area: 2 / 2; text-align: left; min-width: 0; }
+}
+
+/* SG-71: sponsor chips (SG.people.sponsorChips): the member's rectangular portrait and name, linked to their page.
+   Portraits keep SG.ui.portrait's own look; a member with no photo shows its empty portrait with their initials. */
+.people-spcs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); min-width: 0; }
+.people-spcs-l { font-size: var(--t-13); color: var(--ink3); }
+.people-spcs-ul { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); margin: 0; padding: 0; list-style: none; min-width: 0; }
+.people-spcs--grid { display: block; }
+.people-spcs--grid .people-spcs-ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: var(--s-1) var(--s-3); }
+.people-spcs-ul > li { min-width: 0; }
+.people-spc {
+  display: inline-flex; align-items: center; gap: var(--s-2); max-width: 100%; min-height: var(--s-6);
+  padding-right: var(--s-2); border-radius: var(--r-row); color: var(--ink); text-decoration: none;
+}
+a.people-spc:hover { background: var(--hover); }
+.people-spcs--grid .people-spc { display: flex; }
+.people-spc-n { min-width: 0; font-size: var(--t-14); font-weight: var(--w-semi); line-height: var(--lh-snug); overflow-wrap: break-word; }
+.people-spc-face { position: relative; display: inline-grid; flex: none; }
+.people-spc-ini { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--t-12); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink2); }
+.people-spc-more {
+  display: inline-grid; place-items: center; min-width: var(--s-6); min-height: var(--s-6); padding: 0 var(--s-2);
+  border: 0; border-radius: var(--r-row); background: var(--pressed); font: inherit; font-size: var(--t-13); font-weight: var(--w-semi);
+  font-variant-numeric: tabular-nums; color: var(--ink2); text-decoration: none; cursor: default;
+}
+a.people-spc-more, button.people-spc-more { cursor: pointer; }
+a.people-spc-more:hover, button.people-spc-more:hover { color: var(--ink); }
+.people-spc-txt { font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); }
+/* SG-65: a roll-call score stays whole ("Passed Senate 29-6" never breaks inside "29-6") */
+.people-score { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* ---------- target sizes (WCAG 2.2 2.5.8): 24 px on a desk, 44 px on a phone. A link inside a line of text takes a
+   negative block margin that gives back what the taller box adds, so the line keeps its rhythm ---------- */
+.leg-more-b { display: inline-flex; align-items: center; min-height: 24px; }
+.leg-jump-i { display: inline-flex; align-items: center; min-height: 36px; }
+.leg-chairs a { display: inline-flex; align-items: center; max-width: 100%; min-height: var(--s-5); overflow-wrap: anywhere; }
+a.leg-aside, .leg-link, .leg-law-cite a { display: inline-flex; align-items: center; min-height: 24px; margin-block: calc((1lh - 24px) / 2); }
+.leg-path-t { display: flex; flex-direction: column; justify-content: center; min-height: 24px; }
+/* The skip link is outside the shell container. */
+@media (max-width: 719px) {
+  body[data-route="legislator"] > .sg-skip { display: inline-flex; align-items: center; min-height: var(--hit); }
+}
+@container shell (max-width: 719px) {
+  .leg-jump-i { font-size: var(--t-14); }
+  .leg-jump-i, .leg-more-b, .people-cnt-h, .leg-path-t, a.people-spc, .people-spc-more { min-height: var(--hit); }
+  .leg-more { padding-block: var(--s-1); }
+  .leg-path li { padding-block: 0; }
+  .leg-chairs a { min-height: var(--hit); }
+  .leg-link, .leg-law-cite a { min-height: var(--hit); margin-block: calc((1lh - var(--hit)) / 2); }
+  a.leg-aside { min-height: var(--hit); margin-block: calc(-1 * var(--s-2)); }
+}
+
+@container shell (max-width: 1023px) {
+  .people-page--member [data-people-sec] { scroll-margin-top: var(--hit); }
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .people-page--member .people-note-in { font-size: var(--t-16); }
+}
+@media (pointer: coarse) {
+  .people-page--member :is(.leg-jump-i, .leg-more-b, .leg-link, .leg-path-t, a.leg-aside, .people-cnt-h) { min-height: var(--hit); }
+}
+
+/* The chamber rings use the same district order in every filter state. */
+.cap-map {
+  display: grid; grid-template-columns: minmax(0, 1fr); align-items: start;
+  gap: var(--s-5); margin-block: var(--s-5); color: var(--ink);
+}
+@media (min-width: 1024px) {
+  .cap-map { grid-template-columns: minmax(0, 1fr) minmax(0, var(--rail-w)); }
+}
+.cap-chart, .cap-peek { min-width: 0; }
+.cap-chart > header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--s-2); }
+.cap-chart h2, .cap-peek h3, .cap-members h4, .cap-peek p { margin: 0; }
+.cap-chart h2, .cap-peek h3 { font-size: var(--t-22); letter-spacing: var(--track-tight); line-height: var(--lh-snug); }
+.cap-count { padding: var(--s-1) var(--s-2); border-radius: var(--r-chip); color: var(--calm-badge-ink); background: var(--calm-badge); font-size: var(--t-13); font-variant-numeric: tabular-nums; }
+.cap-figure { width: min(100%, calc(var(--dialog-w) + var(--s-8))); margin-inline: auto; container-type: inline-size; }
+.cap-plot { display: block; width: 100%; aspect-ratio: 1; height: auto; overflow: visible; }
+.cap-guides { fill: none; stroke: var(--rule); }
+.cap-guides :is(circle, path) { stroke-width: var(--line); vector-effect: non-scaling-stroke; }
+.cap-edges { stroke: var(--ink3); }
+.cap-site { overflow: visible; }
+.cap-mark rect { x: -0.6cqi; y: -1.8cqi; width: 1.2cqi; height: 3.6cqi; rx: 0.38cqi; }
+.cap-mark circle { r: 0.85cqi; }
+.cap-mark :is(rect, circle) { pointer-events: visiblePainted; }
+.cap-target { x: -12px; y: -12px; width: var(--s-5); height: var(--s-5); fill: none; pointer-events: none; }
+.cap-plot [data-cap-node] { cursor: pointer; }
+.cap-center { fill: var(--ink); text-anchor: middle; font-family: var(--display-font); font-size: 4.2cqi; font-weight: var(--w-semi); letter-spacing: var(--track-tight); }
+.cap-center, .cap-guides { pointer-events: none; }
+.cap-center circle { fill: var(--ground); }
+.cap-hub-label { font-family: var(--font); font-weight: var(--w-medium); font-size: 2.75cqi; }
+[data-cap-ring="H"], .cap-key--H { color: var(--calm-bar); }
+[data-cap-ring="S"], .cap-key--S { color: var(--ochre-ink); }
+[data-cap-ring="committee"], .cap-key--committee { color: var(--ink2); }
+.cap-site { fill: currentColor; }
+.cap-site [data-dim] { fill: var(--rule-strong); }
+.cap-site :is([data-connected], [aria-pressed="true"]) .cap-mark { stroke: var(--ink); stroke-width: var(--line); }
+.cap-site [aria-pressed="true"] { fill: var(--ink); }
+.cap-site [data-cap-node]:focus-visible .cap-target { stroke: var(--focus); stroke-width: var(--line-strong); rx: var(--r-small); }
+.cap-site [data-cap-node]:focus-visible { outline-color: var(--focus); }
+.cap-picker { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); border-top: var(--line) solid var(--rule); padding-top: var(--s-3); color: var(--ink2); font-size: var(--t-13); }
+.cap-picker select { flex: 1; min-width: 0; max-width: 100%; min-height: var(--control-h); color: var(--ink); background: var(--raised); border: var(--line) solid var(--rule-strong); border-radius: var(--r-chip); padding-inline: var(--s-2); font: inherit; }
+.cap-peek { display: grid; gap: var(--s-4); padding: var(--s-4h); background: var(--raised); border-radius: var(--r-card); box-shadow: var(--edge-object); }
+.cap-stat { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-2); border-top: var(--line) solid var(--rule); padding-top: var(--s-3); font-size: var(--t-14); }
+.cap-stat span, .cap-person p, .cap-members p { color: var(--ink2); }
+.cap-stat small { display: block; margin-top: var(--s-1); font-size: var(--t-12); }
+.cap-peek h3 { scroll-margin-block-end: var(--cap-clear); }
+.cap-stat strong { text-align: end; font-weight: var(--w-semi); font-variant-numeric: tabular-nums; }
+.cap-key { display: inline-block; width: var(--s-2); height: var(--s-2); border-radius: var(--r-tick); margin-inline-end: var(--s-2); background: currentColor; }
+.cap-person { display: flex; align-items: center; gap: var(--s-3); overflow-wrap: anywhere; }
+.cap-person p, .cap-members p { font-size: var(--t-14); margin-top: var(--s-1); }
+.cap-members { border-top: var(--line) solid var(--rule); padding-top: var(--s-3); }
+.cap-members h4 { font-size: var(--t-14); font-weight: var(--w-semi); }
+.cap-members button { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); width: 100%; padding-block: var(--s-2); text-align: start; font-size: var(--t-14); }
+.cap-members button svg { width: var(--icon-sm); flex: none; transform: rotate(-90deg); }
+.cap-members button:hover { text-decoration: underline; }
+@media (max-width: 719px), (pointer: coarse) {
+  .cap-target { x: calc(-0.5 * var(--hit)); y: calc(-0.5 * var(--hit)); width: var(--hit); height: var(--hit); }
+  .cap-picker select, .cap-members button, .cap-peek .sg-btn { min-height: var(--hit); }
+  .cap-picker select { font-size: var(--t-16); }
+}
+
+/* ---------- W85B: #/legislator/:id prints as a US Letter briefing dossier ----------
+   White paper and dark ink from either theme; one reading column; the head, the record, what they said, roll calls,
+   sponsored bills, team notes and committee seats on paper; the shell, the jump bar, the follow row and every button off it. */
+@page dossier { size: letter portrait; margin: 0.55in 0.6in 0.6in; }
+@media print {
+  html:root:has(.people-page--member) {
+    color-scheme: light;
+    --ground: var(--rp-paper); --side: var(--rp-paper); --raised: var(--rp-paper); --raised2: var(--rp-paper);
+    --ground-0: transparent; --ground-88: var(--rp-paper); --panel: none; --pressed: var(--rp-mat); --hover: transparent;
+    --ink: var(--rp-ink); --ink2: var(--rp-ink2); --ink3: var(--rp-ink3); --rule: var(--rp-rule); --rule-strong: var(--rp-ink3);
+    --edge-object: inset 0 0 0 var(--line) var(--rp-rule); --shadow-object: none; --shadow-lift: none; --shadow-float: none;
+    --brass-text: var(--rp-accent-default); --brass-side: var(--rp-accent-default); --ochre-ink: var(--rp-accent-default);
+    --calm-badge: var(--rp-mat); --calm-badge-ink: var(--rp-ink2); --calm-dot: var(--rp-ink2); --calm-today: var(--rp-ink);
+    --yea: var(--rp-law); --nay: var(--rp-died); --yea-ink: var(--rp-law); --nay-ink: var(--rp-died);
+    --field-photo: var(--rp-mat); --photo-grade: none; --lamp-ghost: var(--rp-rule); --focus: var(--rp-ink); --ring-on: none;
+  }
+  html:root:has(.people-page--member), body:has(.people-page--member) { background: var(--rp-paper) !important; }
+  body:has(.people-page--member) { page: dossier; min-height: 0; }
+  body:has(.people-page--member) .sg-shell { container-type: normal; }
+  body:has(.people-page--member) .sg-frame { min-height: 0; }
+  body:has(.people-page--member) :is(.sg-skip, .sg-dock, .dk, .dk-pad, .sg-rail, [data-rail-fold], [class^="sg-edge-"], video) { display: none !important; }
+  /* block flow, not the screen flex column, so break-after: avoid holds a heading to its first row */
+  .people-page--member { display: block !important; padding: 0 !important; margin: 0 !important; max-width: none !important; color: var(--rp-ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* paper keeps the facts and leaves the controls */
+  .people-page--member :is(.people-sec--jump, .leg-acts, .leg-ark, .leg-links, .leg-more, .leg-chev, .people-chev, .leg-aside[href],
+    .people-more, .people-bills--more, .people-cnt-src, .people-note-new, .people-note-x, .people-now-act, .people-team .sg-btn, .sg-btn, .sg-seg, .people-vh) { display: none !important; }
+  .people-page--member .people-sec--jump .leg-jump::after { display: none !important; }
+  /* every row the screen folds under Show all reaches the paper */
+  .people-page--member :is(.leg-cut, .leg-cut-all) { display: block !important; }
+  .people-page--member .people-only-phone { display: block !important; }
+  .people-page--member [data-people-sec] { margin-top: var(--s-5) !important; position: static !important; }
+  .people-page--member .people-sec--head { margin-top: 0 !important; }
+  .people-page--member :is(a, .leg-link) { color: inherit; text-decoration: none; }
+  .people-page--member :is(.leg-rows, .leg-card, .people-team, .people-now, .people-votes, .people-bills) { background: none; box-shadow: none; border-radius: 0; overflow: visible; }
+  .people-page--member .leg-card { padding: 0; }
+  .people-page--member :is(.leg-row, .people-votes > *, .people-bills > *, .leg-prop, .people-bill, .people-vote, .people-note, .people-cnt, .people-team-sub > *, .leg-path li) { break-inside: avoid; page-break-inside: avoid; }
+  .people-page--member :is(.leg-row, .people-votes > *, .people-bills > *) { box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rp-rule); }
+  .people-page--member :is(.leg-row-b) { padding: var(--s-2) 0; }
+  .people-page--member :is(h1, h2, h3, .leg-sec-h, .leg-grp-h, .leg-card-h, .people-team-h, .people-team-t, .people-bills-k) { break-after: avoid; page-break-after: avoid; }
+  .people-page--member :is(.leg-sec-h, .leg-grp-h) + * { break-before: avoid; page-break-before: avoid; }
+  /* a section head never closes a sheet: it travels with the first group head and its first row */
+  .people-page--member .leg-grp-h + * > :first-child { break-before: avoid; page-break-before: avoid; }
+  .people-page--member .leg-sec-h + .leg-grp:has(> .leg-rows > .leg-row:nth-child(-n+4):last-child) { break-inside: avoid; page-break-inside: avoid; }
+  .people-page--member :is(.leg-head, .leg-sec-h, .leg-grp-h, .people-team-h) { break-inside: avoid; page-break-inside: avoid; }
+  .people-page--member .people-hero { break-inside: avoid; max-height: 4in; }
+}

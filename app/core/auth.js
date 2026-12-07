@@ -1,0 +1,328 @@
+/* SG.auth: sign-in, and the one write this app makes.
+   The app is read-only except for one thing: a signed-in reader's answer to "We think this is ..." goes to the
+   Speaker ID review queue as a proposal (decision D24, 2026-10-26). A proposal is a tip, never a fact: a person on
+   staff accepts it before anyone else sees the name, and it never teaches the voice library. The server decides who
+   may send (a firm account), the daily limits and the pause after rejected tips; this file only signs the reader in
+   and forwards the answer with their own session token.
+   Sign-in is the one StateGov account, on its own page (signin.html). Its script loads only when the reader asks to sign in,
+   or has signed in on this device before; a reader who never signs in never loads it.
+
+   The account in the app. Signed out, the app is the sample account (the Demo firm, its clients, team and follows).
+   Signed in, the reader is themselves: their name and firm, none of the sample team, clients or follows, and their
+   own saved things (SG.account and the store prefix, core/sg.js). The switch is a page reload: SG.auth.remember
+   writes the account, this file swaps the sample team out of the data before core/data.js reads it. */
+(function () {
+  "use strict";
+  const SG = window.SG;
+  const CFG = window.SG_CONFIG || {};
+  /* which Clerk instance: one setting for the whole app (core/clerk.js) */
+  const CLERK = window.SG_CLERK || {};
+  const API = typeof CFG.mediaApi === "string" ? CFG.mediaApi.replace(/\/+$/, "") : "";
+  const SEEN = "auth_seen";
+  const A = (SG.auth = {});
+  let loading = null;
+
+  /* a signed-in reader: take the sample team out of the data before anything reads it (this file loads before
+     core/data.js). No client, teammate, note, follow or save here is theirs, so none is shown as theirs */
+  (function own() {
+    const a = SG.account, D = window.__DATA__;
+    if (!a || !D) return;
+    const t = (D.team = D.team || {});
+    t.me = { id: "account:me", name: a.name, initials: a.initials, role: a.email && a.email !== a.name ? a.email : "", account: true };
+    t.firm = { id: "account:firm", name: a.firm || "", account: true };
+    t.teammates = []; t.clients = []; t.notes = []; t.assignments = []; t.follows = []; t.saved = [];
+    /* the college desk's sample watch lists, outside reviewers, sends and shares go with the sample account; the
+       amendments and bill records under them are the public record and stay */
+    const c = window.__COLLEGE__;
+    if (c) { c.lists = []; c.demo = { reviewers: [], sends: [], shares: [] }; }
+    /* the bill desk's sample teammates: who reads which bill numbers, and their reviews */
+    const k = window.__BILLS__ && window.__BILLS__.desk;
+    if (k) { k.digits = {}; k.reviews = []; }
+    document.documentElement.setAttribute("data-account", "1");
+  })();
+  /* the organization the reader works in. A reader in more than one picks it on the sign-in page (signin.html), and
+     the choice is kept on this device per account (sg1:auth_org). One membership needs no choice. No choice kept yet:
+     the organization Clerk has active, then the first membership */
+  const memberships = (u) => ((u && u.organizationMemberships) || []).filter((m) => m && m.organization && m.organization.id);
+  const chosen = (u) => {
+    try { const c = JSON.parse(localStorage.getItem(CLERK.orgKey) || "null"); return c && u && c.u === u.id ? c.o : null; } catch (e) { return null; }
+  };
+  const orgOf = (u) => {
+    const ms = memberships(u);
+    const has = (id) => id && ms.some((m) => m.organization.id === id);
+    const active = window.Clerk && window.Clerk.organization && window.Clerk.organization.id;
+    const id = has(chosen(u)) ? chosen(u) : has(active) ? active : ms[0] && ms[0].organization.id;
+    return ((ms.filter((m) => m.organization.id === id)[0]) || {}).organization || null;
+  };
+  /* the entitlement fields Clerk's publicMetadata may carry on an organization or a user (core/features.js reads them),
+     and nothing else: plan, then features, tags, products and deny as sorted lists without repeats, so two reads of the
+     same metadata compare equal. A list may be typed as an array, a comma-separated string or a map ({ clips: true,
+     whip: false }: true keys grant, false keys deny). null when none is set. The same rule as pickMeta() in signin.html */
+  const pickMeta = (raw) => {
+    if (!raw || typeof raw !== "object") return null;
+    const out = {}, deny = [];
+    const list = (v, k) => {
+      if (v == null || v === false) return [];
+      if (Array.isArray(v)) return v.flatMap((x) => list(x, k));
+      if (typeof v === "string") return v.split(",");
+      if (typeof v === "object") return Object.keys(v).filter((x) => { const on = v[x] === true || v[x] === "true"; if (!on && k !== "deny" && (v[x] === false || v[x] === "false")) deny.push(x); return on; });
+      return [];
+    };
+    const clean = (l) => [...new Set(l.map((x) => String(x).trim()).filter(Boolean))].sort();
+    if (raw.plan != null && String(raw.plan).trim()) out.plan = String(raw.plan).trim();
+    ["features", "tags", "products"].forEach((k) => { const l = clean(list(raw[k], k)); if (l.length) out[k] = l; });
+    const d = clean(list(raw.deny, "deny").concat(deny));
+    if (d.length) out.deny = d;
+    return Object.keys(out).length ? out : null;
+  };
+  /* the account as the app keeps it: who, and the firm the review queue checks (the same shape signin.html writes).
+     meta (the entitlement metadata above) is kept only when the organization or the user carries some, and operator
+     only for a reader whose Clerk publicMetadata.role is "operator" (Settings then shows Access diagnostics) */
+  const profile = (u) => {
+    const mail = (u.primaryEmailAddress && u.primaryEmailAddress.emailAddress) || "";
+    const name = String(u.fullName || [u.firstName, u.lastName].filter(Boolean).join(" ") || mail || "Your account").trim();
+    const words = name.replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
+    const org = orgOf(u);
+    const p = { id: u.id, name, email: mail, firm: (org && org.name) || "", org: (org && org.id) || "", orgs: memberships(u).length,
+      initials: ((words[0] || "")[0] || "").concat((words.length > 1 ? words[words.length - 1][0] : (words[0] || "")[1]) || "").toUpperCase() };
+    const orgMeta = pickMeta(org && org.publicMetadata), userMeta = pickMeta(u && u.publicMetadata);
+    if (orgMeta || userMeta) p.meta = { org: orgMeta, user: userMeta };
+    if (u && u.publicMetadata && String(u.publicMetadata.role || "").trim().toLowerCase() === "operator") p.operator = true;
+    return p;
+  };
+  const RAW = "sg1:auth_me";
+  const same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
+  const stored = () => { try { return JSON.parse(localStorage.getItem(RAW) || "null"); } catch (e) { return null; } };
+  /* write (or clear) the account; true when it changed and the write held, so a reload will show it */
+  A.remember = (u) => {
+    const next = u ? profile(u) : null, was = stored();
+    if (same(next, was)) return false;
+    try { if (next) localStorage.setItem(RAW, JSON.stringify(next)); else localStorage.removeItem(RAW); } catch (e) { return false; }
+    return same(stored(), next);
+  };
+  let gone = false, stale = false, reloading = false;
+  const reload = () => { if (reloading) return; reloading = true; try { location.reload(); } catch (e) { /* stays as drawn */ } };
+
+  /* the review queue answers configured hosted sites and local test servers only; disabled when auth is local or unconfigured */
+  A.available = () => {
+    try {
+      if (!CLERK.key || !CLERK.script || CFG.authMode === "local") return false;
+      if (!/^https?:$/.test(location.protocol)) return false;
+      const host = location.hostname.replace(/\.$/, "").toLowerCase();
+      const wallHost = String(CFG.authWallHost || "").toLowerCase();
+      if (CFG.edition === "community") return true;
+      return (wallHost && host === wallHost) || /^(127\.0\.0\.1|localhost)$/.test(host);
+    }
+    catch (e) { return false; }
+  };
+  A.load = () => {
+    if (!CLERK.key || !CLERK.script) return Promise.reject(new Error("sign-in is not configured"));
+    return loading || (loading = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = CLERK.script;
+      s.async = true; s.crossOrigin = "anonymous";
+      s.setAttribute("data-clerk-publishable-key", CLERK.key);
+      s.onload = () => { Promise.resolve(window.Clerk.load()).then(() => resolve(window.Clerk), fail); };
+      s.onerror = () => fail(new Error("sign-in did not load"));
+      function fail(e) { loading = null; reject(e); }
+      document.head.appendChild(s);
+    }));
+  };
+  A.user = () => (window.Clerk && window.Clerk.loaded && window.Clerk.user) || null;
+  /* signed in on this device before? Then load quietly and say whether the session still stands. Never opens a dialog */
+  A.ready = async () => {
+    if (!A.available()) return false;
+    if (!A.user() && !SG.store.get(SEEN, false)) return false;
+    try { const c = await A.load(); if (!c.user) SG.store.set(SEEN, false); return !!c.user; } catch (e) { return false; }
+  };
+  /* signs the reader in. Signed in already: resolves with them. If not, the reader goes to the sign-in page
+     (signin.html) and comes back to this screen signed in, so this never resolves here. Sign-in is a page, not a dialog
+     over the app, because Google, Apple and emailed links leave the page, and only a page of ours brings them back */
+  A.signIn = async () => {
+    const c = await A.load();
+    if (c.user) { SG.store.set(SEEN, true); A.remember(c.user); return c.user; }
+    SG.store.set(SEEN, true); /* on return, A.sync reads the session and the page becomes the account */
+    location.assign("signin.html?back=" + encodeURIComponent(location.href));
+    return new Promise(() => {});
+  };
+  /* the free sign-up front door (signin.html?up=1). With no screen of its own to come back to, a brand-new account with
+     no organization lands on the Free plan's welcome (#/onboarding?welcome=free); o.back names a screen to return to */
+  A.signUpHref = (o = {}) => "signin.html?up=1" + (o.back ? "&back=" + encodeURIComponent(o.back) : "");
+  A.signUp = (o = {}) => { SG.store.set(SEEN, true); location.assign(A.signUpHref(o)); };
+  /* sign in and become the account: the page reloads as the reader (Settings, the sidebar, the You sheet) */
+  A.enter = async () => { await A.signIn(); if (!same(stored(), SG.account)) reload(); };
+  /* a reader in more than one organization switches on the sign-in page, which keeps the choice and comes back here */
+  A.switchOrg = () => { location.assign("signin.html?step=org&back=" + encodeURIComponent(location.href)); };
+  /* what an account leaves on this device. Signing out removes all of it: everything SG.store kept under the account
+     (core/sg.js), and the organization choice when it is theirs. A session that ended on its own (A.sync) removes only
+     the organization's copy and the calendar feed's private address, which the server gives back on the next sign-in,
+     and keeps the reader's own things on the device. The entitlements GET /me gave (workspace_entitlements, core/features.js)
+     go in both cases: the server gives them back on the next sign-in */
+  const ORG_COPY = /^(bill_review|bill_status|org_notes|report_brand|saved_reports|feedback|list_routing|my_lists|my_lists_removed|list_alerts|bill_marks|bill_priority|org_marks|sync_state|feedback_sync|calendar_feed_url|workspace_.*)$/;
+  const purge = (id, all, feedOnly) => {
+    if (!id) return;
+    try {
+      const pre = `sg1:u:${id}:`, keys = [];
+      for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(pre) && (all || (feedOnly ? k === pre + "calendar_feed_url" || k === pre + "workspace_entitlements" : ORG_COPY.test(k.slice(pre.length))))) keys.push(k); }
+      keys.forEach((k) => localStorage.removeItem(k));
+      const o = JSON.parse(localStorage.getItem(CLERK.orgKey) || "null");
+      if (all && o && o.u === id) localStorage.removeItem(CLERK.orgKey);
+    } catch (e) { /* storage blocked: nothing kept to remove */ }
+  };
+  /* unsent edits go to the server first, for at most a few seconds, so signing out offline never hangs */
+  const flush = () => Promise.race([
+    Promise.all([SG.workspace && SG.workspace.flush, SG.sync && SG.sync.push].filter((f) => typeof f === "function").map((f) => Promise.resolve().then(f).catch(() => null))),
+    new Promise((r) => setTimeout(r, 4000)),
+  ]);
+  A.signOut = async ({ back } = {}) => {
+    const id = SG.account && SG.account.id;
+    SG.store.set(SEEN, false);
+    await flush();
+    gone = true; /* nothing more is written for this account, here or in another tab */
+    try { const c = await A.load(); await (back ? c.signOut(() => {}) : c.signOut()); } catch (e) { /* gone */ }
+    purge(id, true);
+    const changed = A.remember(null);
+    if (back) location.replace("signin.html?back=" + encodeURIComponent(back));
+    else if (changed || SG.account) reload();
+  };
+  /* Clerk's user.deleted webhook purges personal server records on installations without /me/account. */
+  let deleting = false;
+  A.deleteAccount = async () => {
+    const id = SG.account?.id;
+    if (!id || !A.available() || deleting || gone || stale) throw new Error("Account unavailable");
+    deleting = true;
+    try {
+      const c = await A.load();
+      const current = () => !stale && !gone && c.user?.id === id && stored()?.id === id;
+      if (!current() || typeof c.user.delete !== "function") throw new Error("Sign in again");
+      const sessionId = c.session?.id;
+      if (SG.platform?.signedIn()) {
+        const r = await SG.platform.del("/me/account", { timeout: 15000 });
+        if (!r.ok && r.status !== 404) throw new Error(r.code || "Account unavailable");
+      }
+      if (!current()) throw new Error("Sign in again");
+      await c.user.delete();
+      gone = true;
+      purge(id, true);
+      const kept = stored();
+      if (!kept || kept.id === id) {
+        for (const k of Object.keys(localStorage)) {
+          if (/^sg1:(auth_|signin_|workspace_)/.test(k)) localStorage.removeItem(k);
+        }
+      }
+      SG.ui.toast("Account deleted", { icon: "check" });
+      setTimeout(() => {
+        // Discard any account cache written by a request already in flight during deletion.
+        purge(id, true);
+        if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
+          history.replaceState(null, "", "#/today");
+          reload();
+        } else location.replace("signin.html");
+      }, 1200);
+      if (sessionId && c.session?.id === sessionId) {
+        try { await c.signOut(() => {}, { sessionId }); } catch (e) { /* deleting the user also ends their session */ }
+      }
+    } finally { deleting = false; }
+  };
+  /* on open: a reader who signed in here before is checked quietly. A session that ended returns the page to the sample
+     account; a session with no account kept (signed in from Watch, or a changed name or firm) becomes the account.
+     Offline or a failed load changes nothing */
+  A.sync = async () => {
+    if (!A.available() || (!SG.account && !SG.store.get(SEEN, false))) return;
+    let c;
+    try { c = await A.load(); } catch (e) { return; }
+    SG.store.set(SEEN, !!c.user); /* backed out of sign-in, or the session ended: stop loading it on open */
+    if (SG.account && (!c.user || c.user.id !== SG.account.id)) {
+      /* the organization's copy goes only when it is one; a personal account's own lists stay for its next sign-in */
+      let owner = null;
+      try { owner = JSON.parse(localStorage.getItem(`sg1:u:${SG.account.id}:workspace_owner`) || "null"); } catch (e) { /* none */ }
+      purge(SG.account.id, false, !/^org:/.test(String(owner || "")));
+    }
+    if (A.remember(c.user || null)) reload();
+  };
+  A.sync();
+  /* the session token, for the account and organization this page was drawn for and no other. The organization
+     choice is shared by every tab on the device (sg1:auth_org), so a tab never takes it from there: another tab may
+     have switched since this one drew. A page whose account or organization is no longer the one signed in gets no
+     token and reloads as the current one; its unsent edits stay under their own workspace on this device */
+  const token = async () => {
+    if (gone) return null;
+    const c = await A.load();
+    if (!c.session || !c.user) return null;
+    const a = SG.account;
+    let want;
+    if (a) {
+      const now = orgOf(c.user);
+      if (c.user.id !== a.id || ((now && now.id) || "") !== (a.org || "")) { stale = true; reload(); return null; }
+      want = a.org || null;
+    } else {
+      const org = orgOf(c.user); /* the sample page, signed in a moment ago: A.enter reloads it as the account */
+      want = org && org.id;
+    }
+    if (want && (!c.organization || c.organization.id !== want)) {
+      try { await c.setActive({ organization: want }); } catch (e) { /* the server answers firm_required */ }
+    }
+    if (a && want && (!c.organization || c.organization.id !== want)) return null;
+    if (a && (!c.user || c.user.id !== a.id)) return null;
+    return c.session.getToken();
+  };
+  /* another tab signed in, out, or switched organization: this tab reloads as the account now on the device rather
+     than write under it. Storage events reach only the other tabs */
+  window.addEventListener("storage", (e) => {
+    if (gone || (e.key !== RAW && e.key !== CLERK.orgKey && e.key !== null)) return;
+    const a = SG.account, me = stored();
+    let pick = null;
+    try { pick = JSON.parse(localStorage.getItem(CLERK.orgKey) || "null"); } catch (x) { /* none */ }
+    /* a change to the entitlement metadata (core/features.js) reloads too, so every tab draws the same places */
+    const changed = a ? !me || me.id !== a.id || (me.org || "") !== (a.org || "") || (pick && pick.u === a.id && pick.o && pick.o !== a.org)
+      || JSON.stringify((me && me.meta) || null) !== JSON.stringify((a && a.meta) || null)
+      || !!(me && me.operator) !== !!(a && a.operator) : !!me;
+    if (changed) { stale = true; reload(); }
+  });
+  /* true once this page's account or organization is no longer the one on the device, or it is signing out:
+     workspace calls stop and keep their edits (core/platform.js) */
+  A.stale = () => stale || gone;
+  /* the platform service refused a write from this page: its session now names another account or organization */
+  A.ownerChanged = () => { if (gone) return; stale = true; reload(); };
+  const call = async (method, path, body) => {
+    if (!API) return { status: 0, body: null };
+    const t = await token();
+    if (!t) return { status: 401, body: null };
+    const r = await fetch(API + path, { method, headers: Object.assign({ authorization: `Bearer ${t}` }, body ? { "content-type": "application/json" } : {}), body: body ? JSON.stringify(body) : undefined });
+    let j = null;
+    try { j = await r.json(); } catch (e) { /* no body */ }
+    return { status: r.status, body: j };
+  };
+  /* the session token for the other StateGov services this app calls with the reader's own account (core/clipapi.js) */
+  A.token = token;
+  /* the members of the reader's organization, from Clerk: [{userId, name, email, role}], or null when Clerk cannot say.
+     Clerk answers only for an organization the reader belongs to */
+  A.members = async () => {
+    if (!A.available()) return null;
+    let c;
+    try { c = await A.load(); } catch (e) { return null; }
+    /* only the account this page drew, in the organization it drew: a session that changed since waits for the reload */
+    const a = SG.account || {};
+    const org = c.user && c.user.id === a.id ? orgOf(c.user) : null;
+    if (!org || org.id !== a.org || typeof org.getMemberships !== "function") return null;
+    const out = [];
+    try {
+      for (let page = 1; page <= 10; page++) {
+        const r = await org.getMemberships({ initialPage: page, pageSize: 100 });
+        const list = (r && r.data) || [];
+        for (const m of list) {
+          const u = m.publicUserData || {};
+          if (!u.userId) continue;
+          const name = [u.firstName, u.lastName].filter(Boolean).join(" ").trim();
+          out.push({ userId: u.userId, name: name || u.identifier || "", email: u.identifier || "", role: /(^|:)admin$/.test(String(m.role || "")) ? "Admin" : /(^|:)viewer$/.test(String(m.role || "")) ? "Viewer" : "Member" });
+        }
+        if (list.length < 100) break;
+      }
+    } catch (e) { return null; }
+    const now = c.user ? orgOf(c.user) : null;
+    return c.user && c.user.id === a.id && now && now.id === org.id ? out : null;
+  };
+  A.propose = (body) => call("POST", "/speaker-proposals", body);
+  A.withdraw = (id) => call("DELETE", `/speaker-proposals/${encodeURIComponent(id)}`);
+  A.proposals = (hearingId) => call("GET", `/speaker-proposals?hearing_id=${encodeURIComponent(hearingId)}`);
+})();

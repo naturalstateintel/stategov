@@ -1,0 +1,84 @@
+{
+  "date": "2026-11-20",
+  "title": "Search",
+  "kind": "Feature",
+  "summary": "Search has its own page and finds records that match what you mean, not just the words you typed.",
+  "hero": "page",
+  "mock": "related",
+  "items": [
+    {
+      "lead": "A page for search.",
+      "text": "Type in the Search box at the top, or press Ctrl K (Cmd K on a Mac), for quick results. For the full Search page, choose Search in the panel under your name, or in the Menu on a phone. Narrow results to Bills, People, Committees or Said in hearings."
+    },
+    {
+      "lead": "Related results.",
+      "text": "Below the word matches, Related lists bills, bill text, agendas and hearing remarks that match the meaning of your search, even when they use different words."
+    },
+    {
+      "lead": "Narrow to one member.",
+      "text": "Put Sen. or Rep. before a name, or ask what someone said, and Related keeps only that member's remarks."
+    },
+    {
+      "lead": "Open right at the passage.",
+      "text": "A bill text result opens the bill on the matching line. A hearing result opens the hearing with the video set to that moment and the passage marked in the transcript, including older hearings from the archive.",
+      "shots": [
+        "archive"
+      ]
+    },
+    {
+      "lead": "Ask is now Search.",
+      "text": "The Ask page is gone. Old Ask links open Search with your words kept. To ask questions in plain language, use Connect your AI to link StateGov to your own AI assistant."
+    }
+  ],
+  "shots": {
+    "page": {
+      "alt": "The Search page with a search for lottery money at private trade schools and its Related results",
+      "width": 1280,
+      "height": 1000,
+      "route": "#/search?s=using%20lottery%20money%20at%20private%20trade%20schools",
+      "steps": [
+        {
+          "waitFor": "[data-ask-res] a[href*='hearing']"
+        },
+        {
+          "blur": true
+        }
+      ],
+      "clip": [
+        ".askp-head",
+        "[data-ask-res]"
+      ],
+      "pad": [
+        24,
+        24,
+        16,
+        24
+      ]
+    },
+    "archive": {
+      "alt": "An archive hearing opened from a Related result, with the cited passage marked under the video",
+      "width": 1280,
+      "height": 1000,
+      "route": "#/hearing/6acca705-e222-49bc-b235-90fdb5b483a8?t=4186&seg=150",
+      "steps": [
+        {
+          "waitFor": ".hearing-arc-p.is-cite",
+          "after": 1200
+        }
+      ],
+      "clip": [
+        ".hearing-arc-p.is-cite",
+        {
+          "sel": ".hearing-arc-p",
+          "nth": 11
+        }
+      ],
+      "pad": [
+        104,
+        16,
+        8,
+        16
+      ]
+    }
+  }
+}

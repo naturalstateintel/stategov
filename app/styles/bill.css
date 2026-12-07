@@ -1,0 +1,1090 @@
+/* Bill lane: the bill page (#/bill/:id) and its kit blocks.
+   Every value is a token. Shared sg- components are placed here (size, place, margin) but never
+   restyled: colour, type and borders sit on bill- classes only. States are data attributes.
+   Colour owners: brass = the result, the pulse, the new row and the replay only (rule 65), teal = live, yea/nay = recorded votes only,
+   spruce = moments. Phone below 1024 (one column, pushed page with Back); desktop from 1024
+   (reading column, rail folded under the now card until 1280, then beside the column). */
+
+/* ---------- page ---------- */
+.bill { display: flex; flex-direction: column; min-width: 0; max-width: var(--col-max); container: bill / inline-size; }
+/* desktop: the bill fills the frame's column like every other page (W35A); its running prose keeps --measure, at zero
+   specificity so a block's own measure wins */
+@container shell (min-width: 1024px) {
+  .bill { max-width: none; }
+  :where(.bill) :where(p) { max-width: var(--measure); }
+}
+.bill-part { min-width: 0; }
+.bill-part:empty { display: none; }
+.bill-chev { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: var(--ink3); }
+.bill-chev-d { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: var(--ink3); transition: transform var(--dur-2) var(--ease-out); }
+.bill-sec { min-width: 0; }
+.bill-sec-h { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); margin: var(--s-6) 0 var(--s-3); }
+.bill-sec-h > .sg-sec { margin: 0; }
+.bill-link {
+  display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--s-5);
+  font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); text-decoration: none;
+}
+.bill-link:hover { color: var(--ink); }
+.bill-kit { display: flex; flex-direction: column; gap: var(--s-4); }
+.bill-kit-arc { max-width: 360px; }
+.bill-kit-pop > .bill-text { padding-top: var(--s-4); }
+.bill-kit-pop { padding: 0; border-radius: var(--r-card); background: var(--raised); box-shadow: var(--shadow-object), var(--edge-object); }
+
+/* ---------- head ---------- */
+.bill-head { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-1) 0 var(--s-3); }
+.bill-kicker {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin: 0;
+  font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink2);
+}
+.bill-num { font-family: var(--mono); letter-spacing: 0; color: var(--ink); }
+.bill-twin {
+  color: var(--ink2); text-decoration: underline; text-decoration-color: var(--rule-strong);
+  text-underline-offset: var(--s-1);
+}
+.bill-twin:hover { color: var(--ink); }
+.bill-h1 {
+  margin: 0; font-size: var(--t-30); font-family: var(--display-font); font-stretch: var(--display-stretch); font-weight: var(--display-weight);
+  letter-spacing: var(--display-track); line-height: var(--lh-display); color: var(--ink);
+  text-wrap: balance; overflow-wrap: break-word;
+}
+.bill-sub { margin: 0; max-width: var(--ch-body); font-size: var(--t-17); line-height: var(--lh-snug); color: var(--ink2); text-wrap: pretty; }
+.bill-cal {
+  display: inline-flex; flex-wrap: wrap; align-items: center; align-self: flex-start; gap: var(--s-0) var(--s-2);
+  margin: var(--s-1) 0 0 calc(-1 * var(--s-2)); padding: var(--s-1) var(--s-2); border-radius: var(--r-row);
+  font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink); text-decoration: none;
+}
+.bill-cal:hover { background: var(--hover); }
+.bill-cal-ico { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: var(--ink2); }
+.bill-cal-k { font-weight: var(--w-semi); color: var(--ink); }
+.bill-cal-t { color: var(--ink2); }
+/* rule 58: one flowing line of text beside the icon; the chevron rides on the last word */
+.bill-cal { flex-wrap: nowrap; align-items: flex-start; }
+.bill-cal-ico { margin-top: calc((1lh - var(--icon-sm)) / 2); }
+.bill-cal-b { min-width: 0; }
+.bill-cal-k { margin-right: var(--s-1); }
+.bill-cal-end { white-space: nowrap; }
+.bill-cal-end > .bill-chev { display: inline-block; margin-left: var(--s-1); vertical-align: middle; }
+.bill-nick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: var(--s-1) 0 0; font-size: var(--t-13); color: var(--ink2); }
+.bill-nick-k { color: var(--ink3); }
+.bill-nick-n { font-weight: var(--w-semi); color: var(--ink); }
+/* pass 2 (Tal, Dec 1): on the bill page the team name ends the kicker, a quiet tag after a dot */
+.bill-nick--kick { display: inline-flex; flex-wrap: nowrap; gap: var(--s-1h); margin: 0; font-size: inherit; font-weight: var(--w-regular); letter-spacing: 0; }
+/* Separators sit in the column gap. At the start of a flex line that gap is outside the kicker. */
+.bill-id > .bill-kicker { column-gap: var(--s-4); overflow-x: clip; }
+.bill-id > .bill-kicker > * { position: relative; }
+.bill-id > .bill-kicker > * + *::before {
+  content: "·" / ""; position: absolute; right: 100%; width: var(--s-4); top: 50%;
+  transform: translateY(-50%); text-align: center; color: var(--ink3); pointer-events: none;
+}
+.bill-nick--kick .bill-nick-n { font-weight: var(--w-medium); }
+.bill-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-2); }
+/* W30C, pass 2 (Tal, Dec 1): one action row under the head. Follow is the one secondary; Draft amendment and "..." are
+   quiet; Send for review, the one primary, closes the row at its end. The watch lists sit in the review inspector, the
+   text has its tab, and Share with a teammate waits hidden for "..." (surfaces/bill.js), so the row holds no second
+   copy of anything on screen. Every control is 32 high on a desk */
+.bill-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0 0 var(--s-4); }
+.bill-bar > .bill-part:not(:empty), .bill-bar .bill-acts { display: contents; }
+.bill-bar > .bill-part[data-part="share"] { display: none; }
+.bill-bar { column-gap: var(--s-1h); }
+.bill-bar .sg-btn { flex: none; }
+.bill-bar .sg-btn:not(.sg-btn--icon) { padding-inline: var(--s-2h); }
+.bill-bar > .bill-part[data-part="send"] > .sg-btn { margin-left: auto; }
+/* P1-15: on the phone one row: Follow and "..."; Send for review joins Read the text, the lists and Share with a
+   teammate in the "..." sheet (surfaces/bill.js), so its button goes. Draft amendment sits quiet under the row */
+@container shell (width < 720px) {
+  .bill-bar { row-gap: 0; margin: var(--s-1) 0 0; }
+  .bill-bar > .bill-part[data-part="send"] { display: none; }
+  .bill-bar > .dr-amend { order: 1; margin-left: calc(-1 * var(--s-2h)); }
+  .bill-bar .sg-btn { min-height: var(--hit); }
+  .bill-bar .bill-follow-btn { flex: 1 1 auto; font-size: var(--t-15); }
+  .bill-bar > .sg-more { order: 2; flex: none; width: var(--hit); margin-left: 0; }
+}
+@container bill (width < 340px) { .bill-bar { column-gap: var(--s-1); } }
+
+/* ---------- now card ---------- */
+.bill-now {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); padding: var(--s-4);
+  border-radius: var(--r-hero); background: var(--raised); box-shadow: var(--shadow-object), var(--edge-object);
+}
+.bill-now-ph { position: relative; margin: 0; overflow: hidden; aspect-ratio: 16 / 9; border-radius: var(--r-card); background: var(--raised2); }
+.bill-now-ph img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.bill-now-ph::after { content: ""; position: absolute; inset: 45% 0 0; background: var(--scrim); pointer-events: none; }
+.bill-now-cap {
+  position: absolute; left: var(--s-3); bottom: var(--s-2); z-index: 1;
+  font-family: var(--mono); font-size: var(--t-13); letter-spacing: 0; color: var(--on-field);
+}
+.bill-now-body { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+.bill-now-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: var(--s-5); }
+.bill-now-h {
+  margin: 0; font-size: var(--t-26); font-family: var(--display-font); font-stretch: var(--display-stretch); font-weight: var(--display-weight);
+  letter-spacing: var(--display-track); line-height: var(--lh-head); color: var(--ink); text-wrap: balance;
+}
+.bill-now-m { margin: 0; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); }
+.bill-now-acts { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-1); }
+.bill-now-next { display: flex; align-items: center; gap: var(--s-2); margin: 0; font-size: var(--t-15); line-height: var(--lh-snug); color: var(--ink); }
+.bill-now-nk { margin-right: var(--s-1); font-weight: var(--w-semi); color: var(--ink3); }
+.bill-now-ico { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: var(--ink3); }
+.bill-now-last {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "k k k" "t w i";
+  align-items: center; gap: var(--s-0) var(--s-2); margin: 0 calc(-1 * var(--s-2)); padding: var(--s-2);
+  border-radius: var(--r-row); color: var(--ink); text-decoration: none;
+}
+.bill-now-last:hover { background: var(--hover); }
+.bill-now-lk { grid-area: k; font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink3); }
+.bill-now-lt { grid-area: t; min-width: 0; font-size: var(--t-15); font-weight: var(--w-semi); }
+.bill-now-lw { grid-area: w; font-family: var(--mono); font-size: var(--t-13); letter-spacing: 0; color: var(--ink3); white-space: nowrap; }
+.bill-now-last .bill-chev { grid-area: i; }
+
+/* result: the head, the lamps lit in roll order, the expected line under them */
+.bill-now[data-state="result"] { grid-template-areas: "top" "head" "motion" "arc" "pred" "acts"; }
+.bill-now[data-state="result"] > .bill-now-top { grid-area: top; }
+.bill-now[data-state="result"] > .bill-now-h { grid-area: head; }
+.bill-now[data-state="result"] > .bill-now-m { grid-area: motion; }
+.bill-now[data-state="result"] > .bill-now-arc { grid-area: arc; }
+.bill-now[data-state="result"] > .bill-pred { grid-area: pred; }
+.bill-now[data-state="result"] > .bill-now-acts { grid-area: acts; }
+.bill-now-arc { justify-self: center; width: 100%; max-width: 360px; }
+.bill-now-arc > .sg-lamps { width: 100%; }
+.bill-pred {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); margin: 0;
+  padding-top: var(--s-3); border-top: var(--line) solid var(--rule);
+  font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink2);
+}
+.bill-pred[data-wait] { opacity: 0; }
+.bill-pred-k { font-weight: var(--w-semi); color: var(--ink2); }
+.bill-pred-n { font-size: var(--t-19); font-weight: var(--w-bold); font-variant-numeric: tabular-nums; color: var(--ink); }
+.bill-pred-u { color: var(--ink2); }
+.bill-pred-b { color: var(--ink3); }
+
+@container bill (min-width: 600px) {
+  .bill-now[data-state="live"]:has(.bill-now-ph) { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: center; gap: var(--s-5); }
+  .bill-now[data-state="result"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 300px);
+    grid-template-areas: "top arc" "head arc" "motion arc" "pred arc" "acts arc";
+    grid-template-rows: auto auto auto auto 1fr; column-gap: var(--s-5); align-items: start;
+  }
+  .bill-now[data-state="result"] > .bill-now-arc { align-self: center; }
+}
+
+/* ---------- where it stands ---------- */
+.bill-days { display: inline-flex; flex: none; }
+.bill-stops { --stop-x: calc(var(--s-5) / 2); list-style: none; margin: 0; padding: 0; display: grid; }
+.bill-stop {
+  position: relative; display: grid; grid-template-columns: var(--s-5) minmax(0, 1fr) auto; align-items: center;
+  column-gap: var(--s-2); min-height: var(--hit); padding: var(--s-1) 0;
+}
+.bill-stop::before { content: ""; position: absolute; left: calc(var(--stop-x) - var(--line)); top: 0; bottom: 0; width: calc(2 * var(--line)); background: var(--rule); }
+.bill-stop:first-child::before { top: 50%; }
+.bill-stop:last-child::before { bottom: 50%; }
+/* rule 65 (round 6): done stops are the calm dot; brass is only the result's */
+.bill-stop[data-state="done"]::before { background: var(--calm-dot); }
+.bill-stop[data-state="done"]:has(+ .bill-stop:not([data-state="done"]))::before { bottom: 50%; }
+/* unslop-anything-ignore status-dot: a stepper node; done is filled, now has a halo, next and later are rings, and the stop names it */
+.bill-stop-dot { position: relative; z-index: 1; justify-self: center; width: 12px; height: 12px; border-radius: 50%; background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--rule-strong); }
+.bill-stop[data-state="done"] .bill-stop-dot { background: var(--calm-dot); box-shadow: none; }
+.bill-stop[data-state="now"] .bill-stop-dot { background: var(--teal); box-shadow: 0 0 0 4px var(--teal-halo); }
+.bill-stop[data-state="next"] .bill-stop-dot { background: var(--raised); box-shadow: inset 0 0 0 2px var(--ink2); }
+.bill-stop-n { font-size: var(--t-15); font-weight: var(--w-semi); line-height: var(--lh-snug); color: var(--ink); }
+.bill-stop[data-state="todo"] .bill-stop-n { font-weight: var(--w-medium); color: var(--ink3); }
+.bill-stop-m { font-size: var(--t-13); font-variant-numeric: tabular-nums; color: var(--ink2); white-space: nowrap; }
+.bill-stop[data-state="now"] .bill-stop-m { font-weight: var(--w-semi); color: var(--ink); }
+.bill-stop-note { display: block; font-size: var(--t-13); font-weight: var(--w-regular); line-height: var(--lh-snug); color: var(--ink2); }
+
+/* the stops run across only where each has room for its words (round 5: at 1100 seven stops in the fold were cramped);
+   below that they stack as on the phone */
+@container bill (min-width: 900px) {
+  .bill-stops { --stop-x: 6px; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .bill-stop { grid-template-columns: minmax(0, 1fr); align-content: start; align-items: start; row-gap: var(--s-1); min-height: 0; padding: 0 var(--s-2) 0 0; }
+  .bill-stop::before { left: 0; right: 0; top: calc(6px - var(--line)); bottom: auto; width: auto; height: calc(2 * var(--line)); }
+  .bill-stop:first-child::before { top: calc(6px - var(--line)); left: var(--stop-x); }
+  .bill-stop:last-child::before { bottom: auto; right: auto; width: var(--stop-x); }
+  .bill-stop[data-state="done"]:has(+ .bill-stop:not([data-state="done"]))::before { bottom: auto; right: auto; width: var(--stop-x); }
+  .bill-stop[data-state="done"]:first-child:has(+ .bill-stop:not([data-state="done"]))::before { width: 0; }
+  .bill-stop-dot { justify-self: start; margin-bottom: var(--s-1); }
+  .bill-stop-n { font-size: var(--t-14); }
+  .bill-stop-m { font-size: var(--t-13); white-space: normal; }
+}
+
+/* ---------- what it does ---------- */
+.bill-sum-gen { display: flex; flex-direction: column; gap: var(--s-2); }
+.bill-sum-t { margin: 0; max-width: 46ch; font-size: var(--t-19); line-height: var(--lh-body); color: var(--ink); text-wrap: pretty; }
+.bill-sum-foot { display: flex; align-items: center; gap: var(--s-1); }
+.bill-figs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); margin-top: var(--s-4); }
+/* the figures sit flat in the column, a hairline over each (Tal, Nov 13: no white boxes in the column) */
+.bill-fig { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3) 0 0; box-shadow: var(--hair-t); }
+.bill-fig-n {
+  font-size: var(--t-40); font-family: var(--display-font); font-stretch: var(--display-stretch); font-weight: var(--display-weight);
+  letter-spacing: var(--display-track); line-height: var(--lh-num); font-variant-numeric: tabular-nums; color: var(--ink);
+  padding-top: var(--s-1);
+}
+.bill-fig-l { font-size: var(--t-15); font-weight: var(--w-semi); line-height: var(--lh-snug); color: var(--ink); }
+.bill-fig-s { font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); }
+
+/* ---------- sponsors ---------- */
+.bill-sp-lead { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); }
+.bill-sp {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-3);
+  margin: 0 calc(-1 * var(--s-2)); padding: var(--s-2); border-radius: var(--r-row); color: var(--ink); text-decoration: none;
+}
+.bill-sp:hover { background: var(--hover); }
+.bill-sp-t { display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; }
+/* the text reaches into the gap before the chevron, so "Sponsor in the Senate · District 18" holds one line in the 320 rail */
+.bill-sp > .bill-sp-t { margin-right: calc(-1 * var(--s-2)); }
+.bill-sp-n { font-size: var(--t-15); font-weight: var(--w-semi); line-height: var(--lh-snug); }
+/* a sponsor the record names with no member behind it (a committee) keeps the record's words */
+.bill-sp-txt { margin: 0; font-size: var(--t-15); font-weight: var(--w-semi); line-height: var(--lh-snug); }
+.bill-sp-r { font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink2); }
+.bill-sp-all { margin-top: var(--s-2); border-top: var(--line) solid var(--rule); }
+.bill-sp-all { scroll-margin-top: var(--s-8); }
+@media (max-width: 1023.98px) { .bill-sp-all { scroll-margin-top: calc(var(--phead-h) + var(--safe-t) + var(--s-8)); } }
+.bill-sp-sum {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: var(--hit);
+  margin: 0 calc(-1 * var(--s-2)); padding: 0 var(--s-2); border-radius: var(--r-row); list-style: none; cursor: pointer;
+  font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink);
+}
+.bill-sp-sum::-webkit-details-marker { display: none; }
+.bill-sp-sum:hover { background: var(--hover); }
+.bill-sp-all[open] .bill-chev-d, .bill-rc[open] .bill-rc-more .bill-chev-d { transform: rotate(180deg); }
+.bill-sp-grid { display: grid; gap: var(--s-4); padding: var(--s-2) 0 var(--s-3); }
+.bill-sp-gh { margin: 0 0 var(--s-2); font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); }
+/* SG-71: every sponsor with their portrait (SG.people.sponsorChips, grid) and, on the closed list, the first faces */
+.bill-sp-chips .people-spc-n { font-size: var(--t-13); }
+.bill-sp-sum-r { display: inline-flex; align-items: center; gap: var(--s-2); }
+.bill-sp-faces { display: inline-flex; gap: var(--s-0); }
+.bill-sp-faces .sg-portrait { width: var(--s-5); }
+.bill-sp-all[open] .bill-sp-faces { display: none; }
+/* the head's byline: the lead sponsors by portrait and name, then "+73 co-sponsors" opens the full list */
+.bill-head .bill-by { margin: var(--s-3) 0 0; }
+.bill-sp-names, .bill-rc-names { list-style: none; margin: 0; padding: 0; columns: 2 11rem; column-gap: var(--s-4); }
+.bill-sp-names li, .bill-rc-names li { break-inside: avoid; }
+.bill-sp-names a, .bill-rc-names a { display: flex; align-items: center; min-height: var(--s-5); padding: var(--s-0) 0; font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink); text-decoration: none; }
+.bill-sp-names a:hover, .bill-rc-names a:hover { text-decoration: underline; text-decoration-color: var(--rule-strong); }
+
+@container bill (min-width: 600px) {
+  .bill-sp-lead { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s-4); }
+  .bill-sp-names { columns: 3 11rem; }
+}
+
+/* ---------- timeline ---------- */
+.bill-tl-day + .bill-tl-day { margin-top: var(--s-4); }
+.bill-tl-d { margin: 0 0 var(--s-1); font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink2); }
+.bill-tl-day[data-today] .bill-tl-d { color: var(--calm-today); }
+.bill-tl-list { --tl-x: 7px; list-style: none; margin: 0; padding: 0; }
+.bill-tl-row {
+  position: relative; display: grid; grid-template-columns: 14px minmax(0, 1fr) auto;
+  grid-template-areas: "dot time src" ". main src"; column-gap: var(--s-2); row-gap: var(--s-0); align-items: start;
+  padding: var(--s-2) 0;
+}
+.bill-tl-row::before { content: ""; position: absolute; left: calc(var(--tl-x) - var(--line)); top: 0; bottom: 0; width: calc(2 * var(--line)); background: var(--rule); }
+.bill-tl-list > .bill-tl-row:first-child::before { top: calc(var(--s-2) + 7px); }
+.bill-tl-list > .bill-tl-row:last-child::before { bottom: auto; height: calc(var(--s-2) + 7px); }
+.bill-tl-list > .bill-tl-row:only-child::before { display: none; }
+.bill-tl-time { grid-area: time; line-height: 18px; }
+/* unslop-anything-ignore status-dot: a timeline node beside its own time and words; votes are larger, live has a halo */
+.bill-tl-dot { grid-area: dot; position: relative; z-index: 1; justify-self: center; width: 8px; height: 8px; margin-top: 5px; border-radius: 50%; background: var(--ink3); }
+/* a past roll call is slate like its kind mark; brass is only "changed for you", "now" and "you are here" (rule 29, OWN-E21) */
+.bill-tl-row[data-kind="vote"] .bill-tl-dot { width: 10px; height: 10px; margin-top: 4px; background: var(--slate); }
+.bill-tl-row[data-kind="moment"] .bill-tl-dot { background: var(--spruce); }
+.bill-tl-row[data-kind="live"] .bill-tl-dot { background: var(--teal); box-shadow: 0 0 0 4px var(--teal-halo); }
+/* the next step draws like the stepper's next stop: one solid ink3 dot, one word "Next" (OWN-E5) */
+.bill-tl-row[data-kind="next"] .bill-tl-dot { background: var(--ink3); box-shadow: none; }
+.bill-tl-main { grid-area: main; display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); min-width: 0; }
+.bill-tl-row > .bill-src { grid-area: src; margin-top: calc(-1 * var(--s-1)); }
+.bill-tl-t { margin: 0; font-size: var(--t-15); line-height: var(--lh-snug); color: var(--ink); text-wrap: pretty; }
+.bill-tl-row[data-kind="vote"] .bill-tl-t, .bill-tl-row[data-kind="live"] .bill-tl-t { font-weight: var(--w-semi); }
+.bill-tl-nk { font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink3); line-height: 18px; }
+.bill-tl-link {
+  display: inline-flex; align-items: center; gap: var(--s-1); min-height: 28px;
+  font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); text-decoration: none;
+}
+.bill-tl-link:hover { color: var(--ink); }
+.bill-tl-ico { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
+.bill-tl-q {
+  display: block; align-self: stretch; margin-top: var(--s-1); padding: var(--s-1) 0 var(--s-1) var(--s-4);
+  border-radius: 0; background: none; box-shadow: inset var(--line-strong) 0 0 var(--rule-strong);
+  color: var(--ink); text-decoration: none;
+}
+.bill-tl-q:hover { background: var(--raised2); }
+.bill-tl-watch { display: inline-flex; align-items: center; gap: var(--s-1); margin-top: var(--s-3); font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); }
+.bill-tl-wait { margin: 0; font-size: var(--t-13); color: var(--ink3); }
+
+@container bill (min-width: 600px) {
+  .bill-tl-list { --tl-x: calc(5rem + var(--s-3) + 7px); }
+  .bill-tl-row { grid-template-columns: 5rem 14px minmax(0, 1fr) auto; grid-template-areas: "time dot main src"; column-gap: var(--s-3); }
+  .bill-tl-time { justify-self: end; }
+  .bill-tl-d { padding-left: calc(5rem + var(--s-3) + 14px + var(--s-3)); }
+}
+
+/* ---------- roll calls: hairline rows on the page's ground (Tal, Dec 1: no cards) ---------- */
+.bill-rc { margin: 0; border-radius: 0; background: none; box-shadow: var(--hair-b); scroll-margin-top: var(--s-4); }
+.bill-rc:first-of-type { box-shadow: var(--hair-t), var(--hair-b); }
+.bill-rc-s { display: grid; gap: var(--s-2); padding: var(--s-3) 0; border-radius: 0; list-style: none; cursor: pointer; }
+.bill-rc-s::-webkit-details-marker { display: none; }
+.bill-rc-s:hover .bill-rc-more { color: var(--ink); }
+.bill-rc-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s-1) var(--s-3); }
+.bill-rc-t { font-size: var(--t-15); font-weight: var(--w-semi); line-height: var(--lh-snug); color: var(--ink); }
+.bill-rc-lamps { display: block; padding: var(--s-2) 0 var(--s-1); }
+.bill-rc-lamps .bill-rc-arc { max-width: 280px; }
+.bill-rc-tally { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); }
+.bill-rc-n { display: inline-flex; align-items: baseline; gap: var(--s-1); font-size: var(--t-13); color: var(--ink2); }
+.bill-rc-n > b { font-size: var(--t-17); font-weight: var(--w-bold); font-variant-numeric: tabular-nums; color: var(--ink); }
+.bill-rc-n[data-pos="yes"] > b { color: var(--yea-ink); }
+.bill-rc-n[data-pos="no"] > b { color: var(--nay-ink); }
+.bill-rc-more { display: inline-flex; align-items: center; gap: var(--s-1); justify-self: start; font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); }
+.bill-rc-b { display: grid; gap: var(--s-3); padding: var(--s-1) 0 var(--s-4); }
+.bill-rc-motion { margin: 0; font-size: var(--t-14); color: var(--ink2); }
+.bill-rc-gh { margin: 0 0 var(--s-1); font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); }
+.bill-rc-g[data-pos="yes"] .bill-rc-gh { color: var(--yea-ink); }
+.bill-rc-g[data-pos="no"] .bill-rc-gh { color: var(--nay-ink); }
+.bill-rc-foot { display: flex; justify-content: flex-end; }
+.bill-rc-note {
+  display: flex; align-items: center; gap: var(--s-2); margin: 0 0 var(--s-3); padding: var(--s-3);
+  border-radius: var(--r-row); background: var(--hover); font-size: var(--t-14); color: var(--ink); scroll-margin-top: var(--s-4);
+}
+.bill-rc-ico { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: var(--ink2); }
+
+/* ---------- the team's count ---------- */
+.bill-start-t { margin: 0; font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2); }
+.bill-count-start .bill-start-btn { justify-self: start; }
+/* folded rail (1024 to 1279): the shell folds the rail under the page, after the view and outside .bill. Its cards sit
+   side by side and each keeps its own height (OWN-O77: no empty foot under Sponsors or Next beside a taller card), and
+   the rail's own copies of Where it stands and Sponsors hide there, since the column shows them below 1280 (one record) */
+@container shell (width >= 1024px) and (width < 1280px) {
+  .sg-rail > .bill-count, .sg-rail > .bill-rail-next, .sg-rail > .bill-rail-own { align-self: start; }
+  .sg-rail .bill-rail-own { display: none; }
+  .sg-frame:has(.bill-now-next) .sg-rail .bill-rail-next { display: none; }
+}
+.bill-cc { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
+.bill-cc-col { display: flex; flex-direction: column; gap: var(--s-0); }
+.bill-cc-n {
+  font-size: var(--t-30); font-family: var(--display-font); font-stretch: var(--display-stretch); font-weight: var(--display-weight); letter-spacing: var(--display-track);
+  line-height: var(--lh-num); font-variant-numeric: tabular-nums; color: var(--ink2);
+}
+.bill-cc-col[data-final] .bill-cc-n { color: var(--ink); }
+.bill-cc-l { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink3); }
+.bill-cc-moved { margin: 0; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink); }
+.bill-cc-mk { display: block; font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink3); }
+.bill-cc-moved a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+.bill-cc-mg { display: block; }
+.bill-cc-why { display: block; font-size: var(--t-13); color: var(--ink2); }
+.bill-cc-basis { margin: 0; font-size: var(--t-13); color: var(--ink3); }
+
+@container shell (width >= 1024px) {
+  .bill-h1 { font-size: var(--t-40); }
+}
+
+/* ---------- layers: Follow and Read the text (they open in the shell, outside .bill) ---------- */
+.bill-follow { display: grid; gap: var(--s-3); min-width: min(100%, 280px); padding: var(--s-3h) var(--s-4) var(--s-4); }
+/* in a sheet the title sits in the sheet head, so the body lines up under it */
+.bill-follow[data-in="sheet"] { padding: 0 var(--s-4) var(--s-2); }
+.bill-follow-t { margin: 0; font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink); }
+.bill-follow-hint { margin: 0; font-size: var(--t-13); color: var(--ink2); }
+/* the sheet body adds 4px and the dialog body 8px; together they meet the 20px of the layer's title */
+.bill-text { display: grid; gap: var(--s-3); padding: 0 var(--s-4) var(--s-2); }
+.sg-dialog .bill-text { padding-inline: var(--s-3); }
+.bill-text-l { margin: 0; font-size: var(--t-15); line-height: var(--lh-snug); color: var(--ink); }
+.bill-text .bill-text-go { justify-self: start; }
+.bill-text-v { list-style: none; margin: 0; padding: 0; display: grid; }
+.bill-text-v > li {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); min-height: var(--hit);
+  border-top: var(--line) solid var(--rule); font-size: var(--t-14); color: var(--ink2);
+}
+.bill-text-v > li:last-child { border-bottom: var(--line) solid var(--rule); }
+.bill-text-vn { font-weight: var(--w-semi); color: var(--ink); }
+.bill-text-pdf { display: inline-flex; align-items: center; gap: var(--s-1); margin-left: auto; font-weight: var(--w-semi); color: var(--ink); text-decoration: none; }
+.bill-text-pdf:hover { text-decoration: underline; }
+.bill-text-c { margin: 0; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); }
+
+/* ---------- the hero (round 1): the room photo with its head on a scrim, the chamber's lamps on slate under it.
+   The card a reader taps on Today becomes this page's header; it leads the page while the bill is on the floor
+   or its roll call landed today. ---------- */
+.bill-part[data-part="now"]:has(.bill-hero) { margin-bottom: var(--s-5); }
+/* "Senate bill · Same text as HB1001" sits clear of the card above it (rule 56) */
+.bill-part[data-part="now"]:has(.bill-now) { margin-bottom: var(--s-5); }
+.bill-part[data-part="now"] > .bill-lead--step:last-child { margin-bottom: 0; }
+/* rule 44, identity first: "HB1001 · Income tax cut" opens the page at every width, then the status line, then the still.
+   A content head, not the phone's 34 pt large title (rule 45: the pushed screen's name sits inline in the nav bar) */
+.bill-id { padding: var(--s-1) 0 var(--s-3); }
+.bill-id-t { font-size: var(--t-26); }
+.bill-id-t .bill-num { font-family: inherit; letter-spacing: inherit; }
+.bill-id-sep { color: var(--ink3); }
+.bill-id-n { white-space: nowrap; }
+/* B design: the kicker ("HB1001 · House bill · Same text as SB1") over the plain title as the headline; the h1 keeps
+   the number for the top bar and screen readers, out of sight */
+.bill-id > .bill-kicker { margin: 0 0 var(--s-2h); font-weight: var(--w-regular); color: var(--ink3); }
+.bill-kicker-n { font-weight: var(--w-semi); color: var(--ink); font-variant-numeric: tabular-nums; }
+.bill-id-t--plain { font-size: var(--t-30); }
+.bill-id-t--plain > .bill-num { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.bill-id-t--plain > .bill-id-sep { display: none; }
+.bill-id-t--plain > .bill-id-n { white-space: normal; }
+.bill-id + .bill-head, .bill-part[data-part="id"] + .bill-part[data-part="head"] .bill-head { padding-top: 0; }
+/* the status line: the record's state, the line the clock turns at the landing (it reads "Passed Senate 27-6" at "head") */
+.bill-lead { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); margin: 0 0 var(--s-4); }
+.bill-lead > .bill-hero-k, .bill-lead > .bill-hero-h { align-self: stretch; }
+.bill-lead > .bill-now-h.bill-hero-h { color: var(--ink); font-size: var(--t-22); }
+@container bill (min-width: 600px) {
+  .bill-id-t { font-size: var(--t-40); }
+  .bill-lead > .bill-now-h.bill-hero-h { font-size: var(--t-26); }
+}
+/* the rail's last panel is this bill's next step; in the fold it never repeats the column's own Next line */
+.bill-next-t { margin: 0; font-size: var(--t-15); font-weight: var(--w-semi); line-height: var(--lh-snug); color: var(--ink); }
+.bill:has(.bill-now-next) [data-rail-fold] .bill-rail-next { display: none; }
+/* rule 55: the Next line shows at every width; "Next" and the step keep a dot in the gap, clipped if the step wraps */
+.bill-lead > .bill-now-next { flex-wrap: wrap; column-gap: var(--s-2); row-gap: 0; overflow: hidden; color: var(--ink2); }
+.bill-now-next > .bill-now-nk { margin-right: 0; }
+.bill-now-nt { position: relative; white-space: nowrap; }
+.bill-now-nt::before { content: "\00b7"; position: absolute; right: 100%; width: var(--s-2); text-align: center; color: var(--ink3); }
+.bill-now.bill-hero { display: block; padding: 0; gap: 0; overflow: hidden; border-radius: var(--r-hero); background: var(--field-slate); box-shadow: var(--shadow-object), var(--edge-object); }
+.bill-hero-top { position: relative; display: grid; }
+/* rule 68 (round 6): on the phone the still is 16:10, so the resting caption under the lamps clears the tab bar's fade */
+.bill-hero-ph { grid-area: 1 / 1; position: relative; margin: 0; aspect-ratio: 16 / 10; overflow: hidden; background: var(--raised2); }
+.bill-hero-ph::after { content: ""; position: absolute; inset: 0; background: var(--scrim-hero); pointer-events: none; }
+/* the still's own glass caption ("Senate board · 9:17 AM") sits in the top corner, clear of the head at the bottom;
+   the frame is never scaled past its pixels (the Senate feed's lower third is cropped, not zoomed out of the box) */
+.bill-hero-ph .sg-still-cap { top: var(--s-3); bottom: auto; left: var(--s-4); }
+/* a flex column, not a grid: the leaving Watch's negative top margin eats the column gap, so its removal moves nothing
+   (rule 21); the kicker and the head span the column, so the text roll measures the new words at the column's width
+   (a shrink-wrapped "Live" box measured "Senate vote 9:17 AM" at four lines and the head dropped 75 px, rule 37) */
+.bill-hero-on {
+  grid-area: 1 / 1; align-self: end; position: relative; z-index: 1;
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); padding: var(--s-6) var(--s-4) var(--s-4); color: var(--on-field);
+}
+.bill-hero-on > .bill-hero-k, .bill-hero-on > .bill-hero-h { align-self: stretch; }
+.bill-hero-k { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0; }
+.bill-now-h.bill-hero-h { color: var(--on-field); font-size: var(--t-30); }
+.bill-now-m.bill-hero-m { color: var(--on-field-2); font-size: var(--t-15); }
+/* the live Watch is the shared spruce button (kit-ui); the lane sets only where it sits */
+.bill-hero-on > .bill-watch { margin-top: var(--s-1); }
+/* in the landing the live Watch sits in a wrapper that closes its height as it leaves (rule 37) */
+.bill-go { display: grid; justify-items: start; overflow: hidden; }
+.bill-go > .bill-watch { margin-top: var(--s-1); }
+/* rule 48: Watch live leads the slate band in the arc's own column, so its collapse lifts the arc into its place */
+.bill-band > .bill-go { justify-self: center; width: 100%; max-width: 420px; }
+.bill-band > .bill-go > .bill-watch { margin-top: 0; }
+.bill-band { display: grid; gap: var(--s-2h); padding: var(--s-3h) var(--s-4) var(--s-4); }
+.bill-band .bill-now-arc { justify-self: center; width: 100%; max-width: 420px; }
+.bill-band-exp { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-1) var(--s-2); margin: 0; font-size: var(--t-15); font-variant-numeric: tabular-nums; color: var(--on-field); text-align: center; }
+.bill-band-exp > span:first-child { font-weight: var(--w-semi); }
+.bill-band-b { color: var(--on-field-2); }
+/* the basis reads as the expected line's second line: same column, no gap */
+.bill-now-arc > .bill-band-basis { justify-content: flex-start; margin: var(--s-1) 0 0; font-size: var(--t-13); text-align: left; }
+.bill-band-exp[data-wait], .bill-hero-m[data-wait] { opacity: 0; }
+/* basis line and actions share the roll call's column and its left edge */
+.bill-band > .bill-band-exp, .bill-band > .bill-now-acts { justify-self: center; width: 100%; max-width: 420px; justify-content: flex-start; text-align: left; }
+.bill-band .bill-now-acts { margin-top: 0; }
+/* a vote board shows its whole face at every width (all three name columns and the "PRESENT 0 / LEAVE 2" foot line,
+   OWN-O10), centred within its own pixels on the photo field, with nothing over it; the box keeps its size */
+.bill-hero-ph .bill-ph-board > img { object-fit: contain; object-position: 50% 50%; }
+.bill-hero-ph:has(.bill-ph-board) { background: var(--field-photo); }
+/* no text on a board's names or on a face (OWN-E1, rule 16): at every width the kicker, the head, the Live chip and
+   Watch live sit under the still on the slate field, so the live still and the board that replaces it at the head beat
+   keep one layout (no jump at the landing). Nothing sits on the still: no caption chip (the kicker and head name the
+   room and the time) and no scrim (kit-shell's phone hero, done by hand here) */
+.bill-hero-top > .bill-hero-on { grid-area: 2 / 1; align-self: start; padding-top: var(--s-4); }
+.bill-hero-ph .sg-still-cap { display: none; }
+.bill-hero-ph::after { background: none; }
+@container bill (min-width: 600px) {
+  .bill-hero-top > .bill-hero-on { padding-top: var(--s-5); }
+}
+/* rule 68 (round 6, wave 2): at 360 the resting caption under the lamps clears the tab bar's fade: a 16:9 still (the board
+   keeps its whole face, letterboxed) and a tighter band rhythm lift it about 27 px */
+@container bill (width < 340px) {
+  .bill-hero-ph { aspect-ratio: 16 / 9; }
+  .bill-band { gap: var(--s-2); padding-top: var(--s-2h); }
+}
+@container bill (min-width: 600px) {
+  .bill-hero-ph { aspect-ratio: 2 / 1; }
+  .bill-hero-on { padding: var(--s-7) var(--s-5) var(--s-5); }
+  .bill-now-h.bill-hero-h { font-size: var(--t-40); }
+  .bill-hero-ph .sg-still-cap { left: var(--s-5); }
+  .bill-band { gap: var(--s-3); padding: var(--s-5); }
+}
+/* the days strip says what it is */
+.bill-days { align-items: center; gap: var(--s-2); }
+.bill-days-k { font-size: var(--t-13); color: var(--ink3); }
+/* Instrument Sans draws a narrow space at semibold and display stretch (kit-ui word-spacing request) */
+.bill-h1, .bill-now-h, .bill-fig-n, .bill-cc-n, .bill-link, .bill-kicker, .bill-cal-k, .bill-nick-n, .bill-now-nk, .bill-now-lk, .bill-now-lt, .bill-pred-k, .bill-stop-n, .bill-stop-m, .bill-fig-l, .bill-sp-n, .bill-sp-sum, .bill-sp-gh, .bill-tl-d, .bill-tl-nk, .bill-tl-link, .bill-tl-watch, .bill-rc-t, .bill-rc-more, .bill-rc-gh, .bill-cc-l, .bill-cc-mk, .bill-band-exp { word-spacing: normal; }
+
+/* ---------- round 2: the desktop rail holds the page's own object (where it stands, the sponsors) from 1280;
+   the column copies hide there, and the rail's copies hide while the rail folds into the column (1024 to 1279) ---------- */
+.bill-rail-week { margin: 0 0 var(--s-3); }
+.bill-rail-own .bill-stops { margin: 0; }
+.bill-rail-own .bill-sp-lead { margin: 0; }
+[data-rail-fold] .bill-rail-own { display: none; }
+@container shell (width >= 1280px) {
+  .bill-part[data-part="stage"], .bill-part[data-part="spons"], .bill-part[data-part="track"]:not(:has(.bi)) { display: none; }
+}
+[data-rail-fold] .bill-rail-track { display: none; }
+
+/* ---------- the page frame (Tal, Nov 13): the head, the primary actions and your status, then the tabs (ui.tabs) over
+   one panel at a time ---------- */
+.bill-part[data-part="track"] > .bill-track > .bill-sec-h { margin-top: var(--s-2); }
+.bill-tabs { margin: var(--s-5) 0 0; }
+.bill-panel[hidden] { display: none; }
+.bill-panel > .bill-part:first-child .bill-sec-h { margin-top: var(--s-5); }
+/* pass 2: the first section under the strip starts at the strip, so What it does opens on the first screen */
+.bill > .bl-jump + .bill-panel > .bill-part:first-child > .bill-sec:first-child > .bill-sec-h:first-child,
+.bill:has([data-jy="full"]) > .bl-jump + #bill-panel-overview > .bill-part[data-part="sum"] > .bill-sec:first-child > .bill-sec-h:first-child { margin-top: var(--s-2); }
+/* the rail is narrow: the status segments size to their words, as on a narrow page */
+.sg-rail .bill-track-seg .sg-seg { grid-template-columns: repeat(4, auto); }
+.sg-rail .bill-track-seg .sg-seg > button { min-width: 0; padding: 0 var(--s-2); }
+/* P2-18: "Not relevant" sits at the control's edge; 4px more inline padding keeps its words off the rim */
+.sg-rail .bill-track-seg .sg-seg > button { padding-inline: var(--s-1); }
+.sg-rail .bill-track-seg .sg-seg > button:last-child { padding-inline: var(--s-2); }
+/* P2-18: the next step is the last property row of Your status */
+.bill-rail-nx-t { font-weight: var(--w-semi); }
+/* the stepper's open stops are solid, not rings: nothing reads as a radio button */
+.bill-stop-dot { background: var(--rule-strong); box-shadow: none; }
+.bill-stop[data-state="next"] .bill-stop-dot { background: var(--ink3); box-shadow: none; }
+
+/* ---------- compact status and media row (Tal, 2026-11-06): a bill page, not a video page ----------
+   The status is one line in the body font: the record's words and the time. Under it one row: a small room
+   thumbnail, the room's name, the team count in one slim line that opens Count, and the actions. */
+.bill-lead.bill-status { margin: 0 0 var(--s-2h); gap: var(--s-2); }
+.bill-status-l { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s-2); row-gap: 0; margin: 0; font-size: var(--t-17); line-height: var(--lh-snug); color: var(--ink); }
+.bill-status-w { font-weight: var(--w-semi); }
+.bill-status-t { color: var(--ink2); font-variant-numeric: tabular-nums; }
+.bill-status-t::before { content: "\00b7"; margin-right: var(--s-2); color: var(--ink3); }
+.bill-status-dot { align-self: center; width: 8px; height: 8px; flex: none; border-radius: var(--r-round); background: var(--teal); box-shadow: 0 0 0 3px var(--teal-halo); }
+.bill-status > .bill-now-next { margin: 0; font-size: var(--t-15); color: var(--ink2); }
+.bill-part[data-part="now"]:has(.bill-media) { margin-bottom: var(--s-2); }
+.bill-now.bill-media {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "th b" "acts acts"; align-items: center;
+  gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--shadow-object), var(--edge-object);
+}
+.bill-media-th {
+  grid-area: th; position: relative; display: block; width: 112px; aspect-ratio: 16 / 10; overflow: hidden;
+  border-radius: var(--r-chip); background: var(--raised2); color: var(--on-field);
+}
+.bill-media-th > .sg-still { position: absolute; inset: 0; }
+.bill-media-th .bill-ph-board > img { object-fit: contain; }
+.bill-media-th:has(.bill-ph-board) { background: var(--field-photo); }
+.bill-media-play {
+  position: absolute; left: var(--s-1h); bottom: var(--s-1h); display: grid; place-items: center; width: 24px; height: 24px;
+  border-radius: var(--r-round); background: var(--glass); color: var(--ink); box-shadow: var(--shadow-object);
+}
+.bill-media-play > .sg-i { width: 12px; height: 12px; }
+.bill-media-b { grid-area: b; display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; }
+.bill-media-k { margin: 0; font-size: var(--t-15); font-weight: var(--w-semi); line-height: var(--lh-snug); color: var(--ink); }
+.bill-media-cnt {
+  display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s-2); row-gap: 0; min-width: 0; margin: 0;
+  font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink2); text-decoration: none;
+}
+.bill-media-cnt:hover { color: var(--ink); }
+.bill-media-ico { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: var(--ink3); }
+.bill-media-ck { font-weight: var(--w-semi); }
+.bill-media-ct { font-variant-numeric: tabular-nums; }
+/* each part of the count line stays whole, so a narrow card breaks after the separator, never inside "18 needed" */
+.bill-media-p { white-space: nowrap; }
+/* rule 58: on a card too narrow for the whole count line (bill@390, 210 px), the line used to break after its "·" and end
+   on it. Below that width each part takes its own line and the separator steps aside (still in the text, so the
+   phrasebook's one wording reads the same); the chevron still rides the last word */
+.bill-media-cnt { container: billcnt / inline-size; }
+@container billcnt (width < 240px) {
+  .bill-media-sep { display: none; }
+  .bill-media-p + .bill-media-p::before { content: "\A"; white-space: pre; }
+}
+/* the chevron rides the last word (a word joiner keeps it off a line of its own) */
+.bill-media-go { white-space: nowrap; }
+.bill-media-go > .bill-chev { display: inline-block; vertical-align: middle; margin-left: var(--s-1); }
+.bill-media-ct > [data-mark] { margin-left: var(--s-1); }
+.bill-media-acts { grid-area: acts; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.bill-media-acts > .bill-go { display: contents; }
+.bill-media .bill-watch { margin: 0; }
+@container bill (min-width: 520px) {
+  .bill-now.bill-media { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "th b acts"; }
+  .bill-media-acts { justify-content: flex-end; }
+}
+
+/* ---------- your status and tags: flat property rows (sg-prop-list), as a record's side panel reads ---------- */
+/* the status track sits on the second surface and the chosen option on the card's own surface with its hairline */
+.bill-track-seg { --pressed: var(--raised2); --shadow-object: var(--edge-object); }
+.bill-props { margin-top: calc(-1 * var(--s-1)); }
+.bill-prop { grid-template-columns: calc(var(--s-7) + var(--s-5)) minmax(0, 1fr); align-items: center; min-height: calc(var(--s-6) + var(--s-2)); }
+.bill-prop--stack { grid-template-columns: minmax(0, 1fr); gap: var(--s-2); padding-block: var(--s-1) var(--s-3); }
+.bill-prop-dot { color: var(--ink); }
+.bill-track-seg .sg-seg { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.bill-track-seg .sg-seg > button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a narrow page: the status segments size to their words, so "Not relevant" keeps its padding */
+@container bill (max-width: 519px) {
+  .bill-track-seg .sg-seg { grid-template-columns: repeat(4, auto); }
+  .bill-track-seg .sg-seg > button { min-width: 0; padding: 0 var(--s-2); }
+}
+.bill-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); margin-inline-start: calc(-1 * var(--s-2)); }
+.bill-tags-none { color: var(--ink3); }
+/* a client tag: a soft neutral pill with no border, as a record's labels read */
+.bill-tag {
+  display: inline-flex; align-items: center; min-height: var(--s-5); padding: 0 var(--s-2); border-radius: var(--r-chip);
+  font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink); background: var(--hover);
+}
+.bill-tags > .bill-tag-btn { height: var(--s-5); padding-inline: var(--s-2); }
+.bill-tagpick { display: flex; flex-direction: column; gap: var(--s-1); min-width: 240px; padding: var(--s-2) 0; }
+.bill-tagpick-h { display: flex; align-items: center; gap: var(--s-2); margin: var(--s-2) var(--s-3) 0; font-size: var(--t-12); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink3); }
+.bill-tagpick-i {
+  display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 44px; padding: 0 var(--s-3); border: 0; border-radius: var(--r-row);
+  background: none; color: var(--ink); font: inherit; font-size: var(--t-15); text-align: left; cursor: pointer;
+}
+.bill-tagpick-i:hover { background: var(--hover); }
+.bill-tagpick-box { display: grid; place-items: center; width: 20px; height: 20px; flex: none; border-radius: var(--r-small); box-shadow: inset 0 0 0 1.5px var(--rule-strong); }
+.bill-tagpick-i[aria-pressed="true"] .bill-tagpick-box { background: var(--ink); color: var(--raised); box-shadow: none; }
+.bill-tagpick-box > .sg-i { width: 14px; height: 14px; }
+
+/* ---------- text and versions, hearings ---------- */
+.bill-fact-am { margin: var(--s-2) 0 0; font-size: var(--t-13); color: var(--ink3); }
+.bill-fact-dl { display: grid; gap: var(--s-2); margin: var(--s-4) 0 0; }
+.bill-fact-dl > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: var(--s-3); }
+.bill-fact-dl dt { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink3); }
+.bill-fact-dl dd { margin: 0; font-size: var(--t-15); line-height: var(--lh-snug); }
+.bill-fact-dl dd a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+.bill-hr-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
+.bill-hr {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "when go" "t go" "what go"; column-gap: var(--s-3); row-gap: var(--s-0);
+  padding: var(--s-3) var(--s-2); margin: 0 calc(-1 * var(--s-2)); border-bottom: 1px solid var(--rule); border-radius: var(--r-row); color: var(--ink); text-decoration: none;
+}
+a.bill-hr:hover { background: var(--hover); }
+.bill-hr-when { grid-area: when; font-size: var(--t-13); color: var(--ink3); font-variant-numeric: tabular-nums; }
+.bill-hr-t { grid-area: t; font-size: var(--t-15); font-weight: var(--w-semi); }
+.bill-hr-what { grid-area: what; font-size: var(--t-13); color: var(--ink2); }
+.bill-hr-go { grid-area: go; align-self: center; display: flex; align-items: center; gap: var(--s-1); font-size: var(--t-13); color: var(--ink3); white-space: nowrap; }
+.bill-hr[data-state="upcoming"] .bill-hr-t { color: var(--ink2); }
+@container bill (width < 400px) { .bill-hr-go { font-size: 0; } .bill-hr[data-state="upcoming"] .bill-hr-go, .bill-hr[data-state="deferred"] .bill-hr-go { display: none; } }
+/* F-122: a meeting that lists the bill under its deferred bills reads quieter than one that will take it up */
+.bill-hr[data-state="deferred"] .bill-hr-t { color: var(--ink3); font-weight: var(--w-medium); }
+.bill-hr-what .sg-defer { margin-inline-start: 0; }
+.bill-hr-what .sg-defer--pulled { margin-inline-start: var(--s-2); }
+
+/* ---------- committee votes (F-123): what each committee did with the bill, with the moment on video ---------- */
+.bill-cas { margin-top: var(--s-6); }
+.bill-ca-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
+.bill-ca { display: grid; gap: var(--s-1); padding: var(--s-3) 0; border-bottom: 1px solid var(--rule); }
+.bill-ca-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-2); margin: 0; }
+.bill-ca-c { font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink); }
+.bill-ca-d { font-size: var(--t-13); color: var(--ink3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bill-ca-r { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); margin: 0; }
+.bill-ca-o { font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink); }
+.bill-ca-o[data-ca-outcome="passed"] { color: var(--yea-ink); }
+.bill-ca-o[data-ca-outcome="failed"] { color: var(--nay-ink); }
+.bill-ca-v { font-size: var(--t-15); color: var(--ink2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bill-ca-n { margin: 0; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink2); }
+.bill-ca-nk { font-weight: var(--w-semi); color: var(--nay-ink); }
+.bill-ca-n a { color: inherit; text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+.bill-ca-f { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-1); }
+.bill-ca-go {
+  display: inline-flex; align-items: center; gap: var(--s-1); min-height: 44px; padding: 0 var(--s-3); margin-inline-start: calc(-1 * var(--s-3));
+  border-radius: var(--r-row); font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); text-decoration: none;
+}
+.bill-ca-go:hover { background: var(--hover); }
+.bill-ca-gi { width: 14px; height: 14px; flex: none; }
+
+/* ---------- Code sections touched (F-124): the Arkansas Code sections the bill cites, each a way into Search ---------- */
+.bill-codes { margin-top: var(--s-6); }
+.bill-codes--sub { margin: 0 0 var(--s-5); }
+.bill-codes--sub .bill-sec-h { margin: 0 0 var(--s-2); }
+.bill-codes-h3 { margin: 0; font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink3); }
+.bill-code-list { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
+.bill-code[hidden] { display: none; }
+.bill-code-a {
+  display: inline-flex; align-items: center; gap: var(--s-2); min-height: 32px; padding: 0 var(--s-3);
+  border-radius: var(--r-chip); box-shadow: inset 0 0 0 var(--line) var(--rule-strong);
+  font-size: var(--t-14); font-weight: var(--w-medium); color: var(--ink); text-decoration: none; white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.bill-code-a:hover { background: var(--hover); }
+.bill-code-v { font-size: var(--t-12); font-weight: var(--w-regular); color: var(--ink3); }
+.bill-code-more {
+  display: inline-flex; align-items: center; min-height: 32px; margin: var(--s-2) 0 0; padding: 0 var(--s-2); margin-inline-start: calc(-1 * var(--s-2));
+  border: 0; border-radius: var(--r-row); background: none; font: inherit; font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink2); cursor: pointer;
+}
+.bill-code-more:hover { background: var(--hover); color: var(--ink); }
+@media (pointer: coarse) {
+  .bill-code-a, .bill-code-more { min-height: var(--hit); }
+}
+
+/* ---------- the reader: the bill's text on the document shell (components/doc-shell.js) ----------
+   Full screen on the phone; a pane on the right from 1024, full screen by its tool or f. The shell draws the bar, the
+   page and the panel (doc.css); this block places the host and dresses the bill's own lines. */
+.bill-rd-host {
+  position: fixed; inset: 0; z-index: var(--z-layer); display: flex; flex-direction: column; min-height: 0;
+  background: var(--ground); color: var(--ink); padding-top: var(--safe-t);
+}
+.bill-rd-host > .doc { flex: 1 1 auto; height: auto; min-height: 0; }
+@container doc (width < 700px) { .bill-rd-wl { display: none; } }
+.bill-rd-wait { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); max-width: 44ch; margin: var(--s-7) auto; text-align: center; }
+.bill-rd-wait-i { width: var(--icon); height: var(--icon); color: var(--ink3); }
+.bill-rd-wait-t { margin: 0; font-size: var(--t-17); font-weight: var(--w-semi); }
+.bill-rd-wait-b { margin: 0; font-size: var(--t-15); line-height: var(--lh-body); color: var(--ink2); }
+
+/* the bill's lines on a canvas (SG.lane.bill.docText): the caption first, then each printed line with its number */
+.doc-ln.bill-cap { font-size: var(--t-14); line-height: var(--lh-body); min-height: 0; color: var(--ink2); white-space: normal; }
+.doc-ln.bill-cap + .doc-ln.bill-cap { margin-top: var(--s-1); }
+.doc-ln.bill-cap-act { justify-self: start; font-weight: var(--w-semi); color: var(--ink2); }
+.doc-ln.bill-cap-meta, .doc-ln.bill-cap-facts { font-size: var(--t-13); color: var(--ink3); font-variant-numeric: tabular-nums; }
+.doc-ln.bill-cap-title {
+  margin-block: var(--s-1); font-family: var(--display-font); font-size: var(--t-22); font-weight: var(--display-weight);
+  letter-spacing: var(--display-track); line-height: var(--lh-head); color: var(--ink); text-wrap: pretty;
+}
+.doc-ln.bill-cap-sub { font-size: var(--t-15); }
+.bill-cap-k { font-weight: var(--w-semi); color: var(--ink3); }
+.doc-ln.bill-cap-by { font-size: var(--t-13); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; cursor: pointer; }
+.doc-ln.bill-cap-by[data-open] { display: block; -webkit-line-clamp: none; cursor: auto; }
+.doc-ln.bill-cap-end { margin-bottom: var(--s-4); padding-bottom: var(--s-4); border-bottom: 1px solid var(--rule); }
+.doc-ln.bill-ln-d { padding-left: calc(var(--in, 0) * 1.25em); }
+.doc-ln.bill-ln--blank { min-height: 0; height: .6em; overflow: hidden; }
+.doc-ln.bill-ln--blank::before { visibility: hidden; }
+.doc-ln.bill-ln--enact { font-style: italic; }
+.doc-ln.bill-ln--tail { font-weight: var(--w-semi); }
+.doc-ln.bill-ln-row { white-space: normal; }
+.doc-ln[data-pg] { margin-top: calc(var(--s-6) + var(--s-1)); }
+.doc-ln[data-pg]::after {
+  content: attr(data-pg); position: absolute; left: 0; right: 0; top: calc(-1 * var(--s-6)); padding-top: var(--s-1);
+  border-top: 1px solid var(--rule); font-size: var(--t-12); font-weight: var(--w-regular); font-style: normal; line-height: 1.2;
+  color: var(--ink3); text-align: right; pointer-events: none; -webkit-user-select: none; user-select: none;
+}
+/* a line in your markup: its number reads dark on a wash */
+.doc-ln[data-mk]::before { color: var(--ink); font-weight: var(--w-semi); background: var(--calm-badge); border-radius: var(--r-tick); }
+/* the PDF's own underline and strike (the words a bill adds and cuts) read quietly; Show changes keeps the shell's colors */
+.doc-lines:not([data-diff]) ins { color: inherit; background: none; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.doc-lines:not([data-diff]) del { color: var(--ink3); background: none; text-decoration: line-through; }
+
+/* the Text tab: the version select and Full screen over the text, in a raised box that scrolls on its own */
+.bill-tx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin: 0 0 var(--s-3); }
+.bill-tx-bar > .bill-fact-am { margin: 0; }
+.bill-tx-vw { display: inline-flex; min-width: 0; max-width: 100%; }
+.bill-tx-ver {
+  height: var(--btn-h-sm); max-width: 100%; padding: 0 var(--s-2); border: var(--line) solid var(--rule-strong); border-radius: var(--r-btn);
+  background: var(--raised); font-family: var(--font); font-size: var(--t-13); color: var(--ink);
+}
+.bill-tx-ver:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: 2px; }
+.bill-tx {
+  max-height: min(560px, 70vh); overflow: auto; overscroll-behavior: contain; border-radius: var(--r-card);
+  background: var(--raised); box-shadow: var(--ring);
+}
+.bill-tx:empty { display: none; }
+.bill-tx .doc-page { max-width: none; padding: var(--s-4) var(--s-4) var(--s-5); border-radius: 0; background: none; box-shadow: none; }
+.bill-tx .doc-lines { --doc-g: 40px; }
+.bill-tx-wait[hidden] { display: none; }
+@container shell (width < 720px) {
+  .bill-tx .doc-page { padding: var(--s-3) var(--s-2) var(--s-4); }
+  .bill-tx .doc-lines { --doc-g: var(--doc-gutter-sm); }
+  .bill-tx-ver { height: var(--hit); }
+}
+
+/* kept for the opening lines on a bill's page and the kit (SG.ui.billLines, SG.ui.billReaderBody) */
+.bill-rd-cap { display: flex; flex-direction: column; gap: var(--s-2); padding-bottom: var(--s-4); margin-bottom: var(--s-3); border-bottom: 1px solid var(--rule); }
+.bill-rd-act { align-self: flex-start; margin: 0; padding: var(--s-0) var(--s-2); border-radius: var(--r-small); background: var(--calm-badge); font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); }
+.bill-rd-meta { margin: 0; font-size: var(--t-13); color: var(--ink3); }
+.bill-rd-title { margin: 0; font-family: var(--display-font); font-size: var(--t-22); font-weight: var(--display-weight); letter-spacing: var(--display-track); line-height: var(--lh-head); text-wrap: pretty; }
+.bill-rd-sub { margin: 0; font-size: var(--t-15); line-height: var(--lh-body); color: var(--ink2); }
+.bill-rd-subk { font-weight: var(--w-semi); color: var(--ink3); margin-right: var(--s-1); }
+.bill-rd-by { margin: 0; font-size: var(--t-13); line-height: var(--lh-body); color: var(--ink2); }
+.bill-rd-by > summary { min-height: var(--s-5); align-content: center; cursor: pointer; }
+.bill-rd-by > p { margin: var(--s-1) 0 0; }
+.bill-rd-facts { margin: 0; font-size: var(--t-13); color: var(--ink3); font-variant-numeric: tabular-nums; }
+.bill-rd-diff { margin: 0 0 var(--s-4); padding: var(--s-3) 0; border-radius: 0; background: none; box-shadow: var(--hair-t), var(--hair-b); }
+.bill-rd-diff-h { margin: 0; font-size: var(--t-15); font-weight: var(--w-semi); }
+.bill-rd-diff-l { display: flex; flex-direction: column; gap: var(--s-1); margin: var(--s-2) 0 0; padding: 0; list-style: none; font-size: var(--t-15); line-height: var(--lh-snug); }
+.bill-rd-diff-k { font-weight: var(--w-semi); color: var(--ink2); }
+.bill-rd-diff-t { background: var(--calm-select); border-radius: var(--r-tick); padding: 0 var(--s-0); }
+.bill-rd-jump { min-height: var(--s-5); padding: 0; border: 0; background: none; font: inherit; font-size: var(--t-13); color: var(--ink3); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.bill-rd-diff-m { margin: var(--s-2) 0 0; font-size: var(--t-13); color: var(--ink3); }
+.bill-rd-lines:not(.doc-lines) { --gut: 34px; font-size: var(--t-15); line-height: var(--lh-body); }
+.bill-ln { display: grid; grid-template-columns: var(--gut) minmax(0, 1fr); column-gap: var(--s-2); }
+.bill-ln-n {
+  padding-top: .18em; font-size: var(--t-12); line-height: inherit; text-align: right; color: var(--ink3); font-variant-numeric: tabular-nums;
+  user-select: none; -webkit-user-select: none;
+}
+button.bill-ln-n {
+  align-self: start; min-height: var(--s-5); padding: 0; border: 0; background: none; font-family: inherit;
+}
+.bill-ln-t { min-width: 0; padding-left: calc(var(--in, 0) * 1.25em); overflow-wrap: anywhere; }
+.bill-ln.bill-ln--blank { height: .6em; overflow: hidden; }
+.bill-ln--blank > .bill-ln-n { visibility: hidden; }
+.bill-ln--enact > .bill-ln-t { font-style: italic; }
+.bill-ln--tail > .bill-ln-t { font-weight: var(--w-semi); }
+.bill-ln-sec { font-weight: var(--w-semi); }
+.bill-ln-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr); column-gap: var(--s-3); font-variant-numeric: tabular-nums; }
+.bill-ln[data-chg] { background: var(--calm-select); border-radius: var(--r-small); }
+.bill-rd-act[data-chg] { background: var(--calm-select); color: var(--ink); }
+.bill-ln-pg { display: flex; align-items: center; gap: var(--s-2); margin: var(--s-3) 0; font-size: var(--t-12); color: var(--ink3); user-select: none; -webkit-user-select: none; }
+.bill-ln-pg::before, .bill-ln-pg::after { content: ""; height: 1px; flex: 1 1 auto; background: var(--rule); }
+/* added text green and underlined, struck text red and struck: the colors carry it at a glance, the underline and the
+   strike carry it without color (and in print) */
+.bill-rd .bill-ln ins { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; color: var(--diff-add-ink); background: var(--diff-add-wash); border-radius: 2px; }
+.bill-rd .bill-ln del { text-decoration: line-through; text-decoration-thickness: 1.5px; color: var(--diff-del-ink); background: var(--diff-del-wash); border-radius: 2px; }
+.bill-rd-diff-k[data-op="insert"] { color: var(--diff-add-ink); }
+.bill-rd-diff-k[data-op="delete"] { color: var(--diff-del-ink); }
+
+/* the Outline panel: Section 1 to N, each with its first words; the section in view is marked */
+.bill-rd-toc-l { display: flex; flex-direction: column; gap: 1px; margin: 0; padding: 0; list-style: none; }
+.bill-rd-toc-i {
+  display: grid; grid-template-columns: 3ch minmax(0, 1fr); column-gap: var(--s-2); align-items: baseline; width: 100%; padding: var(--s-1) var(--s-2);
+  border: 0; border-radius: var(--r-small); background: none; font: inherit; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink2); text-align: left; cursor: pointer;
+}
+.bill-rd-toc-i:hover { background: var(--hover); color: var(--ink); }
+.bill-rd-toc-i:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.bill-rd-toc-i[aria-current="true"] { color: var(--ink); background: var(--calm-badge); }
+.bill-rd-toc-n { font-weight: var(--w-medium); color: var(--ink3); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.bill-rd-toc-i[aria-current="true"] .bill-rd-toc-n { color: var(--ink2); }
+.bill-rd-toc-t { min-width: 0; overflow-wrap: anywhere; }
+@container shell (max-width: 719px) {
+  .bill-rc-names a, .bill-sp-names a, .bill-rd-by > summary, .bill-rd-jump, .bill-rd-toc-i,
+  [data-bill-reader] .cd-chip, [data-bill-reader] .bl-lines-go, button.bill-ln-n { min-height: var(--hit); }
+  [data-bill-reader] .bl-lines-x { width: var(--hit); height: var(--hit); }
+}
+.bill-rd--inline .bill-rd-doc { max-width: none; }
+@container shell (width >= 1024px) {
+  .bill-rd-host { inset: 0 0 0 auto; width: min(760px, 62%); padding-top: 0; border-left: 1px solid var(--rule); background: var(--raised2); box-shadow: var(--shadow-float); }
+  .bill-rd-host[data-full="1"] { width: 100%; border-left: 0; box-shadow: none; background: var(--ground); }
+  /* the pane sits over the right of the page: while it is open the bill page narrows to the room left of it, so its head,
+     byline and actions wrap to whole words instead of running under the pane */
+  .sg-shell:has(> .bill-rd-host:not([data-full="1"])) .bill {
+    max-width: min(var(--col-max), calc(100cqw - min(760px, 62cqw) - var(--sidebar-w) - max(0px, (100cqw - var(--sidebar-w) - var(--page-max)) / 2) - var(--gutter) - var(--s-5)));
+  }
+  .sg-shell:has(> .bill-rd-host:not([data-full="1"])) .bill :is(.pg-title, .bill-by, .pg-acts) { flex-wrap: wrap; overflow-wrap: break-word; }
+}
+/* from 1024 to 1199 the room left of the pane would be a sliver: the pane covers the whole page beside the sidebar */
+@container shell (1024px <= width < 1200px) {
+  .bill-rd-host:not([data-full="1"]) { width: calc(100% - var(--sidebar-w)); }
+  /* nothing of the page shows beside the pane, so the page keeps its full column (no sliver of one-word lines under it) */
+  .sg-shell:has(> .bill-rd-host:not([data-full="1"])) .bill { max-width: var(--col-max); }
+}
+
+/* ---------- round 3: the bill's path under its name (components/journey.js, styles/journey.css) ----------
+   Room for the piece, and what it replaces: wherever the path names its stations, the column's "Where it stands" list
+   is retired (the rail's copy is no longer drawn). On a phone the path is compressed, so the list stays down the page. */
+.bill-part[data-part="path"] { margin: 0 0 var(--s-3); }
+.bill:has([data-jy="full"]) .bill-part[data-part="stage"] { display: none; }
+
+/* ---------- the bill page's tabs in the B design (Nov 17): what the text does reads as hairline rows, as who it
+   reaches does; the amendments list sits on a hairline, not a card (Tal, Dec 1). Scoped to
+   the tabbed page (.bill-panel); the fiscal session's page and the reader's markup keep their own look. ---------- */
+.bill-panel .bl-ana-list:not(.bl-reach) { gap: 0; box-shadow: var(--hair-t); }
+.bill-panel .bl-ana-list:not(.bl-reach) > .bl-ana-i { padding: var(--s-3) 0; box-shadow: var(--hair-b); }
+
+/* B bill page: one scroll under the jump bar (the old tabs); each section clears the sticky bar */
+.bill > .bl-jump { margin: var(--s-3) 0 var(--s-3); }
+/* pass 2 (Tal, Dec 1): while the review inspector is open at the top of the rail (from 1280), the strip drops its Review
+   link; below that the inspector sits in the column and Review brings it into view */
+.sg-frame:has(> .sg-rail .bill-insp) .bill > .bl-jump a[data-bill-jump="review"] { display: none; }
+/* W30C: the section strip reads as underline tabs: no pills, the current section carries a 2 px ink rule on the strip's
+   own hairline */
+.bill > .bl-jump { gap: var(--s-4); padding-block: 0; padding-inline: var(--s-2); }
+.bill > .bl-jump a { min-height: calc(var(--s-6) + var(--s-2)); padding: 0 var(--s-0); border-radius: 0; font-size: var(--t-14); color: var(--ink2); }
+.bill > .bl-jump a:hover { background: none; color: var(--ink); }
+.bill > .bl-jump a[aria-current] { background: none; color: var(--ink); box-shadow: inset 0 calc(-1 * var(--line-strong)) 0 var(--ink); }
+.bill > .bl-jump a:focus-visible { border-radius: var(--r-small); }
+@container shell (width < 720px) { .bill > .bl-jump a { min-height: var(--hit); } }
+.bill > .bl-jump .bl-jump-short { display: none; }
+@container shell (width < 480px) {
+  .bill > .bl-jump { gap: var(--s-3); padding-inline: 0; }
+  .bill > .bl-jump .bl-jump-full { display: none; }
+  .bill > .bl-jump .bl-jump-short { display: inline; }
+}
+.bill-panel { scroll-margin-top: var(--s-8); }
+@media (max-width: 1023.98px) { .bill-panel { scroll-margin-top: calc(var(--phead-h) + var(--safe-t) + var(--s-8)); } }
+.bill-panel + .bill-panel { margin-top: var(--s-6); }
+.bl-jump-n { margin-left: var(--s-1); color: var(--ink3); font-variant-numeric: tabular-nums; }
+
+/* ---------- target sizes: "Same text as" opens at 24 px on a desk and 44 px on a phone; the negative block margin gives
+   back what the taller box adds, so the kicker keeps its height ---------- */
+.bill-twin { display: inline-flex; align-items: center; min-height: 24px; margin-block: calc((1lh - 24px) / 2); }
+@container shell (width < 720px) {
+  .bill-twin { min-height: 44px; margin-block: calc((1lh - 44px) / 2); }
+}
+
+/* ---------- target sizes (w7b): the media card's count line and the head's calendar line open at 24 px on a desk and
+   44 px on a phone. The box grows by padding and gives the same amount back as negative block margin, so the card and
+   the head keep their rhythm whether the line wraps or not ---------- */
+.bill-media-cnt { padding-block: max(0px, calc((24px - 1lh) / 2)); margin-block: min(0px, calc((1lh - 24px) / 2)); }
+@container shell (width < 720px) {
+  .bill-media-cnt { padding-block: max(0px, calc((var(--hit) - 1lh) / 2)); margin-block: min(0px, calc((1lh - var(--hit)) / 2)); }
+  /* the calendar line's text stays where it was: its own 4 px padding becomes part of the taller box */
+  .bill-cal {
+    padding-block: calc((var(--hit) - 1lh) / 2);
+    margin-top: calc(var(--s-1) * 2 - (var(--hit) - 1lh) / 2);
+    margin-bottom: calc(var(--s-1) - (var(--hit) - 1lh) / 2);
+  }
+}
+
+.bill-sp-chips.people-spcs--grid .people-spcs-ul {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--rail-w)), 1fr));
+}
+.bill-stage .bill-sec-h { flex-wrap: wrap; }
+.bill-rd-by > summary { text-wrap: balance; }
+@container shell (width < 420px) {
+  .bill-ln--sec .bill-ln-t { padding-inline-start: var(--s-4); font-size: var(--t-17); }
+}
+
+/* ---------- the review inspector on the bill page (Tal, Dec 1). Beside the page (from 1280) it heads the rail, which
+   scrolls on its own so the inspector and the record under it stay in reach; in the column it sits under the now card */
+.bill-part[data-part="track"] > .bill-insp { margin-top: var(--s-6); }
+@container shell (width >= 1280px) {
+  /* pass 2 (Tal, Dec 1): the rail's groups sit closer, and Next is one 28 high row like the inspector's, so the
+     sponsors show on the first screen at 1440 by 900 */
+  .sg-frame > .sg-rail:has(> .bill-insp-host:not(:empty)) { row-gap: var(--s-4); }
+  .sg-rail > .bill-rail-nxs { padding-top: var(--s-2); }
+  .sg-rail > .bill-rail-nxs .bill-rail-nx { min-height: var(--s-5h); padding-block: var(--s-1h); }
+  .sg-frame > .sg-rail:has(> .bill-insp-host:not(:empty)) {
+    max-height: calc(100dvh - var(--topbar-h) - var(--s-5) * 2); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+    margin-inline: calc(-1 * var(--s-2)); padding-inline: var(--s-2); padding-bottom: var(--s-5);
+  }
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .bill-tx-ver { min-height: var(--hit); }
+}
+
+@media (pointer: coarse) {
+  .bill > .bl-jump a, .bill :is(.bill-twin, .bill-cal, .bill-tl-link, .people-spc, .people-spc-more), .bill-media-cnt, .bill-link { min-height: var(--hit); }
+  .bill .jy[data-jy="compact"] a.jy-st {
+    width: var(--hit); min-height: var(--hit); margin-left: calc(var(--hit) / -2);
+  }
+  .bill .jy[data-jy="compact"] a.jy-st .jy-mark { left: calc(var(--hit) / 2); }
+}
+
+.bill-fiscal ul { list-style: none; margin: 0; padding: 0; }
+.bill-filing {
+  display: grid; justify-items: start; gap: var(--s-2); padding: var(--s-3) 0;
+  border-top: var(--line) solid var(--rule); overflow-wrap: anywhere;
+}
+.bill-filing-title, .bill-filing-meta { margin: 0; }
+.bill-filing-title { font-weight: var(--w-medium); }
+.bill-filing-cost {
+  max-width: 100%; padding: var(--s-1) var(--s-2); border-radius: var(--r-chip);
+  background: var(--raised2); color: var(--ink); font-size: var(--t-14);
+}
+.bill-filing-meta { color: var(--ink2); font-size: var(--t-13); }
+.bill-filing .bill-filing-pdf { min-height: var(--hit); }
+.bl-row .bl-row-t.bill-caption { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.bill-stakeholders { margin-block: var(--s-5); min-width: 0; overflow-wrap: anywhere; }
+.bill-stakeholders > :is(h2, h3) { margin: 0 0 var(--s-2); }
+.bill-stk-subheading { font-size: var(--t-16); line-height: var(--lh-snug); font-weight: var(--w-semi); }
+.bill-stk-list { margin: 0; padding: 0; list-style: none; }
+.bill-stk-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start;
+  gap: var(--s-1) var(--s-3); padding-block: var(--s-2); border-bottom: var(--line) solid var(--rule);
+}
+.bill-stk-row[hidden] { display: none; }
+.bill-stk-name { display: block; color: var(--ink); font-size: var(--t-14); text-wrap: balance; }
+.bill-stk-name strong { font-weight: var(--w-semi); }
+.bill-stk-role { padding-inline: var(--s-2); border-radius: var(--r-chip); background: var(--calm-badge); color: var(--calm-badge-ink); font-size: var(--t-12); }
+.bill-stk-cue, .bill-stk-clients, .bill-stk-empty { grid-column: 1 / -1; color: var(--ink2); font-size: var(--t-13); }
+@media (max-width: 720px) {
+  .bill-stakeholders button { min-height: var(--hit); }
+}
+
+.editorial-block { padding-block: var(--s-2); }
+.editorial-badge { min-width: 0; padding-inline-start: var(--s-3); border-inline-start: var(--line-strong) solid var(--ink2); color: var(--ink); overflow-wrap: anywhere; }
+.editorial-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-3); }
+.editorial-stamp { padding: var(--s-1) var(--s-2); border-radius: var(--r-chip); background: var(--raised2); font-size: var(--t-13); font-weight: var(--w-semi); }
+.editorial-toggle { min-height: var(--s-5); color: var(--ink2); font-size: var(--t-13); text-decoration: underline; text-underline-offset: var(--s-1); }
+.editorial-value, .editorial-comparison p { margin: var(--s-1) 0; font-size: var(--t-14); }
+.editorial-value span, .editorial-comparison dt, .editorial-preview dt { color: var(--ink2); font-size: var(--t-13); font-weight: var(--w-medium); }
+.editorial-value span { margin-inline-end: var(--s-2); }
+.editorial-comparison dl, .editorial-preview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); margin: var(--s-2) 0; padding-block: var(--s-2); border-block: var(--line) solid var(--rule); }
+.editorial-comparison dd, .editorial-preview dd { margin: var(--s-1) 0 0; overflow-wrap: anywhere; }
+.editorial-form, .editorial-form label { display: grid; gap: var(--s-2); }
+.editorial-form { gap: var(--s-3); padding: var(--s-3); }
+.editorial-form label { color: var(--ink); font-weight: var(--w-medium); }
+.editorial-form [hidden] { display: none; }
+.editorial-form :is(input,select,textarea) { width: 100%; min-height: var(--hit); padding: var(--s-2); color: var(--ink); background: var(--raised); border: var(--line) solid var(--ink3); border-radius: var(--r-chip); font-size: var(--t-16); }
+.editorial-form textarea { resize: vertical; }
+.editorial-error { color: var(--nay-ink); }
+@media (max-width: 640px), (pointer: coarse) {
+  .editorial-toggle, .editorial-action, .editorial-form button, .sg-sheet:has(.editorial-form) [data-close] { min-width: var(--hit); min-height: var(--hit); }
+  .editorial-comparison dl, .editorial-preview { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 1024px) {
+  .sg-layer--sheet:has(.editorial-form) { justify-content: flex-end; align-items: stretch; }
+  .sg-layer--sheet > .sg-sheet:has(.editorial-form) { width: var(--dialog-w); max-height: 100%; }
+  .sg-sheet:has(.editorial-form) > .sg-sheet-grab { display: none; }
+}
+
+.am-text, .am-text [data-am-body] { display: grid; gap: var(--s-4); min-width: 0; }
+.am-text-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-3); color: var(--ink2); }
+.am-text-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--t-14); }
+.am-text-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.am-text input { width: 100%; min-height: var(--hit); font-size: var(--t-16); }
+.am-text .doc-page { width: 100%; min-width: 0; padding: var(--s-4) var(--s-4) var(--s-4) var(--s-3); }
+.am-text .doc-lines { --doc-g: 2.5rem; padding-inline-start: var(--doc-g); }
+.am-text mark { background: var(--calm-badge); color: var(--ink); }
+.am-text .sg-btn, .am-text-read, [role="dialog"]:has(.am-text) [data-close] { min-width: var(--hit); min-height: var(--hit); }
+
+/* W79C: the amendment's triage under the reader's bar, above the find box */
+.am-tri-strip { display: grid; gap: var(--s-1); min-width: 0; }
+.am-tri-strip .am-tri { flex-wrap: wrap; white-space: normal; font-size: var(--t-13); }
+.am-tri-strip .am-tri-r { overflow: visible; white-space: normal; }
+.am-tri-sum { margin: 0; font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2); overflow-wrap: anywhere; }
+
+/* Votes to pass and the emergency clause in a bill's record: the count, then the rule under it */
+.bill-vtp dt { white-space: nowrap; }
+.bill-vtp dd { display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; }
+.bill-vtp-n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bill-vtp-cue { font-size: var(--t-12); font-weight: var(--w-regular); line-height: var(--lh-snug); color: var(--ink3); text-wrap: balance; }
+.bl-cb-rail .bl-fact.bill-vtp { gap: var(--s-2); }
+.bl-cb-rail .bill-vtp dd { align-items: flex-end; }
+/* Open count on the Votes to pass row (W83B): a quiet link beside the number, 24 high, 44 on a touch screen */
+.bill-vtp-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-3); min-width: 0; }
+.bl-cb-rail .bill-vtp-top { justify-content: flex-end; }
+.bill-vtp .bill-vtp-go {
+  display: inline-flex; align-items: center; min-height: var(--s-5); border-radius: var(--r-small);
+  font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink2); white-space: nowrap;
+  text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px;
+}
+.bill-vtp .bill-vtp-go:hover { color: var(--ink); text-decoration-color: currentColor; }
+.bill-vtp .bill-vtp-go:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (max-width: 767px), (pointer: coarse) {
+  .bill-vtp .bill-vtp-go { min-height: var(--hit); }
+}
+/* the Overview's record: the same rows as the Text section's facts */
+.bill-rec-dl { margin-top: 0; }
+
+/* ---------- print (W83B): any #/bill/:id on white Letter paper, from either theme. One readable column, the record and
+   its sections whole, no controls (the shell, rail, layers and dock go in base.css) ---------- */
+@page bill { size: letter portrait; margin: 0.5in 0.55in; }
+@media print {
+  html:root:has(#view .bill) {
+    color-scheme: light;
+    --ground: var(--rp-paper); --side: var(--rp-paper); --raised: var(--rp-paper); --raised2: var(--rp-paper);
+    --ground-0: transparent; --ground-88: var(--rp-paper); --panel: none; --pressed: var(--rp-mat); --hover: transparent;
+    --ink: var(--rp-ink); --ink2: var(--rp-ink2); --ink3: var(--rp-ink3); --rule: var(--rp-rule); --rule-strong: var(--rp-ink3);
+    --edge-object: inset 0 0 0 var(--line) var(--rp-rule); --shadow-object: none; --shadow-lift: none; --shadow-float: none; --shadow-panel: none;
+    --brass-text: var(--rp-accent-default); --brass-side: var(--rp-accent-default); --ochre-ink: var(--rp-accent-default);
+    --yea-ink: var(--rp-law); --nay-ink: var(--rp-died);
+    --calm-badge: var(--rp-mat); --calm-badge-ink: var(--rp-ink2); --calm-dot: var(--rp-ink2); --calm-today: var(--rp-ink);
+    --bar-off: var(--rp-rule); --lamp-ghost: var(--rp-rule); --focus: var(--rp-ink);
+    --diff-add-ink: var(--rp-law); --diff-del-ink: var(--rp-died); --diff-add-wash: var(--rp-mat); --diff-del-wash: var(--rp-mat);
+  }
+  html:root:has(#view .bill), html:root:has(#view .bill) body { background: var(--rp-paper) !important; color: var(--rp-ink); }
+  body:has(#view .bill) { page: bill; min-height: 0; }
+  body:has(#view .bill) .sg-shell { container-type: normal; }
+  body:has(#view .bill) .sg-frame { min-height: 0; }
+  body:has(#view .bill) :is(.dk, [class^="sg-edge-"]) { display: none !important; }
+  #view .bill { display: block; width: 100%; max-width: none; margin: 0; container-type: normal; color: var(--rp-ink); }
+  #view .bill :where(p) { max-width: none; }
+  /* the controls: the action row, the jump tabs, Open count, the reader's tools, every button and picker */
+  .bill .bill-bar, .bill .bl-jump, .bill .bl-cb-acts, .bill .bill-vtp-go, .bill .bl-cb-pdf, .bill [data-rail-fold],
+  .bill .bill-tx-bar, .bill .sg-btn, .bill button, .bill select, .bill .bl-sel, .bill .bill-insp, .bill .bi, .bill .bl-cb-team, .bill .dr-amend, .bill .bl-save { display: none !important; }
+  /* two columns fold into one: what it does, the record, then what it changes and its versions */
+  .bill .bl-cb-grid { display: grid !important; grid-template-columns: minmax(0, 1fr) !important; grid-template-areas: "does" "rail" "changes" "team" "amend" !important; gap: var(--s-4) !important; }
+  .bill .bl-cb-grid:not(:has(.bl-cb-does)) { grid-template-areas: "rail" "changes" "team" "amend" !important; }
+  .bill .bl-cb-rail { position: static !important; top: auto !important; max-height: none !important; overflow: visible !important; }
+  /* the record reads as a label column and a value column, as on the replay page */
+  .bill .bl-cb-rail .bl-fact { display: grid; grid-template-columns: 140px minmax(0, 1fr); justify-content: start; gap: var(--s-3); }
+  .bill .bl-cb-rail .bl-fact dd, .bill .bl-cb-rail .bill-vtp dd { text-align: left; align-items: flex-start; }
+  .bill .bl-cb-rail .bl-fact--sp .people-spcs, .bill .bl-cb-rail .bl-fact--sp .people-spcs-ul { justify-content: flex-start; }
+  .bill .bl-cb-rail .bill-vtp-top { justify-content: flex-start; }
+  .bill .bill-panel { margin-top: var(--s-4); }
+  .bill .bill-panel[hidden] { display: block !important; }
+  /* nothing runs off the paper's edge: long words and tables wrap */
+  .bill, .bill * { box-shadow: none !important; text-shadow: none !important; }
+  .bill :is(p, dd, li, h1, h2, h3, a) { overflow-wrap: anywhere; }
+  .bill :is(.bill-sp, .bill-sp-sum) { margin-inline: 0; padding-inline: 0; }
+  .bill .bill-sp > .bill-sp-t { margin-right: 0; }
+  .bill .bl-cat-ex { cursor: auto; }
+  .bill .bl-cat-ex--fade::after { display: none; }
+  .bill a { color: inherit; }
+  /* small cards stay whole; a section's head stays with its first line */
+  .bill :is(.bill-vtp, .bl-fact, .bill-fact-dl > div, .bl-cb-rail, .bill-rec, .bill-sp, .bl-ana-i, .bill-hr, .bill-rc, .bill-figs, .bill-stop, .bill-stops > li) { break-inside: avoid; }
+  .bill :is(.bill-sec-h, .bl-sec-h2, h2, h3) { break-after: avoid; }
+}

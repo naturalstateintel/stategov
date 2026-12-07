@@ -1,0 +1,97 @@
+/* peek: see review/beauty/BRIEF2.md. Tokens only (scripts/qa/componentscan.py).
+
+   One floating glass card (#pk.pk, mounted in the shell by components/peek.js), 320 wide, anchored above or below the
+   link it describes. It holds while the pointer is on it and closes with Escape (WCAG 1.4.13); it has no actions. Three bodies share one
+   head: a quiet line that says what this is (the bill number, the seat, "Committee"), the name at 17, and one line
+   of where things stand. Under a hairline, what is yours: the follow line with the week's bars, or the last time a
+   member spoke. */
+.pk {
+  position: fixed; left: 0; top: 0; z-index: var(--z-float);
+  box-sizing: border-box; width: var(--peek-w); max-width: calc(100vw - 2 * var(--peek-inset));
+  padding: var(--peek-pad); border-radius: var(--r-card);
+  color: var(--ink); font-size: var(--t-13); line-height: var(--lh-snug); text-align: left;
+  background: var(--glass); -webkit-backdrop-filter: var(--blur-glass); backdrop-filter: var(--blur-glass);
+  box-shadow: var(--shadow-glass);
+  user-select: none;
+  transform-origin: var(--pk-ox, var(--s-5)) top;
+}
+.pk[hidden] { display: none; }
+.pk[data-side="above"] { transform-origin: var(--pk-ox, var(--s-5)) bottom; }
+
+.pk .pk-b { display: grid; min-width: 0; }
+/* :where keeps this reset at no weight, so each line's own margin below wins */
+.pk :where(.pk-b > p, .pk-who-t > p) { margin: 0; min-width: 0; }
+
+/* the head: what it is, its name, where it stands */
+.pk .pk-eye { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); font-variant-numeric: tabular-nums; letter-spacing: var(--track-meta); }
+.pk .pk-eye-s { margin-left: var(--s-2); font-weight: var(--w-regular); color: var(--ink3); }
+.pk .pk-title { margin-top: var(--s-0); font-size: var(--t-17); font-weight: var(--w-semi); line-height: var(--lh-snug); letter-spacing: var(--track-tight); color: var(--ink); overflow-wrap: anywhere; }
+.pk .pk-title--long { font-size: var(--t-15); letter-spacing: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.pk .pk-status { margin-top: var(--s-1h); font-size: var(--t-13); color: var(--ink2); }
+.pk .pk-status.is-live { color: var(--ink); font-weight: var(--w-medium); }
+.pk .pk-status .sg-dot { margin-right: var(--s-1h); vertical-align: 1px; }
+.pk .pk-meta { margin-top: var(--s-1); font-size: var(--t-13); color: var(--ink2); }
+.pk .pk-k { margin-right: var(--s-1h); color: var(--ink3); }
+
+/* the path: five stations on one line, the first at the card's text edge and the last at its far edge. Done in the
+   yes hue, the one it is at in teal with the live halo, the next one dashed, the rest open. */
+.pk .pk-path { list-style: none; margin: var(--s-3h) 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; }
+.pk .pk-st { position: relative; display: grid; align-content: start; min-width: 0; padding-top: calc(var(--peek-dot) + var(--s-1h)); }
+.pk .pk-st:not(:last-child)::after {
+  content: ""; position: absolute; left: calc(var(--peek-dot) / 2); top: calc(var(--peek-dot) / 2 - var(--line)); width: 100%; height: calc(2 * var(--line));
+  background: var(--rule-strong);
+}
+.pk .pk-st.is-through::after { background: var(--yea); }
+.pk .pk-st-dot {
+  position: absolute; z-index: var(--z-base); left: 0; top: 0; width: var(--peek-dot); height: var(--peek-dot); border-radius: var(--r-round);
+  background: var(--raised); box-shadow: inset 0 0 0 calc(2 * var(--line)) var(--rule-strong);
+}
+.pk .pk-st.is-done .pk-st-dot { background: var(--yea); box-shadow: none; }
+.pk .pk-st.is-now .pk-st-dot { background: var(--teal); box-shadow: var(--halo-live); }
+.pk .pk-st.is-next .pk-st-dot { box-shadow: none; outline: calc(1.5 * var(--line)) dashed var(--ink2); outline-offset: calc(-1.5 * var(--line)); }
+.pk .pk-st-l { font-size: var(--t-12); font-weight: var(--w-semi); line-height: var(--lh-snug); color: var(--ink); white-space: nowrap; }
+.pk .pk-st.is-later .pk-st-l, .pk .pk-st.is-next .pk-st-l { font-weight: var(--w-medium); color: var(--ink3); }
+.pk .pk-st-s { font-size: var(--t-12); line-height: var(--lh-snug); color: var(--ink3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pk .pk-st-s--now { color: var(--ink); font-weight: var(--w-semi); }
+
+/* the count line, in the phrasebook's words */
+.pk .pk-count { margin-top: var(--s-3); font-size: var(--t-13); color: var(--ink2); font-variant-numeric: tabular-nums; }
+.pk .pk-count .sg-flag { margin-left: var(--s-2); vertical-align: 1px; }
+
+/* under the hairline: what is yours */
+.pk .pk-follow, .pk .pk-spoke {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s-3);
+  margin-top: var(--s-3h); padding-top: var(--s-3); border-top: var(--line) solid var(--rule);
+  font-size: var(--t-13); color: var(--ink2);
+}
+.pk .pk-follow-t { min-width: 0; font-variant-numeric: tabular-nums; }
+.pk .pk-follow .sg-bars { flex: none; }
+
+/* a member: the portrait as a rectangle (4:5, the kit's radius), then seat, name, district */
+.pk .pk-who { display: flex; align-items: center; gap: var(--s-3); min-width: 0; }
+.pk .pk-who-t { display: grid; min-width: 0; }
+.pk .pk-face { width: var(--peek-face); }
+.pk .pk-cms { margin-top: var(--s-3); font-size: var(--t-13); line-height: var(--lh-body); color: var(--ink2); overflow-wrap: anywhere; }
+.pk .pk-cm-more { color: var(--ink3); }
+.pk .pk-spoke { align-items: baseline; }
+.pk .pk-spoke-t { flex: none; font-weight: var(--w-semi); color: var(--ink); font-variant-numeric: tabular-nums; }
+.pk .pk-spoke-w { min-width: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.pk .pk-sep { margin: 0 var(--s-1); color: var(--ink3); }
+
+/* before you walk up: on a bill, count, committee or hearing page, what this member has done on that record. Under
+   the hairline like the follow line; a quiet head names the record, then one short line per fact, the quote held to
+   two lines so the card stays a glance. */
+.pk .pk-ctx {
+  display: grid; gap: var(--s-1); min-width: 0;
+  margin-top: var(--s-3h); padding-top: var(--s-3); border-top: var(--line) solid var(--rule);
+  font-size: var(--t-13); color: var(--ink2);
+}
+.pk .pk-ctx > p { margin: 0; min-width: 0; }
+.pk .pk-ctx-h { font-size: var(--t-12); font-weight: var(--w-semi); color: var(--ink3); letter-spacing: var(--track-meta); font-variant-numeric: tabular-nums; }
+.pk .pk-ctx-l { color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pk .pk-ctx-l .pk-k { margin-right: var(--s-1h); }
+.pk .pk-ctx-l .sg-flag { margin-left: var(--s-2); vertical-align: 1px; }
+.pk .pk-ctx-q { margin-top: var(--s-0); color: var(--ink2); line-height: var(--lh-snug); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.pk .pk-ctx-qt { margin-right: var(--s-1h); color: var(--ink3); font-variant-numeric: tabular-nums; }
+.pk .pk-ctx-c { display: grid; gap: var(--s-1); min-width: 0; }
+.pk .pk-ctx-c > p { margin: 0; min-width: 0; }

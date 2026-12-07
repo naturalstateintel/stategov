@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://stategov.io/schemas/bills.schema.json",
+  "title": "StateGov Bills Catalog (window.__BILLS__)",
+  "type": "object",
+  "required": ["sessions", "bills"],
+  "properties": {
+    "built_at": { "type": ["string", "null"] },
+    "sessions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["code", "name", "short"],
+        "properties": {
+          "code": { "type": "string" },
+          "name": { "type": "string" },
+          "short": { "type": "string" }
+        }
+      }
+    },
+    "bills": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["key", "session", "id", "chamber", "title"],
+        "properties": {
+          "key": { "type": "string", "pattern": "^[0-9]{4}[A-Z0-9]+:[A-Z]+[0-9]+$" },
+          "session": { "type": "string" },
+          "id": { "type": "string" },
+          "chamber": { "type": "string" },
+          "type": { "type": "string" },
+          "number": { "type": ["integer", "string"] },
+          "title": { "type": "string" },
+          "filed": { "type": ["string", "null"] },
+          "last_at": { "type": ["string", "null"] },
+          "stage": { "type": ["string", "null"] },
+          "state": { "type": ["string", "null"] },
+          "sponsor": { "type": ["string", "object", "null"] }
+        }
+      }
+    },
+    "analysis": { "type": "object" },
+    "desk": { "type": "object" }
+  }
+}

@@ -1,0 +1,161 @@
+/* dayline: see review/beauty/BRIEF2.md. Tokens only (scripts/qa/componentscan.py).
+   The day line sits on the ground at the top of Today: the day's name, one lane per chamber that meets, the hour axis
+   under them, and the clock's playhead through all of it. Sizes are the --dl-* tokens (tokens.css, lane:dayline). */
+
+.dl {
+  --_top: var(--dl-top); --_lane: var(--dl-lane); --_axis: var(--dl-axis); --_lab: var(--dl-lab);
+  --_hit: var(--s-5); /* the smallest box a mark gives the hand (WCAG 2.5.8) */
+  position: relative; display: grid;
+  grid-template-columns: var(--_lab) minmax(0, 1fr); grid-template-rows: var(--_top) auto; column-gap: var(--s-4);
+  color: var(--ink); font-size: var(--t-13);
+}
+.dl[hidden] { display: none; }
+.dl--phone { --_top: var(--dl-top-s); --_lane: var(--dl-lane-s); --_axis: var(--dl-axis-s); --_lab: var(--dl-lab-s); column-gap: var(--s-2); }
+
+/* the title row: the day, in the display face */
+.dl-date {
+  grid-column: 1; grid-row: 1; align-self: start; margin: 0; white-space: nowrap;
+  font-family: var(--display-font); font-weight: var(--display-weight); letter-spacing: var(--display-track);
+  font-size: var(--t-17); line-height: calc(var(--dl-flag) + var(--s-1)); color: var(--ink);
+}
+
+/* the label column: a lane's name, then what the record says of it */
+.dl-labs { grid-column: 1; grid-row: 2; min-width: 0; }
+.dl-lab { display: flex; align-items: center; gap: var(--s-3); height: var(--_lane); min-width: 0; white-space: nowrap; line-height: var(--_lane); }
+.dl-name { flex: none; width: var(--dl-name); font-weight: var(--w-semi); color: var(--ink); }
+.dl-stat { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink2); font-variant-numeric: tabular-nums; }
+/* a phone: no label column (a lane's name would crowd its first mark), and the day is already in the nav bar. The track
+   takes the width and every mark names itself (.dl-tag) */
+.dl--phone { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+.dl--phone .dl-labs { display: none; }
+.dl--phone .dl-date {
+  position: absolute; width: var(--line); height: var(--line); overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.dl--phone .dl-field { grid-column: 1; grid-row: 1; padding-left: var(--dl-inset); }
+
+/* the track */
+.dl-field { grid-column: 2; grid-row: 1 / span 2; min-width: 0; padding-right: var(--dl-inset); }
+.dl-track { position: relative; padding-top: var(--_top); touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+.dl-lane { position: relative; height: var(--_lane); }
+.dl-lane::before {
+  content: ""; position: absolute; left: 0; right: calc(var(--dl-inset) * -1); top: 50%;
+  height: var(--line); margin-top: calc(var(--line) / -2); background: var(--rule);
+}
+
+/* the phone's rows: a lane grows a row wherever two names would meet (dayline.js pack); the rail runs under the first */
+.dl--phone .dl-lane { height: calc(var(--_lane) * var(--dl-rows, 1)); }
+.dl--phone .dl-lane::before { top: calc(var(--_lane) / 2); }
+.dl--phone .dl-m { top: calc(var(--_lane) * var(--dl-row, 0)); height: var(--_lane); }
+.dl-tag { display: none; }
+.dl--phone .dl-tag {
+  position: absolute; top: 50%; left: calc(100% + var(--s-1h)); transform: translateY(-50%); display: block; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-12); font-weight: var(--w-medium); line-height: var(--_lane); color: var(--ink);
+  /* the playhead passes behind a name, never through it */
+  padding: 0 var(--s-0); background: var(--ground);
+}
+.dl--phone .dl-m[data-flip] .dl-tag { left: auto; right: calc(100% + var(--s-1h)); }
+.dl--phone .dl-bar--live .dl-tag { left: calc(100% + var(--dot) / 2 + var(--s-1h)); }
+.dl-tag-t { color: var(--ink3); font-variant-numeric: tabular-nums; }
+
+/* the hour axis: a quiet tick and its label */
+.dl-axis { position: relative; height: var(--_axis); }
+.dl-hr { position: absolute; top: 0; width: 0; display: flex; flex-direction: column; align-items: center; }
+.dl-tick { flex: none; align-self: flex-start; width: var(--line); height: var(--dl-tick); background: var(--rule-strong); }
+.dl-hrt { margin-top: var(--s-0); font-size: var(--t-12); line-height: var(--lh-tight); color: var(--ink3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dl-hr--mute .dl-hrt { visibility: hidden; }
+
+/* marks: each is a link, as tall as its lane */
+.dl-m {
+  position: absolute; top: 0; height: 100%; display: block; color: inherit; text-decoration: none; outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.dl-m[hidden] { display: none; }
+.dl-fill {
+  position: absolute; left: 0; right: 0; top: 50%; height: var(--dl-bar); margin-top: calc(var(--dl-bar) / -2);
+  border-radius: var(--dl-bar); background: var(--ink);
+  transition: background-color var(--dur-2) var(--ease-out), transform var(--dur-1) var(--ease-out);
+}
+/* a meeting that ended: quiet ink. One in session: full ink, the live dot at its head */
+.dl-bar { z-index: 2; min-width: var(--dl-bar-min); }
+.dl-bar--done .dl-fill { background: color-mix(in oklab, var(--ink) 34%, var(--ground)); }
+.dl-head {
+  position: absolute; right: calc(var(--dot) / -2); top: 50%; margin-top: calc(var(--dot) / -2);
+  display: grid; width: var(--dot); height: var(--dot); border-radius: var(--r-round);
+  background: var(--ground); box-shadow: 0 0 0 var(--line-strong) var(--ground);
+}
+.dl-open { z-index: 3; width: 0; }
+/* the live dot stays whole over a result that just landed at the playhead: a live mark keeps no layer of its own, its bar
+   stays at the bars' height and its dot rides over the results */
+.dl-bar--live, .dl-open { z-index: auto; }
+.dl-bar--live .dl-fill, .dl-bar--live .dl-tag { z-index: 2; }
+.dl-head { z-index: 5; }
+/* a posted meeting still ahead: the day-bar shape, hollow, at its posted time */
+.dl-set { z-index: 2; width: var(--daybar-w); }
+.dl-set .dl-fill { background: var(--ground); box-shadow: inset 0 0 0 var(--line) var(--ink2); }
+/* a result that landed on a followed bill: a milestone on the lane, a square on its point in the result's colour
+   (never a circle: the round mark on a lane is the live dot) */
+.dl-res { z-index: 4; width: var(--dl-res); margin-left: calc(var(--dl-res) / -2); color: var(--lamp-x); }
+.dl-res--yea { color: var(--yea); }
+.dl-res--nay { color: var(--nay); }
+.dl-lamp, .dl-ring {
+  position: absolute; left: 0; top: 50%; width: var(--dl-res); height: var(--dl-res); margin-top: calc(var(--dl-res) / -2);
+  border-radius: var(--r-round);
+}
+.dl-lamp { rotate: 45deg; border-radius: var(--line); background: currentColor; box-shadow: 0 0 0 var(--line-strong) var(--ground); transition: scale var(--dur-1) var(--ease-spring); }
+.dl-ring { box-shadow: 0 0 0 var(--line) currentColor; pointer-events: none; }
+/* real hit areas: a short bar or a lamp is wider to the hand than to the eye */
+.dl-m::after {
+  content: ""; position: absolute; top: min(0%, calc((100% - var(--_hit)) / 2)); bottom: min(0%, calc((100% - var(--_hit)) / 2));
+  left: min(calc(var(--s-1h) * -1), calc((100% - var(--_hit)) / 2)); right: min(calc(var(--s-1h) * -1), calc((100% - var(--_hit)) / 2));
+}
+.dl-bar--live::after { right: min(calc(var(--s-2) * -1), calc((100% - var(--_hit)) / 2)); }
+
+@media (hover: hover) {
+  .dl-bar:hover .dl-fill { background: var(--ink); transform: scaleY(1.34); }
+  .dl-set:hover .dl-fill { box-shadow: inset 0 0 0 var(--line) var(--ink); transform: scaleY(1.34); }
+  .dl-res:hover .dl-lamp { scale: 1.3; }
+}
+.dl-m:active .dl-fill { transform: scaleY(1); }
+.dl-m:active .dl-lamp { scale: var(--press-btn); }
+.dl-bar:focus-visible .dl-fill, .dl-set:focus-visible .dl-fill { background: var(--ink); outline: var(--line-strong) solid var(--focus); outline-offset: var(--s-0); }
+.dl-set:focus-visible .dl-fill { background: var(--ground); }
+.dl-res:focus-visible .dl-lamp { outline: var(--line-strong) solid var(--focus); outline-offset: calc(var(--line-strong) + var(--line)); }
+.dl-open:focus-visible .dl-head { outline: var(--line-strong) solid var(--focus); outline-offset: var(--line-strong); }
+
+/* the playhead: one calm line through every lane, the wall clock as plain text over it. It is never a control */
+.dl-line {
+  position: absolute; z-index: 1; top: calc(var(--dl-flag) + var(--s-0)); bottom: calc(var(--_axis) - var(--dl-tick)); width: var(--line-strong);
+  margin-left: calc(var(--line-strong) / -2); border-radius: var(--line-strong); pointer-events: none; transform-origin: 50% 0;
+  background: var(--ink3);
+}
+.dl-play { position: absolute; z-index: 5; top: 0; width: 0; height: var(--_top); pointer-events: none; }
+.dl-flag {
+  position: absolute; top: var(--s-0); left: 0; transform: translateX(-50%); height: var(--dl-flag); padding: 0;
+  white-space: nowrap; font-size: var(--t-12); font-weight: var(--w-semi); line-height: var(--dl-flag);
+  font-variant-numeric: tabular-nums; color: var(--ink2);
+  transition: transform var(--dur-1) var(--ease-out);
+}
+.dl-flag--l { transform: translateX(calc(var(--line-strong) / -2)); }
+
+/* a rescale or a jump moves in place, and the clock's own ticks need no easing */
+.dl--glide .dl-m, .dl--glide .dl-hr, .dl--glide .dl-line, .dl--glide .dl-play {
+  transition: left var(--dur-2) var(--ease-out), width var(--dur-2) var(--ease-out);
+}
+
+/* a mark's name, on hover and on keyboard focus */
+.dl-tip {
+  position: absolute; z-index: 6; left: 0; top: 0; padding: var(--s-1) var(--s-2); border-radius: var(--r-small); pointer-events: none;
+  white-space: nowrap; font-size: var(--t-12); font-weight: var(--w-medium); line-height: var(--lh-snug); font-variant-numeric: tabular-nums;
+  color: var(--ink); background: var(--raised); box-shadow: var(--shadow-float), 0 0 0 var(--line) var(--rule-strong);
+}
+.dl-tip[hidden] { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .dl-fill, .dl-lamp, .dl-flag { transition: none; }
+}
+
+/* the Latest on video strip that sits over the day line on Today: on a phone its room name breaks into even lines, so a
+   long one never leaves its last word alone ("State Agencies, / joint meeting", rule 58) */
+@media (max-width: 1023px) {
+  .td .td-strip-t b { text-wrap: balance; }
+}

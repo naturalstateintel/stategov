@@ -1,0 +1,232 @@
+/* Amendment alerts (components/amend-alerts.js, surfaces/amend-alerts.js): the alert list grouped by watch list, the
+   routing sheet (who hears about amendments) and the email preview. Tokens only. Each watch list's rows sit in one
+   raised list with hairlines between them, as on the Bills list; brass marks only what is new for you (rule 65). */
+
+/* ---------- the alert list ---------- */
+.aa-sec { margin-top: var(--s-5); }
+.aa-sec-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); }
+.aa-sec-h > .aa-sec-t { margin: 0; font-size: var(--t-22); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-snug); color: var(--ink); }
+.aa-sec-a { color: inherit; text-decoration: none; }
+.aa-sec-a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.aa-sec-h .bl-sec-n { font-size: var(--t-13); }
+.aa-who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin: var(--s-1h) 0 0; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); }
+.aa-who > span { min-width: 0; }
+/* the rows: one kit raised list (.sg-list) */
+.aa-rows { margin-top: var(--s-2h); }
+.aa-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: var(--s-3); padding: var(--s-2h) var(--s-4); }
+.aa-row--new::before { content: ""; position: absolute; left: 0; top: var(--s-2h); bottom: var(--s-2h); width: 3px; border-radius: 0 2px 2px 0; background: var(--brass-side); } /* brass: new */
+.aa-row-main { min-width: 0; display: grid; gap: 2px; color: var(--ink); text-decoration: none; }
+.aa-row-main:hover .aa-row-t { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.aa-row-main:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-small); }
+.aa-row-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s-2); }
+.aa-row-no { font-size: var(--t-15); font-weight: var(--w-bold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.aa-row-des { font-size: var(--t-14); color: var(--ink2); white-space: nowrap; }
+.aa-row-new { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--brass-text); } /* brass: new */
+/* seen: plain number; done: a check and Done in words, quieter type */
+.aa-row--seen .aa-row-no, .aa-row--done .aa-row-no { font-weight: var(--w-semi); }
+.aa-row--done .aa-row-t { color: var(--ink2); }
+.aa-row-done { display: inline-flex; align-items: center; gap: 3px; font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); }
+.aa-row-done-i { width: 14px; height: 14px; }
+.aa-row-side { display: flex; align-items: center; gap: var(--s-2); align-self: center; }
+.aa-row-t { font-size: var(--t-14); line-height: var(--lh-snug); overflow-wrap: break-word; text-wrap: pretty; }
+.aa-row-m { display: flex; flex-wrap: wrap; align-items: center; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); }
+.aa-row-pdf { align-self: center; font-size: var(--t-13); color: var(--ink2); white-space: nowrap; text-decoration: none; }
+.aa-row-pdf:hover { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; }
+.aa-quiet { margin: var(--s-4) 0 0; max-width: var(--ch-dek); font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); }
+@container shell (max-width: 719px) {
+  .aa-row { grid-template-columns: minmax(0, 1fr); row-gap: var(--s-1); }
+  .aa-row-pdf, .aa-row-side { justify-self: start; }
+}
+
+/* the desk row an alert opened */
+.cd-am.aa-focus { position: relative; background: var(--brass-wash); } /* brass: new */
+.cd-am.aa-focus::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--brass-side); } /* brass: new */
+
+/* ---------- who hears about amendments (the routing sheet) ---------- */
+.aa-sheet { display: grid; gap: var(--s-3); }
+.aa-route { display: grid; gap: var(--s-2); }
+.aa-route .cd-h3 { margin: var(--s-2) 0 0; }
+.aa-h3 { display: flex; align-items: center; gap: var(--s-2); }
+.aa-hint { margin: 0; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); text-wrap: pretty; }
+.aa-route--off .sg-seg, .aa-route--off .aa-ps, .aa-route--off .aa-add, .aa-route--off .aa-hint { opacity: .5; }
+.aa-off { display: grid; gap: var(--s-2); justify-items: start; padding-bottom: var(--s-2); box-shadow: var(--hair-b); font-size: var(--t-14); color: var(--ink2); }
+.aa-off p { margin: 0; }
+.aa-ps { list-style: none; margin: 0; padding: 0; display: grid; }
+.aa-p { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--s-2); padding: var(--s-2) 0; box-shadow: var(--hair-b); }
+.aa-p-t { min-width: 0; display: grid; gap: 1px; }
+.aa-p-n { font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); }
+.aa-p-l { font-size: var(--t-13); color: var(--ink3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aa-sel select { min-width: 0; max-width: 220px; }
+/* a level the reader's role cannot change, said as words (an organization's viewer) */
+.aa-p-v { margin: 0; font-size: var(--t-14); color: var(--ink2); }
+.aa-add { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; align-items: center; gap: var(--s-2); margin-top: var(--s-1); }
+.aa-add-t { grid-column: 1 / -1; font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); }
+.aa-in { min-width: 0; }
+.aa-add-e { grid-column: 1 / -1; margin: 0; font-size: var(--t-13); color: var(--ink2); }
+.aa-prev-l { margin: 0; font-size: var(--t-13); }
+@container shell (max-width: 719px) {
+  .aa-p { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .aa-p .aa-sel { grid-column: 2 / -1; }
+  .aa-p .aa-sel select { max-width: none; width: 100%; }
+  .aa-add { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------- the email preview ---------- */
+.aa-pv { display: grid; gap: var(--s-3); }
+.aa-pv-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.aa-pv-sels { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.aa-pv-note { margin: 0; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink2); text-wrap: pretty; }
+.aa-pv-h { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s-1) var(--s-3); margin: 0; padding-bottom: var(--s-2); box-shadow: var(--hair-b); font-size: var(--t-14); }
+.aa-pv-h dt { color: var(--ink3); }
+.aa-pv-h dd { margin: 0; color: var(--ink); font-weight: var(--w-semi); overflow-wrap: break-word; }
+.aa-mail { border-radius: var(--r-small); overflow: hidden; box-shadow: inset 0 0 0 1px var(--rule); }
+.aa-mail-f { display: block; width: 100%; height: min(560px, 60vh); border: 0; background: var(--mail-paper); }
+.aa-mail-t { margin: 0; padding: var(--s-3); max-height: min(560px, 60vh); overflow: auto; font-family: var(--mono); font-size: var(--t-13); line-height: var(--lh-body); white-space: pre-wrap; color: var(--ink); background: var(--raised); }
+.aa-pv-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
+
+/* ---------- B's Amendments page (redesign 2026-11-16): your watch lists, then all amendments; the rail beside ---------- */
+.am-grid { grid-template-areas: "lists rail" "all rail"; }
+.am-grid:not(:has(.am-lists)) { grid-template-areas: "all rail"; }
+.am-lists { grid-area: lists; min-width: 0; scroll-margin-top: calc(var(--topbar-h) + 64px); }
+.am-all { grid-area: all; min-width: 0; scroll-margin-top: calc(var(--topbar-h) + 64px); }
+.am-b .aa-sec + .aa-sec { margin-top: var(--s-4h); }
+.am-b .aa-sec-h { display: flex; align-items: baseline; gap: var(--s-2h); padding-bottom: var(--s-2); }
+.am-b .aa-sec-h .aa-sec-t { font-size: var(--t-15); }
+.am-b .aa-sec-h .bl-sec-n { margin-left: auto; }
+.am-b .aa-tools { margin-bottom: var(--s-4); }
+/* tighter rhythm on the index: rows sit closer, the list heads hug their rows; touch targets keep their own heights */
+.am-b .aa-rows { margin-top: 0; }
+.am-b .aa-row { padding-block: var(--s-2); row-gap: 0; }
+.am-b .aa-row--new::before { top: var(--s-2); bottom: var(--s-2); } /* brass: new */
+.am-b .aa-row-side { gap: var(--s-1); }
+.am-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3) var(--s-4); margin: 0; }
+.am-facts div { display: grid; gap: 2px; }
+.am-facts dt { font-size: var(--t-12); color: var(--ink3); font-weight: var(--w-medium); }
+.am-facts dd { margin: 0; font-size: var(--t-17); font-weight: var(--w-semi); color: var(--ink); font-variant-numeric: tabular-nums; }
+.aa-hears-l { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); }
+/* each list row opens its routing sheet: name and any own line on the left, a chevron on the trailing edge */
+.aa-hears-b { display: grid; grid-template-columns: minmax(0, 1fr) var(--icon-sm); align-items: center; gap: var(--s-2); width: calc(100% + 2 * var(--s-2)); min-height: 36px; margin: 0 calc(-1 * var(--s-2)); padding: var(--s-1h) var(--s-2); border: 0; border-radius: var(--r-row); background: none; font: inherit; text-align: left; color: inherit; cursor: pointer; transition: background-color var(--dur-1) var(--ease-out); }
+.aa-hears-t { display: grid; gap: 2px; min-width: 0; }
+.aa-hears-b b { font-size: var(--t-14); font-weight: var(--w-medium); line-height: var(--lh-snug); overflow-wrap: break-word; }
+.aa-hears-b small { font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); }
+.aa-hears-i { width: var(--icon-sm); height: var(--icon-sm); color: var(--ink3); transform: rotate(-90deg); transition: color var(--dur-1) var(--ease-out), translate var(--dur-1) var(--ease-out); }
+.aa-hears-b:hover { background: var(--hover); }
+.aa-hears-b:hover .aa-hears-i { color: var(--ink); translate: 2px 0; }
+.aa-hears-b:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.aa-hears-b:focus-visible .aa-hears-i { color: var(--ink); }
+.aa-hears-b:active { background: var(--hover); }
+@container shell (max-width: 719px) {
+  .aa-hears-l { gap: 0; }
+  .aa-hears-b { min-height: var(--hit); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aa-hears-b, .aa-hears-i { transition: none; }
+  .aa-hears-b:hover .aa-hears-i { translate: none; }
+}
+@media (max-width: 1023px) {
+  .am-grid { grid-template-areas: "lists" "rail" "all"; }
+  .am-grid :is(.am-lists, .am-all, #am-rail) { scroll-margin-top: var(--hit); }
+  .am-grid:not(:has(.am-lists)) { grid-template-areas: "rail" "all"; }
+}
+.am-grid .aa-quiet { max-width: none; }
+
+/* ---------- target sizes: the PDF link and the list name open at 28 and 24 px on a desk, 44 px on a phone ---------- */
+.aa-sec-a { display: inline-flex; align-items: center; min-height: 24px; margin-block: calc((1lh - 24px) / 2); }
+.aa-row-pdf { display: inline-flex; align-items: center; min-height: 28px; }
+@container shell (max-width: 719px) {
+  .aa-sec-a { min-height: 44px; margin-block: calc((1lh - 44px) / 2); }
+  .aa-row-pdf { min-height: 44px; margin-block: -8px; }
+}
+/* the quiet lists are words in a sentence: block padding on the inline link grows its box without moving the line */
+.aa-quiet .cd-link { padding-block: 4px; }
+
+/* ---------- Changed lines: one amendment's changes, inline under its row (SG-79). Collapsed by default ---------- */
+.aa-cl-b { gap: var(--s-1); color: var(--ink2); }
+.aa-cl-b .aa-cl-i { width: 14px; height: 14px; transition: transform var(--dur-1) var(--ease-out); }
+.aa-cl-b[aria-expanded="true"] { color: var(--ink); background: var(--hover); }
+.aa-cl-b[aria-expanded="true"] .aa-cl-i { transform: rotate(180deg); }
+.aa-cl-b:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.aa-cl { grid-column: 1 / -1; display: grid; gap: var(--s-2h); margin-top: var(--s-2h); padding: var(--s-3) var(--s-3h); border-radius: var(--r-row); background: var(--raised2); box-shadow: inset 0 0 0 1px var(--rule); min-width: 0; }
+.aa-cl-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--s-2) var(--s-4); margin: 0; }
+.aa-cl-facts div { display: grid; gap: 2px; align-content: start; min-width: 0; }
+.aa-cl-facts dt { font-size: var(--t-12); font-weight: var(--w-medium); color: var(--ink3); }
+.aa-cl-facts dd { margin: 0; line-height: var(--lh-snug); font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); overflow-wrap: break-word; }
+.aa-cl-h { margin: 0; font-size: var(--t-12); font-weight: var(--w-semi); color: var(--ink3); }
+.aa-cl-pdf { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); font-size: var(--t-14); color: var(--ink2); }
+.aa-cl-k { font-size: var(--t-12); font-weight: var(--w-semi); color: var(--ink3); }
+.aa-cl-diff { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); font-family: var(--mono); font-size: var(--t-13); line-height: var(--lh-body); }
+.aa-cl-ln { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s-2); align-items: baseline; }
+.aa-cl-at { font-family: var(--font); font-size: var(--t-12); color: var(--ink3); white-space: nowrap; }
+.aa-cl-diff ins { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; color: var(--diff-add-ink); background: var(--diff-add-wash); border-radius: var(--r-small); overflow-wrap: anywhere; }
+.aa-cl-diff del { text-decoration: line-through; text-decoration-thickness: 1.5px; color: var(--diff-del-ink); background: var(--diff-del-wash); border-radius: var(--r-small); overflow-wrap: anywhere; }
+.aa-cl-more, .aa-cl-load { margin: 0; font-size: var(--t-13); color: var(--ink3); }
+.aa-cl-secs { display: grid; gap: var(--s-1h); }
+.aa-cl-chips { display: flex; flex-wrap: wrap; gap: var(--s-1h); }
+.aa-cl-chip { cursor: pointer; font: inherit; font-size: var(--t-13); min-height: 28px; }
+.aa-cl-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.aa-cl-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
+.aa-cl-read { font-size: var(--t-13); display: inline-flex; align-items: center; min-height: 28px; }
+.aa-cl-pdf .cd-link { display: inline-flex; align-items: center; min-height: 24px; }
+/* a narrow list (the desk beside its rail): the actions sit under the alert, so its title keeps the width */
+.aa-rows { container: aa-rows / inline-size; }
+@container aa-rows (max-width: 639px) {
+  .aa-row { grid-template-columns: minmax(0, 1fr); row-gap: var(--s-1); }
+  .aa-row-side { justify-self: start; flex-wrap: wrap; }
+}
+.aa-cl-facts .aa-cl-wide { grid-column: span 2; }
+.aa-cl-facts { grid-auto-flow: row dense; }
+@container shell (max-width: 719px) {
+  .aa-cl { padding: var(--s-3); }
+  .aa-cl-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .aa-cl-chip, .aa-cl-read, .aa-cl-pdf .cd-link { min-height: 44px; }
+  .aa-row-side { flex-wrap: wrap; }
+  /* the bill number's 44px hit box meets the clipped top of the list and covers the title: the ring hugs the number */
+  .am-b .cd-am-no { position: relative; }
+  .am-b .cd-am-no:focus-visible { outline: none; }
+  .am-b .cd-am-no:focus-visible::after {
+    content: ""; position: absolute; inset: calc((var(--hit) - 1lh) / 2 - var(--line-strong)) calc(-1 * var(--line-strong));
+    border-radius: var(--r-small); outline: var(--line-strong) solid var(--focus); pointer-events: none;
+  }
+}
+
+/* ---------- Template 3 index on the neutral light and dark system: the selects at the toolbar height on a text
+   field's edge, the status dot in a row's meta, and a crisp Changed lines card (SG-79) ---------- */
+.aa-tools .bl-sel select, .aa-pv-sels .bl-sel select, .aa-sel select {
+  height: var(--btn-h-sm); min-height: var(--btn-h-sm); border-radius: var(--r-chip); box-shadow: var(--edge-input);
+}
+@container shell (max-width: 767px) {
+  .aa-tools .bl-sel select, .aa-pv-sels .bl-sel select, .aa-sel select { height: var(--hit); min-height: var(--hit); }
+}
+.aa-row-m .aa-st-dot { font-size: inherit; color: var(--ink2); }
+/* Changed lines: an inset card on one hairline edge; added and struck words keep their wash across a line break */
+.aa-cl { border-radius: var(--r-chip); background: var(--raised2); box-shadow: var(--edge-object); }
+.aa-cl-h, .aa-cl-k, .aa-cl-facts dt { font-weight: var(--w-medium); }
+.aa-cl-diff { gap: var(--s-1h); }
+.aa-cl-ln + .aa-cl-ln { padding-top: var(--s-1h); box-shadow: inset 0 var(--line) 0 var(--rule); }
+.aa-cl-diff :is(ins, del) { padding-inline: 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.aa-cl-diff ins { font-weight: var(--w-medium); }
+
+/* ---------- All amendments: the first 12 bills on screen until Show all; paper always has every bill ---------- */
+.am-all .cd-amg.aa-fold-x, .am-all .cd-sec.aa-fold-xs, .am-all .bl-count.aa-fold-x { display: none; }
+.aa-fold-b { margin-top: var(--s-3); }
+@container shell (max-width: 719px) {
+  .aa-fold-b { width: 100%; justify-content: center; min-height: var(--hit); }
+}
+@media print {
+  .am-all .cd-amg.aa-fold-x, .am-all .cd-sec.aa-fold-xs, .am-all .bl-count.aa-fold-x { display: block !important; }
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .am-b .bl-sel select, .aa-pv .bl-sel select, .aa-sel select { font-size: var(--t-16); }
+}
+@media (pointer: coarse) {
+  .am-b .bl-sel select, .aa-pv .bl-sel select { min-height: var(--hit); }
+  .am-b .sg-seg button, .am-b .cd-am-no { min-inline-size: var(--hit); }
+  .am-b :is(.aa-hears-b, .aa-row-pdf, .aa-sec-a, .cd-am-no, .cd-am-t) { min-height: var(--hit); }
+  .am-b :is(.aa-quiet .cd-link, a.cd-chip) { display: inline-flex; align-items: center; min-height: var(--hit); }
+}
+
+.aa-sec .aa-rows { background: transparent; border-radius: 0; box-shadow: none; }
+.aa-sec .aa-row { padding-block: var(--s-3); border-top: var(--line) solid var(--rule); box-shadow: none; }
+.aa-sec .aa-row--new::before { top: calc(var(--s-3) + var(--s-1h)); bottom: auto; width: var(--s-1h); height: var(--s-1h); border-radius: 50%; }
+.aa-sec .aa-row-m { font-variant-numeric: tabular-nums; }

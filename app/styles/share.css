@@ -1,0 +1,107 @@
+/* ---------- the Share dialog (components/share-dialog.js) ----------
+   Inside SG.ui.sheet: a dialog on desktop, a sheet on the phone. The footer sticks to the bottom of the scroller, so
+   Send stays in view on a phone while Options is closed. Status dots use ink tones only: no brass here. */
+
+.share { display: grid; min-width: 0; padding: 0 var(--s-2); overflow-wrap: anywhere; }
+.share-view { display: grid; gap: var(--s-3); min-width: 0; }
+.share-view > * { min-width: 0; }
+.share-f { display: grid; gap: var(--s-1); min-width: 0; }
+
+/* People: tokens and the text field in one box */
+.share-people {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); min-width: 0; min-height: var(--hit);
+  padding: var(--s-1) var(--s-2);
+  border: var(--line) solid var(--rule-strong); border-radius: var(--r-row); background: var(--raised); cursor: text;
+}
+.share-people:focus-within { outline: var(--line-strong) solid var(--focus); outline-offset: 2px; }
+.share-tokens { display: contents; margin: 0; padding: 0; list-style: none; }
+.share-token {
+  display: inline-flex; align-items: center; gap: var(--s-0); min-width: 0; max-width: 100%;
+  height: var(--chip-h-sm); padding: 0 var(--s-0) 0 var(--s-1h);
+  border-radius: var(--r-chip); background: var(--pressed);
+  font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink);
+}
+.share-token-l { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.share-token-x {
+  display: inline-grid; place-items: center; flex: none; width: var(--chip-h-xs); height: var(--chip-h-xs); padding: 0;
+  border: 0; border-radius: var(--r-round); background: transparent; color: var(--ink2); cursor: pointer;
+}
+.share-token-x:hover { background: var(--hover); }
+.share-token-x .sg-i { width: var(--icon-xs); height: var(--icon-xs); }
+.share-people-in {
+  flex: 1 1 160px; min-width: 0; height: var(--btn-h-sm); padding: 0;
+  border: 0; background: transparent; outline: none;
+  font-family: var(--font); font-size: var(--t-17); color: var(--ink);
+}
+.share-people-in::placeholder { color: var(--ink3); }
+.share-err { margin: 0; }
+
+/* suggested groups: chips under the field, reached with the arrow keys */
+.share-groups { display: flex; flex-wrap: wrap; gap: var(--s-1); min-width: 0; }
+.share-group { max-width: 100%; cursor: pointer; }
+.share-group-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.share-group-n { color: var(--ink3); }
+.share-group[aria-selected="true"] { border-color: var(--ink); color: var(--ink); }
+.share-group:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: 2px; }
+
+/* saved people as you type: one list under the field, the highlighted row on the pressed surface */
+.share-dir { display: grid; margin: 0; padding: var(--s-1); list-style: none; border-radius: var(--r-row); background: var(--raised); box-shadow: var(--edge-object); }
+.share-dir[hidden] { display: none; }
+.share-dir-i { display: grid; gap: 2px; min-height: var(--hit); align-content: center; padding: var(--s-1) var(--s-2); border-radius: var(--r-small); cursor: pointer; }
+.share-dir-i:hover, .share-dir-i[aria-selected="true"] { background: var(--pressed); }
+.share-dir-n { font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); }
+.share-dir-o { font-size: var(--t-13); color: var(--ink2); }
+.share-dir-o:empty { display: none; }
+
+.share-select { max-width: 100%; }
+.share-note { max-width: 100%; }
+
+/* Options: one disclosure, closed by default */
+.share-opts { min-width: 0; border-top: var(--line) solid var(--rule); }
+.share-opts-s {
+  display: flex; align-items: center; gap: var(--s-1); min-height: var(--hit); cursor: pointer; list-style: none;
+  font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink);
+}
+.share-opts-s::-webkit-details-marker { display: none; }
+.share-opts-s .sg-i { width: var(--icon-sm); height: var(--icon-sm); transform: rotate(-90deg); }
+.share-opts[open] > .share-opts-s .sg-i { transform: none; }
+.share-opts-s:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: 2px; border-radius: var(--r-small); }
+.share-opts-b { display: grid; gap: var(--s-2); min-width: 0; padding-bottom: var(--s-2); }
+.share-due { display: grid; gap: var(--s-1); }
+.share-due-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-1); }
+.share-secs { display: grid; gap: var(--s-1); margin: 0; padding: 0; border: 0; min-width: 0; }
+.share-check { display: flex; align-items: flex-start; gap: var(--s-1h); min-width: 0; font-size: var(--t-14); color: var(--ink); cursor: pointer; }
+.share-check input { flex: none; width: var(--icon-sm); height: var(--icon-sm); margin: 3px 0 0; accent-color: var(--ink); }
+
+/* the footer: Copy link left, Send right; it sticks to the bottom of the dialog or sheet */
+.share-foot {
+  position: sticky; bottom: 0; z-index: var(--z-base);
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); min-width: 0;
+  margin: 0 calc(-1 * var(--s-2)); padding: var(--s-2) var(--s-2) var(--s-3);
+  background: var(--sheet-fill); border-top: var(--line) solid var(--rule);
+}
+.share-foot > * { min-width: 0; max-width: 100%; }
+.share-send, .share-more { margin-left: auto; }
+
+/* Shared with: one row per recipient */
+.share-head { margin: 0; font-size: var(--t-13); color: var(--ink2); }
+.share-rows { display: grid; margin: 0; padding: 0; list-style: none; }
+.share-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--s-2); min-width: 0;
+  padding: var(--s-2) 0; border-bottom: var(--line) solid var(--rule);
+}
+.share-row-who { display: grid; min-width: 0; }
+.share-row-n { font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); }
+.share-row-o { font-size: var(--t-12); color: var(--ink3); }
+.share-row-st { display: grid; grid-template-columns: auto auto; align-items: center; column-gap: var(--s-1); justify-items: start; font-size: var(--t-13); color: var(--ink2); }
+.share-row-t { grid-column: 2; font-size: var(--t-12); color: var(--ink3); }
+.share-dot { width: var(--dot-sm); height: var(--dot-sm); border-radius: var(--r-round); background: var(--rule-strong); }
+.share-row[data-status="opened"] .share-dot { background: var(--slate); }
+.share-row[data-status="answered"] .share-dot { background: var(--spruce); }
+.share-row[data-status="revoked"] .share-dot { background: var(--ink3); }
+.share-row[data-status="revoked"] .share-row-n { color: var(--ink3); text-decoration: line-through; }
+
+/* the component sheet: a phone-sized stage that holds a sheet at rest */
+.doc-kit-row { display: flex; align-items: center; gap: var(--s-2); }
+.doc-kit-badge { font-size: var(--t-13); color: var(--ink2); font-variant-numeric: tabular-nums; }
+.doc-kit-stage { height: 700px; }

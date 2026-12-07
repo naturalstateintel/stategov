@@ -1,0 +1,51 @@
+name: StateGov OSS CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: JavaScript syntax check
+        run: find app adapters -name "*.js" -o -name "*.mjs" | grep -v "app/core/vendor/" | xargs -n1 node --check
+
+      - name: Validate bundled Arkansas data contract
+        run: node adapters/validate.mjs app/data
+
+      - name: Verify starter state adapter template
+        run: |
+          node adapters/starter-template/build-state.mjs --out /tmp/starter-data
+          node adapters/validate.mjs /tmp/starter-data
+
+      - name: Token and component hygiene scan
+        run: |
+          python3 scripts/qa/componentscan.py
+          python3 scripts/qa/brassscan.py
+
+      - name: Secret scan (gitleaks)
+        run: |
+          curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.24.2/gitleaks_8.24.2_linux_x64.tar.gz | tar -xz -C /tmp gitleaks
+          /tmp/gitleaks detect --no-git --source . --config .gitleaks.toml --redact
+
+      - name: Docker cold-boot smoke test
+        run: |
+          docker build -t stategov:ci .
+          docker run -d --name sg-ci -p 18080:8080 stategov:ci
+          sleep 2
+          curl -fsS http://127.0.0.1:18080/healthz
+          curl -fsS http://127.0.0.1:18080/config.js | grep -q 'authMode: "local"'
+          curl -fsS http://127.0.0.1:18080/ | grep -q '<title>StateGov</title>'
+          docker rm -f sg-ci

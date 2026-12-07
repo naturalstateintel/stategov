@@ -1,0 +1,55 @@
+{
+  "date": "2026-12-02",
+  "title": "Bill subjects, report note scope, and list fixes",
+  "kind": "Feature",
+  "summary": "Filter bills by subject, find bills for a watch list by subject, choose which notes a report shows, and remove a bill from the list picker.",
+  "hero": "subjects",
+  "items": [
+    {
+      "lead": "Filter Bills by subject.",
+      "text": "Bills has a Subject menu, such as Taxation & Revenue or Healthcare, with bill counts for your current filters. StateGov uses existing subject tags or matches words in the bill's title, subtitle, summary and committee name."
+    },
+    {
+      "lead": "Browse by subject.",
+      "text": "Watch lists shows the subjects with the most bills. Choose one to open Bills filtered to that subject and add what you find to a list.",
+      "shots": [
+        "subjects"
+      ]
+    },
+    {
+      "lead": "Choose which notes a report shows.",
+      "text": "In Enterprise reports for one watch list, the Note scope menu chooses between General notes and the notes for that list."
+    },
+    {
+      "lead": "Remove a bill from the list picker.",
+      "text": "In Add to a list, uncheck a list to take the bill off it. Undo puts it back."
+    }
+  ],
+  "shots": {
+    "subjects": {
+      "alt": "Browse by subject on Watch lists, with bill counts",
+      "width": 1440,
+      "height": 900,
+      "mock": "org",
+      "route": "#/lists",
+      "steps": [
+        {
+          "theme": "light"
+        },
+        {
+          "waitFor": ".cdl-subjects"
+        },
+        {
+          "wait": 800
+        },
+        {
+          "blur": true
+        }
+      ],
+      "clip": [
+        ".cdl-subjects"
+      ],
+      "pad": 24
+    }
+  }
+}

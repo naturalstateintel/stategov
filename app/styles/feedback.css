@@ -1,0 +1,427 @@
+/* Expert feedback (components/feedback.js, surfaces/feedback.js, and the expert form on review.html).
+   An editorial page, not a board of cards: type, spacing and hairlines. Stances are words in quiet tones, never pills. */
+
+.fb-dot { margin: 0 var(--s-1); color: var(--ink3); }
+.fb-k { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); letter-spacing: var(--track-meta); }
+.fb-h3 { margin: 0 0 var(--s-1h); font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); }
+.fb-link { display: inline-flex; align-items: center; min-height: var(--s-5); font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+.fb-link:hover { text-decoration-color: var(--ink); }
+.fb-note { font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); }
+.fb-lede { margin: 0; max-width: 60ch; font-size: var(--t-14); line-height: var(--lh-body); color: var(--ink2); text-wrap: pretty; }
+.fb-late { color: var(--nay-ink); font-weight: var(--w-semi); }
+
+/* ---------- a stance or a state, as a word ---------- */
+.fb-st { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); white-space: nowrap; }
+.fb-st--supports { color: var(--yea-ink); }
+.fb-st--concerns { color: var(--ochre-ink); }
+.fb-st--opposes { color: var(--nay-ink); }
+.fb-st--none { color: var(--ink2); }
+.fb-st--late { color: var(--nay-ink); }
+.fb-st--new { color: var(--ink3); font-weight: var(--w-medium); }
+.fb-st--open { color: var(--ink2); font-weight: var(--w-medium); }
+
+/* ---------- the bill page block ---------- */
+.fb-bill { display: grid; gap: var(--s-3); }
+.fb-bill .bill-sec-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
+
+/* ---------- one request ---------- */
+.fb-rq { display: grid; gap: var(--s-2); }
+.fb-rq + .fb-rq { padding-top: var(--s-4); box-shadow: var(--hair-t); }
+.fb-rq-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); }
+.fb-rq-no { font-size: var(--t-17); font-weight: var(--w-semi); color: var(--ink); text-decoration: none; }
+.fb-rq-no:hover { text-decoration: underline; text-underline-offset: 3px; }
+.fb-rq-t { flex: 1 1 280px; min-width: 0; font-size: var(--t-15); line-height: var(--lh-snug); color: var(--ink2); text-wrap: pretty; }
+.fb-rq-m { margin: 0; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); }
+.fb-rq-note { margin: 0; max-width: 64ch; font-size: var(--t-14); line-height: var(--lh-body); color: var(--ink2); text-wrap: pretty; }
+.fb-rq-pos { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); margin: 0; font-size: var(--t-14); }
+.fb-rq-pos b { font-weight: var(--w-semi); color: var(--ink); }
+.fb-rq-pos-n { flex: 1 1 100%; color: var(--ink2); line-height: var(--lh-body); }
+.fb-rq-acts { margin: 0; }
+
+/* ---------- each person ---------- */
+.fb-ps { display: grid; margin: 0; padding: 0; list-style: none; }
+.fb-p { display: grid; gap: var(--s-1); padding: var(--s-2h) 0; box-shadow: var(--hair-t); }
+.fb-p:last-child { box-shadow: var(--hair-t), var(--hair-b); }
+.fb-p-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s-1) var(--s-3); }
+.fb-p-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); min-width: 0; margin: 0; }
+.fb-p-n { font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink); }
+.fb-p-r { font-size: var(--t-13); color: var(--ink3); }
+.fb-p-s { margin: 0; font-size: var(--t-13); color: var(--ink3); }
+.fb-p-w { white-space: nowrap; }
+/* an answer the liaison logged: said in words, never dressed as the expert's own */
+.fb-p-lg { font-style: italic; color: var(--ink2); }
+.fb-p-c { margin: 0; max-width: 64ch; padding-left: var(--s-3); box-shadow: inset 2px 0 0 var(--rule-strong); font-size: var(--t-14); line-height: var(--lh-body); color: var(--ink); text-wrap: pretty; }
+.fb-p--concerns .fb-p-c { box-shadow: inset 2px 0 0 var(--ochre-ink); }
+.fb-p--opposes .fb-p-c { box-shadow: inset 2px 0 0 var(--nay-ink); }
+.fb-p--supports .fb-p-c { box-shadow: inset 2px 0 0 var(--yea-ink); }
+.fb-p-acts { display: flex; flex-wrap: wrap; gap: var(--s-1); margin-left: calc(-1 * var(--s-2)); }
+
+/* ---------- the position from the answers ---------- */
+.fb-syn { display: grid; gap: var(--s-2); max-width: 560px; padding-top: var(--s-2); }
+.fb-syn-t { margin: 0; font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2); }
+.fb-syn-row { display: flex; align-items: center; gap: var(--s-3); }
+.fb-sel { position: relative; display: inline-flex; align-items: center; }
+.fb-sel select {
+  appearance: none; min-height: var(--control-h); padding: 0 var(--s-5) 0 var(--s-2h); border: 0; border-radius: var(--r-small);
+  background: var(--raised); box-shadow: inset 0 0 0 1px var(--rule-strong); font: inherit; font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink);
+}
+.fb-sel select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.fb-sel-i { position: absolute; right: var(--s-2); width: 14px; height: 14px; pointer-events: none; color: var(--ink2); }
+.fb-syn-ta { width: 100%; }
+.fb-syn-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
+
+/* ---------- the Feedback page: needs you, where it stands (the rail), by bill ---------- */
+/* the jump bar reads as underline tabs (W31C): no pills; the current section carries a 2px ink rule on the strip's hairline */
+.fb-jump {
+  position: sticky; top: 0; z-index: var(--z-raise); display: flex; gap: var(--s-5); overflow-x: auto; scrollbar-width: none;
+  margin: var(--s-4) 0 var(--s-6); padding: 0; background: var(--ground-88);
+  backdrop-filter: var(--blur-soft); -webkit-backdrop-filter: var(--blur-soft); box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule);
+}
+.fb-jump a {
+  flex: none; display: inline-flex; align-items: center; min-height: calc(var(--s-6) + var(--s-2)); padding: 0 var(--s-0); border-radius: 0;
+  font-size: var(--t-14); font-weight: var(--w-medium); color: var(--ink2); text-decoration: none; white-space: nowrap;
+}
+.fb-jump a:hover { color: var(--ink); }
+.fb-jump a[aria-current] { color: var(--ink); box-shadow: inset 0 calc(-1 * var(--line-strong)) 0 var(--ink); }
+.fb-jump { scroll-padding-inline: var(--s-2); }
+/* the outline sits inside the link so the scrolling bar never clips it */
+.fb-jump a:focus-visible { outline-offset: calc(-1 * var(--line-strong)); border-radius: var(--r-small); }
+.fb-grid { display: grid; grid-template-columns: minmax(0, 1fr) var(--rail-w); grid-template-areas: "needs rail" "bills rail"; column-gap: var(--s-7); align-items: start; }
+.fb-needs { grid-area: needs; }
+.fb-bills { grid-area: bills; margin-top: var(--s-7); }
+.fb-rail { grid-area: rail; position: sticky; top: calc(var(--topbar-h) + 64px); display: grid; gap: var(--s-4); }
+.fb-sec { min-width: 0; scroll-margin-top: calc(var(--topbar-h) + 64px); }
+.fb-rail { scroll-margin-top: calc(var(--topbar-h) + 64px); }
+.fb-sec-h { margin: 0 0 var(--s-3); font-size: var(--t-17); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-snug); color: var(--ink); }
+.fb-none { margin: 0; font-size: var(--t-15); color: var(--ink2); }
+.fb-lbl { font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink3); }
+
+/* needs you: one raised list, a hairline between points, each point with its 6px dot and its button */
+.fb-points { display: grid; margin: 0; padding: 0; list-style: none; border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); overflow: hidden; }
+.fb-points li { display: grid; grid-template-columns: var(--s-2) minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4); }
+.fb-points li + li { box-shadow: inset 0 var(--line) 0 var(--rule); }
+.fb-points p { margin: 0; min-width: 0; font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink); text-wrap: pretty; overflow-wrap: anywhere; }
+.fb-points p b { font-weight: var(--w-semi); }
+.fb-points p span { color: var(--ink2); }
+.fb-points .sg-btn { justify-self: end; }
+.fb-pt-k { width: 6px; height: 6px; border-radius: var(--r-round); background: var(--ink3); }
+.fb-pt-k--warn { background: var(--ochre); }
+.fb-pt-k--late { background: var(--nay); }
+
+
+/* the rail */
+/* the rail: flat cards on the raised surface with their hairline, key and value rows (sg-prop-list) inside */
+.fb-card { padding: var(--s-3) var(--s-4) var(--s-2); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); }
+.fb-card-hd { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); margin: 0 0 var(--s-1); }
+.fb-card-h { margin: 0 0 var(--s-1); font-size: var(--t-14); font-weight: var(--w-semi); line-height: var(--lh-snug); color: var(--ink); }
+.fb-card-hd > .fb-card-h { margin: 0; }
+.fb-now { display: grid; gap: var(--s-0); padding: var(--s-2) 0 var(--s-3); box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule); }
+.fb-now-l { font-size: var(--t-12); font-weight: var(--w-medium); color: var(--ink3); }
+.fb-now-t { font-size: var(--t-17); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-snug); color: var(--ink); }
+.fb-now-s { font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink2); overflow-wrap: anywhere; }
+.fb-prop { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.fb-prop-v { text-align: right; font-variant-numeric: tabular-nums; }
+.fb-exp-i { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-2h); padding-block: var(--s-2h); }
+.fb-exp-n { min-width: 0; font-size: var(--t-13); line-height: var(--lh-snug); overflow-wrap: anywhere; }
+.fb-exp-c { white-space: nowrap; }
+.fb-exp-n b { display: block; font-weight: var(--w-medium); color: var(--ink); }
+.fb-exp-n span { display: block; font-size: var(--t-12); color: var(--ink3); text-wrap: balance; }
+.fb-av {
+  display: grid; flex: none; place-items: center; width: var(--initials); height: var(--initials); border-radius: var(--r-small);
+  background: var(--pressed); font-size: var(--t-12); font-weight: var(--w-semi); color: var(--ink2);
+}
+
+/* by bill: the seg, then one block per request */
+.fb-tools { margin-bottom: var(--s-4); }
+/* the All / Waiting / Overdue / Done filter: the track on the second surface, the chosen option on the raised surface with
+   its hairline (the bill page's status control reads the same) */
+.fb-tools { --pressed: var(--raised2); --shadow-object: var(--edge-object); }
+.fb-pr-st, .fb-req-st { justify-self: start; }
+.fb-req-flag { display: inline-flex; align-self: center; }
+.fb-req { display: grid; gap: var(--s-2h); scroll-margin-top: calc(var(--topbar-h) + 64px); }
+.fb-req + .fb-req { margin-top: var(--s-6); }
+.fb-req-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-3); }
+.fb-req-no { display: inline-flex; align-items: center; min-height: var(--s-5); font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink); text-decoration: none; }
+.fb-req-no:hover { text-decoration: underline; text-underline-offset: 3px; }
+.fb-req-t { flex: 1 1 100%; min-width: 0; font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2); text-wrap: pretty; }
+.fb-req-m { flex: 1 1 100%; font-size: var(--t-13); color: var(--ink3); }
+.fb-req-note { margin: 0; max-width: 64ch; font-size: var(--t-14); line-height: var(--lh-body); color: var(--ink2); text-wrap: pretty; }
+.fb-prs { margin: 0; padding: 0; list-style: none; border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); overflow: hidden; }
+/* the name track keeps a floor: the buttons' auto track otherwise takes its max-content first and leaves the name no
+   width at all, so the name paints over the stance beside it */
+.fb-pr { display: grid; grid-template-columns: auto minmax(11em, 1fr) 13em auto; align-items: center; gap: var(--s-1h) var(--s-3); padding: var(--s-3) var(--s-4); }
+.fb-pr + .fb-pr { box-shadow: inset 0 var(--line) 0 var(--rule); }
+.fb-pr-n { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-2); min-width: 0; }
+.fb-pr-n b { min-width: 0; font-size: var(--t-14); font-weight: var(--w-medium); color: var(--ink); overflow-wrap: anywhere; }
+.fb-pr-r { flex-basis: 100%; min-width: 0; font-size: var(--t-13); color: var(--ink3); overflow-wrap: anywhere; }
+.fb-pr-s { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; justify-items: start; min-width: 0; }
+.fb-pr-w { font-size: var(--t-12); color: var(--ink3); }
+.fb-pr-a { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-1); min-width: 9em; }
+.fb-pr-c { grid-column: 2 / -1; margin: 0; max-width: 64ch; font-size: var(--t-14); line-height: var(--lh-body); color: var(--ink2); text-wrap: pretty; }
+.fb-pr-c::before { content: "\201C"; }
+.fb-pr-c::after { content: "\201D"; }
+/* a reviewer's comments on lines and sections: the place, the words they quoted, their note */
+.fb-pr-notes { grid-column: 2 / -1; display: grid; gap: var(--s-3); margin: 0; padding: 0; list-style: none; max-width: 64ch; }
+.fb-pr-note { display: grid; gap: var(--s-1); }
+.fb-pr-at { margin: 0; font-size: var(--t-13); font-weight: var(--w-medium); }
+.fb-pr-q { margin: 0; padding-left: var(--s-2h); box-shadow: inset 2px 0 0 var(--rule-strong); font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink2); overflow-wrap: anywhere; }
+.fb-pr-nb { margin: 0; font-size: var(--t-14); line-height: var(--lh-body); color: var(--ink); text-wrap: pretty; }
+.fb-p .fb-pr-notes { margin-top: var(--s-2); }
+.fb-posf { padding: var(--s-4); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); }
+.fb-posf .fb-syn { max-width: none; padding-top: 0; }
+.fb-posl > summary { display: flex; flex-wrap: wrap; align-items: baseline; min-height: var(--s-5); align-content: center; gap: var(--s-1) var(--s-2h); padding: 0 var(--s-1); list-style: none; cursor: pointer; font-size: var(--t-14); }
+.fb-posl > summary::-webkit-details-marker { display: none; }
+.fb-posl > summary b { font-weight: var(--w-semi); color: var(--ink); }
+.fb-posl-c { margin-left: auto; font-weight: var(--w-semi); color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+.fb-posl[open] .fb-posl-c { visibility: hidden; }
+.fb-posl-n { margin: var(--s-1) var(--s-1) 0; font-size: var(--t-14); line-height: var(--lh-body); color: var(--ink2); }
+.fb-posl[open] .fb-posf { margin-top: var(--s-2h); }
+.fb-req-acts { display: flex; flex-wrap: wrap; gap: var(--s-1); margin: 0 0 0 calc(-1 * var(--s-2)); }
+
+@media (max-width: 1023px) {
+  .fb-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "needs" "rail" "bills"; }
+  .fb-rail { position: static; margin-top: var(--s-6); }
+  .fb-grid :is(.fb-sec, .fb-rail, .fb-req) { scroll-margin-top: var(--hit); }
+  .fb-jump { top: calc(var(--phead-h) + var(--safe-t)); gap: var(--s-4); margin: var(--s-3) calc(-1 * var(--gutter)) var(--s-5); padding: 0 var(--gutter); }
+}
+@media (max-width: 599px) {
+  .fb-points li { grid-template-columns: var(--s-2) minmax(0, 1fr); padding: var(--s-3); }
+  .fb-points .sg-btn { grid-column: 2; justify-self: start; }
+  .fb-pr { grid-template-columns: auto minmax(0, 1fr); padding: var(--s-3); }
+  .fb-pr-s { grid-column: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-0) var(--s-2); }
+  .fb-pr-a { grid-column: 2; justify-content: flex-start; margin-left: calc(-1 * var(--s-2)); }
+  .fb-pr-c, .fb-pr-notes { grid-column: 2; }
+  .fb-posf { padding: var(--s-3); }
+  /* thumb controls: 44px */
+  .fb-jump a { display: inline-flex; align-items: center; min-height: var(--hit); }
+  .fb-link, .fb-req-no, .fb-posl > summary { min-height: var(--hit); }
+  .fb-sel select { min-height: var(--hit); }
+}
+
+/* ---------- the ask sheet ---------- */
+.fb-sheet > [data-fb-ask] { display: grid; gap: var(--s-3); }
+.fb-sheet .cd-h3 { margin-bottom: calc(-1 * var(--s-2)); }
+.fb-sheet .cd-fl .cd-h3 { margin-bottom: var(--s-1h); }
+.fb-sheet .fb-pick .flag, .fb-pick-i .sg-flag { flex: none; }
+.fb-add > summary { padding-block: max(0px, calc((var(--s-5) - 1lh) / 2)); cursor: pointer; font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); }
+.fb-add-f { display: grid; gap: var(--s-2); padding-top: var(--s-2); }
+@media (max-width: 599px) { .fb-add > summary { padding-block: max(0px, calc((var(--hit) - 1lh) / 2)); } }
+.fb-due { max-width: 220px; }
+/* the log sheet */
+.fb-sheet > [data-fb-log] { display: grid; gap: var(--s-3); }
+.fb-log-who { margin: 0; }
+.fb-log-who b { font-weight: var(--w-semi); color: var(--ink); }
+.fb-sheet .fb-log-l { float: left; width: 100%; margin: 0 0 var(--s-1h); padding: 0; }
+.fb-log-l + .fb-log-ss { clear: both; }
+.fb-x-ss.fb-log-ss { grid-template-columns: repeat(auto-fill, minmax(min(100%, 12.5em), 1fr)); }
+.fb-log-row { display: flex; flex-wrap: wrap; gap: var(--s-3); }
+.fb-log-row .fb-sel select { height: var(--hit); }
+
+/* ---------- the expert's page (the in-app preview and review.html) ---------- */
+.fb-x { max-width: 680px; margin: 0 auto; padding: 0 0 var(--s-7); }
+.fb-x-card { display: grid; gap: var(--s-4); padding: var(--s-5); border-radius: var(--r-card); background: var(--raised); box-shadow: inset 0 0 0 1px var(--rule); }
+.fb-x-h { display: grid; gap: var(--s-1h); }
+.fb-x-org { display: flex; align-items: center; gap: var(--s-2); margin: 0; font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink3); letter-spacing: var(--track-meta); }
+.fb-x-ask { margin: 0; font-size: var(--t-15); color: var(--ink2); }
+.fb-x-ask b { font-weight: var(--w-semi); color: var(--ink); }
+.fb-x-q {
+  margin: 0; font-size: var(--t-30); font-family: var(--display-font); font-stretch: var(--display-stretch); font-weight: var(--display-weight);
+  letter-spacing: var(--display-track); line-height: var(--lh-head); color: var(--ink); text-wrap: balance;
+}
+.fb-x-due { margin: 0; font-size: var(--t-14); color: var(--ink2); }
+.fb-x-due b { font-weight: var(--w-semi); color: var(--ink); }
+.fb-x-bill { display: grid; gap: var(--s-1h); padding: var(--s-3) 0; box-shadow: var(--hair-t), var(--hair-b); }
+.fb-x-no { margin: 0; font-size: var(--t-19); font-weight: var(--w-semi); color: var(--ink); }
+.fb-x-sess { font-size: var(--t-14); font-weight: var(--w-medium); color: var(--ink3); }
+.fb-x-t { margin: 0; font-size: var(--t-17); line-height: var(--lh-snug); color: var(--ink); text-wrap: pretty; }
+.fb-x-m { margin: 0; font-size: var(--t-13); color: var(--ink3); }
+.fb-x-sum { margin: var(--s-1) 0 0; font-size: var(--t-15); line-height: var(--lh-body); color: var(--ink); text-wrap: pretty; }
+.fb-x-sum .fb-k { display: block; margin-bottom: var(--s-0); }
+.fb-x-sum--none { font-size: var(--t-14); color: var(--ink2); }
+.fb-x-pdf { margin: 0; }
+.fb-x-note { margin: 0; padding-left: var(--s-3); box-shadow: inset 2px 0 0 var(--rule-strong); font-size: var(--t-15); line-height: var(--lh-body); color: var(--ink); white-space: pre-line; text-wrap: pretty; }
+.fb-x-f { display: grid; gap: var(--s-2); }
+.fb-x-fs { margin: 0; padding: 0; border: 0; min-width: 0; }
+.fb-x-l { display: block; margin: 0 0 var(--s-1h); padding: 0; font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink); }
+/* five stances: as many columns as keep "Support as amended" on one line (three on a desktop card, one on a phone) */
+.fb-x-ss { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12.5em), 1fr)); gap: var(--s-1h); }
+.fb-x-s {
+  display: flex; align-items: center; gap: var(--s-2); min-height: var(--hit); padding: var(--s-2) var(--s-2h); border: 0; border-radius: var(--r-small);
+  background: var(--raised2); box-shadow: inset 0 0 0 1px var(--rule-strong); font: inherit; font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink); cursor: pointer; text-align: left;
+}
+.fb-x-s:hover { background: var(--hover); }
+.fb-x-s:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.fb-x-s-dot { flex: none; width: 16px; height: 16px; border-radius: var(--r-round); box-shadow: inset 0 0 0 1.5px var(--ink3); }
+.fb-x-s[aria-checked="true"] { background: var(--pressed); box-shadow: inset 0 0 0 2px var(--ink); }
+.fb-x-s[aria-checked="true"] .fb-x-s-dot { box-shadow: inset 0 0 0 5px var(--ink); }
+.fb-x-s--supports[aria-checked="true"] { color: var(--yea-ink); }
+.fb-x-s--concerns[aria-checked="true"] { color: var(--ochre-ink); }
+.fb-x-s--opposes[aria-checked="true"] { color: var(--nay-ink); }
+.fb-x-c { width: 100%; }
+.fb-x-err { margin: 0; font-size: var(--t-14); color: var(--nay-ink); }
+.fb-x-acts { display: flex; justify-content: flex-start; }
+.fb-x-ok { display: flex; align-items: flex-start; gap: var(--s-2); margin: 0; font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink); }
+.fb-x-foot { display: grid; gap: var(--s-1); font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); }
+.fb-x-foot p { margin: 0; }
+
+@media (max-width: 599px) {
+  .fb-x-card { padding: var(--s-4) var(--s-3); }
+  .fb-x-q { font-size: var(--t-26); }
+  .fb-p-h { flex-direction: column; align-items: flex-start; }
+}
+
+/* ---------- the Feedback button (core/app-feedback.js) ----------
+   Every entry (top bar, the phone's Menu sheet, Settings) carries [data-app-feedback] and shows only once the server
+   files issues for this signed-in reader; until then Settings keeps its inline form ([data-app-feedback-off]). */
+html:not([data-app-feedback-on]) [data-app-feedback] { display: none; }
+html[data-app-feedback-on] [data-app-feedback-off] { display: none; }
+
+/* point at something: a toolbar at the top, and a ring around what the pointer or Tab is on */
+html[data-fbx-picking], html[data-fbx-picking] * { cursor: crosshair; }
+html[data-fbx-picking] .fbx-bar, html[data-fbx-picking] .fbx-bar * { cursor: default; }
+.fbx-bar {
+  position: fixed; bottom: var(--s-5); left: 50%; z-index: calc(var(--z-toast) + 1); transform: translateX(-50%);
+  display: flex; align-items: center; gap: var(--s-2); max-width: calc(100vw - var(--s-4));
+  padding: var(--s-1h) var(--s-1h) var(--s-1h) var(--s-3); border-radius: var(--r-card);
+  background: var(--glass); box-shadow: var(--shadow-glass);
+  -webkit-backdrop-filter: var(--blur-edge); backdrop-filter: var(--blur-edge);
+}
+.fbx-bar-t { font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); white-space: nowrap; }
+.fbx-bar .sg-kbd { margin-right: var(--s-2); }
+.fbx-hi {
+  position: fixed; top: 0; left: 0; z-index: var(--z-toast); pointer-events: none;
+  border-radius: var(--r-small); box-shadow: 0 0 0 2px var(--nay-ink), 0 0 0 4px var(--raised);
+  background: color-mix(in oklab, var(--nay-ink) 8%, transparent);
+  transition: transform var(--dur-1) var(--ease-out), width var(--dur-1) var(--ease-out), height var(--dur-1) var(--ease-out);
+}
+.fbx-hi-l {
+  position: absolute; bottom: 100%; left: -2px; margin-bottom: var(--s-1h); max-width: 320px;
+  padding: 2px var(--s-1h); border-radius: var(--r-small); background: var(--nay-ink); color: var(--raised);
+  font-size: var(--t-12); font-weight: var(--w-semi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.fbx-hi[data-low] .fbx-hi-l { bottom: auto; top: 100%; margin: var(--s-1h) 0 0; }
+@media (prefers-reduced-motion: reduce) { .fbx-hi { transition: none; } }
+
+/* the note: the screenshot, what was picked, the kind, the note, Send */
+.fbx, .fbx-done { padding: 0 var(--s-3) var(--s-4); }
+.fbx-shot { display: grid; justify-items: start; gap: var(--s-1); margin: 0; }
+.fbx-shot-ph, .fbx-shot-i { display: block; height: 160px; border-radius: var(--r-row); box-shadow: var(--ring); }
+.fbx-shot-ph { width: 100%; background: var(--pressed); }
+.fbx-shot[aria-busy="true"] .fbx-shot-ph { animation: fbx-wait var(--dur-3) var(--ease-out) infinite alternate; }
+.fbx-shot-i { width: auto; max-width: 100%; object-fit: contain; background: var(--pressed); }
+.fbx-shot-c { margin-left: calc(-1 * var(--s-2h)); }
+.fbx-shot[aria-busy="true"] .fbx-shot-c { display: none; }
+.fbx-shot[data-off] .fbx-shot-i { opacity: .35; }
+.fbx-pick { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+.fbx-pick-k { flex: none; font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink3); }
+.fbx-pick-v { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--t-14); color: var(--ink); }
+@keyframes fbx-wait { to { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .fbx-shot[aria-busy="true"] .fbx-shot-ph { animation: none; } }
+
+/* ---------- Support as amended: support, with the changes the expert names ---------- */
+.fb-st--amended { color: var(--yea-ink); }
+.fb-p--amended .fb-p-c { box-shadow: inset 2px 0 0 var(--yea-ink); }
+.fb-x-s--amended[aria-checked="true"] { color: var(--yea-ink); }
+.fb-x-focus b { font-weight: var(--w-semi); color: var(--ink); }
+
+/* ---------- reviewer groups in the ask sheet: one chip picks everyone in it ---------- */
+.fb-grps { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1h); }
+.fb-grp {
+  display: inline-flex; align-items: center; gap: var(--s-1h); min-height: var(--control-h); padding: 0 var(--s-2h); border: 0; border-radius: var(--r-chip);
+  background: var(--raised2); box-shadow: inset 0 0 0 1px var(--rule-strong); font: inherit; font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); cursor: pointer; white-space: nowrap;
+}
+.fb-grp:hover { background: var(--hover); }
+.fb-grp:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.fb-grp[aria-pressed="true"] { background: var(--pressed); box-shadow: inset 0 0 0 2px var(--ink); }
+.fb-grp-n { min-width: 1.6em; padding: 0 var(--s-1); border-radius: var(--r-small); background: var(--calm-badge); font-size: var(--t-12); color: var(--ink2); text-align: center; font-variant-numeric: tabular-nums; }
+.fb-grps .sg-flag { flex: none; }
+/* Save as group, under People in the Ask dialog */
+.fb-gsave { display: grid; gap: var(--s-2); justify-items: start; margin-top: var(--s-1); }
+.fb-gsave-f { display: grid; gap: var(--s-1); width: 100%; min-width: 0; }
+.fb-gsave-f[hidden] { display: none; }
+.fb-gsave-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.fb-gsave-row .sg-input { flex: 1 1 180px; min-width: 0; }
+.fb-opt { margin-left: var(--s-1); font-weight: var(--w-regular); color: var(--ink3); }
+
+/* ---------- amended since review: the bill has newer text than the one the experts read ---------- */
+.fb-amd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin: 0; font-size: var(--t-13); }
+.fb-amd-b { padding: 1px var(--s-1h); border-radius: var(--r-small); background: var(--brass-wash); /* brass: new */ color: var(--brass-text); /* brass: new */ font-weight: var(--w-semi); white-space: nowrap; }
+.fb-amd-v { color: var(--ink2); }
+.fb-amd .sg-btn { margin-left: calc(-1 * var(--s-1)); }
+
+@media (max-width: 599px) {
+  .fb-grp, .fb-grp-save > summary { min-height: var(--hit); }
+  .fb-grp-save > summary { padding-block: max(0px, calc((var(--hit) - 1lh) / 2)); }
+}
+/* people rows: beside the rail the list is too narrow for name, state and buttons on one line, so the buttons take
+   their own line under the name and the state; narrower still, the state stacks under the name too */
+.fb-prs { container-type: inline-size; }
+@container (max-width: 56em) {
+  .fb-pr { grid-template-columns: auto minmax(0, 1fr) 13em; }
+  .fb-pr-a { grid-column: 2 / -1; justify-content: flex-start; margin-left: calc(-1 * var(--s-2)); }
+}
+@container (max-width: 34em) {
+  .fb-pr { grid-template-columns: auto minmax(0, 1fr); }
+  .fb-pr-s { grid-column: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-0) var(--s-2); }
+  .fb-pr-a { grid-column: 2; justify-content: flex-start; margin-left: calc(-1 * var(--s-2)); }
+  .fb-pr-c { grid-column: 2; }
+}
+.fb-sheet .cd-pick-t { text-wrap: balance; }
+
+@media (max-width: 767px), (pointer: coarse) {
+  :is(.fb-page, .fb-sheet) .fb-sel select { font-size: var(--t-16); }
+}
+@media (pointer: coarse) {
+  .fb-page :is(.fb-jump a, .fb-link, .fb-req-no, .fb-posl > summary, .fb-sel select), .fb-x .fb-link { min-height: var(--hit); }
+}
+
+@media (pointer: coarse) {
+  .fb-amd [data-fb="again"] { min-height: var(--hit); min-width: var(--hit); }
+}
+
+/* ---------- the desk's summary strip: four counts, each a filter for By bill ---------- */
+.fb-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-2); margin-top: var(--s-4); }
+.fb-sum-i { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-0); min-height: calc(var(--hit) + var(--s-5)); padding: var(--s-3); border: 0; border-radius: var(--r-card);
+  background: var(--raised); box-shadow: var(--ring); font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.fb-sum-i:hover { background: var(--hover); }
+.fb-sum-i:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: 2px; }
+.fb-sum-i[aria-pressed="true"] { box-shadow: inset 0 0 0 var(--line-strong) var(--ink); }
+.fb-sum-n { font-size: var(--t-26); line-height: var(--lh-num); font-weight: var(--w-semi); letter-spacing: var(--track-tight); font-variant-numeric: tabular-nums; }
+.fb-sum-l { display: inline-flex; align-items: center; gap: var(--s-1h); font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink2); }
+.fb-sum-l::before { content: ""; flex: none; width: var(--dot-sm); height: var(--dot-sm); border-radius: var(--r-pill); background: var(--opened); }
+.fb-sum-i--yea .fb-sum-l::before { background: var(--yea); }
+.fb-sum-i--nay .fb-sum-l::before { background: var(--nay); }
+.fb-sum-i--warn .fb-sum-l::before { background: var(--ochre); }
+@media (max-width: 599px) {
+  .fb-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.fb-sec-hd { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
+
+/* a recipient who opened the link and has not answered yet */
+.sg-status-dot--open::before { background: var(--opened); }
+
+/* ---------- Send a bill for review: the bill picker ---------- */
+.fb-pk-q { width: 100%; }
+.fb-pk { display: flex; flex-direction: column; margin-top: var(--s-3); }
+.fb-pk-i { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); align-items: baseline; gap: var(--s-3); width: 100%; min-height: var(--hit);
+  padding: var(--s-2h) var(--s-2); border: 0; border-radius: var(--r-row); background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; box-shadow: var(--hair-b); }
+.fb-pk-i:hover { background: var(--hover); }
+.fb-pk-i:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: -2px; }
+.fb-pk-k { display: flex; flex-direction: column; }
+.fb-pk-s { font-size: var(--t-12); color: var(--ink3); }
+.fb-pk-no { font-weight: var(--w-semi); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fb-pk-t { min-width: 0; font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fb-pk-none { padding: var(--s-3) var(--s-2); font-size: var(--t-14); color: var(--ink2); }
+
+@media print {
+  .fb-page {
+    & :is(.fb-jump, .fb-sum, .fb-tools, .fb-pr-a, .fb-req-acts, .fb-posf, .fb-posl-c, .fb-link, .fb-av, .fb-grp-save) { display: none !important; }
+    & :is(.fb-grid, .fb-rail, .fb-req, .fb-prs) { display: block; position: static; container-type: normal; overflow: visible; }
+    & :is(.fb-sec-hd, .fb-req-h, .fb-req-m) { break-after: avoid; }
+    & :is(.fb-pr, .fb-points li, .dr-fbrel-i) { break-inside: avoid; border-top: var(--line) solid var(--rp-rule); }
+    & .fb-pr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: var(--s-2) 0; }
+    & :is(.fb-pr-c, .fb-pr-notes) { grid-column: 1 / -1; }
+    & :is(.fb-amd, .fb-pr-st) { color: var(--rp-ink); }
+  }
+}

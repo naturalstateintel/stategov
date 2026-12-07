@@ -1,0 +1,100 @@
+/* dock: see review/beauty/BRIEF2.md. Tokens only (scripts/qa/componentscan.py).
+   The live dock (components/dock.js): floating glass that stays with the reader while a followed bill is on the record.
+   It is a child of .sg-shell: over the tab capsule, under layers and toasts. Phone: a slim bar just above the capsule,
+   as wide as the capsule row. Desktop: bottom right of the reading column (--dk-r, set by dock.js, is the distance from
+   the shell's right edge to that column's right edge). --dk-lift (dock.js) raises it over a toast that stands in its spot. */
+.dk {
+  position: absolute; z-index: var(--z-float);
+  left: calc(var(--gutter) + var(--safe-l)); right: calc(var(--gutter) + var(--safe-r));
+  bottom: calc(var(--cap-b) + var(--capsule-h) + var(--dk-gap));
+  max-width: var(--cap-max); margin-inline: auto;
+  display: flex; align-items: center; gap: var(--s-2h);
+  height: var(--dk-h); padding: var(--s-1h);
+  border-radius: var(--r-card); color: var(--ink);
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+  translate: 0 calc(-1 * var(--dk-lift, 0px));
+  transition: translate var(--dur-2) var(--ease-spring), right var(--dur-3) var(--ease-out);
+}
+@container shell (max-width: 380px) {
+  .dk { column-gap: var(--s-1); }
+}
+/* arriving: it lands in its place, it does not glide there (dock.js) */
+.dk[data-still] { transition: none; }
+.dk[hidden] { display: none; }
+
+/* the room right now: the still's own 16:9, the lower third cut as Today cuts it, inside the dock's corner */
+.dk-th { flex: none; height: 100%; aspect-ratio: 16 / 9; border-radius: var(--r-chip); }
+.dk-th > img { filter: var(--photo-grade); }
+
+/* two lines: the place with its tail (the bill number once it has a result, then the time), and the head. A line never
+   wraps: a tail that does not fit drops whole, last first. The place and the head are the two that can end in an
+   ellipsis: the head when it is longer than the dock, the place when it alone is longer than its line */
+.dk-tx { flex: 1 1 auto; min-width: 0; display: grid; gap: var(--s-0); }
+.dk-l1, .dk-l2 { display: flex; flex-wrap: wrap; align-content: flex-start; column-gap: var(--s-1h); height: 1lh; min-width: 0; overflow: hidden; line-height: var(--lh-snug); }
+.dk-l1 { align-items: center; font-size: var(--t-12); font-weight: var(--w-medium); color: var(--ink2); }
+.dk-l2 { align-items: baseline; font-size: var(--t-14); }
+.dk-who { flex: 0 1 auto; display: flex; align-items: center; gap: var(--s-1h); min-width: 0; max-width: 100%; }
+.dk-place { flex: 0 9999 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-when, .dk-bill { flex: none; white-space: nowrap; }
+.dk-when, .dk-bill { font-weight: var(--w-regular); color: var(--ink3); }
+.dk-when:empty, .dk-bill:empty { display: none; }
+/* a long place name and a bill number that would drop (dock.js sets data-tight): the place gives way with an ellipsis,
+   the bill number stays, the time goes */
+.dk-l1[data-tight] { flex-wrap: nowrap; }
+.dk-l1[data-tight] .dk-when { display: none; }
+.dk-head { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow-wrap: break-word; font-weight: var(--w-semi); color: var(--ink); }
+
+/* the vote lands in view: the result is brass for its landing, then rests in ink */
+.dk[data-landed] .dk-head { animation: dk-land var(--dur-pulse) var(--ease-out) both; }
+@keyframes dk-land { 0%, 62% { color: var(--brass-text); } 100% { color: var(--ink); } } /* brass: result */
+
+.dk-acts { flex: none; display: flex; align-items: center; gap: var(--s-0); }
+/* the small dismiss keeps a full-size touch target */
+.dk-x { position: relative; }
+.dk-x::after { content: ""; position: absolute; inset: calc((var(--btn-h-sm) - var(--hit)) / 2); }
+
+/* the page's own end pad while the dock is up (P1-3): the dock's height and its gap, under the capsule clearance the
+   page already keeps, so the last row scrolls clear of the dock at every width */
+.dk-pad { display: none; }
+.dk-pad[data-on] { display: block; height: calc(var(--dk-h) + var(--dk-gap)); }
+
+@container shell (min-width: 1024px) {
+  .dk {
+    left: auto; right: max(var(--s-5), var(--dk-r, 0px)); bottom: var(--s-5);
+    /* never over the sidebar: on a narrow desktop it gives up width (and its tails) before it leaves the reading column */
+    width: var(--dk-w); max-width: calc(100% - var(--sidebar-w) - var(--s-5) - max(var(--s-5), var(--dk-r, 0px))); margin-inline: 0;
+    height: var(--dk-h-desk); padding: var(--s-2); gap: var(--s-3);
+    border-radius: var(--r-hero);
+  }
+  .dk-l1 { font-size: var(--t-13); }
+  .dk-l2 { font-size: var(--t-15); }
+  .dk-acts { gap: var(--s-1); }
+  .dk-pad[data-on] { height: calc(var(--dk-h-desk) + var(--s-5)); }
+}
+
+/* desktop (W30A): the dock lives in the top bar's dock slot as one slim hairline pill on a line of its own, so it never
+   floats over a page row. dock.js moves the element there at 1024 and back to the shell below it (data-slot) */
+.sg-top-dock { display: flex; align-items: center; flex: 0 1 var(--dk-w-top); min-width: 0; max-width: var(--dk-w-top); }
+.sg-top-dock:not(:has(> .dk:not([hidden]))) { display: none; }
+.dk[data-slot] {
+  --dk-rise: 0px;
+  position: relative; inset: auto; z-index: auto; flex: 1 1 auto; width: auto; min-width: 0; max-width: 100%; margin: 0;
+  height: var(--dk-h-top); padding: 0 var(--s-0) 0 var(--s-2h); gap: var(--s-2);
+  border-radius: var(--r-pill); background: var(--raised); box-shadow: inset 0 0 0 var(--line) var(--rule-strong);
+  -webkit-backdrop-filter: none; backdrop-filter: none; translate: none; transition: none;
+}
+.dk[data-slot] .dk-tx { display: flex; align-items: center; }
+.dk[data-slot] .dk-l1 { font-size: var(--t-13); font-weight: var(--w-regular); color: var(--ink2); align-items: center; }
+.dk[data-slot] .dk-place { font-weight: var(--w-medium); color: var(--ink); }
+.dk[data-slot] .dk-head { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: var(--w-regular); color: var(--ink2); }
+.dk[data-slot] .dk-head::before { content: "\00B7"; margin-inline-end: var(--s-1h); color: var(--ink3); }
+.dk[data-slot] .dk-acts { gap: 0; }
+.dk[data-slot] .dk-acts .sg-btn { height: calc(var(--dk-h-top) - 2 * var(--s-0) - 2 * var(--line)); }
+.dk[data-slot] .dk-acts .sg-btn:not(.dk-x) { padding: 0 var(--s-2h); }
+.dk[data-slot] .dk-x { width: calc(var(--dk-h-top) - 2 * var(--s-0)); min-width: 0; }
+@media (max-height: 500px) {
+  .dk:not([data-slot]) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dk[data-landed] .dk-head { animation: none; }
+}

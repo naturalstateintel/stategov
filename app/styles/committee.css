@@ -1,0 +1,250 @@
+/* Committee page, redesign B (Nov 16): head with faces, jump bar, the meeting as agenda rows, members as rows, and the
+   rail's cards (next meeting over its path, the record, subcommittees). Every class here is cmte- prefixed. */
+
+/* ---------- head ---------- */
+.cmte-head { display: grid; gap: 0; }
+.cmte-title { margin: var(--s-2h) 0 0; font-family: var(--display-font); font-weight: var(--display-weight); font-size: var(--t-40); line-height: var(--lh-head); letter-spacing: var(--display-track); max-width: 22ch; text-wrap: balance; }
+/* W32C: the leaders' byline, then one action row under it, both on the title's edge */
+.cmte-byline { margin-top: var(--s-4); display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-3); }
+.cmte-spons { display: flex; align-items: center; gap: var(--s-2h); min-width: 0; }
+.cmte-faces { display: flex; flex: none; }
+.cmte-faces .cmte-face { width: var(--portrait-sm); height: var(--portrait-sm); border-radius: var(--r-small); box-shadow: 0 0 0 2px var(--ground); }
+.cmte-faces .cmte-face + .cmte-face { margin-left: calc(-1 * var(--s-2)); }
+.cmte-spons-t { font-size: var(--t-14); color: var(--ink2); }
+.cmte-spons-t a { text-decoration: none; color: inherit; }
+.cmte-spons-t b { color: var(--ink); font-weight: var(--w-medium); }
+.cmte-spons-t a:hover b { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+.cmte-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+/* Sources and Print travel as one pair: beside Follow on a desk, sharing their own row on a phone */
+.cmte-acts-b { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.cmte-follow-l { font-size: var(--t-13); color: var(--ink3); font-weight: var(--w-medium); }
+
+/* ---------- jump bar ---------- */
+.cmte-page [data-people-sec="jump"] { position: sticky; top: 0; z-index: var(--z-raise); }
+/* W32C: an underline tab bar on the rule; the current tab is ink at medium weight on a 2px ink bar */
+.cmte-jump { margin: var(--s-5) 0 var(--s-5); padding: 0; background: var(--ground-88); backdrop-filter: var(--blur-soft); -webkit-backdrop-filter: var(--blur-soft); box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule); display: flex; gap: var(--s-4); overflow-x: auto; scrollbar-width: none; }
+.cmte-jump::-webkit-scrollbar { display: none; }
+.cmte-jump a {
+  flex: none; padding: 0 var(--s-1); border-radius: 0; box-shadow: inset 0 calc(-2 * var(--line)) 0 transparent;
+  font-size: var(--t-13); font-weight: var(--w-regular); color: var(--ink2); text-decoration: none; white-space: nowrap;
+  transition: color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+.cmte-jump a:hover { color: var(--ink); }
+.cmte-jump a[aria-current] { color: var(--ink); font-weight: var(--w-medium); box-shadow: inset 0 calc(-2 * var(--line)) 0 var(--ink); }
+.cmte-jump a:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); }
+.cmte-jump-n { color: var(--ink3); font-weight: var(--w-regular); margin-left: var(--s-1); }
+
+/* ---------- sections ---------- */
+.cmte-page [data-people-sec="last"], .cmte-page [data-people-sec="next"], .cmte-page [data-people-sec="moments"],
+.cmte-page [data-people-sec="bills"], .cmte-page [data-people-sec="roster"] { margin-top: var(--s-7); }
+.cmte-page [data-people-sec="jump"] + [data-people-sec="glance"] + [data-people-sec="next"],
+.cmte-page [data-people-sec="jump"] + [data-people-sec="glance"][hidden] + [data-people-sec="next"][hidden] + [data-people-sec="last"] { margin-top: 0; }
+.cmte-sec-h { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--s-1h) var(--s-2h); margin: 0 0 var(--s-4); }
+.cmte-sec-h h2 { margin: 0; font-size: var(--t-22); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-snug); scroll-margin-top: 72px; }
+.cmte-aside { margin-left: auto; font-size: var(--t-13); color: var(--ink3); }
+.cmte-quiet { margin: 0; font-size: var(--t-14); color: var(--ink3); }
+
+.cmte-meet { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-3); align-items: center; margin: calc(-1 * var(--s-2)) 0 var(--s-5); font-size: var(--t-14); color: var(--ink2); }
+.cmte-meet-t { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-2); min-width: 0; }
+.cmte-meet-a { display: flex; gap: var(--s-2); margin-left: auto; }
+
+.cmte-stills { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); margin: 0 0 var(--s-5); }
+.cmte-still { position: relative; display: block; border-radius: var(--r-row); overflow: hidden; aspect-ratio: 16 / 9; background: var(--pressed); }
+.cmte-still img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cmte-still-t { position: absolute; left: var(--s-2); bottom: var(--s-2); padding: 1px var(--s-1h); border-radius: var(--r-small); background: var(--capsule-glass); color: var(--on-field); font-size: var(--t-12); font-weight: var(--w-medium); }
+
+/* ---------- rows ---------- */
+.cmte-grp + .cmte-grp { margin-top: var(--s-5); }
+.cmte-grp-h { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); padding-bottom: var(--s-2); }
+.cmte-grp-h h3 { margin: 0; font-size: var(--t-15); font-weight: var(--w-semi); }
+.cmte-grp-h span { font-size: var(--t-12); color: var(--ink3); white-space: nowrap; }
+.cmte-rows { border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); overflow: hidden; }
+.cmte-row + .cmte-row { box-shadow: inset 0 var(--line) 0 var(--rule); }
+.cmte-row-b { width: 100%; display: grid; align-items: baseline; gap: var(--s-3); padding: var(--s-3) var(--s-4); border: 0; background: none; text-align: left; color: inherit; text-decoration: none; font: inherit; }
+button.cmte-row-b, a.cmte-row-b { cursor: pointer; }
+button.cmte-row-b:hover, a.cmte-row-b:hover { background: var(--hover); }
+.cmte-n { font-size: var(--t-13); color: var(--ink3); font-weight: var(--w-medium); white-space: nowrap; }
+.cmte-cite { font-size: var(--t-13); color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmte-what { font-size: var(--t-15); color: var(--ink); min-width: 0; }
+.cmte-what small { display: block; font-size: var(--t-13); color: var(--ink3); margin-top: 1px; }
+.cmte-end { font-size: var(--t-13); color: var(--ink3); text-align: right; }
+/* W32C: what the committee did with a bill is a 6px dot and plain words (.sg-status-dot), never a filled badge */
+.cmte-verb { white-space: nowrap; }
+.cmte-chev { align-self: center; width: var(--icon-sm); height: var(--icon-sm); color: var(--ink3); }
+.cmte-chev--d { transition: transform var(--dur-2) var(--ease-spring); }
+.cmte-row.is-open .cmte-chev--d { transform: rotate(180deg); }
+.cmte-item--plain .cmte-cite, .cmte-item--plain .cmte-verb-c { display: none; }
+.cmte-item--plain .cmte-what { grid-column: 2 / 5; }
+.cmte-diff { padding: 0 var(--s-4) var(--s-4); }
+.cmte-law { margin: 0; padding: var(--s-3) var(--s-4) var(--s-3) var(--s-7); border-radius: var(--r-row); background: var(--raised2); box-shadow: inset 0 0 0 var(--line) var(--rule); font-size: var(--t-14); line-height: 1.6; color: var(--ink2); }
+.cmte-more { display: flex; justify-content: center; padding: var(--s-2h); box-shadow: inset 0 var(--line) 0 var(--rule); }
+
+.cmte-item { grid-template-columns: 5.2em 9em 7.6em minmax(0, 1fr) var(--icon-sm); }
+.cmte-bill { grid-template-columns: 5.2em minmax(0, 1fr) auto var(--icon-sm); }
+.cmte-mem { grid-template-columns: var(--portrait-md) minmax(0, 1fr) auto; align-items: center; }
+.cmte-mem .cmte-end { max-width: 22em; }
+.cmte-face--md { width: var(--portrait-md); height: var(--portrait-md); border-radius: var(--r-small); object-fit: cover; }
+.cmte-sub { grid-template-columns: minmax(0, 1fr) var(--icon-sm); padding: var(--s-2h) 0; }
+.cmte-rows--flat { background: none; box-shadow: none; border-radius: 0; margin-top: calc(-1 * var(--s-2)); }
+.cmte-rows--flat a.cmte-row-b:hover { background: none; }
+.cmte-rows--flat a.cmte-row-b:hover .cmte-what { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+
+/* ---------- rail cards ---------- */
+.cmte-card + .cmte-card { margin-top: var(--s-4); }
+.cmte-card--now { padding: var(--s-4h); }
+.cmte-now { display: grid; gap: var(--s-1); }
+.cmte-now + .cmte-path { margin-top: var(--s-4); padding-top: var(--s-3); box-shadow: inset 0 var(--line) 0 var(--rule); }
+.cmte-now-l { font-size: var(--t-12); color: var(--ink3); font-weight: var(--w-medium); }
+.cmte-now-t { font-size: var(--t-19); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-snug); }
+.cmte-now-s { font-size: var(--t-13); color: var(--ink2); }
+.cmte-now-a { margin-top: var(--s-2); display: flex; gap: var(--s-2); }
+.cmte-path { list-style: none; margin: 0; padding: 0; display: grid; }
+.cmte-path li { position: relative; display: grid; grid-template-columns: var(--s-5) minmax(0, 1fr) auto; align-items: center; column-gap: var(--s-1); min-height: var(--s-6); padding: var(--s-1) 0; font-size: var(--t-14); color: var(--ink2); }
+.cmte-path li::before { content: ""; position: absolute; left: calc(var(--s-2) + 3px); top: 0; bottom: 0; width: var(--line-mid); background: var(--rule-strong); }
+.cmte-path li:first-child::before { top: 50%; }
+.cmte-path li:last-child::before { bottom: 50%; }
+.cmte-pip { position: relative; width: var(--dot-sm); height: var(--dot-sm); margin-left: var(--s-2); border-radius: var(--r-tick); background: var(--raised); box-shadow: 0 0 0 var(--line-mid) var(--rule-strong); }
+.cmte-path .is-done { color: var(--ink3); }
+.cmte-path .is-done .cmte-pip { background: var(--ink3); box-shadow: none; }
+.cmte-path .is-here { color: var(--ink); font-weight: var(--w-medium); }
+.cmte-path .is-here .cmte-pip { background: var(--ground); box-shadow: 0 0 0 var(--line-strong) var(--calm-today); }
+.cmte-path-t { min-width: 0; line-height: var(--lh-snug); color: inherit; text-decoration: none; }
+.cmte-path-t:hover { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+.cmte-path-t small { display: block; font-size: var(--t-12); color: var(--ink3); font-weight: var(--w-regular); }
+.cmte-when { font-size: var(--t-12); color: var(--ink3); white-space: nowrap; text-align: right; }
+/* the record: flat property rows (sg-prop-list) under the panel's title */
+.cmte-props { margin-top: calc(-1 * var(--s-2)); }
+.cmte-prop { min-height: calc(var(--s-6) + var(--s-2)); align-items: center; }
+.cmte-prop a { color: inherit; text-decoration: none; }
+.cmte-prop a:hover { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+/* the panel body already gaps its children; the last row keeps its own padding, so no extra margin above the links */
+.cmte-links { display: flex; gap: var(--s-2); margin-top: 0; }
+.cmte-glance { margin-top: var(--s-2); }
+
+/* ---------- phone ---------- */
+@media (max-width: 1023px) {
+  .cmte-title { font-size: var(--t-30); line-height: var(--t-30-lh); }
+  .cmte-acts { margin-left: 0; width: 100%; }
+  .cmte-acts > .sg-seg { flex: 1; }
+  .cmte-acts-b { flex: 1 1 100%; flex-wrap: nowrap; }
+  .cmte-acts-b > .sg-btn { flex: 1; }
+  .cmte-jump { margin: var(--s-4) calc(-1 * var(--gutter)) var(--s-4); padding: 0 var(--gutter); gap: var(--s-3); }
+  .cmte-page [data-people-sec="last"], .cmte-page [data-people-sec="next"], .cmte-page [data-people-sec="moments"],
+  .cmte-page [data-people-sec="bills"], .cmte-page [data-people-sec="roster"] { margin-top: var(--s-6); }
+  .cmte-glance + * { margin-top: var(--s-6); }
+  .cmte-meet-a { margin-left: 0; }
+  .cmte-row-b { padding: var(--s-3); }
+  .cmte-diff { padding: 0 var(--s-3) var(--s-3); }
+  .cmte-item { grid-template-columns: auto minmax(0, 1fr) var(--icon-sm); row-gap: var(--s-1); column-gap: var(--s-2h); }
+  .cmte-item .cmte-n { grid-area: 1 / 1; }
+  .cmte-item .cmte-cite { grid-area: 1 / 2; }
+  .cmte-item .cmte-verb-c { grid-area: 2 / 1; }
+  .cmte-item .cmte-what { grid-area: 2 / 2; }
+  .cmte-item > :last-child { grid-area: 1 / 3 / span 2; }
+  .cmte-item .cmte-verb-c:empty { display: none; }
+  .cmte-item--plain .cmte-what { grid-area: 1 / 2; }
+  .cmte-bill { grid-template-columns: auto minmax(0, 1fr) var(--icon-sm); row-gap: var(--s-1); }
+  .cmte-bill .cmte-verb-c { grid-area: 2 / 2; }
+  .cmte-bill .cmte-verb-c:empty { display: none; }
+  .cmte-bill > :last-child { grid-area: 1 / 3 / span 2; }
+  .cmte-mem { grid-template-columns: var(--portrait-md) minmax(0, 1fr); row-gap: 2px; }
+  .cmte-mem .cmte-face { grid-row: 1 / span 2; }
+  .cmte-mem .cmte-end { grid-area: 2 / 2; text-align: left; max-width: none; }
+  .cmte-mem .cmte-end:empty { display: none; }
+  .cmte-sub { padding: var(--s-2h) 0; }
+}
+
+/* ---------- w5d craft pass ---------- */
+/* inline links clear a 24px pointer target */
+.cmte-spons-t a { display: inline-flex; align-items: center; min-height: var(--s-5); }
+.cmte-jump a { display: inline-flex; align-items: center; min-height: 36px; }
+.cmte-path-t { display: flex; flex-direction: column; justify-content: center; min-height: var(--s-6); }
+@media (max-width: 1023px) {
+  /* an agenda bill reads number and title first, then sponsor, then the outcome */
+  .cmte-item .cmte-n { grid-area: 1 / 1; }
+  .cmte-item .cmte-what { grid-area: 1 / 2; }
+  .cmte-item .cmte-cite { grid-area: 2 / 2; white-space: normal; }
+  .cmte-item .cmte-verb-c { grid-area: 3 / 2; }
+  .cmte-item > :last-child { grid-area: 1 / 3 / span 3; }
+  .cmte-item .cmte-cite:empty { display: none; }
+  /* thumb controls: 44px */
+  .cmte-acts .sg-seg { height: auto; }
+  .cmte-acts .sg-seg > button { min-height: var(--hit); }
+  .cmte-page .sg-btn { min-height: var(--hit); }
+  .cmte-jump a { min-height: var(--hit); padding: 0 var(--s-1); font-size: var(--t-14); }
+  .cmte-page .people-rbill { min-height: var(--hit); align-content: center; }
+  .cmte-path-t { min-height: var(--hit); }
+}
+.cmte-card--path { gap: var(--s-2h); }
+
+/* ---------- target sizes (w7b): the chair and vice chair links ----------
+   Desk: 24 px, with a negative block margin that gives back what the taller box adds, so the byline and the record's
+   rows keep their rhythm. Phone: 44 px. The record's rows step 44 px apart, so each link's box meets the next one's
+   without overlapping. In the byline the names stack on a phone: the first name's box reaches up into the space above
+   the line, the last name's box reaches down into room the byline keeps under it, and any name between them takes a full 44 px line, so no two
+   boxes overlap and the text lines do not move apart more than they must. */
+.cmte-spons-t a { min-height: 24px; margin-block: calc((1lh - 24px) / 2); }
+.cmte-prop a { display: inline-flex; align-items: center; min-height: 24px; margin-block: calc((1lh - 24px) / 2); }
+@media (max-width: 1023px) {
+  .cmte-prop { min-height: var(--hit); padding-block: 0; }
+  .cmte-prop a { min-height: var(--hit); margin-block: calc((1lh - var(--hit)) / 2); }
+  .cmte-spons-t a { min-height: var(--hit); margin-block: 0; }
+  .cmte-spons-t a:last-child { align-items: flex-start; margin-block: 0 calc(1lh - var(--hit)); }
+  .cmte-spons-t a:first-child { align-items: flex-end; margin-block: calc(1lh - var(--hit)) 0; }
+  /* the last name's box reaches below the text; the byline makes room under it, so the faces stay centred on the text */
+  .cmte-spons { font-size: var(--t-14); margin-bottom: calc(var(--hit) - 1lh - var(--s-2)); }
+}
+
+@container shell (width < 1024px) {
+  .cmte-page [data-people-sec="jump"] { top: calc(var(--phead-h) + var(--safe-t)); }
+}
+
+/* ---------- W85B: #/committee/:id prints as a US Letter briefing dossier ----------
+   White paper and dark ink from either theme; the head with the chair and vice chair, the meeting, the bills and every
+   member row in one column; the record cards follow from the rail when the page drew them there. The shell, the jump bar,
+   the follow row and every button stay off the paper. */
+@page cmte-dossier { size: letter portrait; margin: 0.55in 0.6in 0.6in; }
+@media print {
+  html:root:has(.cmte-page) {
+    color-scheme: light;
+    --ground: var(--rp-paper); --side: var(--rp-paper); --raised: var(--rp-paper); --raised2: var(--rp-paper);
+    --ground-0: transparent; --ground-88: var(--rp-paper); --panel: none; --pressed: var(--rp-mat); --hover: transparent;
+    --ink: var(--rp-ink); --ink2: var(--rp-ink2); --ink3: var(--rp-ink3); --rule: var(--rp-rule); --rule-strong: var(--rp-ink3);
+    --edge-object: inset 0 0 0 var(--line) var(--rp-rule); --shadow-object: none; --shadow-lift: none; --shadow-float: none;
+    --brass-text: var(--rp-accent-default); --brass-side: var(--rp-accent-default); --ochre-ink: var(--rp-accent-default);
+    --calm-badge: var(--rp-mat); --calm-badge-ink: var(--rp-ink2); --calm-dot: var(--rp-ink2); --calm-today: var(--rp-ink);
+    --yea: var(--rp-law); --nay: var(--rp-died); --yea-ink: var(--rp-law); --nay-ink: var(--rp-died);
+    --field-photo: var(--rp-mat); --photo-grade: none; --lamp-ghost: var(--rp-rule); --focus: var(--rp-ink); --ring-on: none;
+  }
+  html:root:has(.cmte-page), body:has(.cmte-page) { background: var(--rp-paper) !important; }
+  body:has(.cmte-page) { page: cmte-dossier; min-height: 0; }
+  body:has(.cmte-page) .sg-shell { container-type: normal; }
+  body:has(.cmte-page) .sg-frame { min-height: 0; }
+  body:has(.cmte-page) :is(.sg-skip, .sg-dock, .dk, .dk-pad, [data-rail-fold], [class^="sg-edge-"], video) { display: none !important; }
+  /* a desk draws the record cards in the rail, a phone under the head: paper takes whichever the page drew */
+  body:has(.cmte-page):not(:has(.cmte-glance)) .sg-rail[data-shell-rail]:not([hidden]) { display: block !important; position: static !important; width: auto !important; max-width: none !important; margin: var(--s-6) 0 0 !important; padding: 0 !important; overflow: visible !important; }
+  .cmte-page { display: block !important; padding: 0 !important; margin: 0 !important; max-width: none !important; color: var(--rp-ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .cmte-page [data-people-sec] { position: static !important; }
+  .cmte-page [data-people-sec]:not([data-people-sec="head"]):not([hidden]) { margin-top: var(--s-5) !important; }
+  /* paper keeps the facts and leaves the controls */
+  .cmte-page :is([data-people-sec="jump"], .cmte-acts, .cmte-meet-a, .cmte-more, .cmte-chev, .people-more, .people-chev, .sg-btn, .sg-seg),
+  body:has(.cmte-page) .sg-rail :is(.sg-btn, .cmte-links, .cmte-now-a, .cmte-chev, .people-chev, .people-more) { display: none !important; }
+  .cmte-page a, .cmte-card a { color: inherit; text-decoration: none; }
+  .cmte-title { max-width: none; }
+  .cmte-faces .cmte-face { box-shadow: none; }
+  /* rows: flat between hairlines, never split, every member with face, name, role and district */
+  .cmte-rows, .cmte-card { background: none; box-shadow: none; border-radius: 0; overflow: visible; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .cmte-card { padding: 0; break-inside: avoid; page-break-inside: avoid; }
+  .cmte-row { break-inside: avoid; page-break-inside: avoid; box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rp-rule); }
+  .cmte-row + .cmte-row { box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rp-rule); }
+  .cmte-row-b { padding: var(--s-2) 0; }
+  .cmte-cite { white-space: normal; overflow: visible; }
+  .cmte-mem { grid-template-columns: var(--portrait-md) minmax(0, 1fr) minmax(0, 16em); }
+  .cmte-mem .cmte-end { grid-area: auto; max-width: none; text-align: right; }
+  .cmte-stills { break-inside: avoid; }
+  .cmte-path li, .cmte-prop, .people-rbill { break-inside: avoid; page-break-inside: avoid; }
+  /* a heading never closes a sheet */
+  .cmte-head, .cmte-sec-h, .cmte-grp-h, .cmte-meet { break-inside: avoid; page-break-inside: avoid; }
+  .cmte-page :is(h1, h2, h3, .cmte-sec-h, .cmte-grp-h, .cmte-meet), body:has(.cmte-page) .sg-rail :is(.sg-panel-h, h2, h3) { break-after: avoid; page-break-after: avoid; }
+  .cmte-sec-h + *, .cmte-grp-h + *, .cmte-rows > .cmte-row:first-child { break-before: avoid; page-break-before: avoid; }
+}

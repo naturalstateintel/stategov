@@ -1,0 +1,33 @@
+/* motion: see review/beauty/BRIEF2.md. Tokens only (scripts/qa/componentscan.py).
+   The arrival and the follow rewards run on Web Animations (components/motion.js); the top bar's lift is styled in
+   shell.css. Here: the pointer's light on the dark fields and the video a moment wakes into. */
+
+/* ---------- light on the dark fields ----------
+   One empty child of the field (the Now strip on desktop Today, the Count hero), under the field's content and over its
+   ground. Its centre is the pointer (--mo-x, --mo-y, set by one passive listener); it fades in as the pointer enters and
+   out as it leaves. Felt, not noticed: the field's own glass tone at its centre, clear by --light-r. */
+:has(> .mo-light) { isolation: isolate; }
+.mo-light {
+  position: absolute; inset: 0; z-index: var(--z-under); pointer-events: none; border-radius: inherit;
+  background: radial-gradient(circle var(--light-r) at var(--mo-x, 50%) var(--mo-y, 0%), var(--on-field-glass) 0%, transparent 100%);
+  opacity: 0; transition: opacity var(--dur-3) var(--ease-out);
+}
+.mo-light[data-on] { opacity: 1; }
+
+/* ---------- a moment wakes ----------
+   The video lies in the still's own box, over the still and under the box's scrim, sized and cropped from the still
+   (inline, read from the image). It shows on its first frame and leaves the way it came. */
+.mo-wake {
+  position: absolute; left: 0; top: 0; max-width: none; pointer-events: none;
+  opacity: 0; transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-3) var(--ease-out);
+}
+.mo-wake[data-on] { opacity: 1; }
+/* Today's poster leans in a touch under the pointer (today.css); the video leans with it */
+.td-mo:hover .mo-wake { transform: scale(1.03); }
+
+@media (prefers-reduced-motion: reduce) {
+  .mo-light, .mo-wake { display: none; }
+}
+@media print {
+  .mo-light, .mo-wake { display: none; }
+}

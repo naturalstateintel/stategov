@@ -1,0 +1,268 @@
+/* StateGov core: namespace, router, clock, formatting, provenance.
+   Classic script (not a module) so the app also runs from file://.
+   Surfaces register with SG.surface(name, {routes, render}). */
+(function () {
+  "use strict";
+  const SG = (window.SG = window.SG || {});
+  const D = (SG.data = window.__DATA__ || {});
+  const P = (SG.prov = window.__PROV__ || {});
+  const TZ = "America/Chicago";
+
+  /* ---------- small DOM helpers ---------- */
+  SG.esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  SG.h = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+  SG.src = (...ids) => ids.flat().filter(Boolean).join(" ");
+  /* an organization viewer reads everything and changes nothing the organization shares (core/workspace.js) */
+  SG.canWrite = () => { const w = SG.workspace; try { return !w || !w.isOrg() || w.canWrite(); } catch (e) { return true; } };
+  SG.canAdmin = () => { const w = SG.workspace; try { return !w || !w.isOrg() || w.canAdmin(); } catch (e) { return true; } };
+  /* SG.account: the reader's own StateGov account, or null for the sample account (the demo). core/auth.js keeps it in
+     sg1:auth_me after a sign-in and reloads the page, so it is known here, before any data is read or drawn.
+     A signed-in reader's saved things (follows, saves, answers, setup) live under their own prefix, so they never mix
+     with the sample account's on a shared device. The device's own settings (DEVICE) stay shared */
+  const DEVICE = { theme: 1, auth_seen: 1, auth_me: 1, speaker_answers: 1 };
+  SG.account = (() => {
+    try { const a = JSON.parse(localStorage.getItem("sg1:auth_me") || "null"); return a && a.id && a.name ? a : null; } catch (e) { return null; }
+  })();
+  const skey = (k) => "sg1:" + (SG.account && !DEVICE[k] ? `u:${SG.account.id}:` : "") + k;
+  SG.store = {
+    get(k, d) { try { const v = localStorage.getItem(skey(k)); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(skey(k), JSON.stringify(v)); } catch (e) { /* private mode */ } },
+  };
+  /* single-key shortcuts (/, j, k, w, r, x, f, m, [ ]) are on unless the reader turns them off in Settings (WCAG 2.1.4).
+     SG.oneKey(e) is true for a printable key other than Space while they are off, so a handler can step aside. */
+  SG.singleKeys = () => SG.store.get("single_keys", true) !== false;
+  SG.oneKey = (e) => !!e && typeof e.key === "string" && e.key.length === 1 && e.key !== " " && !SG.singleKeys();
+
+  /* SG.loadData(path, ok): load one data file (a classic script that sets a global) and resolve to ok() once it ran.
+     It loads from the live data set when the pointer names the file (window.__SG_SRC__, index.html). A live file that
+     will not load after a second try switches the whole page to the copy this deploy carries (SG.dropLive, live.js),
+     so the page never shows one file from another build. */
+  SG.loadData = (path, ok) => {
+    const one = (src) => new Promise((res) => {
+      const el = document.createElement("script");
+      el.src = src;
+      el.onload = () => res(!!ok());
+      el.onerror = () => { el.remove(); res(null); };
+      document.head.appendChild(el);
+    });
+    const live = window.__SG_SRC__ ? window.__SG_SRC__(path) : path;
+    if (live === path) return one(path).then(Boolean);
+    return one(live).then((r) => (r === null ? one(live) : r))
+      .then((r) => (r !== null ? r : SG.dropLive ? SG.dropLive() : false));
+  };
+
+  /* ---------- event bus ---------- */
+  const subs = {};
+  SG.on = (ev, fn) => { (subs[ev] = subs[ev] || new Set()).add(fn); return () => subs[ev].delete(fn); };
+  /* the listeners as they stood when the event fired: one that re-renders a page (dropping its listener and adding a new
+     one) would otherwise be handed the same event again, forever. A listener dropped mid-event is skipped */
+  SG.emit = (ev, payload) => { const s = subs[ev]; if (!s) return; [...s].forEach((fn) => { if (!s.has(fn)) return; try { fn(payload); } catch (e) { console.error(e); } }); };
+
+  /* ---------- time ---------- */
+  const fmt = (opts) => new Intl.DateTimeFormat("en-US", { timeZone: TZ, ...opts });
+  const fTime = fmt({ hour: "numeric", minute: "2-digit" });
+  const fDay = fmt({ weekday: "short" });
+  const fDate = fmt({ weekday: "short", month: "short", day: "numeric" });
+  const fLong = fmt({ weekday: "short", month: "short", day: "numeric", year: "numeric" });
+  const fYmd = fmt({ year: "numeric", month: "2-digit", day: "2-digit" });
+  const fParts = fmt({ year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+  const ymd = (t) => { const p = fYmd.formatToParts(new Date(t)); const g = (k) => p.find((x) => x.type === k).value; return `${g("year")}-${g("month")}-${g("day")}`; };
+  SG.time = {
+    ms: (iso) => (typeof iso === "number" ? iso : Date.parse(iso)),
+    clock: (iso) => fTime.format(new Date(SG.time.ms(iso))),          // 9:17 AM
+    day: (iso) => fDay.format(new Date(SG.time.ms(iso))),             // Tue
+    date: (iso) => fDate.format(new Date(SG.time.ms(iso))),           // Tue, May 5 (the one date format, rule 49)
+    dateTime: (iso) => `${SG.time.date(iso)}, ${SG.time.clock(iso)}`, // Thu, May 7, 5:30 PM (the one date-with-time format)
+    long: (iso) => fLong.format(new Date(SG.time.ms(iso))),           // Fri, Nov 6, 2026
+    ymd: (iso) => ymd(SG.time.ms(iso)),
+    /* "8:04 AM" today, "Tue 9:21 AM" this week, "Thu, Apr 16" earlier (the one date format), relative to the clock */
+    when(iso) {
+      const t = SG.time.ms(iso), now = SG.clock.now();
+      if (ymd(t) === ymd(now)) return SG.time.clock(t);
+      if (Math.abs(now - t) < 6 * 864e5) return `${SG.time.day(t)} ${SG.time.clock(t)}`;
+      return SG.time.date(t);
+    },
+    /* Chicago's UTC offset at an instant, in minutes (-300 CDT, -360 CST): the offset changes with daylight saving time */
+    offMin(t) {
+      const p = fParts.formatToParts(new Date(SG.time.ms(t))), g = (k) => +p.find((x) => x.type === k).value;
+      const wall = Date.UTC(g("year"), g("month") - 1, g("day"), g("hour") % 24, g("minute"), g("second"));
+      return Math.round((wall - Math.floor(SG.time.ms(t) / 1000) * 1000) / 60000);
+    },
+    off(t) { const m = SG.time.offMin(t), a = Math.abs(m); return `${m < 0 ? "-" : "+"}${String(Math.floor(a / 60)).padStart(2, "0")}:${String(a % 60).padStart(2, "0")}`; },
+    /* an instant as ISO with Chicago's own offset: "2026-11-06T14:16:07-06:00" */
+    iso(t) { const x = SG.time.ms(t), m = SG.time.offMin(x); return new Date(x + m * 60000).toISOString().replace(/\.\d{3}Z$/, SG.time.off(x)); },
+    /* a Chicago wall time on a date as ISO: at("2026-11-02", "00:00:00") -> "2026-11-02T00:00:00-06:00" */
+    at(ymdStr, hms = "12:00:00") {
+      const guess = Date.parse(`${ymdStr}T${hms}Z`);
+      if (!Number.isFinite(guess)) return null;
+      let t = guess - SG.time.offMin(guess) * 60000;
+      t = guess - SG.time.offMin(t) * 60000;
+      return `${ymdStr}T${hms}${SG.time.off(t)}`;
+    },
+    mmss: (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; },
+  };
+
+  /* past sessions (a reader, Nov 18: "during the 2027 session I don't care about bills from 2025"). A signed-in
+     reader's Bills, search, watch lists and suggestions hold the live session's bills (data/sessions.json "live", the
+     newest when more than one is) until they turn Past sessions on in Settings. A bill link still opens any session's
+     bill, the bills stay on the lists they are on, and the sample account shows every session */
+  SG.liveSession = () => {
+    const x = window.__SESSIONS__;
+    const l = x && Array.isArray(x.sessions) ? x.sessions.filter((s) => s && s.live && s.code).map((s) => s.code) : [];
+    return l.sort((a, b) => Number(b.slice(0, 4)) - Number(a.slice(0, 4)) || (a < b ? 1 : -1))[0] || "";
+  };
+  SG.pastSessions = () => SG.store.get("past_sessions", !SG.account) !== false;
+  SG.hidingPast = () => !!SG.liveSession() && !SG.pastSessions();
+  SG.hidesSession = (code) => SG.hidingPast() && !!code && code !== SG.liveSession();
+  /* reload quietly when a newer live data set is published (core/live.js). false is the rollback */
+  SG.LIVE_RELOAD = true;
+
+  /* ---------- clock ----------
+     The wall clock. It ticks on its own every 15 seconds (the tick event surfaces redraw on) and catches up when a tab
+     comes back from the background. WCAG 2.2.2: the reader can hold live updates; the clock and every live line stay
+     as they are until resumed. */
+  const meta = D.clock || {};
+  {
+    const LOADED = Date.now();
+    const lc = Date.parse(meta.last_checked);
+    const TICK_MS = 15000;
+    let lt = LOADED, held = false;
+    const step = () => { const prev = lt; lt = Date.now(); SG.clock.movedAt = typeof performance !== "undefined" && performance.now ? performance.now() : 0; SG.emit("tick", { prev, now: lt }); };
+    SG.clock = {
+      clock: meta,
+      start: LOADED,
+      lastChecked: Number.isFinite(lc) && lc < LOADED ? lc : LOADED - 864e5,
+      movedAt: 0,
+      now: () => lt,
+      isPast: (iso) => SG.time.ms(iso) <= lt,
+      tick() { if (!held) step(); },
+      held: () => held,
+      hold(on) { held = !!on; if (!held) step(); SG.emit(held ? "pause" : "play", { live: true }); },
+      /* the data set's own label ("Live · Fri, Nov 6, 2026"): records are as of its build, so it names the day */
+      label() { return /^Live\b/.test(meta.label || "") ? meta.label : `Live · ${SG.time.long(lt)}`; },
+    };
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+      setInterval(() => { if (!held) step(); }, TICK_MS);
+      document.addEventListener("visibilitychange", () => { if (!document.hidden && !held) step(); });
+    }
+  }
+
+  /* ---------- provenance ---------- */
+  SG.provOf = (id) => P[id] || null;
+  SG.kindOf = (ids) => {
+    const ks = String(ids || "").split(/\s+/).map((i) => (P[i] || {}).kind);
+    return ks.includes("generated") ? "generated" : ks.includes("demo") ? "demo" : ks[0] || null;
+  };
+
+  /* ---------- router ---------- */
+  const table = [];
+  const surfaces = (SG.surfaces = {});
+  SG.surface = (name, def) => {
+    surfaces[name] = def;
+    for (const r of def.routes || []) {
+      const keys = [];
+      const re = new RegExp("^" + r.replace(/:([a-z_]+)/gi, (_, k) => { keys.push(k); return "([^/?]+)"; }) + "$");
+      table.push({ name, re, keys, def });
+    }
+  };
+  SG.parse = (hash) => {
+    const raw = (hash || location.hash || "#/today").replace(/^#/, "") || "/today";
+    const [p, q] = raw.split("?");
+    const query = Object.fromEntries(new URLSearchParams(q || ""));
+    for (const r of table) {
+      const m = p.match(r.re);
+      if (m) return { name: r.name, def: r.def, path: p, query, params: Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])])) };
+    }
+    return null;
+  };
+  SG.go = (hash) => { if (location.hash === hash) SG.render(); else location.hash = hash; };
+  SG.back = (fallback = "#/today") => { if (history.length > 1 && SG._depth > 0) history.back(); else SG.go(fallback); };
+  SG._depth = 0;
+  const scrolls = new Map();
+  /* W36B (Sim 1): a new route drops the last route's toasts before the next page draws, so "Seeded 19 provisional marks"
+     never rides onto the hearing. A toast raised with { persist: true } (core/ui.js marks it data-persist) stays; one
+     raised after the move (a route listener) is new */
+  const clearToasts = () => {
+    document.querySelectorAll(".sg-toast:not([data-persist])").forEach((el) => {
+      if (el.__sgRoom) { const r = el.__sgRoom; el.__sgRoom = null; try { r.close(); } catch (e) { /* gone */ } }
+      el.remove();
+    });
+  };
+  const gateTo = (path) => {
+    const F = SG.features;
+    let to = typeof F.redirectFor === "function" ? F.redirectFor(path) || "#/today" : "#/today";
+    if (!F.routeAllowed(to)) to = "#/today";
+    try { history.replaceState(null, "", to); } catch (e) { location.replace(to); return; }
+    if (SG.parse() && F.routeAllowed(SG.parse().path)) SG.render();
+  };
+  SG.render = () => {
+    const root = document.getElementById("view");
+    const sc = document.querySelector("[data-scroll-root]");
+    const route = SG.parse();
+    /* the data bundle did not load, even on a second try (index.html): one plain error with a reload, never an old day */
+    if (window.__SG_TIME__ && window.__SG_TIME__.bundleFailed) {
+      const ui = SG.ui || {};
+      root.innerHTML = typeof ui.empty === "function"
+        ? `<div class="sg-notfound" data-load-failed>${ui.empty({ icon: "again", title: "StateGov did not load", body: "Check the connection and reload.", actions: [{ label: "Reload", icon: "again", attrs: "data-reload" }] })}</div>`
+        : `<p data-ui data-load-failed>StateGov did not load. <button type="button" data-reload>Reload</button></p>`;
+      const rb = root.querySelector("[data-reload]");
+      if (rb) rb.addEventListener("click", (e) => { e.preventDefault(); location.reload(); });
+      document.body.dataset.route = "failed";
+      document.title = "StateGov";
+      SG._current = location.hash;
+      return;
+    }
+    /* an empty hash or one that is no route ("#", "#/", the skip link's "#view") goes to Today; a route this app does not
+       know says so and offers Today and Search */
+    if (!route) {
+      const raw = String(location.hash || "").replace(/^#/, "");
+      if (!/^\/[^/?]/.test(raw)) { location.replace("#/today"); return; }
+      if (SG.features && typeof SG.features.routeAllowed === "function" && !SG.features.routeAllowed(raw)) { gateTo(raw); return; }
+      if (SG._cleanup) { try { SG._cleanup(); } catch (e) { console.error(e); } SG._cleanup = null; }
+      if (SG._current !== location.hash) clearToasts();
+      const ui = SG.ui || {};
+      root.innerHTML = typeof ui.empty === "function"
+        ? `<div class="sg-notfound">${ui.empty({ icon: "search", title: "Page not found", body: "Open Today or search the record.", actions: [{ label: "Today", href: "#/today", icon: "today" }, { label: "Search", href: "#/search", icon: "search" }] })}</div>`
+        : `<p data-ui>Page not found. <a href="#/today">Today</a> <a href="#/search">Search</a></p>`;
+      if (SG.shell && typeof SG.shell.rail === "function") { try { SG.shell.rail(""); } catch (e) { /* no rail */ } }
+      document.body.dataset.route = "notfound";
+      document.body.dataset.tab = "";
+      document.title = "Page not found · StateGov";
+      SG.emit("route", { name: "notfound", path: raw, query: {}, params: {} });
+      SG._current = location.hash;
+      return;
+    }
+    /* a route this reader's plan does not include (core/features.js) is never drawn and never kept in history. A feature
+       a paid plan sells (Free or Pro, hosted) becomes its upgrade page in place; the Draft room, an administrator's deny
+       and the community edition say nothing and become Today. Either draws on this same frame */
+    if (SG.features && typeof SG.features.routeAllowed === "function" && !SG.features.routeAllowed(route.path)) { gateTo(route.path); return; }
+    /* Team and client reports open for a signed-in reader too (SG-21): the team lane draws their own state */
+    if (SG._current) scrolls.set(SG._current, sc ? sc.scrollTop : window.scrollY);
+    if (SG._cleanup) { try { SG._cleanup(); } catch (e) { console.error(e); } SG._cleanup = null; }
+    /* a new route drops the last route's toasts (clearToasts keeps one raised with { persist: true }) */
+    if (SG._current !== location.hash) clearToasts();
+    root.innerHTML = "";
+    const out = route.def.render(route, root) || {};
+    SG._cleanup = out.cleanup || null;
+    document.body.dataset.route = route.name;
+    document.body.dataset.tab = out.tab || route.def.tab || route.name;
+    document.title = out.title ? `${out.title} · StateGov` : "StateGov";
+    SG.emit("route", route);
+    const y = scrolls.get(location.hash) || 0;
+    requestAnimationFrame(() => { if (sc) sc.scrollTop = y; else window.scrollTo(0, y); });
+    SG._current = location.hash;
+  };
+  window.addEventListener("hashchange", () => { SG._depth++; SG.render(); });
+  /* the reader's features changed (GET /me answered, core/features.js): the shell redraws its places, then the page,
+     which the guard above sends to Today when its feature went away */
+  let featuring = false;
+  SG.on("features", () => {
+    if (featuring || !SG._current) return;
+    featuring = true;
+    try {
+      if (SG.shell && typeof SG.shell.refreshNav === "function") { try { SG.shell.refreshNav(); } catch (e) { console.error(e); } }
+      SG.render();
+    } finally { featuring = false; }
+  });
+  SG.start = () => { if (!location.hash) location.replace("#/today"); SG.render(); };
+})();

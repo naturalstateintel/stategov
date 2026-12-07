@@ -1,0 +1,782 @@
+/* Reports (components/reports.js holds the lane, SG.lane.reports):
+     #/reports            the reader's saved reports (open, duplicate, delete) and a way to start one of each kind
+     #/reports/<id>       one report, full screen: the report itself, a bar to pick its kind, what it covers and the
+                          session, and a Shape panel that can be hidden (grouping, columns, summary line, statement).
+                          It prints as the report (save as PDF), copies as an email body for a mailer, downloads as
+                          .html, or exports a Word document. Every change saves it.
+     #/reports/new        a new report: ?scope=<list or every>&kind=brief|final|weekly|snapshot|list&session=<code>. It is saved,
+                          and its address becomes #/reports/<id>, the first time the reader changes or uses it.
+     #/session-report     the old address: opens #/reports/new with the same list and kind
+     #/report-branding    the organization's branding for every report: name, logo, one accent color, a header line,
+                          a footer line and the default executive statement. ?from=<id> returns to that report.
+   On screen a bill links its page in the app; the printed and mailed report links the Legislature's public page, since
+   a recipient has no StateGov login. */
+(function () {
+  "use strict";
+  const SG = window.SG;
+  const ui = SG.ui;
+  const can = (k) => (SG.can ? SG.can(k) : true);
+  const allow = (h) => !h || !(SG.features && SG.features.routeAllowed) || SG.features.routeAllowed(h);
+  const esc = (s) => SG.esc(s);
+  const ids = (...xs) => ui.ids(...xs);
+  const tag = (...xs) => { const l = ids(...xs); return l.length ? ` data-src="${esc(l.join(" "))}"` : " data-ui"; };
+  const R = () => SG.lane && SG.lane.reports;
+  const C = () => SG.lane && SG.lane.college;
+  // The page, print view and exports all consume these same bill rows.
+  const reportModel = (settings) => {
+    const model = R().model(settings);
+    for (const row of new Set(model.groups.flatMap(g => g.rows).concat(model.brief?.rows || []))) {
+      const caption = SG.db.plainCaption(C().bill(row.key));
+      if (caption) {
+        row.plain_caption = caption;
+        row.title = caption;
+      }
+    }
+    return model;
+  };
+  // The email template identifies bills by their public record links. Keep that source
+  // on caption paragraphs in the iframe, copied email and downloadable HTML.
+  const reportMail = model => {
+    const mail = R().mail(model);
+    const sources = new Map(model.groups.flatMap(g => g.rows).filter(r => r.plain_caption).map(r => [r.pub, r]));
+    if (!sources.size) return mail;
+    const fragment = document.createElement("template");
+    fragment.innerHTML = mail.body;
+    for (const link of fragment.content.querySelectorAll("p > a[href]")) {
+      const row = sources.get(link.getAttribute("href"));
+      const paragraph = link.parentElement.nextElementSibling;
+      if (row && paragraph?.textContent === row.plain_caption) paragraph.dataset.src = ids(row.src).join(" ");
+    }
+    const body = fragment.innerHTML;
+    return { body, doc: mail.doc.replace(mail.body, () => body) };
+  };
+  const Team = () => SG.lane && SG.lane.reportShare; /* components/report-share.js: the organization's copy */
+  const flag = () => ui.flag("demo");
+  const n = (x, one, many) => `${Number(x).toLocaleString("en-US")} ${x === 1 ? one : many || one + "s"}`;
+  const opt = (o, val) => `<option value="${esc(o.value)}"${String(o.value) === String(val) ? " selected" : ""}>${esc(o.label)}</option>`;
+  const sel = (name, opts, val, attr, cls = "") => `<label class="rp-fl${cls}"><span class="rp-lab" data-ui>${esc(name)}</span><span class="bl-sel rp-sel"><select ${attr} aria-label="${esc(name)}" data-ui>` +
+    opts.map((o) => (o.group ? `<optgroup label="${esc(o.group)}">${o.opts.map((x) => opt(x, val)).join("")}</optgroup>` : opt(o, val))).join("") + `</select>${ui.icon("chev", "bl-sel-i")}</span></label>`;
+  const paras = (t) => String(t || "").trim().split(/\n\s*\n/).filter(Boolean).map((p) => `<p>${esc(p.trim()).replace(/\n/g, "<br>")}</p>`).join("");
+  const missing = (root, title) => {
+    root.innerHTML = `<div class="bl">${ui.empty({ icon: "doc", title, body: "The watch lists did not load." })}</div>`;
+    return { title, tab: "reports" };
+  };
+  /* in an organization (core/workspace.js), reports and branding are its own, shared with its members */
+  const WS = () => { try { return SG.workspace && SG.workspace.isOrg() ? SG.workspace : null; } catch (e) { return null; } };
+  const brandLocked = () => !!(WS() && !WS().canAdmin());
+  const when = (iso) => { const d = String(iso || "").slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(d) ? R().date(d) : ""; };
+  /* the view, kept on this device only: full screen and the Shape panel */
+  const viewPref = () => ({ full: true, panel: true, ...(SG.store.get("report_view", {}) || {}) });
+  const setView = (p) => SG.store.set("report_view", { ...viewPref(), ...p });
+  const wide = () => window.matchMedia && window.matchMedia("(min-width: 1024px)").matches;
+  const save = (blob, name) => {
+    const url = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  };
+
+  /* the accent as a custom property on the report; text in it only when it reads on white */
+  const accVars = (b) => {
+    const r = R(), a = b.accent;
+    return `--rp-acc:${a};--rp-acc-text:${r.readable(a) ? a : "var(--rp-ink)"}`;
+  };
+
+  /* the organization's mark: its logo, else its name set as a wordmark. o.edit: on screen, a way into the branding */
+  const mast = (b, o = {}) => {
+    const logo = b.logo ? `<img class="rp-logo" src="${esc(b.logo)}" alt="${esc(b.name || "Logo")}"${tag(b.src)}>` : "";
+    const word = !b.logo && b.name ? `<p class="rp-word"${tag(b.src)}>${esc(b.name)}</p>` : "";
+    const none = !logo && !word && (o.hint || o.edit) ? `<p class="rp-word rp-word--none" data-ui>Your organization</p>` : "";
+    const body = `${logo}${word}${none}${b.header ? `<p class="rp-hline"${tag(b.src)}>${esc(b.header)}</p>` : ""}`;
+    if (!o.edit) return `<header class="rp-mast">${body}</header>`;
+    return `<header class="rp-mast"><a class="rp-mast-a" href="${esc(o.edit)}"><div class="rp-mast-id">${body}</div>` +
+      `<span class="rp-mast-e rp-noprint" data-ui><span>Edit branding</span>${b.demo ? flag() : ""}</span></a></header>`;
+  };
+
+  /* ================= the report on paper ================= */
+  let editing = null; /* the bill whose note is open */
+  let editingImpact = null; /* the bill whose Impact line is open (weekly reports) */
+  let view = "page"; /* page | email */
+
+  /* a standing's trailing date never splits ("May 5" or "May 5, 2025" stays on one line under "In second committee,") */
+  const nbDate = (t) => String(t).replace(/([A-Z][a-z]{2}) (\d{1,2})(?:, (\d{4}))?$/, (m, a, d, y) => `${a}\u00a0${d}${y ? `,\u00a0${y}` : ""}`);
+  const cell = (c, v) => {
+    if (!v || !v.text) return `<td class="rp-c rp-c--${c.id}" data-l="${esc(c.label)}"><span class="rp-blank" data-ui><span class="rp-vh">None</span>&nbsp;</span></td>`;
+    const tone = c.id === "status" && (v.tone === "law" || v.tone === "act") ? " rp-law" : c.id === "status" && (v.tone === "died" || v.tone === "stop") ? " rp-died" : "";
+    let inner = c.id === "act" && v.href && !v.unknown ? `<a class="rp-v rp-actl" href="${esc(v.href)}" target="_blank" rel="noopener" aria-label="${esc(v.full)}, the act's text"${tag(v.src)}>${esc(v.text)}</a>`
+      : `<span class="rp-v${v.unknown ? " rp-unk" : ""}${tone}"${tag(v.src)}${c.id === "threshold" && v.how ? ` title="${esc(v.how)}"` : ""}>${esc(c.id === "ec" && v.yes ? "Yes" : c.id === "status" ? nbDate(v.text) : c.id === "threshold" ? v.pass : v.text)}</span>`;
+    if (c.id === "threshold" && v.ec) inner += `<span class="rp-how rp-ec"${tag(v.src)}>${esc(v.ec)}</span>`;
+    if (c.id === "ec" && v.yes) inner += `<span class="rp-how"${tag(v.src)}>${esc(v.sec)}</span>`;
+    if (c.id === "effective" && v.how) inner += `<span class="rp-how"${tag(v.src)}>${esc(v.how)}</span>`;
+    return `<td class="rp-c rp-c--${c.id}" data-l="${esc(c.label)}"><div class="rp-cv">${inner}</div></td>`;
+  };
+  /* a brief's proof under a bill: next week's calendar, the review answers, the clips (on paper the words, no links) */
+  const briefProof = (r) => {
+    const li = (k, body, src) => `<li class="rp-pf"><span class="rp-pf-k" data-ui>${esc(k)}</span><span class="rp-pf-v"${tag(src)}>${body}</span></li>`;
+    const items = [
+      ...r.next.map((x) => li("Next", allow(x.route) ? `<a href="${esc(x.route)}" class="rp-pf-a">${esc(x.text)}</a>` : esc(x.text), x.src)),
+      r.review && can("feedback") ? li("Review", esc(r.review.text), r.review.src) : "",
+      r.clips.length && can("clips") ? `<li class="rp-pf"><span class="rp-pf-k" data-ui>Clips</span><span class="rp-pf-v">${r.clips.map((x) => `<a class="rp-clip" href="${esc(x.href)}"${tag(x.src)}><span class="rp-clip-n">Clip \u00b7 ${esc(x.len)}</span><span class="rp-clip-w">${esc(x.where)}, ${esc(C().short(x.d))}</span></a>`).join("")}</span></li>` : "",
+    ].filter(Boolean);
+    return items.length ? `<ul class="rp-proof">${items.join("")}</ul>` : "";
+  };
+  const billCell = (r, m, o) => {
+    const bf = !!r.brief, word = bf ? "takeaway" : "note";
+    const note = r.note ? `<p class="rp-note${bf ? " rp-take" : ""}" data-src="setting:report">${bf ? `<span class="rp-take-k">Takeaway</span> ` : ""}${esc(r.note)}</p>` : "";
+    const ed = !o.edit ? "" : editing === r.k
+      ? `<div class="rp-noted rp-noprint"><label class="rp-vh" for="rp-n-${esc(r.id)}" data-ui>${bf ? "Takeaway for" : "Note on"} ${esc(r.id)}</label><textarea id="rp-n-${esc(r.id)}" class="sg-textarea rp-nta" rows="${bf ? 2 : 3}" maxlength="${R().NOTE_MAX}" data-rp-note="${esc(r.k)}" placeholder="${bf ? "One line: what this means for your readers" : "What this bill means for your readers"}" data-ui>${esc(r.note)}</textarea>` +
+        ui.button("Done", { kind: "secondary", size: "s", attrs: `data-rp="note-done" data-key="${esc(r.k)}"` }) + `</div>`
+      : ui.button(r.note ? `Edit ${word}` : bf ? "Add a takeaway" : "Add a note", { kind: "quiet", size: "s", cls: "rp-noprint rp-addn", attrs: `data-rp="note" data-key="${esc(r.k)}" aria-label="${esc(r.note ? `Edit the ${word} on ` : `Add a ${word} to `)}${esc(r.id)}"` });
+    /* a weekly report's Impact line: what the bill means for the reader's institutions */
+    const weekly = m.kind === "weekly";
+    const impact = weekly && r.impact ? `<p class="rp-impact" data-src="setting:report"><span class="rp-impact-k">Impact</span> ${esc(r.impact)}</p>` : "";
+    const impEd = !weekly || !o.edit ? "" : editingImpact === r.k
+      ? `<div class="rp-noted rp-noprint"><label class="rp-vh" for="rp-i-${esc(r.id)}" data-ui>Impact of ${esc(r.id)}</label><textarea id="rp-i-${esc(r.id)}" class="sg-textarea rp-nta" rows="3" maxlength="${R().NOTE_MAX}" data-rp-impact="${esc(r.k)}" placeholder="How this bill affects your institutions" data-ui>${esc(r.impact)}</textarea>` +
+        ui.button("Done", { kind: "secondary", size: "s", attrs: `data-rp="impact-done" data-key="${esc(r.k)}"` }) + `</div>`
+      : ui.button(r.impact ? "Edit impact" : "Add impact", { kind: "quiet", size: "s", cls: "rp-noprint rp-addn", attrs: `data-rp="impact" data-key="${esc(r.k)}" aria-label="${esc(r.impact ? "Edit the impact of " : "Add the impact of ")}${esc(r.id)}"` });
+    /* a new filing: the lists it is already on (a quiet line), why it may matter, and a way onto a list */
+    const fresh = Array.isArray(r.lists);
+    const onLists = fresh && r.lists.length ? `<p class="rp-on"${tag(r.lists.map((l) => l.src))}>Already on ${esc(r.lists.map((l) => l.name).join(", "))}</p>` : "";
+    const rel = fresh && r.rel && r.rel.length && !r.lists.length ? `<p class="rp-rel rp-noprint"${tag(r.rel.map((x) => x.list.src))}>Title matches ${esc(r.rel[0].words.join(" and "))} in the goals of ${esc(r.rel.map((x) => x.list.name).slice(0, 2).join(" and "))}</p>` : "";
+    const addable = fresh && o.edit ? (C().lists() || []).filter((l) => !r.lists.some((x) => x.id === l.id)) : [];
+    const add = addable.length ? `<label class="rp-addl rp-noprint"><span class="rp-vh" data-ui>Add ${esc(r.id)} to a list</span><span class="bl-sel rp-sel rp-sel--s"><select data-rp-add="${esc(r.key)}" data-ui><option value="">Add to a list</option>` +
+      addable.map((l) => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("") + `</select>${ui.icon("chev", "bl-sel-i")}</span></label>` : "";
+    const moves = r.moves.length ? `<ul class="rp-moves">${r.moves.map((x) => `<li${tag(x.src)}><span class="rp-md">${esc(C().short(x.d))}</span><span>${esc(x.text)}</span></li>`).join("")}</ul>` : "";
+    const inc = o.edit ? `<label class="rp-inc-hit rp-noprint"><input class="rp-inc" type="checkbox" data-rp-inc="${esc(r.key)}"${r.left ? "" : " checked"} aria-label="Include ${esc(r.id)} in the report"></label>` : "";
+    /* the title and its summary are the bill's own words, verbatim from the record (data-verbatim): an official title that
+       doubles a word ("to to", "the the") prints as filed, and phrasecheck's doubled-word rule passes it */
+    return `<td class="rp-c rp-c--bill">` +
+      `<p class="rp-bh">${inc}<a class="rp-id" href="${esc(r.app)}" data-pub="${esc(r.pub)}"${tag(r.src)}>${esc(r.id)}</a>` +
+      (r.pdf ? `<a class="rp-pdf" href="${esc(r.pdf)}" target="_blank" rel="noopener"${tag(r.src)}>${esc(r.pdfLabel)}</a>` : "") + `</p>` +
+      `<p class="rp-name"${r.plain_caption ? "" : " data-verbatim"}${tag(r.src)}>${esc(r.title)}</p>` +
+      (r.summary ? `<p class="rp-sum" data-verbatim${tag(r.summary.src)}>${esc(r.summary.text)}</p>` : "") +
+      (r.left ? `<p class="rp-lefty rp-noprint" data-ui>Left out of the report</p>` : "") +
+      (R().moving(m.kind) ? moves : "") + (bf && !r.left ? briefProof(r) : "") + (r.left ? "" : onLists + rel + impact + note + `<div class="rp-rowx rp-noprint">${impEd}${fresh && !r.note ? "" : ed}${add}</div>`) + `</td>`;
+  };
+  /* the brief's unchanged bills: one line, which opens on screen to the bills it counts */
+  const stillHtml = (m, o) => {
+    const x = m.brief;
+    if (!x || !x.n) return "";
+    const list = x.rows.filter((r) => !r.left).map((r) => `<li><a class="rp-unch-a" href="${esc(r.app)}" data-pub="${esc(r.pub)}"${tag(r.src)}>${esc(r.id)}</a></li>`).join("");
+    if (!o.edit) return `<p class="rp-unch-p"${tag(x.src)}>${esc(x.text)}.</p>`;
+    return `<details class="rp-unch" data-sec="still"><summary class="rp-unch-s"><span${tag(x.src)}>${esc(x.text)}</span>${ui.icon("chev", "rp-unch-i rp-noprint")}</summary>` +
+      `<ul class="rp-unch-l rp-noprint">${list}</ul></details>`;
+  };
+  const draftsHtml = () => {
+    return "";
+    const rows = x.rows.map((d) => {
+      const name = d.bill || d.title;
+      const head = `<p class="rp-dr-t"><a class="rp-dr-a" href="${esc(d.route)}"${tag(d.src)}>${esc(name)}${d.demo ? flag() : ""}</a>` +
+        `<span class="rp-dot" aria-hidden="true">·</span><span class="rp-dr-rev"${tag(d.revSrc)}>Rev ${esc(d.rev)}</span></p>`;
+      const title = d.bill ? `<p class="rp-dr-n"${tag(d.src)}>${esc(d.title)}</p>` : "";
+      const rel = d.release;
+      const status = [
+        d.catches ? `<span class="rp-dr-c"${tag(d.revSrc)}>${esc(d.catches)}</span>` : "",
+        d.stances ? `<span class="rp-dr-st${d.stances.lead ? " rp-dr-st--" + d.stances.lead : ""}" data-stance-cue${tag(d.stances.src)}>${esc(d.stances.text)}</span>` : "",
+        rel ? `<span class="rp-dr-rel"><span${tag(rel.src)}>${esc(rel.text)}</span> <span class="rp-dr-who"${tag(rel.whoSrc)}>${esc(rel.who)}${rel.whoDemo ? flag() : ""}</span></span>` : "",
+      ].filter(Boolean).join(`<span class="rp-dot" aria-hidden="true">·</span>`);
+      return `<li class="rp-dr" data-mark-scope>${head}${title}<p class="rp-dr-s">${status}</p>` +
+        (rel && rel.ahead ? `<p class="rp-dr-new"${tag(rel.src)}>${esc(rel.ahead)}</p>` : "") + `</li>`;
+    }).join("");
+    return `<section class="rp-grp rp-drs" data-sec="drafts"><h3 class="rp-gh" data-ui><span>Draft room</span><span class="rp-gn">${x.n}</span></h3><ul class="rp-dr-l">${rows}</ul></section>`;
+  };
+  const stmtHtml = (m) => (m.statement.text.trim() ? `<div class="rp-stmt"${tag(m.statement.src)}>${paras(m.statement.text)}</div>` : "");
+  const doc = (m, o = {}) => {
+    const b = m.brand;
+    const th = (c) => `<th scope="col" class="rp-c--${c.id}" data-ui>${esc(c.id === "status" && R().moving(m.kind) ? "Where it stands" : c.label)}</th>`;
+    const headRow = (g) => `<tr>${g.pre.map(th).join("")}<th scope="col" class="rp-c--bill" data-ui>${m.kind === "final" && g.pre.length ? "Bill and title" : "Bill"}</th>${g.cols.map(th).join("")}</tr>`;
+    /* on screen a bill the reader left out stays, greyed, so it can go back in; on paper and in mail it is gone */
+    const groups = m.groups.filter((g) => o.edit || g.n || g.none).map((g) => `<section class="rp-grp${g.name ? "" : " rp-grp--one"}${g.n || g.none ? "" : " rp-noprint"}"${g.id ? ` data-sec="${esc(g.id)}"` : ""}>` +
+      (g.name ? `<h3 class="rp-gh"${g.src ? tag(g.src) : " data-ui"}><span>${esc(g.name)}</span><span class="rp-gn">${g.n}</span>${g.n < g.rows.length && o.edit ? `<span class="rp-gl rp-noprint">${g.rows.length - g.n} left out</span>` : ""}</h3>` : "") +
+      (g.intro ? `<p class="rp-gi" data-ui>${esc(g.intro)}</p>` : "") +
+      (g.none ? `<p class="rp-gi rp-gnone" data-ui>${esc(g.none)}</p>` : "") +
+      (!g.rows.length ? "" : `<table class="rp-t rp-t--${m.kind} rp-t--n${g.cols.length + g.pre.length}"><thead>${headRow(g)}</thead><tbody>${g.rows.filter((r) => o.edit || !r.left).map((r) => `<tr${r.left ? ' class="rp-left rp-noprint"' : ""}>${g.pre.map((c) => cell(c, r.cells[c.id])).join("")}${billCell(r, m, o)}${g.cols.map((c) => cell(c, r.cells[c.id])).join("")}</tr>`).join("")}</tbody></table>`) + `</section>`).join("");
+    const facts = m.facts.length ? `<section class="rp-facts" data-sec="facts"><h3 class="rp-gh" data-ui><span>Session facts</span></h3><dl>` +
+      m.facts.map((f) => `<div class="rp-fact"><dt data-ui>${esc(f.label)}</dt><dd${tag(f.src)}>${esc(f.text)}</dd></div>`).join("") + `</dl></section>` : "";
+    const tally = m.inn.length && m.tally.length ? `<dl class="rp-tally">${m.tally.map((t) => `<div class="rp-tl${t.tone ? " rp-tl--" + t.tone : ""}"><dt data-ui>${t.n}</dt><dd data-ui>${esc(t.label)}</dd></div>`).join("")}</dl>` : "";
+    return `<article class="rp-doc" style="${accVars(b)}" aria-label="The report">` + mast(b, { edit: o.brandHref }) +
+      `<p class="rp-kick" data-ui>${esc(m.kicker)}</p><h2 class="rp-title" data-ui>${esc(m.title)}</h2>` +
+      `<p class="rp-sub">${m.sub.map((x, i) => `<span${i === 0 && m.scope && m.kind !== "list" ? tag(m.scope.src) : " data-ui"}>${esc(x)}</span>`).join(`<span class="rp-dot" aria-hidden="true">·</span>`)}</p>` +
+      stmtHtml(m) + tally + facts +
+      (m.notice ? `<p class="rp-notice" data-ui>${esc(m.notice)}</p>` : "") + groups + stillHtml(m, o) + draftsHtml(m) +
+      (m.empty ? `<p class="rp-none" data-ui>${esc(m.empty)}${m.priOut ? " Pick another priority." : m.kind === "snapshot" ? " Pick an earlier day." : m.kind === "final" ? " Pick another session." : ""}</p>` : "") +
+      (!m.empty && !m.inn.length && !m.fresh.some((r) => !r.left) ? `<p class="rp-none" data-ui>Every bill is left out. Tick a bill to put it back.</p>` : "") +
+      `<footer class="rp-foot">` + m.notes.map((x) => `<p data-ui>${esc(x)}</p>`).join("") +
+      `<p data-src="derived:college-stages${m.groups.some((g) => g.n && (g.id === "ec" || g.id === "general")) ? " derived:bill-facts" : ""}">Sources: ${m.srcs.map(([a, x]) => `${esc(a)}: ${esc(x)}.`).join(" ")} Bill numbers link to each bill's page on arkleg.state.ar.us.</p>` +
+      (b.footer ? `<p class="rp-fline"${tag(b.src)}>${esc(b.footer)}</p>` : "") + `</footer></article>`;
+  };
+
+  /* ================= #/reports/<id>: one report, full screen ================= */
+  const scopeOpts = (m) => [{ value: "all", label: m.words.all }, { value: "every", label: R().EVERY },
+    ...m.scopes.map(s => ({ value: s.id, label: s.name }))];
+  /* a brief's own controls: how far back it reaches, the day it was last sent, and Mark brief sent */
+  const briefBar = (m) => {
+    const r = R(), v = m.v, ls = m.lastSent;
+    const sent = ls.none ? "Not marked yet" : r.date(ls.d);
+    return sel("Since", r.LOOK, v.look, 'data-rp-sel="look"', " rp-fl--look") +
+      (v.look === "custom" ? `<label class="rp-fl rp-fl--since"><span class="rp-lab" data-ui>Day</span><input class="sg-input rp-date" type="date" data-rp-since value="${esc(v.since)}" max="${esc(r.today())}"></label>` : "") +
+      `<div class="rp-fl rp-fl--sent"><span class="rp-lab" data-ui>Last sent</span><p class="rp-sentd"><span data-rp-sentd${tag(ls.src)}>${esc(sent)}</span>${ls.demo ? flag() : ""}</p></div>` +
+      `<div class="rp-fl rp-fl--mark">${ui.button("Mark brief sent", { kind: "secondary", size: "s", icon: "check", attrs: 'data-rp="mark-sent"' })}</div>`;
+  };
+  const bar = (m) => {
+    const v = m.v, r = R();
+    const sessOpts = (v.kind === "final" ? [] : [{ value: "all", label: "All sessions" }]).concat(m.sessions.map((s) => ({ value: s.value, label: s.n || s.value === r.current() ? s.label : `${s.label} (none on it)` })));
+    return `<div class="rp-bar rp-noprint" role="group" aria-label="What the report covers">` +
+      `<div class="rp-fl rp-fl--kind"><span class="rp-lab" data-ui>Kind</span>${ui.seg(r.KINDS, v.kind, { name: "rp-kind", aria: "Kind of report", attrs: 'data-rp="kind"' })}</div>` +
+      sel("Kind", r.KINDS, v.kind, 'data-rp-sel="kind"', " rp-fl--compact-kind") +
+      sel(m.words.one, scopeOpts(m), v.scope, 'data-rp-sel="scope"', " rp-fl--scope") +
+      sel("Note scope", [{ value: "all", label: "General notes" }, ...(m.scope ? [{ value: m.scope.id, label: m.scope.name }] : [])],
+        v.noteScope, 'data-rp-sel="noteScope"', " rp-fl--notes") +
+      sel("Session", sessOpts, m.session, 'data-rp-sel="session"', " rp-fl--sess") +
+      (v.kind === "brief" ? briefBar(m) : "") +
+      (v.kind === "snapshot" ? `<label class="rp-fl rp-fl--since"><span class="rp-lab" data-ui>Moved since</span><input class="sg-input rp-date" type="date" data-rp-since value="${esc(v.since)}" max="${esc(r.today())}"></label>` : "") +
+      `<div class="rp-bar-foot"><div class="rp-selection"><button type="button" class="sg-chip${v.pri === "action" ? " sg-chip--on" : ""}" data-rp="needs-action" aria-pressed="${v.pri === "action"}" data-ui>${v.pri === "action" ? ui.icon("check") : ""}Needs action</button>` +
+      `<span class="rp-count" role="status" data-src="setting:report">${n(m.included, "bill")} included${m.left ? ` · ${m.left} left out` : ""}</span>` +
+      (m.left ? ui.button("Include all", { kind: "quiet", size: "s", attrs: 'data-rp="inc-all"' }) : "") + `</div>` +
+      `<div class="rp-fl rp-fl--view">${ui.seg([{ value: "page", label: "Page" }, { value: "email", label: "Email" }], view, { name: "rp-view", aria: "Show the report as", attrs: 'data-rp="view"' })}</div></div></div>`;
+  };
+  /* a weekly report, signed in: StateGov emails it every week to the people its owner lists (platform org mail) */
+  const sendOn = () => { try { return !!(SG.platform && SG.platform.signedIn()); } catch (e) { return false; } };
+  const scheduleTime = (send) => `${R().DAYS[send.day - 1]} after ${R().clock(send.at)} CT`;
+  const scheduleFact = (send) => !send.on ? "Weekly email off" : send.to.length
+    ? `Weekly email · ${scheduleTime(send)} · ${n(send.to.length, "recipient")}`
+    : "Weekly email: add recipients";
+  const sendBox = (m) => {
+    const r = R(), v = m.v, x = v.send;
+    if (v.kind !== "weekly" || !sendOn()) return "";
+    const days = r.DAYS.map((d, i) => ({ value: String(i + 1), label: d }));
+    const times = []; for (let h = 7; h <= 18; h++) times.push({ value: `${String(h).padStart(2, "0")}:00`, label: r.clock(`${h}:00`) });
+    if (!times.some((t) => t.value === x.at)) times.push({ value: x.at, label: r.clock(x.at) });
+    return `<fieldset class="rp-fs rp-send"><legend class="rp-lab" data-ui>Email it every week</legend>` +
+      `<div class="rp-cks"><label class="rp-ck"><input type="checkbox" data-rp-send-on${x.on ? " checked" : ""}><span data-ui>Send this report by email</span></label></div>` +
+      (x.on ? sel("Day", days, String(x.day), 'data-rp-send="day"') + sel("After", times, x.at, 'data-rp-send="at"') +
+        `<div class="rp-fl"><span class="rp-lab" data-ui>To</span>${ui.button(x.to.length ? n(x.to.length, "person", "people") : "Add people", { kind: "secondary", size: "s", icon: "person", attrs: 'data-rp-recipients data-rp="share" aria-haspopup="dialog"' })}</div>` : "") +
+      `<p class="rp-hint" data-rp-send-line data-ui>${esc(scheduleFact(x))}</p>` +
+      (x.on ? `<p class="rp-hint">${ui.button("Preview this week's email", { kind: "quiet", size: "s", attrs: 'data-rp="send-preview"' })}</p>` : "") + `</fieldset>`;
+  };
+  const panel = (m, brandHref) => {
+    const r = R(), v = m.v, b = m.brand;
+    const cols = r.colsFor(v.kind).map((x) => `<label class="rp-ck"><input type="checkbox" data-rp-col="${esc(x.id)}"${v.colsOn.includes(x.id) ? " checked" : ""}><span data-ui>${esc(x.label)}</span></label>`).join("");
+    const count = (id) => { if (id === "still" && m.brief) return m.brief.n; if (id === "drafts") return m.draftsAll || 0; const g = m.groups.find((x) => x.id === id); return g ? g.n : 0; };
+    const S = r.SECTIONS(v.kind).filter((x) => x.id !== "drafts");
+    const secs = S.map((x) => `<label class="rp-ck"><input type="checkbox" data-rp-sec="${esc(x.id)}"${r.secOn(v, x.id) ? " checked" : ""}><span data-ui>${esc(x.label)}${x.id !== "facts" && r.secOn(v, x.id) ? `<span class="rp-ckn">${count(x.id)}</span>` : ""}</span></label>`).join("");
+    return `<aside class="rp-set rp-noprint" id="rp-shape" aria-label="Shape the report">` +
+      `<div class="rp-set-h"><h2 class="rp-set-t" data-ui>Shape</h2>${ui.button("Hide", { kind: "quiet", size: "s", attrs: 'data-rp="panel" aria-controls="rp-shape"' })}</div>` +
+      (r.GROUPS(v.kind).length > 1 ? sel("Group by", r.GROUPS(v.kind), v.group, 'data-rp-sel="group"') : "") +
+      (r.PRI_FILTER ? sel("Priority", r.PRI_FILTER, v.pri || "all", 'data-rp-sel="pri"') + sel("Sort by", r.SORTS, v.sort || "default", 'data-rp-sel="sort"') : "") +
+      (secs ? `<fieldset class="rp-fs"><legend class="rp-lab" data-ui>Sections</legend><div class="rp-cks">${secs}</div></fieldset>` : "") +
+      (v.kind === "weekly" && r.secOn(v, "new") && m.canRel ? `<fieldset class="rp-fs"><legend class="rp-lab" data-ui>Newly filed</legend>` +
+        `<div class="rp-cks"><label class="rp-ck"><input type="checkbox" data-rp-rel${v.newRel ? " checked" : ""}><span data-ui>Only likely relevant</span></label></div></fieldset>` : "") +
+      `<fieldset class="rp-fs"><legend class="rp-lab" data-ui>${v.kind === "final" ? "Add columns" : "Columns"}</legend><div class="rp-cks">${cols}</div></fieldset>` +
+      `<fieldset class="rp-fs"><legend class="rp-lab" data-ui>Under each bill</legend><div class="rp-cks"><label class="rp-ck"><input type="checkbox" data-rp-sum${v.summary ? " checked" : ""}><span data-ui>Summary, from the bill's full title</span></label></div></fieldset>` +
+      `<div class="rp-fs"><label class="rp-fl"><span class="rp-lab" data-ui>Executive statement</span><textarea class="sg-textarea rp-sta" rows="7" maxlength="${r.FIELDS.statement}" data-rp-stmt placeholder="A few sentences for the top of the report" data-ui>${esc(m.statement.text)}</textarea></label>` +
+      (v.statement != null ? `<p class="rp-hint">${ui.button("Use the default statement", { kind: "quiet", size: "s", attrs: 'data-rp="stmt-reset"' })}</p>` : "") + `</div>` +
+      sendBox(m) +
+      `<div class="rp-fs rp-brandln"><span class="rp-lab" data-ui>Branding</span><p class="rp-bname"><span${tag(b.src)}>${esc(b.name || "No name yet")}</span>${b.demo ? flag() : ""}</p>` +
+      ui.button("Edit branding", { kind: "secondary", size: "s", icon: "settings", href: brandHref }) + `</div></aside>`;
+  };
+  const moreMenu = (vp) => `<div class="sg-menu" role="menu" aria-label="More report actions">` + [
+    ["download", "Download .html", "download"],
+    ...(wide() ? [["full", vp.full ? "Show the sidebar" : "Full screen", "menu"]] : []),
+    ["shape", "Shape", "settings"],
+  ].map(([id, label, icon]) => `<button class="sg-menu-i" type="button" role="menuitem" data-rp="${id}">${ui.icon(icon)}<span>${esc(label)}</span></button>`).join("") + `</div>`;
+  /* who a report was shared with on this device (SG.store "report_shares"); nothing is emailed from here */
+  const sharesOf = (id) => { const all = SG.store.get("report_shares", {}) || {}; return Array.isArray(all[id]) ? all[id] : []; };
+  const setShares = (id, list) => { const all = SG.store.get("report_shares", {}) || {}; all[id] = list.slice(-100); SG.store.set("report_shares", all); };
+  const savedLine = (cur) => (cur.id ? `Saved${when(cur.at) ? ` ${when(cur.at)}` : ""}` : "");
+  const editor = (m, cur, vp, brandHref) => {
+    const lab = R().label(cur);
+    const weekly = cur.kind === "weekly" && sendOn();
+    const schedule = weekly ? ui.button(scheduleFact(cur.send), { kind: "quiet", size: "s",
+      src: ["setting:report"], attrs: 'data-rp="schedule"' }) : "";
+    const acts = `<div class="rp-acts" role="group" aria-label="Export and share">` +
+      ui.button("Export PDF", { kind: "fill", size: "s", icon: "doc", attrs: 'data-rp="print"' }) +
+      ui.button("Word (.docx)", { kind: "secondary", size: "s", attrs: 'data-rp="word"' }) +
+      ui.button("Copy email", { kind: "secondary", size: "s", attrs: 'data-rp="copy"' }) +
+      (SG.canWrite() ? ui.button(weekly ? "Email schedule" : "Recipient log", { kind: "secondary", size: "s", attrs: 'data-rp="share" aria-haspopup="dialog"' }) : "") +
+      ui.button("More", { kind: "quiet", size: "s", attrs: 'data-rp="more" aria-haspopup="menu" aria-expanded="false"' }) + `</div>`;
+    return `<div class="rp rp-ed${vp.panel ? " rp-ed--panel" : ""}" data-mark-scope>` +
+      /* the kit's page head (the markup of ui.page's): Reports and the kind as the kicker, the report as the title, when
+         it was saved as the fact, the exports as the actions */
+      `<header class="pg-head rp-noprint"><div class="pg-head-t"><p class="pg-kick"><span class="pg-kick-n" data-ui>Reports</span><span class="pg-kick-i" data-ui>${esc(lab.kind)}</span></p>` +
+      `<div class="pg-title-row"><h1 class="pg-title" data-nav-title${m.scope ? tag(m.scope.src) : " data-ui"}>${esc(lab.what)}</h1>${m.demo ? flag() : ""}</div>` +
+      `<div class="pg-facts"><span class="pg-fact rp-saved" data-src="setting:report">${esc([savedLine(cur), cur.lost ? `Its ${m.words.one.toLowerCase()} is gone, so it covers ${m.words.all.toLowerCase()}` : ""].filter(Boolean).join(". "))}</span>${schedule}</div></div>${acts}</header>` +
+      bar(m) +
+      /* redesign B: the paper leads; the rail holds the team copy card, then Shape as grouped cards (under a long paper
+         Shape would sit hundreds of rows down, so it stays beside it) */
+      `<div class="rp-body"><div class="rp-main"><div class="rp-paper">` +
+      (view === "email" ? `<iframe class="rp-mail" title="The report as an email" data-rp-mail></iframe>` : doc(m, { edit: SG.canWrite(), brandHref })) +
+      `</div></div><div class="rp-rail rp-noprint"><div class="rs-slot" data-rs-slot></div>${vp.panel && SG.canWrite() ? panel(m, brandHref) : ""}</div></div></div>`;
+  };
+
+  const copyHtml = async (body, docText) => {
+    try {
+      if (navigator.clipboard && window.ClipboardItem) {
+        await navigator.clipboard.write([new window.ClipboardItem({ "text/html": new Blob([body], { type: "text/html" }), "text/plain": new Blob([docText], { type: "text/plain" }) })]);
+        return true;
+      }
+    } catch (e) { /* fall through */ }
+    const ta = document.createElement("textarea");
+    ta.value = docText; ta.setAttribute("readonly", ""); ta.className = "rp-vh";
+    document.body.appendChild(ta); ta.select();
+    const onCopy = (e) => {
+      if (!e.clipboardData) return;
+      e.clipboardData.setData("text/html", body);
+      e.clipboardData.setData("text/plain", docText);
+      e.preventDefault();
+    };
+    document.addEventListener("copy", onCopy);
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    finally { document.removeEventListener("copy", onCopy); }
+    ta.remove();
+    return ok;
+  };
+
+  SG.surface("report-edit", {
+    routes: ["/reports/:id", "/session-report"],
+    render(route, root) {
+      if (!C() || !C().ready() || !R()) return missing(root, "Reports");
+      const q = route.query || {};
+      /* the old address: a new report on the same list and kind */
+      if (route.path === "/session-report" || !(route.params && route.params.id)) {
+        const p = new URLSearchParams();
+        if (q.list || q.scope) p.set("scope", q.scope || q.list);
+        if (q.kind) p.set("kind", q.kind);
+        location.replace(`#/reports/new${p.toString() ? `?${p}` : ""}`);
+        return { title: "Reports", tab: "reports" };
+      }
+      const id = route.params.id;
+      let cur;
+      if (id === "new") {
+        const kind = q.kind === "session" ? "final" : q.kind;
+        cur = R().draft({ scope: q.scope || q.list, kind, session: q.session || (kind === "list" ? "all" : ""),
+          since: q.since, pri: q.needsAction === "1" ? "action" : "all", secs: q.kind === "session" ? { notlaw: true } : {} });
+      } else {
+        const got = R().get(id);
+        if (!got) {
+          root.innerHTML = `<div class="bl rp">${ui.empty({ icon: "doc", title: "This report is not here", body: "It was deleted, or it was saved on another device or account." })}` +
+            `<p class="rp-center">${ui.button("All reports", { kind: "secondary", size: "s", href: "#/reports" })}</p></div>`;
+          if (SG.shell && SG.shell.back) SG.shell.back("#/reports", { label: "Reports" });
+          return { title: "Reports", tab: "reports" };
+        }
+        cur = R().norm(got);
+        if (cur.lost && got.notes) SG.store.clientNotes.remember(got.noteScope || got.scope, got.notes);
+      }
+      if (SG.shell && SG.shell.back) SG.shell.back("#/reports", { label: "Reports" });
+      const chrome = () => { if (SG.shell && SG.shell.chrome) SG.shell.chrome(viewPref().full && wide() ? "focus" : null); };
+      chrome();
+      if (Team()) Team().reset();
+      const brandHref = () => `#/report-branding${cur.id ? `?from=${encodeURIComponent(cur.id)}` : ""}`;
+      let model = null;
+      const fillMail = () => {
+        const f = root.querySelector("[data-rp-mail]");
+        if (!f) return;
+        f.srcdoc = reportMail(model).doc;
+        f.addEventListener("load", () => { try { f.style.height = `${f.contentDocument.documentElement.scrollHeight}px`; } catch (e) { /* cross-origin */ } }, { once: true });
+      };
+      const paint = () => {
+        const a = document.activeElement, key = a && root.contains(a) ? [...a.attributes].find((x) => /^data-rp/.test(x.name)) : null;
+        const value = a?.dataset.val;
+        model = reportModel(cur);
+        root.innerHTML = editor(model, cur, viewPref(), brandHref());
+        ui.wire && ui.wire(root);
+        fillMail();
+        if (Team()) Team().mount(root.querySelector("[data-rs-slot]"), { cur, model, keep: () => (persist({}, { quiet: true }) ? cur : null) });
+        if (key) { const el = root.querySelector(`[${key.name}${key.value ? `="${CSS.escape(key.value)}"` : ""}]${value ? `[data-val="${CSS.escape(value)}"]` : ""}`); if (el) try { el.focus({ preventScroll: true }); } catch (e) { /* gone */ } }
+      };
+      /* every change saves the report; the first one gives a new report its id and its address */
+      const persist = (patch, o = {}) => {
+        const next = R().norm({ ...cur, ...patch });
+        // The email worker reads the saved document, including immediately after a bill note edit.
+        const notes = SG.store.clientNotes.forScope(next.noteScope, next.notes);
+        next.notes = { ...next.notes };
+        for (const key of R().keysOf(next.scope)) {
+          const text = notes[C().ref(key)];
+          if (text) next.notes[key] = text;
+        }
+        if (o.note) Object.assign(next, R().notePatch(next, o.note.key, o.note.text));
+        const kept = R().save(next, { quiet: true });
+        if (!kept) { ui.toast("This report holds as much as it can keep. Shorten a note or start another report.", { icon: "x" }); return false; }
+        if (o.note) SG.store.clientNotes.set(o.note.key, next.noteScope, o.note.text.trim().slice(0, R().NOTE_MAX));
+        const was = cur.id;
+        cur = R().norm(kept);
+        if (!was) { try { history.replaceState(history.state, "", `#/reports/${cur.id}`); SG._current = location.hash; } catch (e) { /* the address stays new */ } }
+        if (!o.quiet) paint();
+        else {
+          const saved = root.querySelector(".rp-saved");
+          if (saved) saved.textContent = savedLine(cur);
+          const schedule = root.querySelector('[data-rp="schedule"] span');
+          if (schedule) schedule.textContent = scheduleFact(cur.send);
+        }
+        return true;
+      };
+      paint();
+      /* the organization's email frame, when it has one, redraws the Email view */
+      R().loadLayout().then((changed) => { if (changed && root.isConnected) fillMail(); }).catch(() => { /* the plain column stays */ });
+      const ta = () => root.querySelector("[data-rp-note]");
+      /* Share: the one Share dialog. A weekly report, signed in, lists the people StateGov emails each week;
+         any other report records who it was shared with on this device */
+      const openShare = (from) => {
+        if (!SG.share || typeof SG.share.open !== "function") return;
+        if (!persist({}, { quiet: true })) return;
+        const weekly = cur.kind === "weekly" && sendOn();
+        const iso = (t) => new Date(Number.isFinite(t) ? t : Date.now()).toISOString();
+        SG.share.open({
+          kind: "report", title: weekly ? "Weekly email recipients" : "Recipient log", from,
+          submitLabel: weekly ? "Add to weekly email" : "Log recipients", moreLabel: "Add recipients",
+          removeLabel: "Remove recipient", hideNote: weekly, hideCopyLink: true,
+          toast: (p) => {
+            const who = p.people.length === 1 ? p.people[0].name || p.people[0].email : `${p.people.length} people`;
+            return weekly ? `Added ${who} to weekly email · ${scheduleTime(cur.send)}` : `Logged ${who} · use Copy email or Export PDF to send`;
+          },
+          recipients: () => (weekly ? (cur.send.to || []).map((e) => ({ id: e, name: "", email: e, status: cur.send.on ? "scheduled" : "paused" }))
+            : sharesOf(cur.id).map((x) => ({ id: x.email, name: x.name || "", email: x.email, status: x.revoked ? "removed" : "logged", at: iso(x.at) }))),
+          onSend: (p) => {
+            const add = p.people.map((x) => x.email);
+            if (weekly) {
+              const to = [...new Set([...cur.send.to, ...add])];
+              if (to.length > R().SEND_MAX) return { error: `Choose up to ${R().SEND_MAX} recipients.` };
+              if (to.some(email => email.length > 160)) return { error: "Email addresses must be 160 characters or fewer." };
+              if (!persist({ send: { ...cur.send, on: true, to, title: R().label(cur).what } }, { quiet: true }))
+                return { error: "Could not save the email schedule." };
+              return;
+            }
+            const had = sharesOf(cur.id).filter((x) => !add.includes(x.email));
+            setShares(cur.id, [...had, ...p.people.map((x) => ({ email: x.email, name: x.name || "", note: p.note, at: Date.now() }))]);
+          },
+          onRevoke: (row) => {
+            if (weekly) {
+              const to = cur.send.to.filter(email => email !== row.email);
+              if (!persist({ send: { ...cur.send, on: cur.send.on && to.length > 0, to } }, { quiet: true }))
+                return { error: "Could not remove the recipient." };
+              return;
+            }
+            setShares(cur.id, sharesOf(cur.id).map((x) => (x.email === row.email ? { ...x, revoked: true } : x)));
+          },
+          onClose: () => {
+            if (!weekly || !root.isConnected || !root.contains(from)) return;
+            paint();
+            if (document.activeElement === document.body) root.querySelector(".rp-acts [data-rp=share]")?.focus({ preventScroll: true });
+          },
+        });
+      };
+      const onClick = async (e, over) => {
+        const t = over ? over.t : e.target.closest && e.target.closest("[data-rp]");
+        if (!t || (!over && !root.contains(t))) return;
+        const what = over ? over.what : t.getAttribute("data-rp");
+        if (what === "share") { openShare(t); return; }
+        if (what === "more") {
+          const pop = ui.popover(t, moreMenu(viewPref()), { label: "More report actions", align: "end", focus: ".sg-menu-i", onClose: () => t.setAttribute("aria-expanded", "false") });
+          t.setAttribute("aria-expanded", "true");
+          pop.panel.addEventListener("click", (ev) => {
+            const b = ev.target.closest("[data-rp]");
+            if (!b) return;
+            ui.closeLayer(pop);
+            onClick(null, { t, what: b.getAttribute("data-rp") });
+          });
+          return;
+        }
+        if (what === "kind" && t.getAttribute("data-val")) { const k = t.getAttribute("data-val"); if (k !== cur.kind) persist({ kind: k, group: "" }); return; }
+        if (what === "view" && t.getAttribute("data-val")) { view = t.getAttribute("data-val"); paint(); return; }
+        if (what === "needs-action") { persist({ pri: cur.pri === "action" ? "all" : "action" }); return; }
+        if (what === "schedule") {
+          if (!viewPref().panel) { setView({ panel: true }); paint(); }
+          root.querySelector("[data-rp-send-on]")?.focus();
+          return;
+        }
+        if (what === "shape") {
+          if (!viewPref().panel) { setView({ panel: true }); paint(); }
+          root.querySelector("#rp-shape [data-rp=panel]")?.focus();
+          return;
+        }
+        if (what === "panel") { setView({ panel: !viewPref().panel }); paint(); const f = root.querySelector(viewPref().panel ? "#rp-shape [data-rp=panel]" : "[data-rp=more]"); if (f) f.focus({ preventScroll: true }); return; }
+        if (what === "full") { setView({ full: !viewPref().full }); chrome(); paint(); return; }
+        if (what === "print") { persist({}, { quiet: true }); window.print(); return; }
+        if (what === "copy") {
+          persist({}, { quiet: true });
+          model = reportModel(cur);
+          const mm = reportMail(model);
+          const ok = await copyHtml(mm.body, R().plain(model));
+          ui.toast(ok ? "Email copied" : "Copy did not work here. Use Download .html instead.", { icon: ok ? "check" : "x", from: t, src: ["setting:report"] });
+          return;
+        }
+        if (what === "download") {
+          persist({}, { quiet: true });
+          model = reportModel(cur);
+          save(new Blob([reportMail(model).doc], { type: "text/html" }), R().fileName(model));
+          ui.toast(`Downloaded ${R().fileName(model)}`, { icon: "check", from: t, src: ["setting:report"] });
+          return;
+        }
+        if (what === "word") {
+          persist({}, { quiet: true });
+          model = reportModel(cur);
+          const name = R().fileName(model, "docx");
+          save(R().word(model), name);
+          ui.toast(`Downloaded ${name}`, { icon: "check", from: t, src: ["setting:report"] });
+          return;
+        }
+        if (what === "send-preview") {
+          persist({}, { quiet: true });
+          const res = await SG.platform.get(`/me/org-mail/reports/${encodeURIComponent(cur.id)}/preview`);
+          if (res.error === "feature_not_entitled") return;
+          if (!res.ok || !res.body) { ui.toast("The preview did not load. It needs your account to have this report, so try again in a moment.", { icon: "x", from: t }); return; }
+          const w = window.open("", "_blank");
+          if (w) { w.document.open(); w.document.write(res.body.html); w.document.close(); }
+          else ui.toast("Your browser blocked the preview window.", { icon: "x", from: t });
+          return;
+        }
+        if (what === "mark-sent") {
+          /* the next brief starts from today; this one keeps the day it covers, so the page does not empty */
+          const ls = R().markSent(cur.scope);
+          persist({ look: "custom", since: cur.since });
+          ui.toast(`Marked sent ${R().date(ls.d)}`, { icon: "check", from: root.querySelector("[data-rp=mark-sent]") || t, src: ["setting:brief-sent"] });
+          return;
+        }
+        if (what === "stmt-reset") { persist({ statement: null }); return; }
+        if (what === "inc-all") { persist({ drop: [] }); return; }
+        if (what === "note") { editing = t.getAttribute("data-key"); paint(); if (ta()) ta().focus(); return; }
+        if (what === "impact") { editingImpact = t.getAttribute("data-key"); paint(); const x = root.querySelector("[data-rp-impact]"); if (x) x.focus(); return; }
+        if (what === "impact-done") {
+          const x = root.querySelector("[data-rp-impact]");
+          if (x && !persist(R().impactPatch(cur, x.getAttribute("data-rp-impact"), x.value), { quiet: true })) return;
+          editingImpact = null; paint(); return;
+        }
+        if (what === "note-done") {
+          const x = ta();
+          if (x && x.value !== x.defaultValue &&
+              !persist({}, { quiet: true, note: { key: x.dataset.rpNote, text: x.value } })) return;
+          const key = editing;
+          editing = null;
+          paint();
+          root.querySelector(`[data-rp="note"][data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+        }
+      };
+      const onInput = (e) => {
+        const t = e.target;
+        if (t.matches("[data-rp-stmt]")) {
+          persist({ statement: t.value }, { quiet: true });
+          model = reportModel(cur);
+          const d = root.querySelector(".rp-doc");
+          if (d) {
+            const old = d.querySelector(".rp-stmt"), html = stmtHtml(model);
+            if (old) { if (html) old.outerHTML = html; else old.remove(); } else if (html) d.querySelector(".rp-sub").insertAdjacentHTML("afterend", html);
+          }
+          if (view === "email") fillMail();
+        } else if (t.matches("[data-rp-note]")) persist({}, { quiet: true, note: { key: t.dataset.rpNote, text: t.value } });
+        else if (t.matches("[data-rp-impact]")) persist(R().impactPatch(cur, t.getAttribute("data-rp-impact"), t.value), { quiet: true });
+      };
+      const onChange = (e) => {
+        const t = e.target;
+        if (t.matches('[data-rp-sel="scope"], [data-rp-sel="noteScope"]')) {
+          const scope = t.dataset.rpSel === "scope" ? t.value : cur.scope;
+          const noteScope = t.dataset.rpSel === "noteScope" ? t.value : R().scope(scope)?.id || "all";
+          editing = null;
+          if (noteScope !== cur.noteScope) {
+            // Preserve notes from reports saved before scoped storage existed.
+            SG.store.clientNotes.remember(cur.noteScope, cur.notes);
+          }
+          if (!persist({ scope, noteScope, notes: noteScope === cur.noteScope ? cur.notes : {} })) paint();
+        } else if (t.matches('[data-rp-sel="kind"]')) persist({ kind: t.value, group: "" });
+        else if (t.matches("[data-rp-sel]")) persist({ [t.getAttribute("data-rp-sel")]: t.value });
+        else if (t.matches("[data-rp-col]")) persist(R().colsPatch(cur, t.getAttribute("data-rp-col")));
+        else if (t.matches("[data-rp-sum]")) persist({ summary: t.checked });
+        else if (t.matches("[data-rp-rel]")) persist({ newRel: t.checked });
+        else if (t.matches("[data-rp-add]") && t.value) {
+          const k = t.getAttribute("data-rp-add"), l = C().list(t.value), id = k.split(":")[1] || k;
+          persist({}, { quiet: true });
+          if (l && C().setMembership(l.id, k, true)) ui.toast(`Added ${id} to ${l.name}`, { icon: "check", from: t, src: ids(l.src) });
+          paint();
+        }
+        else if (t.matches("[data-rp-sec]")) persist(R().secPatch(cur, t.getAttribute("data-rp-sec")));
+        else if (t.matches("[data-rp-inc]")) persist(R().dropPatch(cur, t.getAttribute("data-rp-inc"), !t.checked));
+        else if (t.matches("[data-rp-send-on]")) persist({ send: { ...cur.send, on: t.checked, title: R().label(cur).what } });
+        else if (t.matches("[data-rp-send]")) {
+          const k = t.getAttribute("data-rp-send");
+          persist({ send: { ...cur.send, [k]: k === "day" ? Number(t.value) : t.value, title: R().label(cur).what } });
+        }
+        else if (t.matches("[data-rp-since]") && /^\d{4}-\d{2}-\d{2}$/.test(t.value)) persist({ since: t.value > R().today() ? R().today() : t.value });
+      };
+      const before = () => {
+        model = reportModel(cur);
+        root.querySelector(".rp-paper").innerHTML = doc(model);
+        root.querySelectorAll(".rp-doc a[data-pub]").forEach(a => { a.href = a.dataset.pub; });
+      };
+      const after = () => paint();
+      const onResize = () => chrome();
+      root.addEventListener("click", onClick);
+      root.addEventListener("input", onInput);
+      root.addEventListener("change", onChange);
+      window.addEventListener("beforeprint", before);
+      window.addEventListener("afterprint", after);
+      window.addEventListener("resize", onResize);
+      /* the account's copy arrived, or the branding changed elsewhere: read it again (never while a note is open) */
+      const onReports = (p) => {
+        if (!p || p.quiet || editing || editingImpact) return;
+        if (p.from === "sync" && cur.id) { const got = R().get(cur.id); if (!got) { location.replace("#/reports"); return; } cur = R().norm(got); }
+        if (p.from === "sync" || p.what === "brand") paint();
+      };
+      const offs = [SG.on("reports", onReports), SG.on("college", () => { if (!editing && !editingImpact) paint(); }), SG.on("bills:review", () => { if (!editing && !editingImpact) paint(); })];
+      return {
+        title: "Reports", tab: "reports",
+        cleanup() {
+          editing = null; editingImpact = null; view = "page";
+          root.removeEventListener("click", onClick); root.removeEventListener("input", onInput); root.removeEventListener("change", onChange);
+          window.removeEventListener("beforeprint", before); window.removeEventListener("afterprint", after); window.removeEventListener("resize", onResize);
+          offs.forEach((off) => { try { off(); } catch (e) { /* gone */ } });
+        },
+      };
+    },
+  });
+
+  /* ================= #/reports: the saved reports ================= */
+  const templates = [
+    ["brief", "Weekly / Friday Brief", "Since last sent: decisions, changes and next week’s calendar."],
+    ["list&needsAction=1", "Needs Action Report", "Top or High priority, or on an upcoming committee agenda."],
+    ["list", "Full Watch List Status", "Every bill on the watch list, grouped by position."],
+    ["session", "Session Summary", "Session outcomes, enacted acts and effective dates."],
+  ];
+  /* the desk's weekly bill report rides beside Branding for every seat but an organization (a university system) */
+  const billReport = () => { try { return can("bills") && !(C() && C().isOrg()); } catch (e) { return false; } };
+  const listPage = () => {
+    const r = R(), saved = r.saved(), b = r.brand();
+    const row = (x) => {
+      const l = r.label(x), count = r.model(x).included;
+      return `<li class="rp-row"><a class="rp-row-a" href="#/reports/${esc(x.id)}" data-src="setting:report"><span class="rp-row-k">${esc(l.kind)}</span>` +
+        `<span class="rp-row-n">${esc(l.what)}</span><span class="rp-row-w">${esc(l.when)}</span></a>` +
+        `<p class="rp-row-m" data-src="setting:report">${esc([when(x.at) ? `Changed ${when(x.at)}` : "", n(count, "bill")].filter(Boolean).join(" · "))}</p>` +
+        (!SG.canWrite() ? "" : `<div class="rp-row-x">${ui.button("Duplicate", { kind: "quiet", size: "s", attrs: `data-rl="dup" data-id="${esc(x.id)}" aria-label="Duplicate ${esc(l.text)}"` })}` +
+        ui.button("Delete", { kind: "quiet", size: "s", attrs: `data-rl="del" data-id="${esc(x.id)}" aria-label="Delete ${esc(l.text)}"` }) + `</div>`) + `</li>`;
+    };
+    /* The four templates lead. Saved reports follow. */
+    return ui.page({
+      title: "Reports", titleAttrs: "data-nav-title", flag: b.demo ? "demo" : null, cls: "rp rp-home", attrs: "data-mark-scope",
+      actions: ui.button("Branding", { kind: "secondary", size: "s", icon: "settings", href: "#/report-branding" }) +
+        (billReport() ? ui.button("Weekly bill report", { kind: "secondary", size: "s", icon: "report", href: "#/bills/report" }) : ""),
+      body: (!SG.canWrite() ? "" : ui.section({ title: "Start a report", cls: "rp-sec", body: `<ul class="rp-starts">` +
+        templates.map(([query, title, description]) => `<li><a class="rp-start-card" href="#/reports/new?kind=${esc(query)}" data-ui><span class="rp-start-t">${esc(ui.keepLast(title))}</span><span class="rp-start-d">${esc(description)}</span></a></li>`).join("") + `</ul>` })) +
+        ui.section({ title: "Saved reports", cls: "rp-sec", body: saved.length ? `<ol class="rp-rows">${saved.map(row).join("")}</ol>` : `<p class="rp-none" data-ui>No saved reports yet.</p>` }),
+    });
+  };
+  SG.surface("reports", {
+    routes: ["/reports"],
+    render(route, root) {
+      if (!C() || !C().ready() || !R()) return missing(root, "Reports");
+      if (SG.shell && SG.shell.back) SG.shell.back("#/today");
+      const paint = () => { root.innerHTML = listPage(); ui.wire && ui.wire(root); };
+      paint();
+      const onClick = (e) => {
+        const t = e.target.closest && e.target.closest("[data-rl]");
+        if (!t) return;
+        const id = t.getAttribute("data-id");
+        if (t.getAttribute("data-rl") === "dup") { const r = R().duplicate(id); if (r) ui.toast(`Duplicated. ${R().label(r).text}`, { icon: "check", src: ["setting:report"] }); }
+        if (t.getAttribute("data-rl") === "del") { const gone = R().remove(id); if (gone) ui.toast("Report deleted", { icon: "check", undo: () => R().restore(gone), src: ["setting:report"] }); }
+      };
+      root.addEventListener("click", onClick);
+      const off = SG.on("reports", () => paint());
+      return {
+        title: "Reports", tab: "reports",
+        cleanup() { root.removeEventListener("click", onClick); try { off(); } catch (e) { /* gone */ } },
+      };
+    },
+  });
+
+  /* ================= #/report-branding ================= */
+  const field = (label, key, val, o = {}) => `<label class="rp-fl"><span class="rp-lab" data-ui>${esc(label)}</span>` +
+    (o.area ? `<textarea class="sg-textarea" rows="${o.rows || 4}" maxlength="${R().FIELDS[key]}" data-rb="${key}" placeholder="${esc(o.ph || "")}" data-ui>${esc(val)}</textarea>`
+      : `<input class="sg-input" type="${o.type || "text"}" maxlength="${R().FIELDS[key] || 200}" data-rb="${key}" value="${esc(val)}" placeholder="${esc(o.ph || "")}" autocomplete="off" data-ui>`) +
+    (o.hint ? `<span class="rp-hint" data-ui>${esc(o.hint)}</span>` : "") + `</label>`;
+  const accNote = (a) => (R().readable(a) ? "" : "Too light to read on white.");
+  /* the top of the report the reader came from, else a new end of session report */
+  const brandPreview = (b, m) => `<article class="rp-doc rp-doc--head" style="${accVars(b)}" aria-label="Preview of a report's top">${mast(b, { hint: true })}` +
+    `<p class="rp-kick" data-ui>${esc(m ? m.kicker : "End of session report")}</p><h2 class="rp-title" data-ui>${esc(m ? m.title : R().sessName(R().current()))}</h2>` +
+    `<p class="rp-sub">${(m ? m.sub : [R().words().all, `Prepared ${R().date(R().today())}`]).map((x) => `<span data-ui>${esc(x)}</span>`).join(`<span class="rp-dot" aria-hidden="true">·</span>`)}</p>` +
+    (b.statement ? `<div class="rp-stmt"${tag(b.src)}>${paras(b.statement)}</div>` : `<div class="rp-stmt rp-stmt--none">${paras(R().words().stmt)}</div>`) +
+    `<footer class="rp-foot">${b.footer ? `<p class="rp-fline"${tag(b.src)}>${esc(b.footer)}</p>` : `<p data-ui>Your footer line goes here.</p>`}</footer></article>`;
+  const brandPage = (from) => {
+    const b = R().brand();
+    const back = from && R().get(from) ? `#/reports/${encodeURIComponent(from)}` : "";
+    const fromM = back ? R().model(R().norm(R().get(from))) : null;
+    const logo = `<div class="rp-fl"><span class="rp-lab" data-ui>Logo</span><div class="rp-logo-row">` +
+      (b.logo ? `<img class="rp-logo rp-logo--s" src="${esc(b.logo)}" alt="Your logo"${tag(b.src)}>` : "") +
+      `<label class="sg-btn sg-btn--secondary sg-btn--s rp-up">${ui.icon("plus")}<span data-ui>${b.logo ? "Replace" : "Upload a logo"}</span><input type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" data-rb-logo class="rp-vh"></label>` +
+      (b.logo ? ui.button("Remove", { kind: "quiet", size: "s", attrs: 'data-rbx="logo-rm"' }) : "") + `</div>` +
+      `<span class="rp-hint" data-ui>PNG, JPG or SVG.</span></div>`;
+    const acc = `<div class="rp-fl"><span class="rp-lab" data-ui>Accent color</span><div class="rp-acc-row">` +
+      `<input class="rp-swatch" type="color" value="${esc(b.accent)}" data-rb-acc aria-label="Accent color">` +
+      `<input class="sg-input rp-hex" type="text" maxlength="7" value="${esc(b.accent)}" data-rb-hex aria-label="Accent color as a hex code" spellcheck="false" data-ui></div>` +
+      `<span class="rp-hint" data-rb-accn data-ui>${esc(accNote(b.accent))}</span></div>`;
+    return ui.page({
+      title: "Branding", titleAttrs: "data-nav-title", flag: b.demo ? "demo" : null, wide: true, cls: "rp rp-bp", attrs: "data-mark-scope",
+      kicker: `<span class="pg-kick-n" data-ui>Reports</span>`,
+      facts: brandLocked() ? `<span data-ui>Only an admin can change it.</span>` : "",
+      actions: (back ? ui.button("Back to the report", { kind: "fill", size: "s", icon: "doc", href: back }) : ui.button("Reports", { kind: "fill", size: "s", icon: "doc", href: "#/reports" })) +
+        (b.saved && !brandLocked() ? ui.button(R().sample() ? "Back to the sample" : "Clear branding", { kind: "quiet", size: "s", icon: "again", attrs: 'data-rbx="reset"' }) : ""),
+      body:
+      `<div class="rp-grid rp-grid--brand"><form class="rp-set rp-bform" data-rb-form onsubmit="return false">` + (brandLocked() ? `<fieldset class="rp-lock" disabled>` : "") +
+      field("Organization name", "name", b.name, { ph: "Your organization" }) + logo +
+      field("Logo address for email", "logoUrl", b.logoUrl, { type: "url", ph: "https://" }) +
+      acc +
+      field("Header line", "header", b.header, { ph: "Office of Government Relations" }) +
+      field("Footer line", "footer", b.footer, { ph: "Who prepared it and how to reach you" }) +
+      field("Default executive statement", "statement", b.statement, { area: true, rows: 6, ph: R().words().stmt }) +
+      (brandLocked() ? `</fieldset>` : "") + `</form><div class="rp-paper rp-bprev" data-rb-prev>${brandPreview(b, fromM)}</div></div><div data-rs-tpl-slot></div>`,
+    });
+  };
+
+  SG.surface("report-branding", {
+    routes: ["/report-branding"],
+    render(route, root) {
+      if (!R()) return missing(root, "Branding");
+      const from = (route.query || {}).from || "";
+      const fromM = from && R().get(from) ? R().model(R().norm(R().get(from))) : null;
+      if (SG.shell && SG.shell.back) SG.shell.back(fromM ? `#/reports/${encodeURIComponent(from)}` : "#/reports", { label: fromM ? "Report" : "Reports" });
+      const paint = () => { root.innerHTML = brandPage(from); ui.wire && ui.wire(root); if (Team()) Team().mountTemplate(root.querySelector("[data-rs-tpl-slot]")); };
+      paint();
+      const prev = () => { const p = root.querySelector("[data-rb-prev]"); if (p) p.innerHTML = brandPreview(R().brand(), fromM); };
+      const accent = (v) => {
+        if (!/^#[0-9a-f]{6}$/i.test(v)) return;
+        R().saveBrand({ accent: v.toLowerCase() }, { quiet: true });
+        const sw = root.querySelector("[data-rb-acc]"), hx = root.querySelector("[data-rb-hex]"), nt = root.querySelector("[data-rb-accn]");
+        if (sw && sw.value !== v.toLowerCase()) sw.value = v.toLowerCase();
+        if (hx && document.activeElement !== hx) hx.value = v.toLowerCase();
+        if (nt) nt.textContent = accNote(v);
+        prev();
+      };
+      const onInput = (e) => {
+        const t = e.target;
+        if (t.matches("[data-rb]")) { R().saveBrand({ [t.getAttribute("data-rb")]: t.value }, { quiet: true }); prev(); }
+        else if (t.matches("[data-rb-acc]")) accent(t.value);
+        else if (t.matches("[data-rb-hex]")) accent(t.value.trim().replace(/^([0-9a-f]{6})$/i, "#$1"));
+      };
+      const onChange = async (e) => {
+        const t = e.target;
+        if (t.matches("[data-rb-logo]") && t.files && t.files[0]) {
+          try { const url = await R().readLogo(t.files[0]); R().saveBrand({ logo: url }); ui.toast("Logo saved", { icon: "check", src: ["setting:report"] }); }
+          catch (err) { ui.toast(err.message, { icon: "x" }); }
+        } else if (t.matches("[data-rb]")) {
+          const v = R().brand()[t.getAttribute("data-rb")];
+          if (t.value !== v) t.value = v; /* what was kept: a logo address must start with https:// */
+          if (!root.querySelector("[data-rbx='reset']")) paint();
+        }
+      };
+      const onClick = (e) => {
+        const t = e.target.closest && e.target.closest("[data-rbx]");
+        if (!t) return;
+        const what = t.getAttribute("data-rbx");
+        if (what === "logo-rm") R().saveBrand({ logo: "" });
+        if (what === "reset") { R().resetBrand(); ui.toast(R().sample() ? "Back to the sample branding" : "Branding cleared", { icon: "check" }); }
+      };
+      root.addEventListener("input", onInput);
+      root.addEventListener("change", onChange);
+      root.addEventListener("click", onClick);
+      const off = SG.on("reports", (p) => { if (p && (p.from === "sync" || (p.what === "brand" && !p.quiet))) paint(); });
+      return {
+        title: "Branding", tab: "reports",
+        cleanup() {
+          root.removeEventListener("input", onInput); root.removeEventListener("change", onChange); root.removeEventListener("click", onClick);
+          try { off(); } catch (e) { /* gone */ }
+        },
+      };
+    },
+  });
+})();

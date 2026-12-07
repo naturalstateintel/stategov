@@ -1,0 +1,95 @@
+/* #/following (surfaces/following.js): what the viewer follows, grouped, in the B design. A kicker with the counts, the
+   title, then one section per group: its head (title, count, and the day initials over the bars column) and its rows in
+   one raised list with hairlines between them. The kicker, title and group heads are the kit's (.pg-kick, .pg-title,
+   .sg-sec). Each row is a full tap target: the name in its own column, the bill's
+   plain line beside it, the week's day bars and a chevron.
+   The prefix is flw- because floor.css owns .fl-row (the floor calendar's rows) and loads after this file; sharing the
+   name turned these rows into its two-column grid (Plane SG-20). */
+.flw { display: flex; flex-direction: column; min-width: 0; padding-bottom: var(--s-6); }
+.flw-head { display: grid; gap: var(--s-2h); margin: 0 0 var(--s-6); }
+
+/* a group: its head, then the rows; groups sit --s-6 apart */
+.flw-sec + .flw-sec { margin-top: var(--s-6); }
+.flw-sec-h { display: flex; align-items: flex-end; gap: var(--s-2h); padding: 0 var(--s-4) 0 0; margin: 0 0 var(--s-3); }
+.flw-sec-h > .sg-sec { margin: 0; }
+.flw-sec-n { flex: 1; min-width: 0; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); padding-bottom: var(--s-0); font-variant-numeric: tabular-nums; }
+/* the sidebar's own day initials (.sg-side-days), at the page's bar width, over the bars column */
+.flw-days { grid-template-columns: repeat(var(--n, 5), var(--daybar-w)); margin-bottom: var(--s-0); }
+.flw-chev-sp { flex: none; width: var(--icon-sm); }
+
+/* the rows: one kit raised list per group (.sg-list, .sg-list-i: the surface, hairlines, hover and press) */
+.flw-row { display: grid; grid-template-columns: minmax(0, 1fr) auto var(--icon-sm); align-items: center; gap: var(--s-3); min-height: var(--hit); }
+.flw-row--sub { grid-template-columns: 5.6em minmax(0, 1fr) auto var(--icon-sm); align-items: baseline; }
+.flw-name { min-width: 0; font-size: var(--t-15); font-weight: var(--w-semi); line-height: var(--lh-snug); overflow-wrap: break-word; text-wrap: balance; }
+.flw-row--sub .flw-name { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.flw-sub {
+  min-width: 0; font-size: var(--t-15); line-height: var(--lh-snug); color: var(--ink);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-wrap: pretty;
+}
+.flw-row .sg-bars { align-self: center; }
+.flw-chev { align-self: center; width: var(--icon-sm); height: var(--icon-sm); color: var(--ink3); transform: rotate(-90deg); }
+
+/* phone: a bill's number and its bars share the first line, the plain line runs the full width under them */
+@container shell (width < 1024px) {
+  .flw-head { margin-bottom: var(--s-5); }
+  .flw-row--sub {
+    grid-template-columns: minmax(0, 1fr) auto var(--icon-sm); grid-template-areas: "name bars chev" "sub sub sub";
+    row-gap: var(--s-1); align-items: center;
+  }
+  .flw-row--sub .flw-name { grid-area: name; }
+  .flw-row--sub .flw-sub { grid-area: sub; font-size: var(--t-14); color: var(--ink2); }
+  .flw-row--sub .sg-bars { grid-area: bars; }
+  .flw-row--sub .flw-chev { grid-area: chev; }
+}
+
+/* ---------- B redesign (Nov 18): actions, group tabs, the stage column, the rail ---------- */
+.flw-acts { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-1); }
+/* W32C: the group tabs are an underline tab bar on the rule; the current tab is ink at medium weight on a 2px ink bar */
+.flw-tabs { display: flex; gap: var(--s-4); padding: 0; margin: calc(-1 * var(--s-1)) 0 var(--s-6); box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule); overflow-x: auto; scrollbar-width: none; }
+.flw-tab {
+  flex: none; display: inline-flex; align-items: center; gap: var(--s-1h); min-height: 36px; padding: 0 var(--s-1); border: 0; border-radius: 0;
+  background: none; box-shadow: inset 0 calc(-2 * var(--line)) 0 transparent; color: var(--ink2); font: inherit; font-size: var(--t-13); font-weight: var(--w-regular);
+  white-space: nowrap; cursor: pointer; transition: color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+.flw-tab > span { color: var(--ink3); font-weight: var(--w-regular); font-variant-numeric: tabular-nums; }
+.flw-tab.flw-tab-on { color: var(--ink); font-weight: var(--w-medium); box-shadow: inset 0 calc(-2 * var(--line)) 0 var(--ink); }
+.flw-tab:hover { color: var(--ink); }
+.flw-tab:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); }
+.flw-row { grid-template-columns: minmax(0, 1fr) minmax(0, 11em) auto var(--icon-sm); }
+.flw-row--sub { grid-template-columns: 5.6em minmax(0, 1fr) minmax(0, 11em) auto var(--icon-sm); }
+.flw-sub { display: grid; gap: 2px; -webkit-line-clamp: unset; }
+.flw-sub2 { font-size: var(--t-12); color: var(--ink3); }
+.flw-st { min-width: 0; font-size: var(--t-12); line-height: var(--lh-snug); color: var(--ink2); }
+/* W32C: a bill's stage is a 6px dot and plain words; a committee's chamber is plain muted words, no box */
+.flw-st-t { white-space: normal; }
+.flw-st--ch { justify-self: start; font-size: var(--t-13); color: var(--ink3); white-space: nowrap; }
+.flw-rail { display: grid; gap: var(--s-4); }
+.flw-card { display: grid; gap: var(--s-3); padding: var(--s-4) var(--s-5); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); }
+.flw-card-h { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); }
+.flw-card-h > .flw-card-t { margin: 0; font-size: var(--t-17); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-snug); color: var(--ink); }
+.flw-card-h > a { display: inline-flex; align-items: center; min-height: var(--s-5); font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink2); text-decoration: none; }
+.flw-next { display: grid; gap: var(--s-0); }
+.flw-next-l { font-size: var(--t-12); color: var(--ink3); }
+.flw-next-t { min-height: var(--s-5); font-size: var(--t-19); font-weight: var(--w-semi); line-height: var(--lh-head); color: var(--ink); text-decoration: none; }
+.flw-next-t:hover { text-decoration: underline; }
+.flw-next-s { font-size: var(--t-13); color: var(--ink2); }
+.flw-props { margin-top: calc(-1 * var(--s-1)); }
+@container shell (width < 1024px) {
+  .flw-row, .flw-row--sub { grid-template-columns: minmax(0, 1fr) auto var(--icon-sm); }
+  .flw-row .flw-st { display: none; }
+}
+
+@media (max-width: 699px) {
+  .flw-tab, .flw-rail a { min-height: var(--hit); }
+  .flw-tab { font-size: var(--t-14); }
+  .flw-row--sub { grid-template-areas: "name bars chev" "sub sub sub" "stage stage stage"; }
+  .flw-row--sub .flw-st:not(:empty) { display: block; grid-area: stage; }
+}
+
+@media print {
+  .flw :is(.flw-acts, .flw-tabs, .flw-days, .flw-chev, .flw-chev-sp, .sg-bars) { display: none; }
+  .flw-sec-h { break-after: avoid; }
+  .flw-list { display: block; overflow: visible; }
+  .flw .flw-row { display: block; break-inside: avoid; border-top: var(--line) solid var(--rp-rule); }
+  .flw .flw-st { display: block; }
+}

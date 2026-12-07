@@ -1,0 +1,47 @@
+{
+  "date": "2026-12-03",
+  "title": "Team members and a Capitol map",
+  "kind": "Feature",
+  "summary": "Team lists your members, outside recipients and reviewers, and People adds a map of the Capitol.",
+  "hero": "map",
+  "items": [
+    {
+      "lead": "Manage your team.",
+      "text": "On Enterprise, Team opens on Members, with each person's role, recent activity and alert channels. Organization admins can invite people as Member, Admin or Viewer, change roles, revoke pending invitations, send sign-in links and remove members."
+    },
+    {
+      "lead": "See recipients and reviewers.",
+      "text": "Team lists the people outside your organization who receive watch list alerts or review your work. Open your own Alert settings from Members. Admins can also open a teammate's."
+    },
+    {
+      "lead": "Capitol map.",
+      "text": "In People, switch from List to Map to see the House and Senate seats and the committees. Search and filters dim the seats that do not match. Choose a seat to see that member's committees.",
+      "shots": [
+        "map"
+      ]
+    }
+  ],
+  "shots": {
+    "map": {
+      "alt": "People directory in Map view, with House and Senate seats arranged by district in rings around the committees",
+      "width": 1440,
+      "height": 900,
+      "route": "#/people?view=map",
+      "mock": "org",
+      "steps": [
+        {
+          "theme": "light"
+        },
+        {
+          "waitFor": ".cap-map"
+        },
+        {
+          "wait": 800
+        },
+        {
+          "blur": true
+        }
+      ]
+    }
+  }
+}

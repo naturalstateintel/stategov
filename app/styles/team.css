@@ -1,0 +1,502 @@
+/* Team lane: #/team, #/team/clips and the client report (#/report).
+   Every value is a token. Shared components are composed as they are; a selector that names a shared
+   class sets layout only. Lane state rides on data attributes, never on the shared is-* classes. */
+
+.tm { container: tm / inline-size; padding-bottom: var(--s-6); }
+
+/* ---------- page head ---------- */
+/* the kit's head (ui.page): the kicker's counts sit in .tm-intro-x, which L.landCount swaps when a count's vote lands */
+.tm-intro-x { display: inline-flex; flex-wrap: wrap; align-items: center; gap: inherit; }
+.tm-faces { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-1); }
+
+/* ---------- sections ---------- */
+/* the kit's section head (L.sec, as ui.section): the aside (a link or one button) keeps the row's end */
+.tm-sec-aside { display: flex; flex: none; align-items: center; gap: var(--s-2); margin-left: auto; }
+.tm-none { font-size: var(--t-15); color: var(--ink3); }
+
+/* ---------- rows on the kit's raised list ----------
+   .tm-rows is a .sg-list: the list draws the surface and the hairlines, the team's rows take B's row padding */
+.tm-rows > :is(.tm-person, .tm-note), .tm-rows .tm-task { padding: var(--s-3) var(--s-4); border-bottom: 0; }
+.tm-rows a.tm-task:hover { background: var(--hover); }
+.tm-rows a.tm-task:hover .tm-task-h { text-decoration: none; }
+
+/* ---------- counts ---------- */
+/* side by side, the cards run the same height and their footers line up */
+.tm-counts { display: grid; gap: var(--s-4); align-items: stretch; }
+.tm-count { display: flex; flex-direction: column; }
+.tm-count-k { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); font-size: var(--t-13); }
+.tm-count-next { font-size: var(--t-13); color: var(--ink2); }
+/* the live count opens on the room at the replay minute, with ui.still's own caption ("Senate floor · 9:11 AM") */
+/* ui.still sizes by ratio; this band is a fixed 128px high and spans the card */
+.tm-count-room { height: 128px; aspect-ratio: auto; border-radius: var(--r-card); box-shadow: var(--shadow-object); }
+.tm-count-room > img { filter: var(--photo-grade); }
+.tm-count-roomw { position: relative; }
+/* the team's count leads in plain words on the card itself: no field inside the card */
+.tm-count-now { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); }
+.tm-count-line {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-2);
+  font-size: var(--t-17); line-height: var(--lh-snug); color: var(--ink2); font-variant-numeric: tabular-nums;
+}
+.tm-count-line > b { font-size: var(--t-22); font-weight: var(--w-semi); letter-spacing: var(--track-tight); color: var(--ink); }
+/* OWN-O62: whose tally this is, on its own row over the numbers ("Team marks" / "11 yes · 7 short") */
+.tm-count-lab { flex: 0 0 100%; font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink3); }
+.tm-count-line > b ~ span::before { content: "\00B7"; margin-right: var(--s-2); color: var(--ink3); }
+.tm-count-now > time { flex: none; font-size: var(--t-13); color: var(--ink3); }
+/* the seats: the one roll-call arc (SG.ui.rollCall), centred at a size the 100-seat House still reads at */
+.tm-count-arc { width: 100%; max-width: 340px; margin: 0 auto; }
+/* a 35-seat chamber draws fewer rows: its arc runs narrower, so its seats match the House's beside it and the pair reads as one set */
+.tm-count-arc:not(.sg-rc--under) > .sg-rc-arc { width: 100%; max-width: 232px; margin-inline: auto; }
+/* the card without a room photo spends its spare height around the seats, so both footers sit on one line */
+.tm-count .tm-count-arc { margin-block: auto; }
+.tm-count-arc ~ .tm-count-foot { margin-top: 0; }
+.tm-count-foot { display: flex; align-items: center; gap: var(--s-2h); margin-top: auto; padding-top: var(--s-3); border-top: var(--line) solid var(--rule); }
+.tm-count-who { display: grid; flex: 1; min-width: 0; line-height: var(--lh-snug); }
+.tm-count-name { font-size: var(--t-14); font-weight: var(--w-semi); }
+
+/* ---------- the punch list ---------- */
+.tm-tasks { display: grid; }
+.tm-task {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-3);
+  min-height: 64px; padding: var(--s-3) 0; border-bottom: var(--line) solid var(--rule); color: var(--ink);
+  transition: opacity var(--dur-1) var(--ease-out);
+}
+a.tm-task:active { opacity: .6; }
+a.tm-task:hover .tm-task-h { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+/* the tile shows the task's state (report to review, ready, done); one width for every state so the titles line up */
+.tm-task-box {
+  display: grid; place-items: center; align-content: center; width: 72px; height: 44px; border-radius: var(--r-row);
+  background: var(--side); color: var(--ink);
+  font-size: var(--t-15); font-weight: var(--w-bold); line-height: var(--lh-tight); font-variant-numeric: tabular-nums;
+}
+.tm-task-box > b { font-size: var(--t-17); font-weight: var(--w-bold); }
+.tm-task-box-l { font-size: var(--t-13); font-weight: var(--w-semi); }
+.tm-task-box .sg-i { width: 18px; height: 18px; }
+.tm-task[data-state="ready"] .tm-task-box { background: var(--raised); box-shadow: inset 0 0 0 var(--line-mid) var(--ink2); color: var(--ink); }
+.tm-task[data-state="done"] .tm-task-box { background: var(--hover); color: var(--ink3); }
+.tm-task-txt { display: grid; gap: var(--s-0); min-width: 0; }
+.tm-task-h { font-size: var(--t-17); font-weight: var(--w-semi); line-height: var(--lh-snug); text-wrap: balance; }
+.tm-task[data-state="done"] .tm-task-h { color: var(--ink3); }
+.tm-task-sub { display: flex; flex-wrap: wrap; gap: 0 var(--s-1h); font-size: var(--t-13); color: var(--ink2); }
+.tm-task-dot { color: var(--ink3); }
+.tm-task-chev { width: 18px; height: 18px; color: var(--ink3); }
+/* W44C: on the phone a punch list of icon-only tiles (no count in any tile) uses a 44px square, so "Review the Hospitals
+   report" keeps one line instead of balancing onto two beside a 72px tile */
+@container shell (max-width: 479px) {
+  .tm-tasks:not(:has(.tm-task-box > b)) .tm-task-box { width: 44px; }
+}
+
+/* ---------- client filter on the clips list ---------- */
+/* the client filter is one row; on a narrow screen it scrolls sideways rather than wrapping */
+.tm-filter { display: flex; flex-wrap: nowrap; gap: var(--s-2); margin-bottom: var(--s-4); overflow-x: auto; scrollbar-width: none; padding-block: var(--s-2); margin-block-start: calc(-1 * var(--s-2)); }
+.tm-filter::-webkit-scrollbar { display: none; }
+.tm-filter .sg-chip { position: relative; }
+.tm-filter .sg-chip::after { content: ""; position: absolute; inset: -8px -4px; }
+
+/* ---------- notes ---------- */
+.tm-notes { display: grid; }
+.tm-note { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s-3); padding: var(--s-3h) 0; border-bottom: var(--line) solid var(--rule); }
+.tm-note:last-child { border-bottom: 0; }
+.tm-note-b { display: grid; gap: var(--s-1); min-width: 0; }
+.tm-note-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-2); }
+.tm-note-by { font-size: var(--t-14); font-weight: var(--w-semi); }
+.tm-note-on { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink); }
+@media screen {
+  a.tm-note-on, .tm-report .bl-rp-h > a { display: inline-flex; align-items: center; min-height: var(--s-5); }
+}
+a.tm-note-on:hover { text-decoration: underline; text-underline-offset: 3px; }
+.tm-note-t { max-width: var(--ch-quote); font-size: var(--t-15); line-height: var(--lh-body); color: var(--ink); }
+
+/* ---------- clips ---------- */
+.tm-clips { display: grid; gap: var(--s-3); }
+.tm-clip {
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; gap: var(--s-3); min-width: 0; padding: var(--s-4);
+  border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object);
+}
+.tm-clip-meta { display: flex; align-items: center; gap: var(--s-2); min-width: 0; font-size: var(--t-13); color: var(--ink2); }
+.tm-clip-k { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: var(--r-chip); }
+.tm-clip-k .sg-i { width: 16px; height: 16px; }
+.tm-clip-where { flex: 0 1 auto; min-width: 0; font-weight: var(--w-semi); color: var(--ink); text-wrap: pretty; }
+.tm-clip-dur { margin-left: auto; font-size: var(--t-13); font-variant-numeric: tabular-nums; color: var(--ink3); }
+/* item 14: one footer rhythm down the list: a long reason ("For Manufacturers and Hospitals") wraps in its own column and
+   Clip and Watch keep the row's end, as on "Saved by you" cards */
+.tm-clip-f { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
+.tm-clip-by { min-width: 0; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); text-wrap: balance; }
+.tm-clip-acts { display: flex; flex: none; gap: var(--s-2); margin-left: auto; }
+/* r6 team-report-scrolled@360: "Saved by June Halvorsen", Clip and Watch are wider than the card; the actions drop to their
+   own line at the row's end rather than crossing the card's edge (390 and up keep one row) */
+@container tm (max-width: 340px) {
+  .tm-clip-f { flex-wrap: wrap; row-gap: var(--s-2); }
+}
+.tm-keep { white-space: nowrap; }
+.tm-dayg + .tm-dayg { margin-top: var(--s-5); }
+.tm-dayg > .tm-day-h { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); margin-bottom: var(--s-2h); }
+
+/* ---------- members ---------- */
+.tm-people { display: grid; }
+.tm-person { display: flex; align-items: center; gap: var(--s-3); min-height: 56px; padding: var(--s-2) 0; border-bottom: var(--line) solid var(--rule); }
+.tm-person:last-child { border-bottom: 0; }
+.tm-person-txt { display: grid; flex: 1; min-width: 0; line-height: var(--lh-snug); }
+.tm-person-name { min-width: 0; font-size: var(--t-15); font-weight: var(--w-semi); text-wrap: pretty; }
+.tm-person-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-width: 0; }
+.tm-person-role { font-size: var(--t-13); color: var(--ink3); }
+.tm-person-holds { font-size: var(--t-13); color: var(--ink3); text-wrap: pretty; }
+.tm-you { flex: none; padding: 0; border-radius: 0; background: none; font-size: var(--t-12); font-weight: var(--w-medium); color: var(--ink3); }
+.tm-ini { flex: none; }
+.tm-ini-pend {
+  display: inline-grid; place-items: center; flex: none; width: var(--initials-md); height: var(--initials-md);
+  border-radius: var(--r-portrait); border: var(--line-mid) dashed var(--rule-strong); color: var(--ink3);
+}
+.tm-ini-pend .sg-i { width: 16px; height: 16px; }
+.tm-panel-f { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
+.tm-railp { display: grid; gap: var(--s-4); min-width: 0; align-content: start; }
+
+/* ---------- report head ---------- */
+/* the lead under the kit's head: the week's bars, the client number and the goals */
+.tm-rep-lead { display: grid; gap: var(--s-3); margin: calc(-1 * var(--s-2)) 0 var(--s-6); }
+.tm-rep-week { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-2) var(--s-3); }
+.tm-rep-new { font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); }
+/* the week strip at a readable size: taller, wider day bars than the sidebar's */
+.tm-rep-wk { display: inline-flex; align-items: flex-end; gap: var(--s-2); --daybar-h: 12px; --daybar-w: 22px; }
+.tm-rep-wk-l { font-size: var(--t-13); color: var(--ink3); }
+.tm-rep-goals {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); min-height: var(--hit);
+  padding: var(--s-1) 0; border-top: var(--line) solid var(--rule); border-bottom: var(--line) solid var(--rule);
+  font-size: var(--t-14);
+}
+.tm-rep-goals-l { font-weight: var(--w-semi); }
+.tm-rep-goals .sg-btn { margin-left: auto; }
+
+/* ---------- where it stands ---------- */
+.tm-follows { display: grid; gap: var(--s-2h); }
+.tm-follow {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); min-width: 0;
+  padding: var(--s-3h) var(--s-3) var(--s-3h) var(--s-4);
+  border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); color: var(--ink);
+}
+.tm-follow-code { max-width: 7em; font-size: var(--t-19); font-weight: var(--display-weight); font-family: var(--display-font); font-stretch: var(--display-stretch); letter-spacing: var(--track-tight); line-height: var(--lh-tight); }
+.tm-follow-txt { display: grid; gap: var(--s-0); min-width: 0; }
+/* OWN-O56, O57: the tile and, under a bill's, the chamber its roll call was in ("House" under 79-17) */
+.tm-follow-lead { display: grid; justify-items: center; gap: var(--s-1); }
+.tm-follow-ch { font-size: var(--t-12); font-weight: var(--w-semi); letter-spacing: var(--track-meta); line-height: var(--lh-tight); color: var(--ink3); }
+.tm-follow-n { font-size: var(--t-13); font-weight: var(--w-bold); letter-spacing: var(--track-meta); color: var(--ink2); font-variant-numeric: tabular-nums; }
+.tm-follow-h { display: flex; align-items: center; gap: var(--s-2); font-size: var(--t-15); font-weight: var(--w-semi); line-height: var(--lh-snug); }
+.tm-follow-sub { font-size: var(--t-13); color: var(--ink2); }
+.tm-follow-chev { width: 18px; height: 18px; color: var(--ink3); }
+
+/* ---------- generated paragraphs and the review gate ---------- */
+.tm-paras { display: grid; gap: var(--s-3); }
+.tm-para {
+  position: relative; display: grid; gap: var(--s-2h); padding: var(--s-4) var(--s-4) var(--s-3h) var(--s-5);
+  border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object);
+}
+.tm-para::before { content: ""; position: absolute; top: var(--s-4); bottom: var(--s-4); left: var(--s-2h); border-left: var(--line-strong) dashed color-mix(in oklab, var(--ink2) 70%, transparent); }
+.tm-para[data-state="done"]::before { border-left-style: solid; border-left-color: var(--rule-strong); }
+.tm-para-h { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
+.tm-para-t { font-size: var(--t-14); font-weight: var(--w-semi); line-height: var(--lh-snug); color: var(--ink2); }
+.tm-para-b { max-width: 64ch; font-size: var(--t-17); line-height: var(--lh-body); color: var(--ink); text-wrap: pretty; }
+/* Keep the citation's inline footprint and paint the pill inside its transparent hit area. */
+.tm-cite {
+  position: relative; display: inline-grid; place-items: center; min-width: var(--s-5); height: var(--s-5);
+  margin: calc(-1 * var(--s-0)) 0; padding: 0 var(--s-1);
+  border: var(--s-0) solid transparent; border-radius: var(--r-pill); background: var(--hover) padding-box; vertical-align: var(--s-0);
+  font-size: var(--t-13); font-weight: var(--w-semi); line-height: 1; color: var(--ink2);
+}
+.tm-cite:hover { background-color: var(--rule-strong); color: var(--ink); }
+.tm-para-f { display: flex; justify-content: flex-end; }
+.tm-rev { display: grid; gap: var(--s-3); }
+.tm-rev-n { font-size: var(--t-15); color: var(--ink2); }
+.tm-rev-n b { font-weight: var(--w-semi); color: var(--ink); }
+/* the filled count: the number reviewed, large, over one bar per paragraph that fills when it is reviewed */
+.tm-rev-n { display: flex; align-items: baseline; gap: var(--s-1h); }
+.tm-rev-big { font-size: var(--t-30); font-weight: var(--display-weight); font-family: var(--display-font); font-stretch: var(--display-stretch); line-height: var(--lh-tight); font-variant-numeric: tabular-nums; color: var(--ink); }
+.tm-rev[data-state="ready"] .tm-rev-big { color: var(--ink); }
+.tm-rev-fill { display: flex; gap: var(--s-1); }
+.tm-rev-fill > i { flex: 1 1 0; height: 6px; border-radius: var(--r-bar); background: var(--bar-off); transition: background var(--dur-2) var(--ease-out); }
+.tm-rev-fill > i[data-on] { background: var(--slate); }
+.tm-rev-ok { display: flex; align-items: center; gap: var(--s-1h); font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); }
+.tm-rev-ic { display: inline-flex; color: var(--ink); }
+.tm-rev-ic .sg-i { width: 16px; height: 16px; }
+.tm-rev-btn { width: 100%; }
+/* rule 69: the review dock, the report's main action below 1280 px; it stays in view above the tab bar's fade on the phone
+   and at the column's foot from 1024 to 1279, and rests after the notes at the end */
+.tm-rev-dock { position: sticky; bottom: var(--edge-b-h); z-index: var(--z-raise); margin-top: var(--s-5); }
+/* the report scrolls under a soft edge of its own ground above the dock, so a line passing under it fades out and is never
+   cut mid-line at the card's top (kit-shell r6 note, team-report @390 and @360, rule 51). Both grounds sit under the card
+   (z-under inside the dock's own stack) and reach a corner radius into it, so the card's shadow still falls on them and no
+   sliver of a line shows in the card's rounded corners */
+.tm-rev-dock::before {
+  content: ""; position: absolute; left: 0; right: 0; bottom: calc(100% - var(--r-card)); z-index: var(--z-under);
+  height: calc(var(--s-6) + var(--r-card)); pointer-events: none;
+  background: linear-gradient(0deg, var(--ground), var(--ground) var(--r-card), var(--ground-0));
+}
+/* below the dock the page's ground runs on under the tab bar's edge, so no line shows cut between the dock and the bar */
+.tm-rev-dock::after {
+  content: ""; position: absolute; left: 0; right: 0; top: calc(100% - var(--r-card)); z-index: var(--z-under);
+  height: calc(var(--edge-b-h) + var(--r-card)); pointer-events: none;
+  background: var(--ground);
+}
+.tm-rev--dock {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s-3);
+  min-height: calc(var(--btn-h) + var(--s-2) * 2); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4);
+  border-radius: var(--r-card); background: var(--raised); box-shadow: var(--ring), var(--shadow-float);
+}
+.tm-rev--dock .tm-rev-n { display: flex; align-items: baseline; gap: var(--s-1); min-width: 0; font-size: var(--t-15); white-space: nowrap; }
+.tm-rev--dock .tm-rev-n b { font-weight: var(--w-bold); font-variant-numeric: tabular-nums; }
+.tm-rev--dock .tm-rev-ic { align-self: center; }
+.tm-rev--dock .tm-rev-btn { flex: none; width: auto; }
+@container shell (min-width: 1024px) {
+  .tm-rev-dock { bottom: var(--s-4); }
+  .tm-rev-dock::after { height: calc(var(--s-4) + var(--r-card)); }
+  /* the rail folded under the hero (1024 to 1279) drops its Export panel: the dock is the one export there */
+  [data-rail-fold] .tm-rev-panel { display: none; }
+}
+@container shell (min-width: 1280px) {
+  .tm-rev-dock { display: none; }
+}
+.tm-rev-panel { container: tmrev / inline-size; }
+@container tmrev (min-width: 520px) {
+  .tm-rev { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s-6); align-items: center; }
+  .tm-rev > :not(.tm-rev-btn) { grid-column: 1; }
+  .tm-rev-btn { grid-column: 2; grid-row: 1 / span 2; width: auto; min-width: 200px; }
+}
+
+/* ---------- the week's record ---------- */
+.tm-log { display: grid; gap: var(--s-4); }
+.tm-day { font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink3); }
+.tm-log-day > .tm-day { margin-bottom: var(--s-1); }
+.tm-log-l { border-top: var(--line) solid var(--rule); }
+.tm-log-i { border-bottom: var(--line) solid var(--rule); }
+.tm-log-a { display: grid; grid-template-columns: var(--rail-time-w) minmax(0, 1fr); align-items: baseline; gap: var(--s-3); padding: var(--s-2h) 0; color: var(--ink); }
+a.tm-log-a:hover .tm-log-h { text-decoration: underline; text-underline-offset: 3px; }
+.tm-log-h { font-size: var(--t-15); line-height: var(--lh-snug); }
+.tm-log-i[data-key] .tm-log-h { font-weight: var(--w-semi); }
+
+/* ---------- the firm's own notes ---------- */
+.tm-notes-in {
+  display: block; width: 100%; min-height: 96px; padding: var(--s-3);
+  border: var(--line) solid var(--rule-strong); border-radius: var(--r-row); background: var(--raised); color: var(--ink);
+  font-family: var(--font); font-size: var(--t-17); line-height: var(--lh-body); resize: vertical;
+}
+.tm-notes-in::placeholder { color: var(--ink3); }
+.tm-notes-in:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: 2px; }
+.tm-notes-print { display: none; }
+
+/* ---------- account access: members, pending invitations, the people outside it ---------- */
+.tm-vh { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+/* a member row: initials, the words, then the row's actions (below the words in a narrow column) */
+.tm-mem { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; column-gap: var(--s-3); row-gap: var(--s-2); }
+.tm-mem[hidden] { display: none; }
+.tm-mem > .tm-mem-acts, .tm-mem > .tm-mem-err { grid-column: 2; }
+.tm-mem .tm-person-txt { gap: var(--s-1); }
+.tm-mem .tm-person-top { justify-content: flex-start; }
+.tm-mem-email, .tm-mem-beat { min-width: 0; overflow-wrap: anywhere; font-size: var(--t-13); color: var(--ink2); }
+.tm-mem-beat { color: var(--ink3); }
+.tm-mem-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); }
+.tm-mem-last { font-size: var(--t-13); color: var(--ink3); }
+.tm-mem-al { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); }
+.tm-mem-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.tm-mem-err, .tm-inv-err { margin: 0; font-size: var(--t-13); font-weight: var(--w-medium); color: var(--nay-ink); }
+.tm-mem-err[hidden], .tm-inv-err[hidden] { display: none; }
+/* the role as a quiet badge where it cannot change here */
+.tm-role {
+  display: inline-flex; align-items: center; min-height: var(--s-4h); padding: 0 var(--s-2); border-radius: var(--r-pill);
+  background: var(--raised2); color: var(--ink2); font-size: var(--t-12); font-weight: var(--w-medium); white-space: nowrap;
+}
+.tm-role[data-role="admin"] { background: var(--ink); color: var(--raised); }
+.tm-mem-meta > .tm-person-role.tm-role { color: var(--ink2); }
+.tm-mem-meta > .tm-person-role.tm-role[data-role="admin"] { color: var(--raised); }
+/* the role select: the kit's quiet select, with its chevron */
+.tm-sel { position: relative; display: inline-flex; align-items: center; }
+.tm-sel-s {
+  appearance: none; -webkit-appearance: none; height: 36px; padding: 0 var(--s-5h) 0 var(--s-3); border: 0; border-radius: var(--r-chip);
+  background: var(--raised); box-shadow: var(--edge-input); font: inherit; font-size: var(--t-16); font-weight: var(--w-medium); color: var(--ink); cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+.tm-sel-s:hover { background: var(--hover); }
+.tm-sel-s:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: 2px; }
+.tm-sel-s:disabled { color: var(--ink3); cursor: progress; }
+.tm-sel-i { position: absolute; right: var(--s-2h); width: 14px; height: 14px; color: var(--ink3); pointer-events: none; }
+.tm-sel--wide, .tm-sel--wide .tm-sel-s { width: 100%; }
+.tm-sel--wide .tm-sel-s { height: var(--hit); font-size: var(--t-17); font-weight: var(--w-regular); }
+/* the search box over a long member list */
+.tm-q { position: relative; display: block; margin-bottom: var(--s-3); }
+.tm-q-in { padding-left: var(--s-6); }
+.tm-q-i { position: absolute; left: var(--s-3); top: 50%; width: 16px; height: 16px; transform: translateY(-50%); color: var(--ink3); pointer-events: none; }
+/* pending invitations and the people outside the organization */
+.tm-invs, .tm-tchs { display: grid; }
+.tm-rows > :is(.tm-inv, .tm-tch) { padding: var(--s-3) var(--s-4); }
+.tm-inv, .tm-tch { display: flex; align-items: center; gap: var(--s-3); min-height: 56px; }
+.tm-inv-t, .tm-tch-t { display: grid; flex: 1; gap: var(--s-1); min-width: 0; line-height: var(--lh-snug); }
+.tm-inv-e, .tm-tch-n { min-width: 0; overflow-wrap: anywhere; font-size: var(--t-15); font-weight: var(--w-semi); }
+.tm-inv-m { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); font-size: var(--t-13); color: var(--ink3); }
+.tm-tch-m { min-width: 0; overflow-wrap: anywhere; font-size: var(--t-13); color: var(--ink3); }
+.tm-inv-x, .tm-tch-go { flex: none; }
+@container shell (width < 720px) {
+  .tm-inv { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .tm-inv-x { grid-column: 2; justify-self: start; }
+}
+.tm-sub-h + .tm-tchs { margin-bottom: var(--s-4); }
+.tm-tchs:last-child { margin-bottom: 0; }
+/* the rail's Account access card */
+.tm-acc { display: grid; gap: 0; margin: 0; }
+.tm-acc-r { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); padding: var(--s-2) 0; border-bottom: var(--line) solid var(--rule); }
+.tm-acc-r:last-child { border-bottom: 0; }
+.tm-acc dt { font-size: var(--t-14); color: var(--ink2); }
+.tm-acc dd { margin: 0; font-size: var(--t-15); font-weight: var(--w-semi); font-variant-numeric: tabular-nums; color: var(--ink); }
+.tm-acc-l { display: inline-flex; align-items: center; min-height: var(--hit); }
+
+/* ---------- the invite and remove dialogs (ui.sheet) ---------- */
+.tm-invf, .tm-rmf { display: grid; gap: var(--s-4); min-width: 0; padding: 0 var(--s-3) var(--s-3); }
+.tm-inv-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0; }
+.tm-fld { display: grid; gap: var(--s-1h); }
+.tm-fld-l { font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); }
+.tm-rmf-t { margin: 0; font-size: var(--t-15); line-height: var(--lh-body); color: var(--ink2); text-wrap: pretty; }
+.tm-invf-f { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); }
+
+/* OWN-O60: a menu item's quiet second line ("Positions only, no team notes") */
+/* ---------- the master sheet ---------- */
+.tm-kit { display: grid; gap: var(--s-4); padding-bottom: 0; }
+.tm-kit-pair { display: grid; gap: var(--s-3); }
+
+/* ---------- wider columns ---------- */
+@container tm (min-width: 640px) {
+  .tm-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+  .tm-clips { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+  .tm-follows { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .tm-kit-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tm-mem { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .tm-mem > .tm-mem-acts { grid-column: 3; grid-row: 1; align-self: center; justify-content: flex-end; max-width: 360px; }
+}
+/* desktop: the sidebar lists the clients and the rail carries members and export */
+@container shell (min-width: 1024px) {
+  .tm-phone-only { display: none; }
+}
+/* phones and desktop alike: the firm's name is the page's one h1 (kit-shell's title rule fades it into the nav bar on scroll) */
+
+/* ---------- print: the report alone, light, without controls ---------- */
+@media print {
+  /* base.css hides the chrome and opens the frame; the report only adds what paper needs */
+  body:has(.tm-report[data-client]) .sg-shell { container-type: normal; }
+  body:has(.tm-report[data-client]) .sg-frame { min-height: 0; }
+  .tm-noprint, .tm-cite, .tm-para-f, .tm-clip-acts, .tm-phone-only { display: none !important; }
+  .tm-report .tm-fnotes[data-empty] { display: none; }
+  .tm-notes-print { display: block; white-space: pre-wrap; font-size: var(--t-15); line-height: var(--lh-body); }
+  .tm-para, .tm-follow, .tm-clip { box-shadow: none; border: var(--line) solid var(--rule-strong); break-inside: avoid; }
+  .tm-sec .pg-sec-h { break-after: avoid; }
+  /* a day of moves can run longer than a page: it breaks between its rows, never under a head or inside a row */
+  .tm-sub-h, .tm-day { break-after: avoid; }
+  .tm-log-day { break-inside: auto; }
+  .tm-log-l > li, .tm-sec .sg-row, .tm-clip, .tm-follow { break-inside: avoid; }
+  /* no row menus or link chevrons on paper */
+  .tm-sec .sg-more, .tm-follow-chev { display: none !important; }
+}
+
+/* Where it stands: in the rail from 1280, in the column below; the rail folded under the hero (1024 to 1279) drops its copy */
+[data-rail-fold] .tm-rail-stands { display: none; }
+@container shell (min-width: 1280px) {
+  .tm-stands-col { display: none; }
+}
+/* in the rail the panel is the card: the items are rows on it, split by hairlines, not cards in a card */
+.tm-rail-stands .tm-follows { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.tm-rail-stands .tm-follow { padding: var(--s-3) 0; border-radius: 0; background: none; box-shadow: none; border-top: var(--line) solid var(--rule); }
+.tm-rail-stands .tm-follow:first-child { border-top: 0; padding-top: var(--s-1); }
+
+/* Instrument Sans draws a narrow space at semibold and condensed widths; open it on headlines and names (kit-ui) */
+.tm-count-line > b, .tm-count-name, .tm-task-h, .tm-note-by, .tm-note-on, .tm-person-name,
+.tm-follow-h, .tm-para-t, .tm-rep-new, .tm-day, .tm-clip-where { word-spacing: normal; }
+
+/* OWN-O59 and rule 52: in a Saved list "Saved by June Halvorsen" keeps one whole line; when it and its time do not fit
+   side by side (390, 360), the time drops under it instead of the name breaking inside (layout only, the kit row's look) */
+.tm-sec:is([data-tm-sec="saved"], [data-tm-sec="clips"]) .sg-row-meta { flex-wrap: wrap; row-gap: 0; }
+.tm-sec:is([data-tm-sec="saved"], [data-tm-sec="clips"]) .sg-row-meta .sg-kind > span { overflow-wrap: normal; }
+
+.tm-sec[data-tm-sec="reviews"] .pg-sec-h { flex-wrap: wrap; row-gap: 0; }
+
+@container shell (max-width: 1023px) {
+  .tm-sec[data-tm-sec="reviews"] .pg-sec-link { display: inline-flex; align-items: center; min-height: var(--hit); }
+}
+
+/* ---------- redesign B: section tabs, count rows with the seat strip, Today rail card ---------- */
+/* W32D: an underline tab bar on the rule, as Bills and Hearings; the current tab is ink at medium weight on a 2px ink bar */
+.tm-tabs { display: flex; gap: var(--s-4); margin: 0 0 var(--s-5); padding: 0; box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule); overflow-x: auto; scrollbar-width: none; }
+.tm-tab { appearance: none; border: 0; background: none; font: inherit; cursor: pointer; flex: none; display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--s-1); border-radius: 0; box-shadow: inset 0 calc(-2 * var(--line)) 0 transparent; font-size: var(--t-13); font-weight: var(--w-regular); color: var(--ink2); text-decoration: none; white-space: nowrap; transition: color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out); }
+.tm-tab:hover { color: var(--ink); }
+.tm-tab-on { color: var(--ink); font-weight: var(--w-medium); box-shadow: inset 0 calc(-2 * var(--line)) 0 var(--ink); }
+.tm-tab:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); }
+.tm-sec-n { font-size: var(--t-13); color: var(--ink3); font-variant-numeric: tabular-nums; }
+.tm-sub-h { display: flex; align-items: baseline; gap: var(--s-2); margin: var(--s-3) 0 var(--s-2); }
+.tm-sub { font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); margin: 0; }
+.tm-crows { display: flex; flex-direction: column; }
+.tm-crow { display: grid; grid-template-columns: 112px 1fr auto 16px; gap: var(--s-3); align-items: start; padding: var(--s-3) var(--s-4); color: inherit; text-decoration: none; border-bottom: var(--line) solid var(--rule); }
+.tm-crow:last-child { border-bottom: 0; }
+.tm-crow:hover { background: var(--hover); }
+.tm-crow-id { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--t-13); color: var(--ink2); }
+.tm-crow-id > b { font-size: var(--t-15); color: var(--ink); font-weight: var(--w-semi); }
+.tm-crow-main { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+.tm-crow-line { font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2); }
+.tm-crow-line > b { color: var(--ink); font-weight: var(--w-semi); }
+.tm-crow-foot { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); font-size: var(--t-13); color: var(--ink3); font-variant-numeric: tabular-nums; }
+.tm-crow-foot b { color: var(--ink); font-weight: var(--w-semi); }
+.tm-crow-who { display: flex; align-items: center; gap: var(--s-2); font-size: var(--t-13); color: var(--ink2); white-space: nowrap; }
+.tm-crow-go { color: var(--ink3); font-size: var(--t-17); line-height: 1; align-self: center; }
+.tm-strip { display: flex; flex-wrap: wrap; gap: 2px; }
+.tm-strip-c { position: relative; width: 9px; height: 12px; border-radius: 2px; box-sizing: border-box; }
+.tm-strip-c.is-yes { background: var(--yea); }
+.tm-strip-c.is-maybe { background: var(--calm-bar); }
+.tm-strip-c.is-no { background: var(--nay); }
+.tm-strip-c.is-open { border: 1.5px solid var(--rule-strong); }
+.tm-strip-c.exp-yes { border-color: color-mix(in srgb, var(--yea) 60%, transparent); }
+.tm-strip-c.exp-no { border-color: color-mix(in srgb, var(--nay) 60%, transparent); }
+.tm-strip-c[data-need]::after { content: ""; position: absolute; right: -2px; top: -3px; bottom: -3px; width: 2px; background: var(--ink); }
+.tm-crows .tm-strip-c { width: 7px; height: 11px; }
+.tm-today-l { display: flex; flex-direction: column; }
+.tm-today-r { display: flex; flex-direction: column; gap: 2px; padding: var(--s-2) 0; color: inherit; text-decoration: none; border-bottom: var(--line) solid var(--rule); font-size: var(--t-13); }
+.tm-today-r:last-child { border-bottom: 0; }
+.tm-today-r > b { font-size: var(--t-15); color: var(--ink); }
+.tm-today-h { color: var(--ink2); }
+.tm-today-n { color: var(--ink3); }
+.tm-disc { display: flex; flex-direction: column; gap: var(--s-2); }
+@media (max-width: 720px) {
+  .tm-tab { min-height: var(--hit); font-size: var(--t-14); }
+  .tm-crow { grid-template-columns: 1fr 16px; padding: var(--s-3); }
+  .tm-crow-id { flex-direction: row; align-items: baseline; gap: var(--s-2); grid-column: 1; }
+  .tm-crow-main { grid-column: 1 / -1; grid-row: 2; }
+  .tm-crow-who { grid-column: 1 / -1; grid-row: 3; }
+  .tm-crow-go { grid-column: 2; grid-row: 1; }
+}
+.tm-crows .tm-strip.is-wide { flex-wrap: nowrap; gap: 1px; }
+.tm-kit .tm-crows .tm-strip.is-wide { flex-wrap: wrap; }
+.tm-crows .tm-strip.is-wide .tm-strip-c { width: 3px; border-width: 1px; border-radius: 1px; flex: 0 0 auto; }
+@media (max-width: 720px) { .tm-crows .tm-strip.is-wide .tm-strip-c { width: 2px; } .tm-crows .tm-strip-c { width: 6px; } }
+/* client report (redesign B): the head's client switcher, the rail's Record */
+.tm-rep-switch { display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--r-card); box-shadow: inset 0 0 0 var(--line) var(--rule-strong); }
+.tm-rep-sw { font-size: var(--t-13); color: var(--ink2); padding: var(--s-1) var(--s-3); border-radius: calc(var(--r-card) - 2px); text-decoration: none; white-space: nowrap; }
+.tm-rep-sw:hover { background: var(--hover); color: var(--ink); }
+.tm-rep-sw-on { background: var(--hover); color: var(--ink); font-weight: var(--w-semi); }
+.tm-rec { display: grid; gap: var(--s-1h); margin: 0; font-size: var(--t-13); }
+.tm-rec-r { display: flex; justify-content: space-between; gap: var(--s-3); }
+.tm-rec dt { color: var(--ink3); }
+.tm-rec dd { margin: 0; color: var(--ink); text-align: right; }
+@media print { .tm-rep-switch, .tm-tabs { display: none !important; } }
+.tm-rep-by, .tm-report .tm-rep-new { white-space: nowrap; }
+.tm-report [data-rail-fold] + .pg-sec { margin-top: var(--s-6); }
+.tm-report .tm-rep-by + .tm-rep-new::before { content: "·"; margin-right: var(--s-1); opacity: .6; font-weight: 400; }
+@container shell (min-width: 1024px) { .tm-report [data-rail-fold] + .pg-sec { margin-top: var(--s-7); } }
+@media (max-width: 720px) {
+  .tm-cite {
+    min-width: var(--hit); height: var(--hit); border-width: var(--s-3);
+    margin: calc(-1 * var(--s-3)) calc(var(--s-0) - var(--s-3));
+  }
+  a.tm-note-on, .tm-report .bl-rp-h > a { min-height: var(--hit); min-width: var(--hit); }
+  .tm-report .tm-rep-by, .tm-report .tm-rep-new { white-space: normal; }
+  .tm-report .pg-fact { flex-wrap: wrap; }
+  .tm-report .tm-rep-by + .tm-rep-new::before { content: none; }
+  .tm-report .tm-rep-switch { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .tm-report .pg-acts > .tm-noprint { display: none; }
+}
+
+/* touch: the role select and the row actions are full touch targets, and the select's type never zooms the page */
+@media (max-width: 720px), (pointer: coarse) {
+  .tm-sel-s { height: var(--hit); }
+  .tm-acc-l { min-height: var(--hit); }
+}

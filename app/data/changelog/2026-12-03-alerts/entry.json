@@ -1,0 +1,65 @@
+{
+  "date": "2026-12-03",
+  "title": "Alerts in one place, with text and push",
+  "kind": "Feature",
+  "summary": "Choose how each type of alert reaches you in Settings, Alerts, add text and push alerts, and let admins set defaults for the team.",
+  "hero": "alerts",
+  "items": [
+    {
+      "lead": "Choose how each alert reaches you.",
+      "text": "In Settings, open Alerts. My alerts lists each alert type with In-app, Email, Text and Push. Start with Session Live, Daily Brief or Quiet, then adjust any setting your admin has not locked. Set how often your digest arrives, when it arrives, and your quiet hours.",
+      "shots": [
+        "alerts"
+      ]
+    },
+    {
+      "lead": "Text alerts.",
+      "text": "Add your mobile number, agree to receive texts, and verify it with the six-digit code we send. Reply STOP to opt out, or open Manage to pause texts or remove your number."
+    },
+    {
+      "lead": "Hot bills by text.",
+      "text": "Under Alert track (Hot bills), turn on Text only Hot bills to limit text alerts to the bills you mark as hot. Your hot bills are saved to your account, so they follow you when you sign in on another device."
+    },
+    {
+      "lead": "Push alerts.",
+      "text": "On a supported device, open Push devices, choose Add this device, and allow notifications. You can see and remove your registered devices there."
+    },
+    {
+      "lead": "Org defaults and team settings.",
+      "text": "On Enterprise, organization admins get two more tabs. Org defaults sets the starting alerts for everyone and can lock a setting. Team shows whether each member is Inheriting, Custom or Admin-set, and opens that member's alerts."
+    }
+  ],
+  "shots": {
+    "alerts": {
+      "alt": "My alerts in Settings, with presets, a digest schedule and a grid of alert types by In-app, Email, Text and Push",
+      "width": 1440,
+      "height": 1100,
+      "route": "#/settings?section=alerts&tab=my",
+      "mock": "org",
+      "steps": [
+        {
+          "theme": "light"
+        },
+        {
+          "waitFor": ".st-al-mx"
+        },
+        {
+          "wait": 800
+        },
+        {
+          "blur": true
+        }
+      ],
+      "clip": [
+        "[data-al-root]"
+      ],
+      "pad": [
+        48,
+        24,
+        24,
+        24
+      ],
+      "maxH": 1000
+    }
+  }
+}

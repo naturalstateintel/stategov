@@ -1,0 +1,41 @@
+{
+  "date": "2026-12-01",
+  "title": "Bill reader and Share dialog",
+  "kind": "Improvement",
+  "summary": "Bill text opens in a document-style reader, amendments can open with their changes marked, and review requests, feedback requests and report sharing use one Share dialog.",
+  "hero": "reader",
+  "items": [
+    {
+      "lead": "The bill reader.",
+      "text": "When a bill's text is posted, Read the text opens it in a reader with a version menu, an Outline of the sections, and your Comments and Review panels. Show changes works when there is an earlier version to compare. On a computer, Full screen gives the text the whole window. On a phone, the panels open as sheets."
+    },
+    {
+      "lead": "Amendments open with changes marked.",
+      "text": "When StateGov can match an amendment to a bill version, Read opens that version with the changes marked. Otherwise, Read opens the amendment PDF when one is posted."
+    },
+    {
+      "lead": "Highlights and comments.",
+      "text": "Select text to highlight it in one of four colors or add a comment. Comments collect in the Comments panel, which lines up with the text on a wide screen. In an organization, viewers can read marks but not add them."
+    },
+    {
+      "lead": "One Share dialog.",
+      "text": "Send for review, Ask for feedback, and Share on a report now open the same Share dialog with people, access and a note. Review and feedback requests also take an Answer by date, and Shared with lists who you sent them to. Review and feedback depend on your plan."
+    }
+  ],
+  "shots": {
+    "reader": {
+      "alt": "The bill reader in full screen with the version menu, Outline, Comments and Review",
+      "width": 1440,
+      "height": 900,
+      "route": "#/bill/2027R:SB2?text=latest&full=1",
+      "steps": [
+        {
+          "wait": 2500
+        },
+        {
+          "blur": true
+        }
+      ]
+    }
+  }
+}

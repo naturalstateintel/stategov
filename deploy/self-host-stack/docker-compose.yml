@@ -1,0 +1,96 @@
+# StateGov Complete Self-Host Stack (Phase 1 + Phase 2)
+# Brings up Postgres/pgvector + Platform API + ASR Media API + MCP Server + Web App.
+# Clone all 4 sibling repos next to this file (or point build contexts accordingly):
+#   ../stategov
+#   ../stategov-mcp
+#   ../stategov-platform
+#   ../stategov-asr
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: stategov
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-stategov}
+      POSTGRES_DB: stategov
+    volumes:
+      - sg_pgdata:/var/lib/postgresql/data
+      - ./init-dbs.sql:/docker-entrypoint-initdb.d/init-dbs.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stategov -d stategov"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  platform-api:
+    build: ../stategov-platform
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${PLATFORM_PORT:-8000}:8000"
+    environment:
+      PORT: "8000"
+      DATABASE_URL: "postgresql+asyncpg://stategov:${POSTGRES_PASSWORD:-stategov}@postgres:5432/stategov_platform"
+      API_PUBLIC_BASE_URL: "http://localhost:${PLATFORM_PORT:-8000}"
+      MEDIA_API_BASE: "http://asr-api:8001"
+      ADMIN_EMAILS: "${ADMIN_EMAILS:-admin@example.org}"
+      LEGISCAN_API_KEY: "${LEGISCAN_API_KEY:-}"
+      OPENROUTER_API_KEY: "${OPENROUTER_API_KEY:-}"
+
+  asr-api:
+    build: ../stategov-asr
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${ASR_PORT:-8001}:8001"
+    environment:
+      PORT: "8001"
+      DATABASE_URL: "postgresql+asyncpg://stategov:${POSTGRES_PASSWORD:-stategov}@postgres:5432/stategov_media"
+      PLATFORM_API_BASE: "http://platform-api:8000"
+      ADMIN_EMAILS: "${ADMIN_EMAILS:-admin@example.org}"
+      SWIPE_OWNER_EMAILS: "${ADMIN_EMAILS:-admin@example.org}"
+      OPENROUTER_API_KEY: "${OPENROUTER_API_KEY:-}"
+    command: ["sh", "-c", "alembic upgrade head && uvicorn legtrack_media.main:app --host 0.0.0.0 --port 8001"]
+
+  mcp:
+    build: ../stategov-mcp
+    depends_on:
+      postgres:
+        condition: service_healthy
+      platform-api:
+        condition: service_started
+      asr-api:
+        condition: service_started
+    ports:
+      - "${MCP_PORT:-8765}:8765"
+    environment:
+      STATELEG_MCP_PORT: "8765"
+      MCP_ENTITLEMENTS_MODE: "legacy"
+      MCP_SELF_HOSTED_UNLIMITED: "${MCP_SELF_HOSTED_UNLIMITED:-1}"
+      DATABASE_URL: "postgresql://stategov:${POSTGRES_PASSWORD:-stategov}@postgres:5432/stategov_mcp"
+      MCP_PUBLIC_ORIGIN: "http://localhost:${MCP_PORT:-8765}"
+      STATELEG_API_BASE: "http://platform-api:8000"
+      STATELEG_MEDIA_API_BASE: "http://asr-api:8001"
+
+  web:
+    build: ../stategov
+    depends_on:
+      - platform-api
+      - asr-api
+      - mcp
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    environment:
+      SG_EDITION: "community"
+      SG_AUTH_MODE: "${SG_AUTH_MODE:-local}"
+      SG_DEFAULT_MODE: "${SG_DEFAULT_MODE:-past}"
+      SG_PLATFORM_API: "http://localhost:${PLATFORM_PORT:-8000}/api"
+      SG_MEDIA_API: "http://localhost:${ASR_PORT:-8001}/api/modules/media"
+      SG_MCP_URL: "http://localhost:${MCP_PORT:-8765}/mcp"
+      SG_CLERK_PUBLISHABLE_KEY: "${SG_CLERK_PUBLISHABLE_KEY:-}"
+      SG_SECURITY_CONTACT: "${SG_SECURITY_CONTACT:-security@naturalstateintel.com}"
+
+volumes:
+  sg_pgdata:

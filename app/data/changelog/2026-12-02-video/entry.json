@@ -1,0 +1,79 @@
+{
+  "date": "2026-12-02",
+  "title": "Watch, hearing video, and a new Today",
+  "kind": "Improvement",
+  "summary": "Watch plays committee video in a theater view, hearing pages keep the video in sight while you read the transcript, Moments are trimmed, and Today highlights the next meeting.",
+  "hero": "watch",
+  "items": [
+    {
+      "lead": "Watch.",
+      "text": "Watch includes Moments and Hearings, plus Clips on Pro and Enterprise. On a computer, the player sits beside an Up next column. On a phone, swipe through one moment at a time. Share a moment, or open the full hearing when it is available."
+    },
+    {
+      "lead": "Hearing pages.",
+      "text": "On a computer, the video and the transcript sit side by side, and the transcript scrolls on its own. On a phone, the video stays at the top while you scroll the transcript. An Agenda tab appears when the hearing has an agenda, and Speakers and Exhibits tabs appear when the hearing record has that information."
+    },
+    {
+      "lead": "Moments, trimmed.",
+      "text": "Moments now trim opening and closing formalities from what was said, such as thanking the chair, where they can. Moments about money, pushback and real questions rank higher, and Today ranks substantive moments ahead of roll calls."
+    },
+    {
+      "lead": "Clips.",
+      "text": "On Pro and Enterprise, make a clip from a moment in vertical, widescreen or square format and trim it to a sentence. Choose Make clip in the Share & Export tab, then share the finished clip. Your clips shows each clip's progress and whether it has a public link."
+    },
+    {
+      "lead": "Today.",
+      "text": "When no meeting is live, Today highlights the next scheduled meeting, the most recent completed hearing and recent pre-filed bills as available. The section tabs stay at the top as you scroll, and empty sections are left out.",
+      "shots": [
+        "today"
+      ]
+    }
+  ],
+  "shots": {
+    "watch": {
+      "alt": "Watch on a computer, with the player and the Up next column",
+      "width": 1440,
+      "height": 900,
+      "mock": [
+        "org",
+        "frames"
+      ],
+      "route": "#/watch",
+      "steps": [
+        {
+          "theme": "light"
+        },
+        {
+          "waitFor": ".wt-theater"
+        },
+        {
+          "wait": 1500
+        },
+        {
+          "blur": true
+        }
+      ]
+    },
+    "today": {
+      "alt": "Today with the next meeting, the latest video and pre-filed bills",
+      "width": 1440,
+      "height": 900,
+      "mock": [
+        "org",
+        "frames"
+      ],
+      "route": "#/today",
+      "steps": [
+        {
+          "theme": "light"
+        },
+        {
+          "wait": 1500
+        },
+        {
+          "blur": true
+        }
+      ]
+    }
+  }
+}

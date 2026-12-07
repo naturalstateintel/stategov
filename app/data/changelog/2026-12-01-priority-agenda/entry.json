@@ -1,0 +1,64 @@
+{
+  "date": "2026-12-01",
+  "title": "Bill priority, On agenda, and evening digests",
+  "kind": "Feature",
+  "summary": "Rank your bills as Top, High or Watch, see which ones are on a committee agenda, and build reports around the bills that need action.",
+  "hero": "bills",
+  "items": [
+    {
+      "lead": "Priority on every bill.",
+      "text": "In a bill's Review section, set Priority to Top, High or Watch. In an organization whose workspace supports it, the priority is shared with your team, and viewers see it without being able to change it."
+    },
+    {
+      "lead": "Filter and sort Bills by priority.",
+      "text": "Bills has Priority and Sort menus, so you can show only your Top bills or put the list in priority order."
+    },
+    {
+      "lead": "On agenda.",
+      "text": "A bill on an upcoming committee agenda is marked On agenda with the committee, the day and the posted time when there is one, on Bills and on your watch lists. The On agenda button on Bills shows just those bills."
+    },
+    {
+      "lead": "Reports by priority.",
+      "text": "Reports can add a Priority column and sort by priority. Snapshot and Full list reports can also group bills by priority. The Priority menu has Needs action, which keeps your Top and High bills plus any bill in the report on an upcoming agenda, and the same filter carries to the email, the clean copy and the printout."
+    },
+    {
+      "lead": "Keywords on a watch list.",
+      "text": "When you are signed in, add keywords in Alerts on your own watch lists to hear about new bills that use those words. Words you already skip on that list stay skipped."
+    },
+    {
+      "lead": "Evening digest.",
+      "text": "When you are signed in, Settings can show Evening digest: one email each evening with the day's news on your watch lists. Pick a send time in Central time and preview tonight's email when a preview is ready."
+    }
+  ],
+  "shots": {
+    "bills": {
+      "alt": "Bills with the Priority and Sort menus and the On agenda button",
+      "width": 1440,
+      "height": 900,
+      "route": "#/bills",
+      "steps": [
+        {
+          "waitFor": "#bl-find [data-bills-f=agenda]"
+        },
+        {
+          "click": "a[data-bills-jump=find]"
+        },
+        {
+          "wait": 1200
+        },
+        {
+          "blur": true
+        }
+      ],
+      "clip": [
+        "#bl-find"
+      ],
+      "pad": [
+        24,
+        24,
+        24,
+        24
+      ]
+    }
+  }
+}

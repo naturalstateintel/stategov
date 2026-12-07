@@ -1,0 +1,187 @@
+/* weekline: see review/beauty/BRIEF3.md. Tokens only (scripts/qa/componentscan.py).
+   The week line sits on the ground at the top of Calendar: five day lines side by side on one hour axis, each over its
+   own column of the agenda below. The grammar is the day line's (dayline.css): hairline lanes, a bar for a meeting, a
+   hollow mark for a posted time, a square on its point for a result, the brass playhead. Sizes are the --wl-* tokens
+   (tokens.css, lane:weekline). */
+
+.wl {
+  --_head: var(--wl-head); --_lane: var(--wl-lane); --_rail: var(--wl-rail); --_axis: var(--wl-axis); --_inset: var(--wl-inset);
+  --_mid: calc(var(--_rail) + var(--line) / 2);
+  --_hit: var(--s-5); /* the smallest box a mark gives the hand (WCAG 2.5.8) */
+  position: relative; color: var(--ink); font-size: var(--t-13);
+}
+.wl[hidden] { display: none; }
+.wl--phone { --_head: 0px; --_lane: var(--wl-lane-s); --_rail: var(--wl-rail-s); --_axis: var(--wl-axis-s); --_inset: var(--wl-inset-s); }
+
+/* the days: on the desk the agenda's own columns, on a phone five even ones over the day tiles */
+.wl-grid { display: grid; grid-template-columns: var(--wl-cols, repeat(5, minmax(0, 1fr))); column-gap: var(--s-2); }
+.wl--phone .wl-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); column-gap: var(--s-1h); }
+.wl-day { grid-row: 1; min-width: 0; }
+
+/* a day's name: the way to its list below. Today's is the date, in the display face */
+.wl-dh {
+  display: block; width: 100%; height: var(--_head); padding: 0 var(--_inset); overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-size: var(--t-13); line-height: var(--_head); color: var(--ink2); border-radius: var(--r-small); outline: none;
+  transition: color var(--dur-1) var(--ease-out);
+}
+.wl--phone .wl-dh { display: none; }
+.wl-dw { font-weight: var(--w-semi); }
+.wl-dn { font-variant-numeric: tabular-nums; }
+.wl-day[data-past] .wl-dh { color: var(--ink3); }
+.wl-day[data-today] .wl-dh {
+  font-family: var(--display-font); font-weight: var(--display-weight); letter-spacing: var(--display-track);
+  font-size: var(--t-17); color: var(--ink);
+}
+@media (hover: hover) { .wl-dh:hover { color: var(--ink); } }
+.wl-dh:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(var(--line-strong) * -1); }
+/* the list a day's name went to answers once */
+.wl-jump { outline: var(--line-strong) solid var(--focus); outline-offset: var(--s-0); }
+
+/* a day's track: its lanes, then the hour axis. The rail runs the whole column, so the gap between two days is the night */
+.wl-track { position: relative; margin: 0 var(--_inset); }
+.wl-track[data-wl-track] { touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+.wl-lane { position: relative; height: var(--_lane); }
+.wl-lane::before {
+  content: ""; position: absolute; left: calc(var(--_inset) * -1); right: calc(var(--_inset) * -1); top: var(--_rail);
+  height: var(--line); background: var(--rule);
+}
+/* what the clock has passed is drawn a little firmer than what it has not */
+.wl-day[data-past] .wl-lane::before { background: var(--rule-strong); }
+.wl-day[data-today] .wl-lane::before { background: linear-gradient(to right, var(--rule-strong) calc(var(--_now, 0px) + var(--_inset)), var(--rule) 0); }
+/* a day the state record does not reach has no state lane to draw */
+.wl-day[data-unknown] .wl-lane:not([data-lane="L"])::before { display: none; }
+.wl-unk {
+  grid-row: 1; align-self: start; z-index: 1; display: flex; align-items: center; pointer-events: none;
+  height: calc(var(--_lane) * var(--_n, 3)); margin: var(--_head) var(--_inset) 0; padding-top: calc(var(--_rail) - var(--_lane) / 2);
+  font-size: var(--t-12); line-height: var(--lh-snug); color: var(--ink3); text-wrap: balance;
+}
+
+/* a lane's name, over its rail at the week's left edge */
+.wl-names { position: absolute; left: var(--_inset); top: var(--_head); pointer-events: none; }
+.wl-name { position: relative; height: var(--_lane); transition: opacity var(--dur-1) var(--ease-out); }
+.wl-name > span {
+  position: absolute; left: 0; bottom: calc(var(--_lane) - var(--_rail) + var(--s-0)); white-space: nowrap;
+  font-size: var(--t-12); font-weight: var(--w-semi); line-height: var(--wl-lab); color: var(--ink2);
+}
+.wl-name--off { opacity: .45; }
+
+/* the hour axis: a quiet tick and its label */
+.wl-axis { position: relative; height: var(--_axis); }
+.wl-hr { position: absolute; top: 0; width: 0; display: flex; flex-direction: column; align-items: center; }
+.wl-tick { flex: none; align-self: flex-start; width: var(--line); height: var(--wl-tick); background: var(--rule-strong); }
+.wl-hrt { margin-top: var(--s-0); font-size: var(--t-12); line-height: var(--lh-tight); color: var(--ink3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wl-hr--minor .wl-tick { height: calc(var(--wl-tick) / 2); }
+.wl-hr--minor .wl-hrt, .wl-hr--mute .wl-hrt { display: none; }
+.wl-hr--off { display: none; }
+
+/* marks: each is a link, as tall as its lane */
+.wl-m {
+  position: absolute; top: 0; height: 100%; display: block; color: inherit; text-decoration: none; outline: none;
+  -webkit-tap-highlight-color: transparent; transition: opacity var(--dur-1) var(--ease-out);
+}
+.wl-m[hidden] { display: none; }
+.wl-off { opacity: 0; pointer-events: none; }
+.wl-fill {
+  position: absolute; left: 0; right: 0; top: calc(var(--_mid) - var(--wl-bar) / 2); height: var(--wl-bar);
+  border-radius: var(--wl-bar); background: var(--ink);
+  transition: background-color var(--dur-2) var(--ease-out), transform var(--dur-1) var(--ease-out);
+}
+/* a meeting that ended: quiet ink. One in session: full ink, the live dot at its head */
+.wl-bar { z-index: 2; min-width: var(--wl-bar-min); }
+.wl-bar--done .wl-fill { background: color-mix(in oklab, var(--ink) 34%, var(--ground)); }
+.wl-head {
+  position: absolute; right: calc(var(--dot) / -2); top: calc(var(--_mid) - var(--dot) / 2);
+  display: grid; width: var(--dot); height: var(--dot); border-radius: var(--r-round);
+  background: var(--ground); box-shadow: 0 0 0 var(--line-strong) var(--ground);
+}
+.wl-open { z-index: 3; width: 0; }
+/* the live dot stays whole over a result that just landed at the playhead: a live mark keeps no layer of its own, its bar
+   stays at the bars' height and its dot rides over the results */
+.wl-bar--live, .wl-open { z-index: auto; }
+.wl-bar--live .wl-fill { z-index: 2; }
+.wl-head { z-index: 5; }
+/* a posted meeting still ahead: the day-bar shape, hollow, at its posted time */
+.wl-set { z-index: 2; width: var(--daybar-w); }
+.wl--phone .wl-set { width: var(--daybar-w-side); }
+.wl-set .wl-fill { background: var(--ground); box-shadow: inset 0 0 0 var(--line) var(--ink2); }
+/* a result that landed on a followed bill: a square on its point in the result's colour (never a circle: the round
+   mark on a lane is the live dot) */
+.wl-res { z-index: 4; width: var(--wl-res); margin-left: calc(var(--wl-res) / -2); color: var(--lamp-x); }
+.wl-res--yea { color: var(--yea); }
+.wl-res--nay { color: var(--nay); }
+.wl-lamp, .wl-ring {
+  position: absolute; left: 0; top: calc(var(--_mid) - var(--wl-res) / 2); width: var(--wl-res); height: var(--wl-res);
+  border-radius: var(--r-round);
+}
+.wl-lamp { rotate: 45deg; border-radius: var(--line); background: currentColor; box-shadow: 0 0 0 var(--line-strong) var(--ground); transition: scale var(--dur-1) var(--ease-spring); }
+.wl-ring { box-shadow: 0 0 0 var(--line) currentColor; pointer-events: none; }
+/* a result's bill and tally, on the line of words over its rail */
+.wl-rl {
+  position: absolute; left: calc(100% + var(--s-1h)); bottom: calc(var(--_lane) - var(--_rail) + var(--s-0)); white-space: nowrap;
+  font-size: var(--t-12); font-weight: var(--w-medium); line-height: var(--wl-lab); color: var(--ink2); font-variant-numeric: tabular-nums;
+  /* a thread passes behind the words, never through them */
+  padding: 0 var(--s-0); margin: 0 calc(var(--s-0) * -1); border-radius: var(--s-0); background: var(--ground);
+}
+.wl-rl--l { left: auto; right: calc(100% + var(--s-1h)); }
+.wl-rl--off { visibility: hidden; }
+/* while the name stands over a mark it says the same and more: the short label steps back so the two never overlap */
+.wl-m--tip .wl-rl { visibility: hidden; }
+.wl-rl--tally .wl-rb { display: none; }
+.wl-rb { font-weight: var(--w-semi); color: var(--ink); }
+.wl--phone .wl-rl { display: none; }
+/* real hit areas: a short bar or a lamp is wider to the hand than to the eye */
+.wl-m::after {
+  content: ""; position: absolute; top: min(0%, calc((100% - var(--_hit)) / 2)); bottom: min(0%, calc((100% - var(--_hit)) / 2));
+  left: min(calc(var(--s-1h) * -1), calc((100% - var(--_hit)) / 2)); right: min(calc(var(--s-1h) * -1), calc((100% - var(--_hit)) / 2));
+}
+.wl-bar--live::after { right: min(calc(var(--s-2) * -1), calc((100% - var(--_hit)) / 2)); }
+
+@media (hover: hover) {
+  .wl-bar:hover .wl-fill { background: var(--ink); transform: scaleY(1.34); }
+  .wl-set:hover .wl-fill { box-shadow: inset 0 0 0 var(--line) var(--ink); transform: scaleY(1.34); }
+  .wl-res:hover .wl-lamp { scale: 1.3; }
+  .wl-res:hover .wl-rl { color: var(--ink); }
+}
+.wl-m:active .wl-fill { transform: scaleY(1); }
+.wl-m:active .wl-lamp { scale: var(--press-btn); }
+.wl-bar:focus-visible .wl-fill, .wl-set:focus-visible .wl-fill { background: var(--ink); outline: var(--line-strong) solid var(--focus); outline-offset: var(--s-0); }
+.wl-set:focus-visible .wl-fill { background: var(--ground); }
+.wl-res:focus-visible .wl-lamp { outline: var(--line-strong) solid var(--focus); outline-offset: calc(var(--line-strong) + var(--line)); }
+.wl-open:focus-visible .wl-head { outline: var(--line-strong) solid var(--focus); outline-offset: var(--line-strong); }
+
+/* a followed bill's path: one hairline from each of its results to the next */
+.wl-threads { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.wl-thread { fill: none; stroke: var(--ink3); stroke-width: var(--line); stroke-linecap: round; opacity: .55; transition: opacity var(--dur-1) var(--ease-out); }
+.wl-thread--off { opacity: 0; }
+.wl--phone .wl-threads { display: none; }
+
+/* the playhead: one calm line through today's lanes, the wall clock as plain text under it. It is never a control */
+.wl-line {
+  position: absolute; z-index: 1; top: calc(var(--s-1) * -1); bottom: calc(var(--_axis) - var(--wl-tick)); width: var(--line-strong);
+  margin-left: calc(var(--line-strong) / -2); border-radius: var(--line-strong); pointer-events: none; transform-origin: 50% 100%;
+  background: var(--ink3);
+}
+.wl-play { position: absolute; z-index: 5; bottom: 0; width: 0; height: calc(var(--_axis) - var(--wl-tick)); pointer-events: none; }
+.wl-flag {
+  position: absolute; top: 0; left: 0; translate: -50% 0; height: var(--wl-flag); padding: 0;
+  white-space: nowrap; font-size: var(--t-12); font-weight: var(--w-semi); line-height: var(--wl-flag);
+  font-variant-numeric: tabular-nums; color: var(--ink2);
+}
+.wl-line[hidden], .wl-play[hidden] { display: none; }
+
+/* a rescale or a jump moves in place, and the clock's own ticks need no easing */
+.wl--glide .wl-m, .wl--glide .wl-hr, .wl--glide .wl-line, .wl--glide .wl-play {
+  transition: left var(--dur-2) var(--ease-out), width var(--dur-2) var(--ease-out), opacity var(--dur-1) var(--ease-out);
+}
+
+/* a mark's name, on hover and on keyboard focus */
+.wl-tip {
+  position: absolute; z-index: 6; left: 0; top: 0; padding: var(--s-1) var(--s-2); border-radius: var(--r-small); pointer-events: none;
+  white-space: nowrap; font-size: var(--t-12); font-weight: var(--w-medium); line-height: var(--lh-snug); font-variant-numeric: tabular-nums;
+  color: var(--ink); background: var(--raised); box-shadow: var(--shadow-float), 0 0 0 var(--line) var(--rule-strong);
+}
+.wl-tip[hidden] { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .wl-dh, .wl-name, .wl-m, .wl-fill, .wl-lamp, .wl-thread { transition: none; }
+}

@@ -1,0 +1,58 @@
+{
+  "date": "2026-11-30",
+  "title": "A new look, in light and dark",
+  "kind": "Improvement",
+  "summary": "StateGov has a new light and dark design and a grouped sidebar.",
+  "hero": "today-light",
+  "items": [
+    {
+      "lead": "Light and dark.",
+      "text": "Every page has a neutral light design and a matching dark one. To pick one, open Settings and set Appearance to System, Light or Dark.",
+      "shots": [
+        "today-dark"
+      ]
+    },
+    {
+      "lead": "A grouped sidebar.",
+      "text": "The places in the sidebar sit under Daily, Legislation and Team, in the same order as before."
+    },
+    {
+      "lead": "Live in the top bar.",
+      "text": "On a computer, the top bar can show when a bill you follow is up live or has just been voted on."
+    },
+    {
+      "lead": "Search and filters stay put.",
+      "text": "On Bills and People, when there is enough room on screen, the search box and filters stay at the top while you scroll the list."
+    }
+  ],
+  "shots": {
+    "today-light": {
+      "alt": "Today in the light design, with the grouped sidebar",
+      "width": 1440,
+      "height": 900,
+      "route": "#/today",
+      "steps": [
+        {
+          "theme": "light"
+        },
+        {
+          "wait": 600
+        }
+      ]
+    },
+    "today-dark": {
+      "alt": "Today in the dark design",
+      "width": 1440,
+      "height": 900,
+      "route": "#/today",
+      "steps": [
+        {
+          "theme": "dark"
+        },
+        {
+          "wait": 600
+        }
+      ]
+    }
+  }
+}

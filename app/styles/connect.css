@@ -1,0 +1,157 @@
+/* #/connect: setup, tool catalog, prompts and account connections. */
+.cn { padding-bottom: var(--s-6); }
+
+/* the address: one selectable line and the page's one filled button */
+.cn-addr, .cn-upgrade {
+  display: flex; align-items: center; gap: var(--s-2); max-width: 640px; margin-top: var(--s-5);
+  padding: var(--s-1h) var(--s-1h) var(--s-1h) var(--s-4); border-radius: var(--r-btn); background: var(--raised); box-shadow: var(--edge-object);
+}
+.cn-upgrade { justify-content: space-between; flex-wrap: wrap; padding: var(--s-3) var(--s-4); }
+.cn-upgrade .sg-panel-t { margin: 0; }
+.cn-upgrade p { margin: var(--s-1) 0 0; color: var(--ink2); font-size: var(--t-14); }
+.cn-addr .sg-btn { flex: none; }
+.cn-url {
+  flex: 1; min-width: 0; font-family: var(--font); font-size: var(--t-17); font-weight: var(--w-medium); letter-spacing: var(--track-tight);
+  color: var(--ink); overflow-wrap: anywhere; user-select: all; -webkit-user-select: all;
+}
+.cn-url--off { font-weight: var(--w-regular); color: var(--ink2); white-space: normal; text-wrap: balance; user-select: auto; -webkit-user-select: auto; }
+
+/* the jump bar: sticky under the top bar */
+/* W32D: an underline tab bar on the rule, as Bills and Hearings; the current tab is ink at medium weight on a 2px ink bar */
+.cn-jump {
+  position: sticky; top: 0; z-index: var(--z-raise); display: flex; gap: var(--s-4); overflow-x: auto; scrollbar-width: none;
+  margin: var(--s-5) 0 var(--s-6); padding: 0;
+  background: var(--ground-88); backdrop-filter: var(--blur-soft); -webkit-backdrop-filter: var(--blur-soft); box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule);
+}
+.cn-jump a { flex: none; display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--s-1); border-radius: 0; box-shadow: inset 0 calc(-2 * var(--line)) 0 transparent; font-size: var(--t-13); font-weight: var(--w-regular); color: var(--ink2); text-decoration: none; white-space: nowrap; transition: color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out); }
+.cn-jump a:hover { color: var(--ink); }
+.cn-jump a:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); }
+.cn-jump a[aria-current] { color: var(--ink); font-weight: var(--w-medium); box-shadow: inset 0 calc(-2 * var(--line)) 0 var(--ink); }
+@media (max-width: 720px) {
+  .cn-jump a { min-height: var(--hit); font-size: var(--t-14); }
+}
+.cn-sec { scroll-margin-top: calc(var(--topbar-h) + 64px); }
+.cn-sec + .cn-sec { margin-top: var(--s-7); }
+
+.cn-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); align-items: start; }
+.cn-tool { border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); min-width: 0; }
+.cn-tool summary {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s-2); align-items: center;
+  padding: var(--s-3); min-height: var(--hit); cursor: pointer; list-style: none;
+}
+.cn-tool summary::-webkit-details-marker { display: none; }
+.cn-tool summary:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); border-radius: inherit; }
+.cn-tool summary svg { width: var(--s-4); height: var(--s-4); color: var(--ink2); }
+.cn-tool[open] summary svg:last-child { transform: rotate(180deg); }
+.cn-tool-t { font-size: var(--t-14); font-weight: var(--w-semi); line-height: var(--lh-snug); color: var(--ink); }
+.cn-tool p { margin: 0 var(--s-3) var(--s-2); font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2); }
+.cn-tool ul { list-style: none; margin: 0; padding: 0 var(--s-3) var(--s-3); }
+.cn-tool code { color: var(--ink); font-family: var(--mono); font-size: var(--t-12); overflow-wrap: anywhere; }
+
+.cn-asks { list-style: none; margin: 0; padding: 0; }
+.cn-ask { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-3); align-items: start; padding: var(--s-3) 0; box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule); }
+.cn-ask:first-child { box-shadow: inset 0 var(--line) 0 var(--rule), inset 0 calc(-1 * var(--line)) 0 var(--rule); }
+.cn-ask h3 { margin: 0; font-size: var(--t-15); font-weight: var(--w-semi); line-height: var(--lh-snug); color: var(--ink); }
+.cn-q { margin: var(--s-1) 0 0; font-size: var(--t-15); line-height: var(--lh-snug); color: var(--ink2); text-wrap: pretty; }
+
+/* Add StateGov. */
+.cn-pick { max-width: 760px; margin-bottom: var(--s-3); }
+.cn-pick .sg-seg { height: auto; grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(max-content, 1.5fr); }
+.cn-pick .sg-seg > button { min-width: 0; min-height: var(--s-7); padding: 0 var(--s-2); }
+.cn-how { border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); overflow: hidden; }
+.cn-steps { list-style: none; margin: 0; padding: 0; }
+.cn-step { display: grid; grid-template-columns: var(--s-6) minmax(0, 1fr); gap: var(--s-3); align-items: baseline; padding: var(--s-4); }
+.cn-step + .cn-step { box-shadow: inset 0 var(--line) 0 var(--rule); }
+.cn-n {
+  display: grid; place-items: center; width: var(--s-6); height: var(--s-6); border-radius: var(--r-round); background: var(--pressed);
+  font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); font-variant-numeric: tabular-nums; transform: translateY(-2px);
+}
+.cn-t { min-width: 0; font-size: var(--t-15); line-height: var(--lh-body); color: var(--ink); }
+.cn-m {
+  display: inline; padding: 1px var(--s-1h); border-radius: var(--r-small); background: var(--raised2); box-shadow: inset 0 0 0 var(--line) var(--rule-strong);
+  font-size: var(--t-14); font-weight: var(--w-medium); overflow-wrap: anywhere;
+}
+.cn-note { margin: 0; padding: var(--s-3) var(--s-4); box-shadow: inset 0 var(--line) 0 var(--rule); font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2); }
+.cn-config { padding: var(--s-3) var(--s-4) var(--s-4); box-shadow: inset 0 var(--line) 0 var(--rule); }
+.cn-config-h { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); color: var(--ink); font-size: var(--t-14); }
+.cn-config pre { margin: var(--s-2) 0 0; border-radius: var(--r-small); background: var(--pressed); padding: var(--s-3); white-space: pre-wrap; overflow-wrap: anywhere; }
+.cn-config code { font-family: var(--mono); font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink); }
+
+/* the rail: Connected rows and the account */
+.cn-conns { list-style: none; margin: 0; padding: 0; display: grid; }
+.cn-conn { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-1) var(--s-3); padding: var(--s-3) 0; }
+.cn-conn + .cn-conn { box-shadow: inset 0 var(--line) 0 var(--rule); }
+.cn-conn-t { display: grid; gap: var(--s-0); flex: 1 1 8rem; min-width: 0; }
+.cn-conn-n { font-size: var(--t-15); font-weight: var(--w-medium); color: var(--ink); overflow-wrap: anywhere; }
+.cn-conn-m { font-size: var(--t-13); color: var(--ink3); font-variant-numeric: tabular-nums; }
+.cn-conn-k { font-family: var(--mono); white-space: nowrap; }
+.cn-conn .sg-btn { flex: none; }
+.cn-conn-ask { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); margin-left: auto; }
+.cn-conn-q { font-size: var(--t-13); color: var(--ink2); }
+.cn-none { margin: 0; font-size: var(--t-14); color: var(--ink2); }
+/* Signs in as (W32D): a key and value row (.sg-prop-list) */
+.cn-facts { margin: 0; }
+.cn-facts dd { overflow-wrap: anywhere; }
+
+/* the rail's panels in the reading column on a phone, where the shell rail is hidden */
+.cn-rail-in { display: grid; gap: var(--s-4); margin-top: var(--s-7); }
+.cn-rail-in:empty { display: none; }
+@container shell (min-width: 1024px) { .cn-rail-in { display: none; } }
+
+@container shell (width < 720px) {
+  .cn-addr { flex-wrap: wrap; }
+  .cn-url { flex: 1 1 max-content; }
+  .cn-addr .sg-btn { flex: 1 0 auto; }
+  /* the head actions: Security and your data and IT handoff sheet, one full line each */
+  .cn .pg-acts { flex: 1 1 100%; min-width: 0; }
+  .cn .pg-acts > .cn-sec-btn { flex: 1 1 100%; }
+}
+
+@container shell (width < 1024px) {
+  .cn-jump { top: var(--phead-h, 0px); margin: var(--s-4) calc(-1 * var(--gutter)) var(--s-4); padding: 0 var(--gutter); }
+  .cn-url { font-size: var(--t-15); }
+  .cn-addr, .cn-upgrade { margin-top: var(--s-3); }
+  .cn-step { padding: var(--s-3); grid-template-columns: var(--s-5) minmax(0, 1fr); gap: var(--s-2h); }
+  .cn-n { width: var(--s-5); height: var(--s-5); font-size: var(--t-13); }
+  .cn-note, .cn-config { padding: var(--s-3); }
+  .cn-pick { max-width: none; }
+  .cn-pick .sg-seg > button { min-height: var(--hit); }
+}
+
+@media (max-width: 560px) {
+  .cn-pick .sg-seg { grid-auto-flow: row; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .cn-pick .sg-seg > button { grid-column: span 2; }
+  .cn-tool summary { padding: var(--s-2); gap: var(--s-1h); }
+}
+
+/* ---------- print (W83A): #/connect on white Letter paper from either theme ----------
+   The app tokens re-point to the report paper palette (tokens.css, lane:reports) as Reports and Security do, the shell
+   opens for paper, and the copy, pick and jump controls stay on screen. The IT handoff sheet prints on its own
+   (security.css), so a reviewer gets the sheet alone from Print / PDF. */
+@media print {
+  html:root:has(.cn) {
+    color-scheme: light;
+    --ground: var(--rp-paper); --side: var(--rp-paper); --raised: var(--rp-paper); --raised2: var(--rp-paper);
+    --ground-0: transparent; --ground-88: var(--rp-paper); --panel: none; --pressed: var(--rp-mat); --hover: transparent;
+    --ink: var(--rp-ink); --ink2: var(--rp-ink2); --ink3: var(--rp-ink3); --rule: var(--rp-rule); --rule-strong: var(--rp-ink3);
+    --edge-object: inset 0 0 0 var(--line) var(--rp-rule); --shadow-object: none; --shadow-lift: none; --shadow-float: none;
+    --brass-text: var(--rp-accent-default); --brass-side: var(--rp-accent-default); --ochre-ink: var(--rp-accent-default);
+    --calm-badge: var(--rp-mat); --calm-badge-ink: var(--rp-ink2); --calm-dot: var(--rp-ink2);
+    --lamp-ghost: var(--rp-rule); --focus: var(--rp-ink); --edge-input: var(--edge-object); --ring-on: none;
+  }
+  html:root:has(.cn), body:has(.cn) { background: var(--rp-paper) !important; }
+  body:has(.cn) { page: report; min-height: 0; }
+  body:has(.cn) .sg-shell { container-type: normal; }
+  body:has(.cn) .sg-frame { min-height: 0; }
+  body:has(.cn) :is(.sg-skip, .dk, .dk-pad, [class^="sg-edge-"]) { display: none !important; }
+  .cn { padding-bottom: 0 !important; }
+  /* paper keeps the facts and leaves the controls: no head buttons, jump bar, assistant picker or copy buttons */
+  .cn > .pg-head .pg-acts, .cn-jump, .cn-pick, .cn .sg-btn, .cn-tool summary svg, .cn-rail-in { display: none !important; }
+  .cn-addr, .cn-upgrade { margin-bottom: var(--s-6); box-shadow: var(--edge-object); }
+  .cn-url { user-select: auto; }
+  .cn-sec .pg-sec-h, .cn-sec .sg-sec { break-after: avoid; page-break-after: avoid; }
+  .cn-addr, .cn-upgrade, .cn-step, .cn-config, .cn-tool, .cn-ask { break-inside: avoid; page-break-inside: avoid; }
+  .cn-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cn-ask { grid-template-columns: minmax(0, 1fr); }
+  .cn-config pre { white-space: pre-wrap; }
+}

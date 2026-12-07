@@ -1,0 +1,832 @@
+/* StateGov tokens. The only file allowed raw colours, fonts, easings and durations
+   (scripts/qa/componentscan.py enforces it). Values come from DIRECTION.md "Tokens".
+   Light is the default; dark applies under [data-theme="dark"] on any element, and under
+   prefers-color-scheme when the root has no data-theme. */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* ground and ink */
+  --ground: #FAFAFA;
+  --side: #F4F4F5;
+  --raised: #FFFFFF;
+  --raised2: #F4F4F5;
+  --pressed: #E4E4E7;
+  --ink: #09090B;
+  --ink2: #52525B;
+  --ink3: #63636E; /* secondary text: 5.9:1 on raised, 5.7:1 on ground, 5.4:1 on the sidebar (rule 68) */
+  --rule: rgba(9, 9, 11, .08);
+  --rule-strong: rgba(9, 9, 11, .15);
+  --hover: rgba(9, 9, 11, .04);
+  --glass: rgba(255, 255, 255, .86);
+  --sheet-fill: rgba(255, 255, 255, .98);
+  /* a phone sheet at its medium detent: Liquid Glass, paper enough that a dark deck behind it never greys the rows */
+  --sheet-glass: rgba(255, 255, 255, .88);
+  --glass-edge: rgba(9, 9, 11, .08);
+  --veil: rgba(9, 9, 11, .32);
+  /* Liquid Glass (phone capsule, search circle, nav buttons): thin fill, the page shows through blurred */
+  --lg-fill: rgba(255, 255, 255, .46);
+  --lg-hi: rgba(255, 255, 255, .85);
+  --lg-edge: rgba(9, 9, 11, .09);
+  --lg-drop: rgba(9, 9, 11, .18);
+  --ground-0: rgba(250, 250, 250, 0);
+  --ground-88: rgba(250, 250, 250, .90);
+
+  /* colour owners (one meaning per hue) */
+  /* rule 65: brass has three jobs, and every brass use carries a trailing tag naming its job:
+     pulse (Rice and King's pulse), result (the 27-6 result: its head, tile and row), new (the one new feed row's dot).
+     Anything else that was brass takes a calm tone below. */
+  --brass: #D9A23C; /* brass: result */
+  --brass-text: #865A0B; /* brass: result */ /* 4.8:1 on the brass wash (the 12px clock flag) */
+  --brass-side: #7F540A; /* brass: new */
+  --brass-wash: rgba(217, 162, 60, .14); /* brass: result */
+  /* calm tones (rule 65): ink for marks, slate for counts; never brass */
+  --calm-dot: #52525B; /* unread and timeline dots, the deck tick: ink2, 7.4:1 on ground */
+  --calm-badge: rgba(9, 9, 11, .06);  /* a quiet count badge's fill (client badges, "N new") */
+  --calm-badge-ink: #52525B; /* its text: 6.6:1 on the sidebar under the fill */
+  --calm-bar: #5D6E86;            /* a filled day or report bar: slate, 4.5:1 on ground */
+  --calm-today: #09090B;          /* today's day initial, bar ring and current-place glyph: ink */
+  --calm-select: rgba(61, 77, 99, .18);  /* text selection: a slate wash */
+  --mk-yellow: rgba(240, 196, 64, .42);  /* bill text marks (components/marks.js): ink stays 12:1 or better on each */
+  --mk-green: rgba(96, 184, 116, .32);
+  --mk-blue: rgba(92, 150, 226, .30);
+  --mk-pink: rgba(230, 108, 156, .30);
+  --mk-cm: rgba(232, 168, 44, .20);       /* words with a comment */
+  --mk-cm-on: rgba(232, 168, 44, .46);    /* the comment being read */
+  --mk-cm-edge: #C98A12;                  /* their underline and the open card's rule */
+  --teal: #3FBFAA;
+  --opened: #3B6FB8;                      /* a review link someone opened: the status dot on #/feedback */
+  --teal-halo: rgba(63, 191, 170, .28);
+  --yea: #2E7D4A;
+  --nay: #B3412F;
+  --yea-ink: #24693C;            /* yes text, 5.8:1 on ground, 5.2:1 on the sidebar, 4.8:1 pressed (rule 68) */
+  --nay-ink: #AD3E2D;            /* no text, 5.2:1 on ground, 4.7:1 on the sidebar (rule 68) */
+  /* a seat expected yes or no but not yet marked (the count's seat strip): the vote colour's outline; and a pressed
+     Yes or No mark's wash. Dark draws both from the -ink colours so an empty seat still reads on the near-black ground */
+  --yea-edge: rgba(46, 125, 74, .55);
+  --nay-edge: rgba(179, 65, 47, .55);
+  --yea-press: rgba(46, 125, 74, .16);
+  --nay-press: rgba(179, 65, 47, .16);
+  /* a bill's text: what an amendment adds (green, underlined) and strikes (red, struck). Their own tokens, never the
+     vote colors. Worst case is text on its wash over a changed line (ground + calm-select): add 4.8:1, strike 4.8:1. */
+  --diff-add-ink: #195C31;
+  --diff-del-ink: #93291A;
+  --diff-add-wash: rgba(46, 125, 74, .10);
+  --diff-del-wash: rgba(179, 65, 47, .09);
+  --slate: #3D4D63;
+  --spruce: #1F5E5B;
+  --walnut: #6B5A3E;
+  --clay: #D9774A;
+  --mark-star: #8B3A1E;           /* the star in the house mark */
+  --ochre: #B07A1F;
+  --ochre-ink: #85590F;           /* ochre text, 5.3:1 on ground */
+
+  /* day bars and lamps on paper */
+  --bar-off: #D4D4D8;
+  --lamp-ghost: #E4E4E7;
+  --lamp-ghost-ring: #A1A1AA;
+  --lamp-y-hi: #4DA36E;
+  --lamp-y: #2E7D4A;
+  --lamp-y-lo: #256A3D;
+  --lamp-n-ring: #B3412F;
+  --lamp-n-fill: #FFFFFF;
+  --lamp-x: #71717A;
+  --mark-line: rgba(9, 9, 11, .50);
+
+  /* depth: ground, objects, floating glass */
+  --shadow-object: 0 1px 2px rgba(9, 9, 11, .04);
+  --shadow-lift: 0 2px 6px rgba(9, 9, 11, .06), 0 8px 20px -12px rgba(9, 9, 11, .12);
+  --shadow-float: 0 1px 1px rgba(9, 9, 11, .04), 0 12px 32px -12px rgba(9, 9, 11, .22);
+  --edge-object: inset 0 0 0 1px rgba(9, 9, 11, .08);
+  --panel: #FFFFFF;
+
+  /* email (components/amend-alerts.js): an email is always light paper, whatever the app's theme, so these have no
+     dark values. Inline styles in the message read them at render time */
+  --mail-paper: #FAFAFA;
+  --mail-raised: #FFFFFF;
+  --mail-ink: #09090B;
+  --mail-ink2: #52525B;
+  --mail-ink3: #63636E;
+  --mail-rule: #E4E4E7;
+  --mail-brass: #D9A23C; /* brass: new */
+  --mail-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+
+  --focus: #09090B;               /* rule 29: focus is ink, never brass (brass marks changed for you, now and here) */
+
+  /* dark-mode readability (W13B). Light keeps its look: each points at what light already drew */
+  --edge-input: inset 0 0 0 1px rgba(9, 9, 11, .22);  /* a text field's edge (filter and search boxes) */
+  --ring-on: none;                   /* the current jump link or pressed chip: the pressed fill alone reads on paper */
+  --ob-withdrawn: var(--rule-strong); /* the Withdrawn segment and swatch in a list's outcome bar */
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground: #09090B;
+    --side: #0E0E11;
+    --raised: #141417;
+    --raised2: #1A1A1E;
+    --pressed: #232329;
+    --ink: #FAFAFA;
+    --ink2: #A1A1AA;
+    --ink3: #95959F; /* secondary text: 6.2:1 on raised, 5.3:1 pressed (rule 68) */
+    --rule: rgba(250, 250, 250, .08);
+    --rule-strong: rgba(250, 250, 250, .15);
+    --hover: rgba(250, 250, 250, .05);
+    --glass: rgba(14, 14, 17, .86);
+    --sheet-fill: rgba(20, 20, 23, .98);
+    --sheet-glass: rgba(20, 20, 23, .88);
+    --glass-edge: rgba(250, 250, 250, .08);
+    --veil: rgba(0, 0, 0, .5);
+    --lg-fill: rgba(20, 20, 23, .46);
+    --lg-hi: rgba(250, 250, 250, .16);
+    --lg-edge: rgba(250, 250, 250, .09);
+    --lg-drop: rgba(0, 0, 0, .55);
+    --ground-0: rgba(9, 9, 11, 0);
+    --ground-88: rgba(9, 9, 11, .90);
+    --brass-text: #E0AE4E; /* brass: result */
+    --brass-side: #E0AE4E; /* brass: new */
+    --mark-star: #D9774A;
+    --brass-wash: rgba(224, 174, 78, .14); /* brass: result */
+    --calm-dot: #A1A1AA;
+    --calm-badge: rgba(250, 250, 250, .08);
+    --calm-badge-ink: #A1A1AA;
+    --calm-bar: #8293AB;
+    --calm-today: #FAFAFA;
+    --calm-select: rgba(147, 163, 186, .26);
+    --mk-yellow: rgba(240, 196, 64, .30);
+    --mk-green: rgba(110, 196, 130, .26);
+    --mk-blue: rgba(110, 164, 240, .30);
+    --opened: #78A8EC;
+    --mk-pink: rgba(240, 126, 172, .28);
+    --mk-cm: rgba(232, 168, 44, .18);
+    --mk-cm-on: rgba(232, 168, 44, .40);
+    --mk-cm-edge: #E0A63A;
+    --yea-ink: #6FC28D;
+    --nay-ink: #E58B78;
+    --yea-edge: rgba(111, 194, 141, .55);
+    --nay-edge: rgba(229, 139, 120, .55);
+    --yea-press: rgba(111, 194, 141, .22);
+    --nay-press: rgba(229, 139, 120, .22);
+    /* bill text diff: worst case on raised + calm-select with the wash, add 5.2:1, strike 5.0:1 */
+    --diff-add-ink: #8AD8A6;
+    --diff-del-ink: #F7AE9C;
+    --diff-add-wash: rgba(111, 194, 141, .12);
+    --diff-del-wash: rgba(229, 139, 120, .12);
+    --ochre-ink: #D9A75A;
+    --bar-off: #27272A;
+    --lamp-ghost: #27272A;
+    --lamp-ghost-ring: #3F3F46;
+    --lamp-y-hi: #7DD89B;
+    --lamp-y: #3E9A5E;
+    --lamp-y-lo: #2E7D4A;
+    --lamp-n-ring: #E58B78;
+    --lamp-n-fill: #141417;
+    --lamp-x: #71717A;
+    --mark-line: rgba(250, 250, 250, .50);
+    --shadow-object: 0 1px 2px rgba(0, 0, 0, .35);
+    --shadow-lift: 0 2px 8px rgba(0, 0, 0, .45);
+    --shadow-float: 0 1px 1px rgba(0, 0, 0, .4), 0 12px 32px -12px rgba(0, 0, 0, .7);
+    --edge-object: inset 0 0 0 1px rgba(250, 250, 250, .08);
+    --panel: #141417;
+    --focus: #FAFAFA;
+    /* a field edge, the current chip ring and the Withdrawn bar at 3:1 on raised and ground (WCAG 1.4.11): 3.2:1 */
+    --edge-input: inset 0 0 0 1px rgba(250, 250, 250, .36);
+    --ring-on: inset 0 0 0 1px rgba(250, 250, 250, .36);
+    --ob-withdrawn: #71717A;
+  }
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #09090B;
+  --side: #0E0E11;
+  --raised: #141417;
+  --raised2: #1A1A1E;
+  --pressed: #232329;
+  --ink: #FAFAFA;
+  --ink2: #A1A1AA;
+  --ink3: #95959F; /* secondary text: 6.2:1 on raised, 5.3:1 pressed (rule 68) */
+  --rule: rgba(250, 250, 250, .08);
+  --rule-strong: rgba(250, 250, 250, .15);
+  --hover: rgba(250, 250, 250, .05);
+  --glass: rgba(14, 14, 17, .86);
+  --sheet-fill: rgba(20, 20, 23, .98);
+  --sheet-glass: rgba(20, 20, 23, .88);
+  --glass-edge: rgba(250, 250, 250, .08);
+  --veil: rgba(0, 0, 0, .5);
+  --lg-fill: rgba(20, 20, 23, .46);
+  --lg-hi: rgba(250, 250, 250, .16);
+  --lg-edge: rgba(250, 250, 250, .09);
+  --lg-drop: rgba(0, 0, 0, .55);
+  --ground-0: rgba(9, 9, 11, 0);
+  --ground-88: rgba(9, 9, 11, .90);
+  --brass-text: #E0AE4E; /* brass: result */
+  --brass-side: #E0AE4E; /* brass: new */
+  --mark-star: #D9774A;
+  --brass-wash: rgba(224, 174, 78, .14); /* brass: result */
+  --calm-dot: #A1A1AA;
+  --calm-badge: rgba(250, 250, 250, .08);
+  --calm-badge-ink: #A1A1AA;
+  --calm-bar: #8293AB;
+  --calm-today: #FAFAFA;
+  --calm-select: rgba(147, 163, 186, .26);
+  --mk-yellow: rgba(240, 196, 64, .30);
+  --mk-green: rgba(110, 196, 130, .26);
+  --mk-blue: rgba(110, 164, 240, .30);
+  --opened: #78A8EC;
+  --mk-pink: rgba(240, 126, 172, .28);
+  --mk-cm: rgba(232, 168, 44, .18);
+  --mk-cm-on: rgba(232, 168, 44, .40);
+  --mk-cm-edge: #E0A63A;
+  --yea-ink: #6FC28D;
+  --nay-ink: #E58B78;
+  --yea-edge: rgba(111, 194, 141, .55);
+  --nay-edge: rgba(229, 139, 120, .55);
+  --yea-press: rgba(111, 194, 141, .22);
+  --nay-press: rgba(229, 139, 120, .22);
+  /* bill text diff: worst case on raised + calm-select with the wash, add 5.2:1, strike 5.0:1 */
+  --diff-add-ink: #8AD8A6;
+  --diff-del-ink: #F7AE9C;
+  --diff-add-wash: rgba(111, 194, 141, .12);
+  --diff-del-wash: rgba(229, 139, 120, .12);
+  --ochre-ink: #D9A75A;
+  --bar-off: #27272A;
+  --lamp-ghost: #27272A;
+  --lamp-ghost-ring: #3F3F46;
+  --lamp-y-hi: #7DD89B;
+  --lamp-y: #3E9A5E;
+  --lamp-y-lo: #2E7D4A;
+  --lamp-n-ring: #E58B78;
+  --lamp-n-fill: #141417;
+  --lamp-x: #71717A;
+  --mark-line: rgba(250, 250, 250, .50);
+  --shadow-object: 0 1px 2px rgba(0, 0, 0, .35);
+  --shadow-lift: 0 2px 8px rgba(0, 0, 0, .45);
+  --shadow-float: 0 1px 1px rgba(0, 0, 0, .4), 0 12px 32px -12px rgba(0, 0, 0, .7);
+  --edge-object: inset 0 0 0 1px rgba(250, 250, 250, .08);
+  --panel: #141417;
+  --focus: #FAFAFA;
+  /* a field edge, the current chip ring and the Withdrawn bar at 3:1 on raised and ground (WCAG 1.4.11): 3.2:1 */
+  --edge-input: inset 0 0 0 1px rgba(250, 250, 250, .36);
+  --ring-on: inset 0 0 0 1px rgba(250, 250, 250, .36);
+  --ob-withdrawn: #71717A;
+}
+
+:root {
+  /* colour fields (the phone deck and the feed tiles; the same in both themes) */
+  --field-ink: linear-gradient(158deg, #18181B 0%, #111114 60%, #09090B 100%);
+  --field-slate: linear-gradient(158deg, #1E2430 0%, #171C26 55%, #12161F 100%);
+  --field-spruce: linear-gradient(158deg, #256A65 0%, #1F5E5B 52%, #184E4B 100%);
+  /* rule 42: Clip and Watch read as two colours at arm's length (the same in both themes). Clip fills take the darker
+     spruce (L* 20); the Watch control takes teal (L* 44, cream text 4.7:1). Teal stays only the live dot, the live
+     outline and Watch; a Clip fill never sits beside a teal fill. */
+  --clip: #0F3634;
+  --field-clip: linear-gradient(158deg, #154542 0%, #0F3634 55%, #0B2A28 100%);
+  --live-fill: #13756A;
+  --field-live: linear-gradient(158deg, #167A6E 0%, #13756A 55%, #106A60 100%);
+  --field-walnut: linear-gradient(158deg, #73624A 0%, #6B5A3E 52%, #5A4B33 100%);
+  /* teammate hues: theme-constant field fills no product owns (spruce, slate, walnut, brass and teal stay with their products);
+     --on-field text clears 4.5:1 on the lightest stop of each (umber 7.1, clay 4.8, plum 6.5, stone 4.8) */
+  --hue-umber: linear-gradient(158deg, #6A4433 0%, #5E3B2A 52%, #4E3022 100%);
+  --hue-clay: linear-gradient(158deg, #A34E36 0%, #94452F 52%, #843C29 100%);
+  --hue-plum: linear-gradient(158deg, #74426A 0%, #683B5F 52%, #5A3152 100%);
+  --hue-stone: linear-gradient(158deg, #5F6A66 0%, #57615D 52%, #4A5350 100%);
+  --field-brass: linear-gradient(158deg, #EDC774 0%, #DDA944 52%, #CF9530 100%); /* brass: result */
+  --field-photo: #111215;
+  --field-sheen: radial-gradient(120% 60% at 18% 0%, rgba(255, 255, 255, .10) 0%, rgba(255, 255, 255, 0) 60%);
+  --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+
+  /* text on fields and photos (near white on dark, 4.5:1 or better on every field) */
+  --on-field: #FAFAFA;
+  --on-field-2: #E4E4E7;
+  --on-field-3: rgba(250, 250, 250, .62);  /* marks and bars only: 2.5 to 2.8:1, never text (rule 68) */
+  /* calm tones on fields and photos (rule 65) */
+  --calm-dot-field: #E4E4E7;
+  --calm-bar-field: rgba(250, 250, 250, .62);
+  --on-field-rule: rgba(250, 250, 250, .16);
+  --on-field-glass: rgba(250, 250, 250, .12);
+  --on-field-glass-2: rgba(250, 250, 250, .2);
+  --on-brass: #2A1D08;
+  --lamp-y-brass: #16653A; /* a yes seat on the brass tile, 3.3:1 on its mid brass */
+  --lamp-n-brass: #9E2F24; /* a no seat on the brass tile, 3.4:1 on its mid brass */
+  --on-brass-2: #45320E;         /* secondary text on the brass tile, 4.7:1 at its darkest corner (rule 68) */
+  --on-brass-rule: rgba(42, 29, 8, .18);
+  --lit-num: linear-gradient(180deg, #FFFFFF 0%, #FAFAFA 52%, #D4D4D8 100%);
+  --lit-num-shadow: drop-shadow(0 2px 10px rgba(0, 0, 0, .28));
+  --cream-btn: #FAFAFA;
+  --cream-btn-ink: #09090B;
+  --brass-on-field: #E0AE4E; /* brass: result */
+  --ochre-on-field: #E8B866;
+  --on-brass-glass: rgba(42, 29, 8, .08);
+  --on-brass-glass-2: rgba(42, 29, 8, .16);
+  --on-brass-btn-ink: #F6E7C4;
+  /* a PDF page drawn in the amendment reader: white paper on either theme, and pdf.js's own selection tint */
+  --pdf-paper: #fff;
+  --pdf-select: rgb(0 0 255 / .25);
+  --mask-show: #FFFFFF;
+  --mask-hide: #000000;
+  --portrait-grade: saturate(.96) contrast(1.02);
+  --photo-grade: saturate(.92) contrast(1.03);
+
+  /* scrims, checked against a white pixel: text sits in the bottom half of --scrim,
+     where alpha is .61 or more, giving 4.5:1 or better for --on-field */
+  --scrim: linear-gradient(180deg, rgba(9, 9, 11, 0) 0%, rgba(9, 9, 11, .86) 70%);
+  --scrim-deep: linear-gradient(180deg, rgba(9, 9, 11, 0) 0%, rgba(9, 9, 11, .62) 34%, rgba(9, 9, 11, .9) 72%, rgba(9, 9, 11, .94) 100%);
+  --scrim-top: linear-gradient(0deg, rgba(9, 9, 11, 0) 0%, rgba(9, 9, 11, .58) 100%);
+  --scrim-join: linear-gradient(180deg, rgba(17, 18, 21, 0) 0%, rgba(17, 18, 21, 1) 100%);
+  /* the phone card photo: clear at the top, .86 by 62% of its height, solid field by 94% */
+  --scrim-media: linear-gradient(180deg, rgba(17, 18, 21, 0) 28%, rgba(17, 18, 21, .86) 62%, rgba(17, 18, 21, 1) 94%);
+  --scrim-hero: linear-gradient(180deg, rgba(9, 9, 11, .34) 0%, rgba(9, 9, 11, 0) 22%, rgba(9, 9, 11, 0) 34%, rgba(9, 9, 11, .7) 58%, rgba(9, 9, 11, .92) 100%);
+  --capsule-glass: rgba(20, 20, 23, .80);
+  --capsule-edge: rgba(250, 250, 250, .10);
+  /* Liquid Glass over photos and fields */
+  --lg-fill-field: rgba(9, 9, 11, .34);
+  --lg-edge-field: rgba(250, 250, 250, .16);
+  --capsule-hi: rgba(255, 255, 255, .26);
+  /* the scroll edge over photos and fields: the bottom 60 fades to the field under the capsule */
+  --edge-field: linear-gradient(180deg, rgba(9, 9, 11, 0) 0%, rgba(9, 9, 11, .8) 32%, rgba(9, 9, 11, .92) 48%, rgba(9, 9, 11, .94) 100%);
+  /* the nav bar's glass once a photo or field page scrolls under it (E10): dark enough that no word or thumbnail reads
+     through the title, the clock or the status bar; it fades in with the scroll (--fold) */
+  --bar-glass-field: rgba(9, 9, 11, .86);
+  /* the bar's own height solid, then a soft 24 edge below it (the fold extends the layer by 24 as the page scrolls) */
+  --mask-bar: linear-gradient(180deg, #000 0%, #000 calc(100% - 24px), transparent 100%);
+  --mask-down: linear-gradient(180deg, #000 0%, #000 78%, transparent 100%);
+  /* the nav bar over a photo: dark enough under the title and the clock for 4.5:1, clear below */
+  --scrim-bar: linear-gradient(180deg, rgba(9, 9, 11, .62) 0%, rgba(9, 9, 11, .5) 68%, rgba(9, 9, 11, 0) 100%);
+  --text-shadow-field: 0 1px 2px rgba(9, 9, 11, .45);
+  --mask-up: linear-gradient(0deg, #000 0%, #000 78%, transparent 100%);
+  /* a scrolling list over a fixed foot (the sidebar over the viewer's tile): rows fade out in the last 32 instead of being cut */
+  --mask-list: linear-gradient(180deg, #000 0%, #000 calc(100% - 32px), transparent 100%);
+  --mask-list-top: linear-gradient(180deg, transparent 0%, #000 6px, #000 calc(100% - 32px), transparent 100%); /* a scrolled sidebar list: its top edge softens under the pinned places (rule 55); 6 px, so a row at rest on its top shows whole */
+  --capsule-on: rgba(250, 250, 250, .14);
+  --toast-bg: rgb(24, 24, 27); /* opaque: words under a toast never read through it (rule 50) */
+
+  /* lamps on fields (dark grounds) */
+  --lamp-ghost-field: rgba(250, 250, 250, .38);
+  --lamp-ghost-ring-field: rgba(250, 250, 250, .5);
+  --lamp-y-hi-field: #D6F8E1;
+  --lamp-y-field: #7DD89B;
+  --lamp-y-lo-field: #3E9A5E;
+  --lamp-n-ring-field: #F4A092;
+  --lamp-x-field: rgba(250, 250, 250, .55);
+  --mark-line-field: rgba(250, 250, 250, .7);
+
+  /* other companies' marks on the sign-in page (signin.html), in the colours their brand rules require; the same
+     in both themes. Apple's mark is drawn in ink */
+  --brand-google-blue: #4285F4;
+  --brand-google-green: #34A853;
+  --brand-google-yellow: #FBBC05;
+  --brand-google-red: #EA4335;
+  --brand-linkedin: #0A66C2;
+
+  /* type: one face, Geist (Tal, 2026-11-06: no Instrument Sans anywhere). --mono is the same face; the html rule in
+     base.css sets tabular figures app-wide, so every time and count lines up. Display roles use --display-font
+     (Geist 600, tight tracking). --display-stretch stays 100% so older rules that still set it never squeeze. */
+  --font: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --display-font: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --display-stretch: 100%;
+  --display-weight: 600;
+  --display-track: -0.03em;
+  --narrow-stretch: 100%;         /* Geist has no width axis; the avatar's Demo mark fits by size and tracking (shell.css) */
+  --t-64: 64px;
+  --t-52: 52px;
+  --t-30: 30px;
+  --t-22: 22px;
+  --t-17: 17px;
+  --t-15: 15px;
+  --t-13: 13px;
+  --t-12: 12px;
+  --t-legal: 11px;
+  --t-11: 11px;                   /* the sidebar's section heads (W30A) */
+
+  /* space and shape */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --gutter: 16px;
+  --r-card: 14px;
+  --r-hero: 16px;
+  --r-row: 10px;
+  --r-chip: 8px;
+  --r-portrait: 10px;
+  --press-card: .98;
+  --press-btn: .96;
+  --hit: 44px;
+
+  /* layout */
+  --sidebar-w: 248px;
+  --side-strip: 56px;
+  --topbar-h: 56px;
+  --page-max: 1440px;
+  --rail-w: 320px;
+  --capsule-h: 62px;
+  --tile-w: 64px;
+  --tile-h: 80px;
+  --row-h: 104px;
+  --safe-t: var(--safe-top, env(safe-area-inset-top, 0px));
+  --safe-b: var(--safe-bottom, env(safe-area-inset-bottom, 0px));
+  --safe-l: var(--safe-left, env(safe-area-inset-left, 0px));
+  --safe-r: var(--safe-right, env(safe-area-inset-right, 0px));
+  --z-stage: 15;                  /* SG.shell.stage(): the moving image, over the reading column and under every piece of chrome */
+  --z-shell: 20;
+  --z-float: 40;
+  --z-layer: 60;
+  --z-toast: 80;
+
+  /* motion: one spring, read by CSS and by JS (getComputedStyle) */
+  --ease-spring: cubic-bezier(.2, .8, .2, 1);
+  --ease-out: cubic-bezier(.25, .9, .3, 1);
+  --ease-blink: steps(2, jump-none);
+  --ease-linear: linear;
+  --dur-1: 160ms;
+  --dur-2: 280ms;
+  --dur-3: 320ms;
+  --dur-lamp: 120ms;
+  --dur-lamps: 700ms;
+  --lamp-step: 15ms;
+  --dur-toast: 5200ms;
+  --dur-tick: 200ms;
+  --dur-pulse: 2400ms;
+  --dur-wait: 1400ms;
+  --dur-0: 0s;
+
+  /* shapes and sizes the components share (one step each, no one-off values in components.css) */
+  --r-btn: 10px;
+  --r-small: 6px;
+  --r-sheet: 18px;
+  --r-sheet-top: 34px;
+  /* a floating phone sheet, 8 in from the screen's edges: corners concentric with the device's 44 */
+  --r-sheet-float: 36px;
+  --r-capsule: 31px;
+  --r-round: 50%;
+  --icon: 20px;
+  --icon-sm: 16px;
+  --icon-lg: 24px;
+  --btn-h: 44px;
+  --btn-h-sm: 32px;
+  --btn-h-lg: 50px;
+  --control-h: 36px;
+  --nav-h: 36px;
+  --dot: 8px;
+  --lamp-h: 18px;
+  --lamp-h-sm: 12px;
+  --lamp-gap: 2px;
+  --lamp-r: 2px;
+  --daybar-w: 16px;
+  --daybar-h: 5px;
+  --daybar-gap: 3px;
+  --daybar-w-side: 12px;
+  --portrait-xs: 24px;
+  --portrait-sm: 32px;
+  --portrait-md: 44px;
+  --portrait-lg: 64px;
+  --portrait-xl: 96px;
+  --search-w: 320px;
+  --search-w-sm: 220px;
+  --chip-h: 28px;
+  --chip-h-sm: 20px;
+  --kbd-h: 20px;
+  --grip-w: 36px;
+  --grip-h: 5px;
+  --here-w: 3px;
+  --here-h: 16px;
+  --pip-w: 3px;
+  --pip-h: 12px;
+  --pip-h-on: 24px;
+  --rail-time-w: 76px;
+  --crop-l3: 1.27;
+  --popover-w: 268px;
+  --sheet-w: 400px;
+  --palette-w: 640px;
+  --hero-h: 452px;
+  --still-min: 120px;
+  --col-max: 720px;
+  --card-max: 430px;
+  --tile-num: 26px;
+  --line: 1px;
+  --line-strong: 2px;
+  --blur-glass: saturate(1.5) blur(16px);
+  --blur-soft: blur(8px);
+  --blur-lg: saturate(1.8) blur(20px);
+  --blur-edge: blur(6px);
+  /* the iOS frame the shot harness draws at phone widths (?device=ios): status bar inset and home indicator inset */
+  --device-top: 59px;
+  --device-bottom: 34px;
+  --island-half: 63px;
+  --z-sbar: 90;
+  --sbar-glyph-h: 12px;
+  --t-30-lh: 34px;
+  --chip-h-xs: 18px;
+  --lh-display: 1.02;
+  --lh-head: 1.12;
+  --lh-body: 1.42;
+  --lh-quote: 1.3;
+  --lh-num: .86;
+  --lh-tight: 1;
+  --lh-snug: 1.25;
+  --track-meta: .01em;
+  --track-big: -0.035em;
+  --track-tight: -0.01em;
+  --track-kbd: .02em;
+  --track-caps: .08em;            /* small uppercase section heads */
+  --z-under: -1;
+  --z-base: 1;
+  --z-raise: 2;
+  --z-capsule: 30;
+
+  /* more steps: spacing halves, type, weights, lines, icons, fixed component sizes */
+  --s-0: 2px;
+  --s-1h: 6px;
+  --s-2h: 10px;
+  --s-3h: 14px;
+  --s-4h: 20px;
+  --s-5h: 28px;
+  --s-8: 64px;
+  --t-14: 14px;
+  --t-19: 19px;
+  --t-26: 26px;
+  --t-40: 40px;
+  --t-60: 60px;
+  --t-big-min: 76px;
+  --t-big-max: 150px;
+  --w-regular: 400;
+  --w-medium: 500;
+  --w-semi: 600;
+  --w-bold: 650;
+  --line-mid: 1.5px;
+  --lamp-ring: 1.6px;
+  --lamp-ring-on: 1.8px;
+  --r-bar: 1px;
+  --r-tick: 2px;
+  --r-pill: 999px;
+  --icon-xs: 12px;
+  --icon-md: 18px;
+  --icon-xl: 26px;
+  --btn-h-desk: 40px;
+  --kbd-w: 22px;
+  --tick: 10px;
+  --dot-sm: 7px;
+  --check: 34px;
+  --empty-i: 52px;
+  --fan-w: 132px;
+  --fan-h: 112px;
+  --fan-card-w: 64px;
+  --fan-card-h: 92px;
+  --brand-mark: 30px;
+  --brand-h: 64px;
+  --initials: 30px;
+  --initials-md: 34px;
+  --initials-lg: 44px;
+  --tab-h: 50px;
+  --pal-row: 48px;
+  --pal-in: 56px;
+  --pal-ic: 32px;
+  --toast-h: 48px;
+  --toast-max: 460px;
+  --dialog-w: 520px;
+  --next-th-w: 64px;
+  --next-th-h: 48px;
+  --local-tile-w: 56px;
+  --local-tile-h: 64px;
+  --lamp-w: 7px;
+  --lamp-w-lg: 11px;
+  --strip-h: 16px;
+  --arc-lamp: 4.9%;
+  --onair-h: 28px;
+  --seg-min: 56px;
+  --cap-max: 560px;
+  --phead-h: 64px;
+  --phead-h-today: 64px;          /* Today's bar at a phone width: the date rides the large title's line, so the standard height */
+  --hero-min: 420px;
+  --frame-phone: 720px;
+  --fold-min: 280px;
+  --ch-dek: 34ch;
+  --ch-body: 38ch;
+  /* the longest comfortable line for running prose inside a full-width page (paragraphs, summaries, descriptions) */
+  --measure: 72ch;
+  --ch-hero: 16ch;
+  --ch-hero-dek: 46ch;
+  --ch-quote: 60ch;
+  --crop-senate: .21;
+  --crop-room: .25;
+  /* shell */
+  --nav-sub-h: 32px;
+  --r-device: 44px;
+  --pal-max-h: 620px; /* search at desktop width: its tallest; the box is centred as if at this height, so it grows down without moving */
+  --you-w: 360px;
+  /* the document shell (components/doc-shell.js, styles/doc.css): one page, one measure, at most one panel.
+     Measure = page minus two pads minus the line-number gutter: 816 - 96 - 48 = 672 */
+  --t-16: 16px;
+  --lh-doc: 1.6;
+  --doc-bar-h: 48px;
+  --doc-page: 816px;
+  --doc-pad: 48px;
+  --doc-gutter: 48px;
+  --doc-gutter-sm: 28px;
+  --doc-panel-w: 360px;
+  /* the component sheet (app/components.html) */
+  --kit-max: 1320px;
+  --kit-cell: 400px;
+  --kit-pane: 380px;
+  --kit-phone: 390px;
+}
+
+/* composite tokens built from theme colours. They sit on every element that sets a theme so
+   var() resolves against that element's own palette (a dark pane inside a light page). */
+:root,
+[data-theme] {
+  --ring: inset 0 0 0 var(--line) var(--rule);
+  --ring-strong: inset 0 0 0 var(--line) var(--rule-strong);
+  --ring-hover: inset 0 0 0 var(--line) var(--ink3);
+  --ring-glass: inset 0 0 0 var(--line) var(--glass-edge);
+  --ring-field: inset 0 0 0 var(--line) var(--on-field-rule);
+  --ring-today: 0 0 0 var(--line) var(--calm-today);
+  --hair-b: inset 0 calc(-1 * var(--line)) 0 var(--rule);
+  --hair-t: inset 0 var(--line) 0 var(--rule);
+  --hair-r: inset calc(-1 * var(--line)) 0 0 var(--rule);
+  --halo-live: 0 0 0 3px var(--teal-halo);
+  --mark-brass: inset 3px 0 0 var(--brass); /* brass: result */
+  /* the tracked-bill flag: a bill the reader tracks, flagged on a floor calendar or an agenda, and its counts. Red so it
+     catches the eye; it reuses the no-vote red (no new hue). Bar 4.9:1 light, 3.1:1 dark; text 5.2:1 light, 6.9:1 dark. */
+  --flag: var(--nay);
+  --flag-ink: var(--nay-ink);
+  --shadow-panel: var(--shadow-object), var(--edge-object);
+  --shadow-field-btn: 0 10px 24px -14px var(--veil);
+  --shadow-field-card: var(--ring-field), 0 12px 28px -18px var(--veil);
+  --shadow-capsule-field: 0 10px 30px -10px var(--veil), inset 0 0 0 var(--line) var(--capsule-edge);
+  --shadow-glass: var(--shadow-float), var(--ring-glass);
+  --initials-edge: inset 0 var(--line) 0 var(--on-field-rule);
+  /* Liquid Glass: a hairline highlight on the top edge, a hairline ring, a soft drop */
+  /* the tab bar floats just above the home indicator, or a small gap from the bottom where there is none */
+  --cap-b: max(var(--s-3), calc(var(--safe-b) - var(--s-2)));
+  --lg-shadow: inset 0 var(--line) 0 var(--lg-hi), inset 0 0 0 var(--line) var(--lg-edge), 0 10px 28px -12px var(--lg-drop);
+  --lg-shadow-field: inset 0 var(--line) 0 var(--capsule-hi), inset 0 0 0 var(--line) var(--lg-edge-field), 0 10px 30px -10px var(--veil);
+  /* scroll edges: paper behind the status bar, the title and the clock, fading to clear in the 24 under the bar; the bottom fades into paper under the capsule */
+  --edge-top: linear-gradient(180deg, var(--ground) 0%, var(--ground) calc(100% - 24px), var(--ground-0) 100%);
+  /* bottom edge: fades in over the 24 above the capsule, then paper, so no fragment shows between the capsule and the circle */
+  --edge-bottom: linear-gradient(180deg, var(--ground-0) 0%, var(--ground-88) 30%, var(--ground) 44%, var(--ground) 100%);
+  /* the bottom edge runs 48 above the capsule, so a line of text has dissolved before it reaches the bar (E10) */
+  --edge-b-h: calc(var(--capsule-h) + var(--cap-b) + var(--s-7));
+  /* rule 55: the room a phone scroll view leaves under its last row, so the row ends above the capsule and its bottom fade */
+  --cap-clear: max(calc(var(--capsule-h) + var(--s-7) + var(--safe-b)), calc(var(--edge-b-h) + var(--s-2)));
+  /* a large sheet's sticky header: its own fill, and a 16 fade under it so rows dissolve before they reach the title */
+  --sheet-edge-h: 16px;
+  --mask-sheet-edge: linear-gradient(180deg, #000 0%, transparent 100%);
+  /* a full-screen flow's sticky footer (set-up, [data-flow-foot]): its action sits on the home indicator's safe area
+     (34 on a Face ID phone, a small gap where there is none), over a paper edge that hides what scrolls beneath it */
+  --flow-foot-b: max(var(--s-3), var(--safe-b));
+  --flow-foot-bg: linear-gradient(180deg, var(--ground-0) 0%, var(--ground-88) 10%, var(--ground) 24%, var(--ground) 100%);
+}
+
+
+@media (min-width: 1100px) {
+  :root { --gutter: 24px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-1: 0s;
+    --dur-2: 0s;
+    --dur-3: 0s;
+    --dur-lamp: 0s;
+    --dur-lamps: 0s;
+    --lamp-step: 0s;
+    --dur-pulse: 0s;
+  }
+}
+
+/* ---------- gallery pass (Nov 9): one block per lane. Sizes, durations and easings only; colours come from the
+   semantic tokens above so light and dark stay in step. ---------- */
+:root {
+  /* lane:dayline */
+  --dl-top: 28px;         /* the title row: the day, and the clock's flag over the playhead */
+  --dl-lane: 21px;        /* one lane: odd, so its hairline rail and the bar on it share a centre on whole pixels */
+  --dl-axis: 20px;        /* the hour axis under the lanes: a tick, then its label */
+  --dl-lab: 232px;        /* the label column: the lane's name, then its status */
+  --dl-name: 84px;        /* the name's share of that column, so the statuses start on one edge */
+  --dl-inset: 20px;       /* room right of the track for half of the last hour label */
+  --dl-top-s: 26px;       /* the same four on a phone, where the column holds the name alone */
+  --dl-lane-s: 19px;
+  --dl-axis-s: 18px;
+  --dl-lab-s: 76px;
+  --dl-bar: 5px;          /* a meeting's bar: the day bar's height */
+  --dl-bar-min: 4px;      /* the shortest bar that still reads */
+  --dl-res: 7px;          /* a result's mark: a square this wide, set on its point */
+  --dl-tick: 4px;         /* an hour tick */
+  --dl-flag: 20px;        /* the clock's flag over the playhead */
+  --dl-stagger: 60ms;     /* first paint: one mark after the other */
+  /* lane:dock */
+  --dk-h: 56px;           /* the phone bar */
+  --dk-h-desk: 72px;      /* the desktop dock */
+  --dk-w: 504px;          /* its desktop width */
+  --dk-side: 24px;        /* dock to a side pane it stays out of */
+  --dk-gap: 8px;          /* dock to the capsule under it, and to a toast it rides over */
+  --dk-rise: 16px;        /* how far below it starts when it arrives */
+  --dk-h-top: 32px;       /* the desktop pill in the top bar (W30A) */
+  --dk-w-top: 460px;      /* the widest that pill grows */
+  /* lane:peek */
+  --peek-w: 320px;        /* the card */
+  --peek-pad: 16px;       /* its padding */
+  --peek-gap: 8px;        /* card to the link it describes */
+  --peek-inset: 12px;     /* card to the edge of the reading area */
+  --peek-face: 56px;      /* the portrait's width (4:5), drawn from the 96 thumb the page already holds */
+  --peek-dot: 10px;       /* a station on the path */
+  --peek-delay: 350ms;    /* intent: the pointer rests on a link this long before the card opens */
+  --peek-grace: 140ms;    /* the pointer may leave this long before the card closes */
+  --peek-scale: .97;      /* the card grows from here, out of the link's side */
+  /* lane:motion */
+  --dur-rise: var(--dur-2);  /* arrival: one block's rise. An alias, so reduced motion zeroes it */
+  --rise-step: 32ms;         /* arrival: the beat between one block and the next */
+  --rise-span: 120ms;        /* arrival: the last block starts no later than this, so the whole is done in 400 */
+  --rise-y: 8px;             /* arrival: how far a block comes up */
+  --dur-rest: var(--dur-3);  /* a moment wakes once the pointer has rested on it this long */
+  --dur-ring: 400ms;         /* follow: the bell's one ring */
+  --ring-turn: 14deg;        /* follow: the bell's first swing */
+  --bar-step: 44ms;          /* follow: the beat between one day bar and the next */
+  --light-r: 280px;          /* the pointer's light on a dark field: its reach */
+  --lift-edge: 12px;         /* the lifted top bar: the soft edge under it */
+  /* lane:journey */
+  --jy-lane: 48px;        /* one lane: a station's two lines of words over the line */
+  --jy-rail: 40.5px;      /* the line's centre inside its lane: a half pixel, so 5px of ink sits on whole pixels */
+  --jy-lab-s: 60px;       /* on a phone the stations carry no words, so a column names the three lanes */
+  --jy-lane-s: 26px;
+  --jy-rail-s: 17.5px;
+  --jy-bar: 5px;          /* the path: the day bar's height */
+  --jy-res: 9px;          /* a result's mark: a square this wide, set on its point */
+  --jy-tick: 8px;         /* a station's tick over the line */
+  --jy-tick-w: 3px;
+  --jy-inset: 7px;        /* a station's words start this far right of its tick */
+  --jy-gap: 14px;        /* room between one station's words and the next station (half of it when the route is squeezed) */
+  --jy-turn: 56px;        /* the run of the curve from one lane down to the next */
+  --jy-pad: 3px;          /* the first station stands this far in, so its cap and its tick are whole */
+  --jy-win-w: 56px;       /* the live room's still beside the station on the floor now */
+  --jy-win-h: 32px;
+  --jy-draw: 720ms;       /* the line drawing forward to a station that just landed */
+  --jy-land: 2400ms;      /* a result's landing: brass first, then ink */
+  /* lane:weekline */
+  --wl-head: 28px;        /* the day names over the tracks; today's is the date in the display face */
+  --wl-lane: 27px;        /* one lane: a line of words over its rail (odd, so rail and bar share a centre) */
+  --wl-rail: 20px;        /* the rail's place in its lane, from the lane's top */
+  --wl-lab: 15px;         /* the line of words over a rail: the lane's name, a result's bill and tally */
+  --wl-axis: 24px;        /* the hour axis under the lanes: a tick, then its label or the clock's flag */
+  --wl-inset: 12px;       /* a day's track sits this far inside its column, on the agenda column's text edge */
+  --wl-lane-s: 21px;      /* the same on a phone, where five slim days sit over the day tiles */
+  --wl-rail-s: 16px;
+  --wl-axis-s: 24px;
+  --wl-inset-s: 4px;
+  --wl-bar: 5px;          /* a meeting's bar: the day bar's height */
+  --wl-bar-min: 4px;      /* the shortest bar that still reads */
+  --wl-res: 7px;          /* a result's mark: a square this wide, set on its point */
+  --wl-tick: 4px;         /* an hour tick */
+  --wl-flag: 20px;        /* the clock's flag under the playhead */
+  --wl-stagger: 36ms;     /* first paint: one mark after the other, Monday to Friday */
+}
+
+/* lane:reports. A report is paper in both themes: what prints and what a recipient's email shows. These never take
+   the dark values. The accent is the organization's own (Report branding); --rp-accent-default is the start value. */
+:root {
+  --rp-paper: #FFFFFF;
+  --rp-mat: #F2EFEA;              /* the email's ground around the 640 column */
+  --rp-ink: #1C1916;              /* 16.9:1 on paper */
+  --rp-ink2: #4F4840;             /* 9.0:1 on paper */
+  --rp-ink3: #6E655B;             /* 5.6:1 on paper */
+  --rp-rule: #DDD7CE;             /* hairlines */
+  --rp-rule-strong: #1C1916;      /* the rule under a group's head */
+  --rp-law: #24683D;              /* became law, 6.6:1 on paper */
+  --rp-died: #9E3A2A;             /* did not pass, 6.6:1 on paper */
+  --rp-accent-default: #7A5410;   /* brass text, darkened for paper: 6.9:1 */
+  --rp-accent-sample: #2F4B7A;    /* the sample organization's blue, 8.4:1 on paper */
+  --rp-serif: Charter, "Iowan Old Style", Georgia, "Noto Serif", "Liberation Serif", serif;
+  --rp-mail-font: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --rp-mail-serif: Georgia, "Times New Roman", serif;
+  /* an organization's own email frame (R.mailFrame); its column color comes from the organization */
+  --rp-frame-mat: #F4F4F2;        /* the ground around the 800 frame */
+  --rp-frame-ink: #FFFFFF;        /* names and the address bar on the column color */
+  --rp-frame-ink2: #D7E2DC;       /* titles and phones on the column color */
+  --rp-frame-font: Montserrat, Arial, Helvetica, sans-serif;
+  --rp-frame-body: Arial, Helvetica, sans-serif;
+  --rp-w: 816px;                  /* a letter page at 96 dpi */
+  --rp-mail-w: 640px;             /* the email column */
+  --rp-logo-h: 44px;
+}
+
+@media screen {
+  .cmte-mem .cmte-end,
+  .count-ar .count-prop .sg-prop-v { text-wrap: balance; }
+
+  .up-checkout { container: checkout / inline-size; }
+  @container checkout (width < 15rem) {
+    .up-checkout .sg-seg--wide { grid-auto-flow: row; }
+  }
+}
+
+@media screen and (1024px <= width < 1200px) {
+  .wt-channel .wt-queue .wt-next { grid-template-columns: minmax(80px, 34%) minmax(0, 1fr); }
+}

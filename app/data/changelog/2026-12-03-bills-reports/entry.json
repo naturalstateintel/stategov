@@ -1,0 +1,29 @@
+{
+  "date": "2026-12-03",
+  "title": "Fiscal impact, plain-English titles and report emails",
+  "kind": "Improvement",
+  "summary": "Bills show fiscal impact filings and plain-English titles, desk updates are marked, and reports are clearer about what gets emailed.",
+  "items": [
+    {
+      "lead": "Fiscal impact.",
+      "text": "When a fiscal impact statement is filed, the bill page shows it, with the cost, agency, date and a link to the official PDF when they are on record. Fiscal impact alerts appear under Votes & status in Alerts."
+    },
+    {
+      "lead": "Plain-English titles.",
+      "text": "The Bills list, watch list bill rows and reports use a short plain-English title when one is available. Public trackers show it below the official title. In the Bills list, hover the short title to see the official one."
+    },
+    {
+      "lead": "Desk updates.",
+      "text": "When the StateGov desk corrects a bill or a calendar hearing, a Desk update badge appears on it. Choose Official record to compare the corrected field with the original."
+    },
+    {
+      "lead": "Report emails.",
+      "text": "On Enterprise, weekly reports have an Email schedule button for managing recipients, and show the day, time and number of recipients once the email is on. For other reports, paste the report into an email with Copy email or save a PDF with Export PDF, and note who received it in the Recipient log."
+    },
+    {
+      "lead": "Printing.",
+      "text": "Reports, hallway sheets and public trackers print on portrait Letter paper at full width. When a printed watch list report has four columns beside the bill, the sponsor column has more room."
+    }
+  ],
+  "shots": {}
+}

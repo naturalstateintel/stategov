@@ -1,0 +1,4 @@
+modern-screenshot 4.6.8, MIT, https://github.com/qq15725/modern-screenshot
+modern-screenshot.js is dist/index.js (the UMD build, global window.modernScreenshot) from the npm package, unchanged.
+sha256 3edc255b06fc870ae6bb8d55e05ca5e6493019c325ba42f48cd0915c44c01639
+Loaded by core/app-feedback.js the first time a reader opens Feedback, to take the screenshot.

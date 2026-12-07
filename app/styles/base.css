@@ -1,0 +1,163 @@
+/* Base: reset, ground, type defaults, focus, motion, scroll root, safe areas, scrims.
+   Every value is a token from tokens.css. */
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+h1, h2, h3, h4, h5, h6, p, figure, blockquote, ol, ul, dl, dd { margin: 0; padding: 0; }
+/* rule 41: headings balance their lines, running text keeps its last line from being one short word */
+h1, h2, h3, h4 { text-wrap: balance; }
+p, li, dd, figcaption { text-wrap: pretty; }
+ol, ul { list-style: none; }
+img, svg, video { display: block; max-width: 100%; }
+img { height: auto; }
+button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; -webkit-tap-highlight-color: transparent; }
+a { color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+
+html {
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--t-15);
+  line-height: var(--lh-body);
+  color: var(--ink);
+  background: var(--ground);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-kerning: normal;
+}
+body {
+  min-height: 100dvh;
+  background: var(--ground);
+  color: var(--ink);
+  overflow-x: hidden;
+}
+::selection { background: var(--calm-select); }
+
+/* type roles */
+.display {
+  font-family: var(--display-font);
+  font-stretch: var(--display-stretch);
+  font-weight: var(--display-weight);
+  letter-spacing: var(--display-track);
+  line-height: var(--lh-display);
+}
+.num, time, [data-num] { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+[data-legal] { font-size: var(--t-13); }
+.vh {
+  position: absolute !important; width: var(--line); height: var(--line); margin: calc(-1 * var(--line)); padding: 0;
+  overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+
+/* focus: an ink ring on paper (cream in dark), cream on fields and photos; never brass (rule 29) */
+:focus { outline: none; }
+:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: var(--line-strong); border-radius: var(--r-chip); }
+.field :focus-visible, .on-photo :focus-visible, .sg-field :focus-visible, .sg-hero :focus-visible, .sg-toast :focus-visible { outline-color: var(--on-field); }
+
+/* the skip link (WCAG 2.4.1): the first stop on every screen, shown only while it has focus */
+.sg-skip {
+  position: fixed; z-index: var(--z-toast); top: var(--s-2); left: var(--s-2); padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-chip); background: var(--raised); color: var(--ink); font-weight: var(--w-semi);
+  box-shadow: var(--shadow-float); text-decoration: none; transform: translateY(calc(-100% - var(--s-4)));
+}
+.sg-skip:focus, .sg-skip:focus-visible { transform: none; }
+
+/* the scroll root: one per page, kept by the shell so SG.render can restore its place */
+[data-scroll-root] {
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-padding-top: var(--s-4);
+}
+[data-scroll-root]:focus { outline: none; }
+
+/* text on photos: the scrim is measured. --scrim reaches alpha .61 at half its height, so
+   cream text in its bottom half holds 4.5:1 even over a white pixel. Components keep their
+   text there; .scrim-deep is the stronger version used under quotes. */
+.scrim { background: var(--scrim); }
+.scrim-deep { background: var(--scrim-deep); }
+.on-photo { color: var(--on-field); }
+
+/* reduced motion: durations are tokens and drop to 0s in tokens.css; this is the net */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: var(--dur-0) !important;
+    animation-delay: var(--dur-0) !important;
+    transition-duration: var(--dur-0) !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* print (a client report's Export): the page alone, no shell, capsule, rail, layers or toasts */
+@media print {
+  .sg-side, .sg-top, .sg-phead, .sg-cap, .sg-rail, .sg-toasts, .sg-layer, .sg-landed-host, .sg-deck-pos { display: none !important; }
+  .sg-shell { height: auto !important; overflow: visible !important; contain: none !important; }
+  .sg-app { display: block !important; height: auto !important; }
+  .sg-col { position: static !important; overflow: visible !important; }
+  .sg-frame { padding: 0 !important; max-width: none !important; display: block !important; }
+  html, body { background: none !important; }
+}
+
+/* AI controls use the full Settings row as the switch target. */
+button.st-ai-switch {
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: var(--hit);
+  font-size: var(--t-15);
+}
+.st-ai-switch:focus-visible { outline-offset: calc(-1 * var(--line-strong)); }
+.st-ai-track {
+  display: inline-flex;
+  align-items: center;
+  width: var(--s-6);
+  padding: var(--s-0);
+  border: var(--line-strong) solid var(--ink2);
+  border-radius: var(--r-pill);
+}
+.st-ai-track::before {
+  content: "";
+  width: var(--s-3);
+  height: var(--s-3);
+  background: var(--ink2);
+  border-radius: var(--r-pill);
+}
+.st-ai-switch[aria-checked="true"] .st-ai-track { background: var(--ink); justify-content: flex-end; }
+.st-ai-switch[aria-checked="true"] .st-ai-track::before { background: var(--raised); }
+.st-ai-switch:disabled { color: var(--ink3); }
+
+html[data-ai-summaries="off"] :is(.bill-sum-gen, .bl-ana, .bl-peek-ai, .bl-tbl-ai, .bl-cb-does, .ask-ov,
+  [data-cb-jump="does"], .bill-part[data-part="ana"], .bill-part[data-part="sum"]:has(.bill-sum):not(:has(.bill-figs))) {
+  display: none;
+}
+html[data-ai-summaries="off"] .bl-cb-grid { grid-template-areas: "changes rail" "amend rail"; }
+@media (max-width: 1023px) {
+  html[data-ai-summaries="off"] .bl-cb-grid { grid-template-areas: "rail" "changes" "team" "amend"; }
+}
+
+html[data-ai-connectors="off"] .cn :is(.cn-addr, .cn-jump, #cn-asks, #cn-add) { display: none; }
+html[data-ai-connectors="off"] .cn > .pg-head { display: block; }
+html[data-ai-connectors="off"] .cn > .pg-head::after {
+  content: "AI connectors are blocked for this workspace.";
+  display: block;
+  width: fit-content;
+  margin-top: var(--s-4);
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-btn);
+  background: var(--raised);
+  box-shadow: var(--edge-object);
+  color: var(--ink);
+  font-size: var(--t-15);
+}
+
+/* Keep editable fields legible when a phone or tablet focuses them, including fields in sheets. */
+@media (max-width: 767px), (pointer: coarse) {
+  body:is([data-route="today"], [data-route="watch"], [data-route="hearing"], [data-route="bill"], [data-route="bills"])
+  :is(input, select, textarea, [contenteditable="true"]) { font-size: max(1em, var(--t-16)); }
+}
+@media (pointer: coarse) {
+  .sg-skip { display: inline-flex; align-items: center; min-height: var(--hit); }
+}
