@@ -16,11 +16,23 @@
   body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font); }
   .si { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 49fr) minmax(0, 51fr); }
   /* the left half is always the dark room, in either theme (data-theme on the section) */
-  .si-show { background: var(--ground); color: var(--ink); padding: var(--s-7); display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; border-right: var(--line) solid var(--rule); }
-  .si-brand { display: flex; align-items: center; gap: var(--s-3); font-size: var(--t-22); font-weight: var(--w-bold); letter-spacing: var(--track-tight); }
-  .si-sub { margin: var(--s-3) 0 0; font-size: var(--t-17); color: var(--ink2); }
-  .si-arch { flex: 1; display: grid; place-items: center; min-height: 240px; padding: var(--s-6) var(--s-4); }
-  .si-arch svg { width: min(100%, 360px); height: auto; color: var(--ink3); }
+  .si-show { position: sticky; top: 0; align-self: start; height: 100dvh; min-height: 560px; background: var(--ground); color: var(--ink); padding: var(--s-7); display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-5); overflow: hidden; border-right: var(--line) solid var(--rule); }
+  /* a drafting frame: a hairline inset from the panel's edges, with the Capitol mark on its centre line */
+  .si-show::before { content: ""; position: absolute; inset: var(--s-4); border: var(--line) solid var(--rule); border-radius: var(--r-hero); pointer-events: none; }
+  .si-brand { position: relative; display: flex; align-items: center; gap: var(--s-3); font-size: var(--t-22); font-weight: var(--w-bold); letter-spacing: var(--track-tight); }
+  .si-arch { position: relative; flex: 1; display: grid; place-items: center; min-height: 200px; padding: var(--s-4); }
+  .si-arch svg { width: min(100%, 340px); max-height: 100%; height: auto; color: var(--ink3); }
+  .si-facts { position: relative; display: flex; flex-direction: column; gap: var(--s-4); max-width: 440px; }
+  .si-ga { margin: 0; font-size: var(--t-26); font-weight: var(--w-semi); line-height: var(--lh-snug); letter-spacing: var(--track-tight); color: var(--ink); text-wrap: balance; }
+  .si-ga::before { content: ""; display: block; width: var(--s-6); height: var(--line-strong); margin-bottom: var(--s-4); background: var(--ink); }
+  .si-pillars { display: flex; flex-direction: column; gap: var(--s-2h); margin: 0; padding: 0; list-style: none; }
+  .si-pillars li { display: flex; align-items: center; gap: var(--s-3); font-size: var(--t-15); line-height: var(--lh-snug); color: var(--ink2); }
+  .si-tile { display: grid; place-items: center; flex: none; width: var(--s-6); height: var(--s-6); border-radius: var(--r-row); background: var(--raised); box-shadow: var(--ring); color: var(--ink); }
+  .si-tile svg { width: var(--icon-sm); height: var(--icon-sm); }
+  .si-show-perk { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--ring-strong); }
+  .si-show-perk .si-tile { background: var(--ink); color: var(--ground); box-shadow: none; }
+  .si-show-perk p { display: flex; flex-direction: column; gap: var(--s-0); margin: 0; min-width: 0; font-size: var(--t-15); line-height: var(--lh-snug); color: var(--ink); }
+  .si-show-perk p span + span { font-size: var(--t-14); color: var(--ink2); }
 
   /* the right half: one step of sign-in at a time (data-step on .si) */
   .si-in { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: var(--s-7) clamp(var(--s-4h), 5vw, 72px); }
@@ -113,6 +125,38 @@
   .si-orgs + .si-err { margin-top: var(--s-4); }
   .si-back { display: inline-flex; align-items: center; min-height: var(--hit); margin-top: var(--s-5); padding: 0 var(--s-2); border-radius: var(--r-small); color: var(--ink2); font-size: var(--t-14); text-decoration: underline; text-underline-offset: 3px; align-self: center; }
 
+  /* a partner code on the sign-up step: a kept code is a badge above the title (what it takes off once the service
+     knows it, Remove at the end); no code is a quiet toggle under the form that opens a field in line */
+  .si-perk { display: flex; align-items: center; gap: var(--s-3); margin-bottom: var(--s-4); padding: var(--s-2h) var(--s-2) var(--s-2h) var(--s-3); border-radius: var(--r-card);
+    background: var(--raised); box-shadow: var(--ring-strong), var(--shadow-object); }
+  .si-perk-i { display: grid; place-items: center; flex: none; width: var(--s-6); height: var(--s-6); border-radius: var(--r-row); background: var(--ink); color: var(--raised); }
+  .si-perk[data-perk="saved"] .si-perk-i, .si-perk[data-perk="checking"] .si-perk-i { background: var(--calm-badge); color: var(--ink); }
+  .si-perk-i svg { width: var(--icon-sm); height: var(--icon-sm); }
+  .si-perk-t { display: flex; flex-direction: column; gap: var(--s-0); flex: 1; min-width: 0; margin: 0; font-size: var(--t-15); line-height: var(--lh-snug); color: var(--ink); }
+  .si-perk-t b { font-weight: var(--w-semi); letter-spacing: var(--track-meta); }
+  .si-perk-v { font-size: var(--t-14); color: var(--ink2); }
+  .si-nw { white-space: nowrap; }
+  .si-perk-x, .si-pc-t { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-1h); flex: none; min-height: var(--s-6); padding: 0 var(--s-2h); border-radius: var(--r-row);
+    font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink2); transition: background-color var(--dur-1) var(--ease-out); }
+  .si-perk-x:hover, .si-pc-t:hover { background: var(--hover); color: var(--ink); }
+  .si-pc { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); margin-top: var(--s-3); }
+  .si-pc-t { font-weight: var(--w-medium); }
+  .si-pc-t svg { width: var(--icon-sm); height: var(--icon-sm); }
+  .si-pc-t span { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+  .si-pc-t[aria-expanded="true"] { color: var(--ink); }
+  .si-pc-t[aria-expanded="true"] span { text-decoration: none; }
+  .si-pc-f { display: flex; flex-direction: column; gap: var(--s-1h); width: 100%; }
+  .si-pc-row { display: flex; gap: var(--s-2); }
+  .si-pc-w { flex: 1; height: var(--hit); }
+  .si-pc-w .si-f-i { padding: 0 var(--s-3); font-size: var(--t-16); text-transform: uppercase; letter-spacing: var(--track-meta); }
+  .si-pc-w .si-f-i::placeholder { text-transform: none; letter-spacing: 0; }
+  .si-pc-go { flex: none; min-width: 88px; height: var(--hit); padding: 0 var(--s-4); border-radius: var(--r-row); background: var(--raised); box-shadow: inset 0 0 0 var(--line) var(--rule-strong);
+    font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink); }
+  .si-pc-go:hover { background: var(--raised2); }
+  .si-pc-go[aria-busy="true"] { animation: si-busy var(--dur-pulse) var(--ease-linear) infinite; }
+  .si-pc-m { font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ochre-ink); }
+  .si-pc-m:empty { display: none; }
+
   @media (max-width: 860px) {
     .si { grid-template-columns: minmax(0, 1fr); }
     .si-show { display: none; }
@@ -123,6 +167,9 @@
     .si-mark { display: block; }
     .si-h1 { font-size: 34px; }
     .si-foot { margin-top: auto; padding-top: var(--s-6); }
+    .si-perk { align-items: flex-start; }
+    .si-perk-x, .si-pc-t { min-height: var(--hit); }
+    .si-perk-x { margin: calc(-1 * var(--s-1h)) calc(-1 * var(--s-1)) 0 0; }
   }
 </style>
 </head>
@@ -136,12 +183,9 @@
      the reader to the screen they asked for (?back=). -->
 <main class="si" data-step="">
   <section class="si-show" data-theme="dark" aria-label="StateGov">
-    <div>
-      <div class="si-brand">
-        <svg width="34" height="34" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><defs><mask id="sg-fm" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><rect width="100" height="100" fill="white"/><circle cx="65.4" cy="20.1" r="9.0" fill="black"/></mask><clipPath id="sg-sc"><path d="M35.5 55 H64.5 V66 L50 77.5 L35.5 66 Z"/></clipPath></defs><g mask="url(#sg-fm)"><rect x="18.5" y="18.5" width="63" height="63" rx="10" transform="rotate(45 50 50)" fill="none" stroke="currentColor" stroke-width="5.2"/></g><path d="M65.4 13.7Q66.68 18.82 71.8 20.1Q66.68 21.38 65.4 26.5Q64.12 21.38 59 20.1Q64.12 18.82 65.4 13.7Z" style="fill:var(--mark-star)"/><g transform="translate(-0.06 -1.84) translate(50 50) scale(1.1) translate(-50 -50)" fill="currentColor"><rect x="49.3" y="25.5" width="1.5" height="11"/><path d="M50.8 25.5 H58 L56.2 28.2 L58 30.9 H50.8 Z"/><path d="M37.5 47.5 A12.5 12.5 0 0 1 62.5 47.5 Z"/><rect x="35" y="49.2" width="30" height="3.4" rx="1"/><g clip-path="url(#sg-sc)"><rect x="35.50" y="55" width="3.9" height="23" rx="1.2"/><rect x="41.77" y="55" width="3.9" height="23" rx="1.2"/><rect x="48.05" y="55" width="3.9" height="23" rx="1.2"/><rect x="54.33" y="55" width="3.9" height="23" rx="1.2"/><rect x="60.60" y="55" width="3.9" height="23" rx="1.2"/></g></g></svg>
-        <span>StateGov</span>
-      </div>
-      <p class="si-sub">Arkansas General Assembly</p>
+    <div class="si-brand">
+      <svg width="34" height="34" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><defs><mask id="sg-fm" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><rect width="100" height="100" fill="white"/><circle cx="65.4" cy="20.1" r="9.0" fill="black"/></mask><clipPath id="sg-sc"><path d="M35.5 55 H64.5 V66 L50 77.5 L35.5 66 Z"/></clipPath></defs><g mask="url(#sg-fm)"><rect x="18.5" y="18.5" width="63" height="63" rx="10" transform="rotate(45 50 50)" fill="none" stroke="currentColor" stroke-width="5.2"/></g><path d="M65.4 13.7Q66.68 18.82 71.8 20.1Q66.68 21.38 65.4 26.5Q64.12 21.38 59 20.1Q64.12 18.82 65.4 13.7Z" style="fill:var(--mark-star)"/><g transform="translate(-0.06 -1.84) translate(50 50) scale(1.1) translate(-50 -50)" fill="currentColor"><rect x="49.3" y="25.5" width="1.5" height="11"/><path d="M50.8 25.5 H58 L56.2 28.2 L58 30.9 H50.8 Z"/><path d="M37.5 47.5 A12.5 12.5 0 0 1 62.5 47.5 Z"/><rect x="35" y="49.2" width="30" height="3.4" rx="1"/><g clip-path="url(#sg-sc)"><rect x="35.50" y="55" width="3.9" height="23" rx="1.2"/><rect x="41.77" y="55" width="3.9" height="23" rx="1.2"/><rect x="48.05" y="55" width="3.9" height="23" rx="1.2"/><rect x="54.33" y="55" width="3.9" height="23" rx="1.2"/><rect x="60.60" y="55" width="3.9" height="23" rx="1.2"/></g></g></svg>
+      <span>StateGov</span>
     </div>
     <div class="si-arch" aria-hidden="true">
       <svg viewBox="0 0 360 360" fill="none" focusable="false">
@@ -152,6 +196,10 @@
           </mask>
           <clipPath id="sg-ec"><path d="M128 198 H232 V238 L180 279 L128 238 Z"/></clipPath>
         </defs>
+        <g stroke="var(--rule)" stroke-width="1" fill="none">
+          <circle cx="180" cy="180" r="176"/>
+          <path d="M4 274H356M4 268V280M356 268V280"/>
+        </g>
         <g mask="url(#sg-em)">
           <rect x="66.6" y="66.6" width="226.8" height="226.8" rx="32" transform="rotate(45 180 180)" stroke="var(--rule-strong)" stroke-width="2"/>
           <rect x="86" y="86" width="188" height="188" rx="24" transform="rotate(45 180 180)" stroke="var(--rule)" stroke-width="1"/>
@@ -172,6 +220,15 @@
         </g>
       </svg>
     </div>
+    <div class="si-facts">
+      <p class="si-ga">96th Arkansas General Assembly</p>
+      <ul class="si-pillars">
+        <li><span class="si-tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="6" width="13" height="12" rx="3"/><path d="M16 10l5-3v10l-5-3"/></svg></span><span>Live committee and floor video</span></li>
+        <li><span class="si-tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg></span><span>Every bill, amendment, and vote</span></li>
+        <li><span class="si-tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 16v-5a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 004 0"/></svg></span><span>Alerts and watch lists</span></li>
+      </ul>
+      <div class="si-show-perk" data-perk-show hidden></div>
+    </div>
   </section>
   <section class="si-in">
     <div class="si-col">
@@ -182,6 +239,20 @@
   </section>
 </main>
 <noscript><p style="padding: var(--s-5)">Sign-in needs JavaScript. Turn it on, then reload the page.</p></noscript>
+<!-- A partner link's code (?ref=CODE or ?code=CODE), kept on this device for 30 days: the same lines as index.html. -->
+<script>(function () {
+  try {
+    var hash = location.hash.split("?"), plans = /^#\/(?:upgrade|plans)$/.test(hash[0]);
+    var s = new URLSearchParams(location.search), h = new URLSearchParams(hash.slice(1).join("?"));
+    var code = String(s.get("ref") || s.get("code") || h.get("ref") || (plans && h.get("code")) || "").toUpperCase();
+    if (!/^[A-Z0-9_-]{2,32}$/.test(code)) return;
+    localStorage.setItem("sg1:referral_code", JSON.stringify({ code: code, at: Date.now() }));
+    s.delete("ref"); s.delete("code"); h.delete("ref");
+    if (plans) h.delete("code");
+    var search = s.toString(), route = h.toString();
+    history.replaceState(history.state, "", location.pathname + (search ? "?" + search : "") + hash[0] + (route ? "?" + route : ""));
+  } catch (e) {}
+})();</script>
 <script src="config.js"></script>
 <script src="core/clerk.js"></script>
 <script>(function () {
@@ -297,10 +368,117 @@
     ["oauth_google", "Google", '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path style="fill:var(--brand-google-blue)" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path style="fill:var(--brand-google-green)" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path style="fill:var(--brand-google-yellow)" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"/><path style="fill:var(--brand-google-red)" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>']
   ];
 
+  /* ---------- a partner code ----------
+     The code a partner link carried (kept above, before anything else runs) or one typed on the sign-up step, in the
+     same entry core/auth.js reads (SG.referral): sg1:referral_code, kept for 30 days. The entitlements service says
+     whether it is live and what it takes off (GET /v1/billing/partner-code/:code, public). A live code shows its
+     amounts; one the service does not know is dropped and shown for editing; one it could not check stays, named
+     with no amount, and checkout asks again */
+  var REF = "sg1:referral_code", REF_TTL = 30 * 86400e3;
+  var refClean = function (raw) { var c = String(raw == null ? "" : raw).trim().toUpperCase(); return /^[A-Z0-9_-]{2,32}$/.test(c) ? c : ""; };
+  var refClear = function () { try { localStorage.removeItem(REF); } catch (e) { /* nothing kept */ } };
+  var refGet = function () {
+    var k = null;
+    try { k = JSON.parse(localStorage.getItem(REF) || "null"); } catch (e) { /* unreadable: removed below */ }
+    var c = k && typeof k.at === "number" && Date.now() - k.at < REF_TTL ? refClean(k.code) : "";
+    if (!c) refClear();
+    return c;
+  };
+  var refSet = function (raw) {
+    var c = refClean(raw);
+    if (!c) return "";
+    try { localStorage.setItem(REF, JSON.stringify({ code: c, at: Date.now() })); } catch (e) { return ""; }
+    return c;
+  };
+  var usd = function (n) { return "$" + n.toLocaleString("en-US"); };
+  /* the service's word: { pro, enterprise } off in dollars (the standard amounts when it does not say), false, or null */
+  var lookup = function (code) {
+    var api = String((window.SG_CONFIG && window.SG_CONFIG.entitlementsApi) || "").replace(/\/+$/, "");
+    if (!api || !window.fetch) return Promise.resolve(null);
+    var opts = typeof AbortSignal !== "undefined" && AbortSignal.timeout ? { signal: AbortSignal.timeout(8000) } : {};
+    return fetch(api + "/v1/billing/partner-code/" + encodeURIComponent(code), opts).then(function (r) {
+      return r.json().then(function (b) {
+        if (b && b.valid === false) return false;
+        if (!r.ok || !b || b.valid !== true) return null;
+        var p = b.perks || {}, d = function (v, n) { return typeof v === "number" && v >= 0 ? Math.round(v / 100) : n; };
+        return { pro: d(p.pro_off_cents, 50), enterprise: d(p.enterprise_off_cents, 250) };
+      });
+    }).catch(function () { return null; });
+  };
+  var P = { code: refGet(), state: "none", off: null, open: false, value: "", msg: "", turn: 0 };
+  if (P.code) P.state = "checking";
+  var TAG = '<svg' + STROKE + '><path d="M3.5 12.2V4.5a1 1 0 011-1h7.7l8.3 8.3a1 1 0 010 1.4l-7.3 7.3a1 1 0 01-1.4 0z"/><circle cx="8" cy="8" r="1.4"/></svg>';
+  var CHECK = '<svg' + STROKE + '><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  /* what a live code takes off, as HTML: each amount kept on one line */
+  var perkLine = function (off) {
+    return [off && off.pro > 0 ? usd(off.pro) + " off Pro month 1" : "", off && off.enterprise > 0 ? usd(off.enterprise) + " off Enterprise" : ""]
+      .filter(Boolean).map(function (t) { return '<span class="si-nw">' + esc(t) + "</span>"; }).join(" or ");
+  };
+  /* the badge above the sign-up title, for a kept code */
+  var perkTop = function () {
+    if (P.state !== "applied" && P.state !== "saved" && P.state !== "checking") return "";
+    var line = P.state === "applied" ? perkLine(P.off) : "";
+    return '<div class="si-perk" data-perk="' + P.state + '"><span class="si-perk-i" aria-hidden="true">' + (P.state === "applied" ? CHECK : TAG) + "</span>" +
+      '<p class="si-perk-t" id="si-perk-t"><span>Partner code <b>' + esc(P.code) + "</b>" + (P.state === "saved" ? " saved" : "") + "</span>" +
+      (line ? '<span class="si-perk-v">' + line + "</span>" : "") + "</p>" +
+      '<button class="si-perk-x" type="button" data-perk-remove aria-describedby="si-perk-t">Remove</button></div>';
+  };
+  /* the toggle and field under the sign-up form, with no code kept */
+  var perkEntry = function () {
+    if (P.state !== "none" && P.state !== "bad") return "";
+    return '<div class="si-pc"><button class="si-pc-t" type="button" data-perk-toggle aria-expanded="' + P.open + '" aria-controls="si-pc-f">' + TAG + "<span>Have a partner code?</span></button>" +
+      '<form class="si-pc-f" id="si-pc-f" data-perk-form novalidate' + (P.open ? "" : " hidden") + '><label class="vh" for="si-pc-i">Partner code</label>' +
+      '<div class="si-pc-row"><span class="si-f-w si-pc-w"' + (P.msg ? " data-bad" : "") + '><input class="si-f-i" id="si-pc-i" name="partner_code" maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Partner code" aria-describedby="si-pc-m" value="' + esc(P.value) + '"' + (P.msg ? ' aria-invalid="true"' : "") + "></span>" +
+      '<button class="si-pc-go" type="submit" data-perk-apply>Apply</button></div><p class="si-pc-m" id="si-pc-m" role="alert">' + esc(P.msg) + "</p></form></div>";
+  };
+  /* draw the code in every place it shows: the sign-up step's two slots, and the brand panel once the service knows it */
+  var perkPaint = function () {
+    var top = $("[data-perk-top]", pane), bottom = $("[data-perk-entry]", pane), show = $("[data-perk-show]");
+    if (top) top.innerHTML = perkTop();
+    if (bottom) bottom.innerHTML = perkEntry();
+    if (show) {
+      var line = P.state === "applied" ? perkLine(P.off) : "";
+      show.hidden = !line;
+      show.innerHTML = line ? '<span class="si-tile" aria-hidden="true">' + CHECK + "</span><p><span>Partner code <b>" + esc(P.code) + "</b></span><span>" + line + "</span></p>" : "";
+    }
+  };
+  var perkCheck = function () {
+    if (!P.code) return;
+    var mine = ++P.turn, code = P.code;
+    lookup(code).then(function (off) {
+      if (mine !== P.turn) return;
+      if (off) { P.state = "applied"; P.off = off; }
+      else if (off === false) { refClear(); P.code = ""; P.off = null; P.state = "bad"; P.open = true; P.value = code; P.msg = "Code not recognized"; }
+      else P.state = "saved";
+      perkPaint();
+    });
+  };
+  var perkApply = function (form) {
+    var input = form.elements.partner_code, apply = $("[data-perk-apply]", form), msg = $("[role=alert]", form);
+    var refuse = function (t) { P.msg = t; msg.textContent = t; input.setAttribute("aria-invalid", "true"); input.closest(".si-f-w").setAttribute("data-bad", ""); input.focus(); };
+    P.value = input.value;
+    if (!input.value.trim()) { input.focus(); return; }
+    var code = refClean(input.value);
+    if (!code) { refuse("Code not recognized"); return; }
+    var mine = ++P.turn;
+    apply.disabled = input.disabled = true;
+    apply.setAttribute("aria-busy", "true");
+    lookup(code).then(function (off) {
+      if (mine !== P.turn || !form.isConnected) return;
+      apply.disabled = input.disabled = false;
+      apply.removeAttribute("aria-busy");
+      if (off === false || !refSet(code)) { refuse("Code not recognized"); return; }
+      P.code = code; P.off = off; P.state = off ? "applied" : "saved"; P.open = false; P.value = ""; P.msg = "";
+      perkPaint();
+      var x = $("[data-perk-remove]", pane);
+      if (x) x.focus();
+    });
+  };
+
   /* ---------- pieces ---------- */
   var S = { step: "", hist: [], ident: store(LAST) || "", up: {}, code: null, factors: [], busy: false, leaving: false, drawn: false, timer: 0, invite: !!TICKET, switching: false, fresh: q.get("fresh") === "1" };
   var head = function (h, p, o) {
-    return (o && o.mark ? '<div class="si-mark">' + MARK + "</div>" : "") + '<h1 class="si-h1" tabindex="-1">' + h + "</h1>" + (p ? '<p class="si-p">' + p + "</p>" : "");
+    return (o && o.mark ? '<div class="si-mark">' + MARK + "</div>" : "") + (o && o.before || "") + '<h1 class="si-h1" tabindex="-1">' + h + "</h1>" + (p ? '<p class="si-p">' + p + "</p>" : "");
   };
   /* one field: label, input, an optional show-password eye and hint */
   var field = function (o) {
@@ -426,13 +604,14 @@
         var offer = /^#\/upgrade\?/.test(new URL(back).hash) && new URLSearchParams(new URL(back).hash.split("?")[1]).get("stream");
         var plan = offer === "pro" ? "Pro" : offer === "enterprise" ? "Enterprise" : "";
         return head(plan ? "Create your account" : "Create your free account", plan ? "Continue to " + plan + " checkout." :
-          "Watch hearings live, follow bills and keep 2 watch lists. Free forever, no card.", { mark: true }) +
+          "Watch hearings live, follow bills and keep 2 watch lists. Free forever, no card.", { mark: true, before: '<div data-perk-top>' + perkTop() + "</div>" }) +
           '<form class="si-form" novalidate>' +
           field({ label: "Full name", name: "name", ac: "name", value: u.name, attrs: ' autocapitalize="words" enterkeyhint="next"' }) +
           field({ label: "Email", name: "email", type: "email", ac: "email", value: u.email || (S.ident.indexOf("@") > 0 ? S.ident : ""), attrs: ' inputmode="email" autocapitalize="none" enterkeyhint="next"' }) +
           field({ label: "Username", name: "username", ac: "username", value: u.username, hint: "Letters, numbers, hyphens and underscores.", attrs: ' autocapitalize="none" enterkeyhint="next"' }) +
           field({ label: "Password", name: "password", type: "password", ac: "new-password", eye: true, hint: "8 or more characters.", attrs: ' enterkeyhint="go"' }) +
-          ERR + CAPTCHA + submitBtn("Create account", "Creating your account") + "</form>" + social() + foot("Have an account?", "Sign in", "in");
+          ERR + CAPTCHA + submitBtn("Create account", "Creating your account") + "</form>" + '<div data-perk-entry>' + perkEntry() + "</div>" +
+          social() + foot("Have an account?", "Sign in", "in");
       },
       mount: function () {
         /* the username follows the email until the reader types their own */
@@ -709,6 +888,7 @@
   pane.addEventListener("submit", function (ev) {
     ev.preventDefault();
     var form = ev.target, st = STEPS[S.step];
+    if (form.hasAttribute("data-perk-form")) { perkApply(form); return; }
     if (!st.submit) return;
     var v = function (n) { var el = form.elements[n]; return el ? el.value : null; };
     work($(".si-go", form), function (c) { return st.submit(c, v); });
@@ -716,6 +896,22 @@
   pane.addEventListener("click", function (ev) {
     var t = ev.target.closest("button");
     if (!t || t.type === "submit") return;
+    if (t.hasAttribute("data-perk-toggle")) {
+      var pf = $("[data-perk-form]", pane);
+      P.open = pf.hidden;
+      pf.hidden = !P.open;
+      t.setAttribute("aria-expanded", String(P.open));
+      if (P.open) $("[name=partner_code]", pf).focus();
+      return;
+    }
+    if (t.hasAttribute("data-perk-remove")) {
+      P.turn++; refClear();
+      P.code = ""; P.off = null; P.state = "none"; P.open = false; P.value = ""; P.msg = "";
+      perkPaint();
+      var pt = $("[data-perk-toggle]", pane);
+      if (pt) pt.focus();
+      return;
+    }
     if (t.hasAttribute("data-eye")) {
       var inp = t.parentNode.querySelector("input"), vis = inp.type === "password";
       inp.type = vis ? "text" : "password";
@@ -750,6 +946,13 @@
     if (act === "reset") { work(t, function () { S.via = null; return send("reset", factor("reset_password_email_code")); }); return; }
     if (act === "resend") { work(null, function () { return send(S.code.kind, S.code.f); }); return; }
   });
+  pane.addEventListener("input", function (ev) {
+    if (ev.target.name !== "partner_code") return;
+    P.value = ev.target.value; P.msg = "";
+    ev.target.removeAttribute("aria-invalid");
+    var w = ev.target.closest(".si-f-w"); if (w) w.removeAttribute("data-bad");
+    var m = $("#si-pc-m", pane); if (m) m.textContent = "";
+  });
   nav.addEventListener("click", stepBack);
 
   /* ---------- inside the phone apps: Android Back walks the steps, and the status bar matches the page ---------- */
@@ -771,6 +974,7 @@
 
   /* ---------- arrival ---------- */
   var step = q.get("step");
+  perkCheck();
   if (q.get("sso") || step === "done" || (TICKET && TSTATUS !== "sign_up")) go("wait"); else if (TICKET) go("join"); else go(q.get("up") ? "up" : "in");
   ready.then(function (c) {
     /* an invitation. Someone already signed in on this browser is signed out first (the ticket belongs to the invited

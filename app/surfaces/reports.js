@@ -234,15 +234,18 @@
       (m.left ? ui.button("Include all", { kind: "quiet", size: "s", attrs: 'data-rp="inc-all"' }) : "") + `</div>` +
       `<div class="rp-fl rp-fl--view">${ui.seg([{ value: "page", label: "Page" }, { value: "email", label: "Email" }], view, { name: "rp-view", aria: "Show the report as", attrs: 'data-rp="view"' })}</div></div></div>`;
   };
-  /* a weekly report, signed in: StateGov emails it every week to the people its owner lists (platform org mail) */
+  /* a weekly report, signed in: StateGov emails it every week to the people its owner lists (platform org mail).
+     When an organization sends reports through Constant Contact instead, hide StateGov direct-email controls so staff
+     never accidentally bypass their Constant Contact draft and approval flow. */
   const sendOn = () => { try { return !!(SG.platform && SG.platform.signedIn()); } catch (e) { return false; } };
+  const extMail = () => { try { const T = Team(); return !!(T && typeof T.usesExternalMail === "function" && T.usesExternalMail()); } catch (e) { return false; } };
   const scheduleTime = (send) => `${R().DAYS[send.day - 1]} after ${R().clock(send.at)} CT`;
   const scheduleFact = (send) => !send.on ? "Weekly email off" : send.to.length
     ? `Weekly email · ${scheduleTime(send)} · ${n(send.to.length, "recipient")}`
     : "Weekly email: add recipients";
   const sendBox = (m) => {
     const r = R(), v = m.v, x = v.send;
-    if (v.kind !== "weekly" || !sendOn()) return "";
+    if (v.kind !== "weekly" || !sendOn() || extMail()) return "";
     const days = r.DAYS.map((d, i) => ({ value: String(i + 1), label: d }));
     const times = []; for (let h = 7; h <= 18; h++) times.push({ value: `${String(h).padStart(2, "0")}:00`, label: r.clock(`${h}:00`) });
     if (!times.some((t) => t.value === x.at)) times.push({ value: x.at, label: r.clock(x.at) });
@@ -285,14 +288,16 @@
   const savedLine = (cur) => (cur.id ? `Saved${when(cur.at) ? ` ${when(cur.at)}` : ""}` : "");
   const editor = (m, cur, vp, brandHref) => {
     const lab = R().label(cur);
-    const weekly = cur.kind === "weekly" && sendOn();
+    const ext = extMail();
+    const weekly = cur.kind === "weekly" && sendOn() && !ext;
     const schedule = weekly ? ui.button(scheduleFact(cur.send), { kind: "quiet", size: "s",
       src: ["setting:report"], attrs: 'data-rp="schedule"' }) : "";
     const acts = `<div class="rp-acts" role="group" aria-label="Export and share">` +
       ui.button("Export PDF", { kind: "fill", size: "s", icon: "doc", attrs: 'data-rp="print"' }) +
       ui.button("Word (.docx)", { kind: "secondary", size: "s", attrs: 'data-rp="word"' }) +
       ui.button("Copy email", { kind: "secondary", size: "s", attrs: 'data-rp="copy"' }) +
-      (SG.canWrite() ? ui.button(weekly ? "Email schedule" : "Recipient log", { kind: "secondary", size: "s", attrs: 'data-rp="share" aria-haspopup="dialog"' }) : "") +
+      (SG.canWrite() && can("reports") && !ext ? ui.button("Send via email", { kind: "secondary", size: "s", icon: "share", attrs: 'data-rp="send-email" aria-haspopup="dialog"' }) : "") +
+      (SG.canWrite() && !(cur.kind === "weekly" && ext) ? ui.button(weekly ? "Email schedule" : "Recipient log", { kind: "secondary", size: "s", attrs: 'data-rp="share" aria-haspopup="dialog"' }) : "") +
       ui.button("More", { kind: "quiet", size: "s", attrs: 'data-rp="more" aria-haspopup="menu" aria-expanded="false"' }) + `</div>`;
     return `<div class="rp rp-ed${vp.panel ? " rp-ed--panel" : ""}" data-mark-scope>` +
       /* the kit's page head (the markup of ui.page's): Reports and the kind as the kicker, the report as the title, when
@@ -331,6 +336,41 @@
     ta.remove();
     return ok;
   };
+
+  /* ---------- Send via email (W98C, issue 91): StateGov mails the report, as it reads now, to the people picked ----------
+     POST /me/org-mail/reports/<id>/send takes the bills the page shows (a bill left out is not sent), stores one
+     read-only copy, and mails each person a link to it (report.html?t=..., no login). The answer names what happened to
+     each address, and the toast and the recipient log repeat only that. */
+  const KIND_OUT = { weekly: "weekly", final: "session" };
+  const cut = (v, max) => { const t = String(v == null ? "" : v).trim(); return t ? t.slice(0, max) : null; };
+  const mailBills = (m) => {
+    const seen = new Set(), out = [];
+    for (const g of m.groups) for (const r of g.rows) {
+      if (r.left || seen.has(r.key)) continue;
+      seen.add(r.key);
+      const pos = r.cells.position && !r.cells.position.none ? r.cells.position.text : null;
+      /* an amendment filed in the report's days goes as an amendment with its PDF, not as one more action line */
+      const days = new Set(r.moves.filter((x) => x.amend).map((x) => x.d));
+      const ams = days.size ? C().amendmentsOf(r.key).filter((a) => days.has(a.d)).slice(0, 12)
+        .map((a) => ({ name: `${a.chamber} Amendment ${String(a.des).replace(/^[A-Z]+/, "")}`.slice(0, 120), status: cut(a.status, 80), pdf: cut(a.pdf, 600) })) : [];
+      out.push({
+        bill_id: String(r.id).slice(0, 20), session: cut(String(r.key).split(":")[0], 12), title: cut(r.title, 1000), status: cut(r.cells.status && r.cells.status.text, 300),
+        priority: cut(r.cells.priority && r.cells.priority.v, 20), position: cut(pos, 60),
+        note: cut([r.note, r.impact ? `Impact: ${r.impact}` : ""].filter(Boolean).join("\n\n"), 2000),
+        moved: r.moves.length > 0, moves: r.moves.filter((x) => !x.amend || !ams.length).slice(0, 12).map((x) => ({ day: String(x.d).slice(0, 40), text: String(x.text).slice(0, 600) })),
+        amendments: ams, arkleg_url: cut(r.pub, 600),
+      });
+    }
+    return out;
+  };
+  /* the organization's members (signed in), or the sample team; never the reader */
+  const mates = () => {
+    const c = C();
+    if (WS()) return (c.orgMates ? c.orgMates() : []).map((m) => ({ email: m.email, name: m.name, org: "", uid: m.uid }));
+    if (SG.account) return [];
+    return (c.mates() || []).map((m) => ({ email: c.mateEmail(m), name: m.name, org: m.role || m.campus || "", src: ids(m.src) }));
+  };
+  const SENT_AS = { sent: "emailed", held: "held" };
 
   SG.surface("report-edit", {
     routes: ["/reports/:id", "/session-report"],
@@ -430,7 +470,8 @@
             return weekly ? `Added ${who} to weekly email · ${scheduleTime(cur.send)}` : `Logged ${who} · use Copy email or Export PDF to send`;
           },
           recipients: () => (weekly ? (cur.send.to || []).map((e) => ({ id: e, name: "", email: e, status: cur.send.on ? "scheduled" : "paused" }))
-            : sharesOf(cur.id).map((x) => ({ id: x.email, name: x.name || "", email: x.email, status: x.revoked ? "removed" : "logged", at: iso(x.at) }))),
+            : sharesOf(cur.id).map((x) => ({ id: x.mail ? `${x.email}:${x.at}` : x.email, name: x.name || "", email: x.email, at: iso(x.at), noLink: !!x.mail,
+              status: x.revoked ? "removed" : x.mail ? SENT_AS[x.mail] || "unsent" : "logged" }))),
           onSend: (p) => {
             const add = p.people.map((x) => x.email);
             if (weekly) {
@@ -441,7 +482,7 @@
                 return { error: "Could not save the email schedule." };
               return;
             }
-            const had = sharesOf(cur.id).filter((x) => !add.includes(x.email));
+            const had = sharesOf(cur.id).filter((x) => x.mail || !add.includes(x.email));
             setShares(cur.id, [...had, ...p.people.map((x) => ({ email: x.email, name: x.name || "", note: p.note, at: Date.now() }))]);
           },
           onRevoke: (row) => {
@@ -451,7 +492,7 @@
                 return { error: "Could not remove the recipient." };
               return;
             }
-            setShares(cur.id, sharesOf(cur.id).map((x) => (x.email === row.email ? { ...x, revoked: true } : x)));
+            setShares(cur.id, sharesOf(cur.id).map((x) => (x.email === row.email && !x.mail ? { ...x, revoked: true } : x)));
           },
           onClose: () => {
             if (!weekly || !root.isConnected || !root.contains(from)) return;
@@ -460,11 +501,75 @@
           },
         });
       };
+      /* Send via email: the one Share dialog with a Subject line. Signed in, Send email posts the report to the mail
+         service; on the sample account nothing leaves the device and the toast says so */
+      const openSend = (from) => {
+        if (!SG.share || typeof SG.share.open !== "function") return;
+        if (!persist({}, { quiet: true })) return;
+        model = reportModel(cur);
+        const live = sendOn(), lab = R().label(cur), max = R().SEND_MAX;
+        const team = mates(), weekly = (cur.send && cur.send.to) || [];
+        const known = new Map(team.map((x) => [x.email, x]));
+        const groups = [team.length ? { id: "team", label: "Teammates", people: team.map(({ uid, ...x }) => x) } : null,
+          weekly.length ? { id: "weekly", label: "Weekly email recipients", people: weekly.map((e) => ({ email: e, name: (known.get(e) || {}).name || "", org: "" })) } : null].filter(Boolean);
+        const iso = (t) => new Date(Number.isFinite(t) ? t : Date.now()).toISOString();
+        let said = "";
+        const share = SG.share.open({
+          kind: "report", title: "Send via email", from,
+          submitLabel: "Send email", moreLabel: "Send to more people", noteLabel: "Intro note", hideCopyLink: true,
+          suggest: () => groups,
+          directory: () => [...team.map(({ uid, ...x }) => x), ...weekly.filter((e) => !known.has(e)).map((e) => ({ email: e, name: "", org: "" }))],
+          recipients: () => sharesOf(cur.id).filter((x) => x.mail).map((x) => ({ id: `${x.email}:${x.at}`, name: x.name || "", email: x.email, status: SENT_AS[x.mail] || "unsent", at: iso(x.at), noLink: true })),
+          toast: () => said,
+          onSend: async (p) => {
+            if (p.people.length > max) return { error: `Choose up to ${max} recipients.` };
+            if (p.people.some((x) => x.email.length > 160)) return { error: "Email addresses must be 160 characters or fewer." };
+            if (!persist({}, { quiet: true })) return { error: "Could not save the report." };
+            model = reportModel(cur);
+            const field = share.el.querySelector("[data-rp-subject]");
+            const subject = cut(field && field.value, 200) || model.title;
+            const count = n(p.people.length, "recipient");
+            const log = (status) => setShares(cur.id, [...sharesOf(cur.id), ...p.people.map((x) => ({ email: x.email, name: x.name || "", note: p.note, at: Date.now(), mail: status(x.email.toLowerCase()) }))]);
+            if (!live) {
+              /* the sample account: nothing is emailed, and the log says so */
+              log(() => "preview");
+              said = `Preview only: no email was sent. Sign in to send to ${count}`;
+              return;
+            }
+            const res = await SG.platform.post(`/me/org-mail/reports/${encodeURIComponent(cur.id)}/send`, {
+              recipients: p.people.map((x) => ({ email: x.email, name: x.name || (known.get(x.email) || {}).name || null, user_id: (known.get(x.email) || {}).uid || null })),
+              subject, note: cut(p.note, 4000), title: cut(model.title || lab.what, 300), kind: KIND_OUT[cur.kind] || "custom",
+              statement: cut(model.statement.text, 4000), bills: mailBills(model),
+            });
+            if (res.error === "feature_not_entitled") return { error: "Sending reports by email is not part of this plan." };
+            if (!res.ok) return { error: C().mailError(res) };
+            const out = C().mailOutcome(res.body);
+            /* nothing left StateGov: the dialog stays open and says why, and nothing is logged as sent */
+            if (!out.sent) return { error: out.test ? "Email is in test mode for this account, so nothing was sent." : `No email was sent. ${C().mailNot(out) || "Try again."}` };
+            const by = new Map(out.not.map((x) => [x.email.toLowerCase(), x.status]));
+            log((email) => by.get(email) || "sent");
+            said = out.sent === out.total ? `Sent to ${n(out.sent, "recipient")}` : `Sent to ${out.sent} of ${n(out.total, "recipient")}. Not sent: ${C().mailNot(out)}`;
+          },
+        });
+        /* Subject sits between People and the note, filled from the report's title */
+        const note = share.el.querySelector("[data-share-f=note]"), sid = `${share.el.querySelector(".share").id}-subject`;
+        const subjectField = `<div class="share-f"><label class="sg-form-l" for="${sid}">Subject</label><input class="sg-input rp-send-subject" type="text" id="${sid}" maxlength="200" autocomplete="off" data-rp-subject value="${esc(model.title || lab.text)}"></div>`;
+        if (note) note.closest(".share-f").insertAdjacentHTML("beforebegin", subjectField);
+        if (!live) C().shareFlag(share);
+        return share;
+      };
       const onClick = async (e, over) => {
         const t = over ? over.t : e.target.closest && e.target.closest("[data-rp]");
         if (!t || (!over && !root.contains(t))) return;
         const what = over ? over.what : t.getAttribute("data-rp");
         if (what === "share") { openShare(t); return; }
+        if (what === "send-email") {
+          /* the organization's members answer once per visit; the dialog waits for them so Teammates is whole */
+          const W = WS();
+          if (W && W.loadMembers && !mates().length) await Promise.resolve(W.loadMembers()).catch(() => null);
+          if (root.isConnected) openSend(t);
+          return;
+        }
         if (what === "more") {
           const pop = ui.popover(t, moreMenu(viewPref()), { label: "More report actions", align: "end", focus: ".sg-menu-i", onClose: () => t.setAttribute("aria-expanded", "false") });
           t.setAttribute("aria-expanded", "true");
@@ -584,7 +689,7 @@
         else if (t.matches("[data-rp-add]") && t.value) {
           const k = t.getAttribute("data-rp-add"), l = C().list(t.value), id = k.split(":")[1] || k;
           persist({}, { quiet: true });
-          if (l && C().setMembership(l.id, k, true)) ui.toast(`Added ${id} to ${l.name}`, { icon: "check", from: t, src: ids(l.src) });
+          if (l && C().setMembership(l.id, k, true)) C().notifyAdded(l, k, { toast: ui.toast(`Added ${id} to ${l.name}`, { icon: "check", from: t, src: ids(l.src) }) });
           paint();
         }
         else if (t.matches("[data-rp-sec]")) persist(R().secPatch(cur, t.getAttribute("data-rp-sec")));
@@ -615,7 +720,7 @@
         if (p.from === "sync" && cur.id) { const got = R().get(cur.id); if (!got) { location.replace("#/reports"); return; } cur = R().norm(got); }
         if (p.from === "sync" || p.what === "brand") paint();
       };
-      const offs = [SG.on("reports", onReports), SG.on("college", () => { if (!editing && !editingImpact) paint(); }), SG.on("bills:review", () => { if (!editing && !editingImpact) paint(); })];
+      const offs = [SG.on("reports", onReports), SG.on("college", () => { if (!editing && !editingImpact) paint(); }), SG.on("bills:review", () => { if (!editing && !editingImpact) paint(); }), SG.on("report-share:cc", () => { if (!editing && !editingImpact) paint(); })];
       return {
         title: "Reports", tab: "reports",
         cleanup() {

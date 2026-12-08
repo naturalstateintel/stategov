@@ -98,7 +98,23 @@
 
 /* needs you: one raised list, a hairline between points, each point with its 6px dot and its button */
 .fb-points { display: grid; margin: 0; padding: 0; list-style: none; border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); overflow: hidden; }
-.fb-points li { display: grid; grid-template-columns: var(--s-2) minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4); }
+.fb-points li { display: grid; grid-template-columns: var(--s-2) minmax(0, 1fr) auto; align-items: start; gap: var(--s-3); padding: var(--s-3) var(--s-4); }
+.fb-points li > .fb-pt-k { margin-top: calc((1lh - 6px) / 2); }
+.fb-points li > .sg-btn { align-self: start; }
+/* a point reads top down: who and what, the bill's number and title, their words, then the bill passage they marked */
+.fb-pt-b { display: grid; gap: var(--s-2); min-width: 0; max-width: 72ch; }
+.fb-pt-h { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s-1h); }
+.fb-points .fb-pt-no { font-weight: var(--w-semi); color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+.fb-points a.fb-pt-no:hover { text-decoration-color: var(--ink); }
+.fb-points .fb-pt-t { flex: 1 1 100%; min-width: 0; font-size: var(--t-13); color: var(--ink2); }
+.fb-points .fb-pt-s, .fb-points .fb-pt-more { font-size: var(--t-13); color: var(--ink2); }
+.fb-points .fb-pt-c { color: var(--ink2); }
+.fb-points .fb-pt-cq { color: var(--ink); }
+.fb-points .fb-pt-cq::before { content: "\201C"; }
+.fb-points .fb-pt-cq::after { content: "\201D"; }
+.fb-points .fb-pt-more .fb-link, .fb-points .fb-pt-gen .fb-link { font-size: var(--t-13); }
+.fb-points .fb-xc-at { font-size: var(--t-12); line-height: var(--lh-snug); color: var(--ink2); }
+.fb-points .fb-xc-b { line-height: var(--lh-body); color: var(--ink2); }
 .fb-points li + li { box-shadow: inset 0 var(--line) 0 var(--rule); }
 .fb-points p { margin: 0; min-width: 0; font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink); text-wrap: pretty; overflow-wrap: anywhere; }
 .fb-points p b { font-weight: var(--w-semi); }
@@ -160,12 +176,29 @@
 .fb-pr-c { grid-column: 2 / -1; margin: 0; max-width: 64ch; font-size: var(--t-14); line-height: var(--lh-body); color: var(--ink2); text-wrap: pretty; }
 .fb-pr-c::before { content: "\201C"; }
 .fb-pr-c::after { content: "\201D"; }
-/* a reviewer's comments on lines and sections: the place, the words they quoted, their note */
-.fb-pr-notes { grid-column: 2 / -1; display: grid; gap: var(--s-3); margin: 0; padding: 0; list-style: none; max-width: 64ch; }
-.fb-pr-note { display: grid; gap: var(--s-1); }
-.fb-pr-at { margin: 0; font-size: var(--t-13); font-weight: var(--w-medium); }
-.fb-pr-q { margin: 0; padding-left: var(--s-2h); box-shadow: inset 2px 0 0 var(--rule-strong); font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink2); overflow-wrap: anywhere; }
-.fb-pr-nb { margin: 0; font-size: var(--t-14); line-height: var(--lh-body); color: var(--ink); text-wrap: pretty; }
+/* a reviewer's comments on lines and sections, each one excerpt (issue 95): the place, a link into the bill reader lit at
+   that line; the bill's own words they pointed at, verbatim, in a calm quote block; their comment; Open in bill text.
+   A slate rule at the left edge, the same hand the reader uses for outside reviewers' lines */
+.fb-pr-notes { grid-column: 2 / -1; display: grid; gap: var(--s-2); margin: 0; padding: 0; list-style: none; max-width: 72ch; min-width: 0; }
+.fb-pr-note { display: grid; gap: var(--s-1); min-width: 0; }
+.fb-xc { display: grid; gap: var(--s-1h); min-width: 0; padding: var(--s-2h) var(--s-3); border-radius: 0 var(--r-row) var(--r-row) 0; background: var(--ground); box-shadow: inset var(--line-strong) 0 0 var(--calm-bar); }
+.fb-pr-at, .fb-xc-at { margin: 0; min-width: 0; font-size: var(--t-12); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink2); overflow-wrap: anywhere; }
+a.fb-xc-w { color: var(--ink2); text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+a.fb-xc-w:hover { color: var(--ink); text-decoration-color: var(--ink); }
+.fb-pr-q { margin: 0; padding: var(--s-1h) var(--s-2h); border-radius: var(--r-small); background: var(--raised); box-shadow: var(--edge-object); font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink); overflow-wrap: anywhere; }
+.fb-pr-q::before { content: "\201C"; }
+.fb-pr-q::after { content: "\201D"; }
+.fb-pr-nb { margin: 0; font-size: var(--t-14); line-height: var(--lh-body); color: var(--ink2); text-wrap: pretty; overflow-wrap: anywhere; }
+.fb-xc-go { margin: 0; }
+.fb-xc-l { min-height: var(--s-5); font-size: var(--t-13); }
+/* a comment on the whole bill says so, never left to guess */
+.fb-pr-gen { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); margin: 0; min-width: 0; }
+.fb-on-bill {
+  display: inline-flex; align-items: center; min-height: var(--s-5); padding: 0 var(--s-2); margin-right: var(--s-2); border-radius: var(--r-small);
+  background: var(--calm-badge); color: var(--calm-badge-ink); font-size: var(--t-12); font-weight: var(--w-semi); letter-spacing: var(--track-meta); white-space: nowrap; vertical-align: baseline;
+}
+.fb-pr-gen .fb-on-bill { margin-right: 0; }
+.fb-p .fb-pr-gen { margin-top: var(--s-1); }
 .fb-p .fb-pr-notes { margin-top: var(--s-2); }
 .fb-posf { padding: var(--s-4); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); }
 .fb-posf .fb-syn { max-width: none; padding-top: 0; }
@@ -190,8 +223,9 @@
   .fb-pr { grid-template-columns: auto minmax(0, 1fr); padding: var(--s-3); }
   .fb-pr-s { grid-column: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-0) var(--s-2); }
   .fb-pr-a { grid-column: 2; justify-content: flex-start; margin-left: calc(-1 * var(--s-2)); }
-  .fb-pr-c, .fb-pr-notes { grid-column: 2; }
+  .fb-pr-c, .fb-pr-notes, .fb-pr-gen { grid-column: 2; }
   .fb-posf { padding: var(--s-3); }
+  .fb-xc { padding: var(--s-2) var(--s-2h); }
   /* thumb controls: 44px */
   .fb-jump a { display: inline-flex; align-items: center; min-height: var(--hit); }
   .fb-link, .fb-req-no, .fb-posl > summary { min-height: var(--hit); }
@@ -364,7 +398,7 @@ html[data-fbx-picking] .fbx-bar, html[data-fbx-picking] .fbx-bar * { cursor: def
   .fb-pr { grid-template-columns: auto minmax(0, 1fr); }
   .fb-pr-s { grid-column: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-0) var(--s-2); }
   .fb-pr-a { grid-column: 2; justify-content: flex-start; margin-left: calc(-1 * var(--s-2)); }
-  .fb-pr-c { grid-column: 2; }
+  .fb-pr-c, .fb-pr-gen, .fb-pr-notes { grid-column: 2; }
 }
 .fb-sheet .cd-pick-t { text-wrap: balance; }
 
@@ -421,7 +455,11 @@ html[data-fbx-picking] .fbx-bar, html[data-fbx-picking] .fbx-bar * { cursor: def
     & :is(.fb-sec-hd, .fb-req-h, .fb-req-m) { break-after: avoid; }
     & :is(.fb-pr, .fb-points li, .dr-fbrel-i) { break-inside: avoid; border-top: var(--line) solid var(--rp-rule); }
     & .fb-pr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: var(--s-2) 0; }
-    & :is(.fb-pr-c, .fb-pr-notes) { grid-column: 1 / -1; }
+    & :is(.fb-pr-c, .fb-pr-notes, .fb-pr-gen) { grid-column: 1 / -1; }
+    & :is(.fb-xc, .fb-pr-q, .fb-on-bill) { background: none; color: var(--rp-ink); }
+    & .fb-xc { padding: 0 0 0 var(--s-2h); border-left: var(--line-strong) solid var(--rp-rule); }
+    & .fb-pr-q { padding: 0; }
+    & .fb-xc-go, .fb-pt-more .fb-link, .fb-pt-gen { display: none; }
     & :is(.fb-amd, .fb-pr-st) { color: var(--rp-ink); }
   }
 }

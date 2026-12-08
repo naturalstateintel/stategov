@@ -1,0 +1,173 @@
+/* The public report page (report.html): a report on paper, on its own page with no shell.
+   Every colour, font and duration is a token from tokens.css. The paper keeps the report tokens (--rp-*) in both
+   themes, as the report does inside the app, so what is on screen is what prints. Shared components (.sg-btn) keep
+   their own look; this file only lays them out.
+
+   The frame: a top bar with the mark, Print and the theme, then one letter-width sheet. On a phone the sheet runs edge
+   to edge and the quiet bills stack. Print drops the bar and sets the sheet on US Letter. */
+
+body { background: var(--ground); color: var(--ink); }
+.rpp { min-height: 100dvh; display: flex; flex-direction: column; }
+
+/* the skip link: the first stop, shown only while it has focus (the same rule as the app's .sg-skip) */
+.sg-skip {
+  position: fixed; z-index: var(--z-toast); top: var(--s-2); left: var(--s-2); padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-chip); background: var(--raised); color: var(--ink); font-weight: var(--w-semi);
+  box-shadow: var(--shadow-float); text-decoration: none; transform: translateY(calc(-100% - var(--s-4)));
+}
+.sg-skip:not(:focus) { box-shadow: none; }
+.sg-skip:focus, .sg-skip:focus-visible { transform: none; }
+.rpp-vh { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* ---------- the bar ---------- */
+.rpp-bar { display: flex; align-items: center; gap: var(--s-3); min-height: calc(var(--hit) + var(--s-3)); padding: 0 var(--gutter); padding-top: env(safe-area-inset-top);
+  border-bottom: var(--line) solid var(--rule); background: var(--ground); }
+.rpp-brand { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--t-17); font-weight: var(--w-semi); letter-spacing: var(--track-tight); white-space: nowrap; }
+.rpp-brand svg { flex: none; }
+/* the sample: a solid ink tag, so a screenshot of it never passes for a sent report */
+.rpp-mode { display: inline-flex; align-items: center; min-height: var(--chip-h); padding: 0 var(--s-2h); border-radius: var(--r-pill); background: var(--ink); color: var(--ground);
+  font-size: var(--t-12); font-weight: var(--w-semi); white-space: nowrap; }
+.rpp-mode[hidden], .rpp-print[hidden] { display: none; }
+.rpp-bar-end { display: inline-flex; align-items: center; gap: var(--s-2); margin-left: auto; }
+.rpp-theme { display: inline-grid; place-items: center; width: var(--btn-h); height: var(--btn-h); padding: 0; border: 0; border-radius: var(--r-pill); background: none; color: var(--ink2); cursor: pointer; }
+.rpp-theme:hover { background: var(--hover); color: var(--ink); }
+.rpp-theme:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: 1px; }
+.rpp-theme > svg { grid-area: 1 / 1; }
+.rpp-theme .rpp-theme-sun, .rpp-theme[aria-pressed="true"] .rpp-theme-moon { visibility: hidden; }
+.rpp-theme[aria-pressed="true"] .rpp-theme-sun { visibility: visible; }
+
+.rpp-main { width: 100%; margin: 0 auto; padding: var(--s-6) var(--gutter) var(--s-8); flex: 1; }
+.rpp-main:focus { outline: none; }
+.rpp-line { max-width: var(--col-max); margin: var(--s-6) auto; font-size: var(--t-17); line-height: var(--lh-snug); color: var(--ink2); }
+
+/* ---------- a closed link, or a report that did not load ---------- */
+.rpp-gone { max-width: 34rem; margin: var(--s-8) auto 0; text-align: center; }
+.rpp-gone-t { font-size: var(--t-22); line-height: var(--lh-head); font-weight: var(--w-semi); letter-spacing: var(--track-tight); color: var(--ink); text-wrap: balance; }
+.rpp-gone-b { margin: var(--s-2) 0 0; font-size: var(--t-16); line-height: var(--lh-snug); color: var(--ink2); }
+.rpp-gone-a { margin: var(--s-5) 0 0; }
+
+/* ---------- the sheet ---------- */
+.rpp-doc {
+  --ink: var(--rp-ink); --ink2: var(--rp-ink2); --ink3: var(--rp-ink3); --rule: var(--rp-rule);
+  width: 100%; max-width: var(--rp-w); margin: 0 auto; padding: 64px 72px 56px; background: var(--rp-paper); color: var(--rp-ink);
+  border-radius: var(--r-small); box-shadow: var(--shadow-lift); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere;
+}
+.rpp-doc ::selection { background: var(--rp-rule); }
+.rpp-doc a { color: inherit; }
+.rpp-doc a:focus-visible { outline: 2px solid var(--rp-ink); outline-offset: 2px; border-radius: 2px; }
+.rpp-dot { padding: 0 6px; color: var(--rp-ink3); }
+
+.rpp-mast { margin: 0 0 36px; }
+.rpp-logo { display: block; max-height: var(--rp-logo-h); max-width: 100%; width: auto; }
+.rpp-word { font-family: var(--rp-serif); font-size: 22px; line-height: 1.2; font-weight: var(--w-semi); color: var(--rp-ink); }
+.rpp-kick { margin: 0 0 6px; font-size: 11.5px; font-weight: var(--w-semi); letter-spacing: 0.09em; text-transform: uppercase; color: var(--rp-ink3); }
+.rpp-title { margin: 0 0 10px; font-family: var(--rp-serif); font-weight: var(--w-regular); font-size: 38px; line-height: 1.1; letter-spacing: -0.01em; color: var(--rp-ink); text-wrap: balance; }
+.rpp-sub { display: flex; flex-wrap: wrap; font-size: 13px; color: var(--rp-ink2); }
+.rpp-stmt { margin: 28px 0 0; max-width: 62ch; font-family: var(--rp-serif); font-size: 17px; line-height: 1.6; color: var(--rp-ink); }
+.rpp-stmt p + p { margin-top: 12px; }
+
+.rpp-tally { display: flex; flex-wrap: wrap; gap: 8px 40px; margin: 32px 0 0; padding: 16px 0 0; border-top: 1px solid var(--rp-rule); }
+.rpp-tl { display: flex; flex-direction: column; }
+.rpp-tl dt { font-family: var(--rp-serif); font-size: 30px; line-height: 1.1; color: var(--rp-ink); font-variant-numeric: lining-nums tabular-nums; }
+.rpp-tl dd { margin: 2px 0 0; font-size: 12px; color: var(--rp-ink3); }
+
+.rpp-grp { margin: 40px 0 0; }
+.rpp-gh { display: flex; align-items: baseline; gap: 10px; padding: 0 0 8px; border-bottom: 1.5px solid var(--rp-rule-strong); font-family: var(--rp-serif); font-weight: var(--w-regular);
+  font-size: 21px; line-height: 1.2; color: var(--rp-ink); break-after: avoid; }
+.rpp-gn { font-family: var(--font); font-size: 12px; color: var(--rp-ink3); font-variant-numeric: tabular-nums; }
+.rpp-none { margin: 14px 0 0; font-size: 14px; color: var(--rp-ink2); }
+
+/* a bill that moved: its number and marks, its title, where it stands, the week's actions, amendments, the team's note */
+.rpp-bills { list-style: none; margin: 0; padding: 0; }
+.rpp-bill { padding: 18px 0; border-bottom: 1px solid var(--rp-rule); break-inside: avoid; }
+.rpp-bh { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.rpp-id { font-size: 13px; font-weight: var(--w-bold); letter-spacing: 0.02em; color: var(--rp-ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px;
+  text-decoration-color: var(--rp-rule); white-space: nowrap; }
+.rpp-id--plain { text-decoration: none; }
+a.rpp-id:hover, .rpp-pdf:hover { text-decoration-color: currentColor; }
+.rpp-sess { font-size: 12px; color: var(--rp-ink3); }
+.rpp-badge { display: inline-flex; align-items: center; min-height: 20px; padding: 0 8px; border: 1px solid var(--rp-rule); border-radius: var(--r-pill); font-size: 11.5px; font-weight: var(--w-semi);
+  line-height: 1; color: var(--rp-ink2); white-space: nowrap; }
+.rpp-badge--pri[data-pri="top"] { border-color: var(--rp-ink); background: var(--rp-ink); color: var(--rp-paper); }
+.rpp-badge--pri[data-pri="high"] { border-color: var(--rp-ink2); color: var(--rp-ink); }
+.rpp-badge--pos[data-pos="support"] { border-color: var(--rp-law); color: var(--rp-law); }
+.rpp-badge--pos[data-pos="oppose"] { border-color: var(--rp-died); color: var(--rp-died); }
+.rpp-name { margin: 6px 0 0; max-width: 68ch; font-family: var(--rp-serif); font-size: 15.5px; line-height: 1.4; color: var(--rp-ink); text-wrap: pretty; }
+.rpp-k { flex: none; min-width: 84px; font-size: 11px; font-weight: var(--w-semi); letter-spacing: 0.06em; text-transform: uppercase; color: var(--rp-ink3); }
+.rpp-now { display: flex; gap: 10px; align-items: baseline; margin: 10px 0 0; font-size: 13px; font-weight: var(--w-semi); color: var(--rp-ink); }
+.rpp-moves, .rpp-ams { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--rp-ink); }
+.rpp-moves li, .rpp-ams li { display: flex; gap: 10px; align-items: baseline; }
+.rpp-md { flex: none; min-width: 84px; color: var(--rp-ink3); font-variant-numeric: tabular-nums; }
+.rpp-pdf { font-weight: var(--w-semi); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: var(--rp-rule); }
+.rpp-am-says { display: block; margin: 2px 0 0; color: var(--rp-ink2); }
+.rpp-note { margin: 12px 0 0; padding: 0 0 0 12px; border-left: 2px solid var(--rp-ink3); max-width: 68ch; font-family: var(--rp-serif); font-style: italic; font-size: 14.5px; line-height: 1.5; color: var(--rp-ink); }
+.rpp-note .rpp-k { display: block; margin: 0 0 2px; font-family: var(--font); font-style: normal; }
+.rpp-note p + p { margin-top: 8px; }
+
+/* the bills with no new action: one row each */
+.rpp-t { width: 100%; margin: 4px 0 0; border-collapse: collapse; font-size: 13px; }
+.rpp-t thead th { padding: 10px 12px 6px 0; border-bottom: 1px solid var(--rp-rule); text-align: left; font-size: 11px; font-weight: var(--w-semi); letter-spacing: 0.06em; text-transform: uppercase; color: var(--rp-ink3); }
+.rpp-t tbody th, .rpp-t tbody td { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--rp-rule); text-align: left; vertical-align: top; font-weight: var(--w-regular); }
+.rpp-t tbody tr { break-inside: avoid; }
+.rpp-q-id { width: 14%; white-space: nowrap; }
+.rpp-q-s { width: 30%; color: var(--rp-ink2); }
+.rpp-t th:last-child, .rpp-t td:last-child { padding-right: 0; }
+.rpp-q-name { font-family: var(--rp-serif); font-size: 14.5px; line-height: 1.4; color: var(--rp-ink); }
+.rpp-q-b { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; }
+
+.rpp-foot { margin: 40px 0 0; padding: 14px 0 0; border-top: 1px solid var(--rp-rule); display: flex; flex-direction: column; gap: 6px; font-size: 11.5px; line-height: 1.5; color: var(--rp-ink3); }
+.rpp-fline { color: var(--rp-ink2); }
+.rpp-made a { text-decoration: underline; text-decoration-color: var(--rp-rule); text-underline-offset: 3px; }
+
+/* ---------- a tablet and a phone ---------- */
+@media screen and (max-width: 900px) {
+  .rpp-doc { padding: 44px 40px 40px; }
+  .rpp-title { font-size: 32px; }
+}
+@media screen and (max-width: 600px) {
+  /* the sample tag takes the wordmark's room on a phone; the mark stays */
+  .rpp-bar { gap: var(--s-2); }
+  .rpp-bar:has(.rpp-mode:not([hidden])) .rpp-brand > span { display: none; }
+  .rpp-main { padding: 0 0 var(--s-6); }
+  .rpp-doc { padding: 28px var(--gutter) 32px; border-radius: 0; box-shadow: none; }
+  .rpp-mast { margin-bottom: 24px; }
+  .rpp-title { font-size: 27px; }
+  .rpp-stmt { font-size: 16px; }
+  .rpp-tally { gap: 8px 32px; margin-top: 24px; }
+  .rpp-grp { margin-top: 32px; }
+  .rpp-now, .rpp-moves li, .rpp-ams li { flex-direction: column; gap: 0; }
+  .rpp-moves, .rpp-ams { gap: 8px; }
+  .rpp-k, .rpp-md { min-width: 0; }
+  /* the quiet bills stack: number, title, then status */
+  .rpp-t, .rpp-t tbody, .rpp-t tr, .rpp-t th, .rpp-t td { display: block; width: auto; }
+  .rpp-t thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .rpp-t tbody tr { padding: 12px 0; border-bottom: 1px solid var(--rp-rule); }
+  .rpp-t tbody th, .rpp-t tbody td { padding: 0; border: 0; }
+  .rpp-q-t { margin: 4px 0 0; }
+  .rpp-q-s { margin: 4px 0 0; }
+  .rpp-gone { margin-top: var(--s-7); padding: 0 var(--gutter); }
+  .rpp-gone-t { font-size: var(--t-19); }
+}
+/* a touch screen: every link in the sheet is a full hit target */
+@media screen and (pointer: coarse) {
+  .rpp-id, .rpp-pdf, .rpp-made a { display: inline-flex; align-items: center; min-height: var(--hit); }
+  .rpp-bh { gap: 0 10px; }
+}
+
+/* ---------- US Letter ---------- */
+@media print {
+  @page { size: letter portrait; margin: 0.6in 0.65in; }
+  html:root:has(.rpp) { color-scheme: light; print-color-adjust: exact; -webkit-print-color-adjust: exact; background: var(--rp-paper) !important; }
+  body { background: var(--rp-paper) !important; }
+  .rpp { min-height: 0; display: block; }
+  .rpp-bar, .sg-skip, .rpp-vh { display: none !important; }
+  .rpp-main { padding: 0; }
+  .rpp-doc { max-width: none; padding: 0; border-radius: 0; box-shadow: none; font-size: 10.5pt; }
+  .rpp-title { font-size: 26pt; }
+  .rpp-stmt { font-size: 12pt; }
+  .rpp-grp { margin-top: 26pt; }
+  .rpp-bill { padding: 12pt 0; }
+  .rpp-id, .rpp-pdf, .rpp-made a { text-decoration: none; }
+  .rpp-t thead { display: table-header-group; }
+  .rpp-foot { break-inside: avoid; }
+}

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Report | StateGov</title>
+<!-- The page a recipient opens from a report email. No account and no sign-in: the token in ?t= is the whole credential.
+     It rides in the query, never after #, so a mail gateway that rewrites links (Proofpoint, Safe Links) keeps it whole.
+     The token leaves this browser only in the one call to the platform API (core/report-page.js). -->
+<script>try { var t = JSON.parse(localStorage.getItem("sg1:theme") || "null"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<link rel="icon" href="data:,">
+<link rel="preload" href="fonts/Geist-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="styles/tokens.css">
+<link rel="stylesheet" href="styles/base.css">
+<link rel="stylesheet" href="styles/components.css">
+<link rel="stylesheet" href="styles/report-public.css">
+</head>
+<body>
+<a class="sg-skip" href="#rpp-main" data-skip>Skip to the report</a>
+<div class="rpp">
+  <header class="rpp-bar">
+    <span class="rpp-brand" data-ui>
+      <svg width="28" height="28" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><defs><mask id="rpp-fm" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><rect width="100" height="100" fill="white"/><circle cx="65.4" cy="20.1" r="9.0" fill="black"/></mask><clipPath id="rpp-sc"><path d="M35.5 55 H64.5 V66 L50 77.5 L35.5 66 Z"/></clipPath></defs><g mask="url(#rpp-fm)"><rect x="18.5" y="18.5" width="63" height="63" rx="10" transform="rotate(45 50 50)" fill="none" stroke="currentColor" stroke-width="5.2"/></g><path d="M65.4 13.7Q66.68 18.82 71.8 20.1Q66.68 21.38 65.4 26.5Q64.12 21.38 59 20.1Q64.12 18.82 65.4 13.7Z" style="fill:var(--mark-star)"/><g transform="translate(-0.06 -1.84) translate(50 50) scale(1.1) translate(-50 -50)" fill="currentColor"><rect x="49.3" y="25.5" width="1.5" height="11"/><path d="M50.8 25.5 H58 L56.2 28.2 L58 30.9 H50.8 Z"/><path d="M37.5 47.5 A12.5 12.5 0 0 1 62.5 47.5 Z"/><rect x="35" y="49.2" width="30" height="3.4" rx="1"/><g clip-path="url(#rpp-sc)"><rect x="35.50" y="55" width="3.9" height="23" rx="1.2"/><rect x="41.77" y="55" width="3.9" height="23" rx="1.2"/><rect x="48.05" y="55" width="3.9" height="23" rx="1.2"/><rect x="54.33" y="55" width="3.9" height="23" rx="1.2"/><rect x="60.60" y="55" width="3.9" height="23" rx="1.2"/></g></g></svg>
+      <span>StateGov</span>
+    </span>
+    <span class="rpp-mode" data-rpp-mode data-ui hidden>Sample report</span>
+    <span class="rpp-bar-end">
+      <button type="button" class="sg-btn sg-btn--fill sg-btn--s rpp-print" data-rpp-print data-ui hidden>Print / Save PDF</button>
+      <button type="button" class="rpp-theme" data-theme-toggle aria-pressed="false" aria-label="Dark theme" data-ui>
+        <svg class="rpp-theme-moon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        <svg class="rpp-theme-sun" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+    </span>
+  </header>
+  <main class="rpp-main" id="rpp-main" tabindex="-1">
+    <p class="rpp-line" data-ui>Opening the report</p>
+    <noscript><p class="rpp-line">Turn on JavaScript to read this report.</p></noscript>
+  </main>
+  <p class="rpp-vh" id="rpp-live" role="status" aria-live="polite"></p>
+</div>
+<script>window.SG = window.SG || {};</script>
+<script src="config.js"></script>
+<script src="core/platform.js"></script>
+<script src="core/report-page.js"></script>
+</body>
+</html>

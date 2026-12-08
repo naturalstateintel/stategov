@@ -8,6 +8,48 @@
 <title>StateGov</title>
 <!-- The theme a viewer picked wins over the system before the first paint; SG.shell.theme() keeps it. -->
 <script>try { var t = JSON.parse(localStorage.getItem("sg1:theme") || "null"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<!-- Links that survive a mail gateway. Proofpoint and Safe Links rewrite the links in an email and can turn the "#" of
+     "#/reports/<id>" into "*", so the browser asks for the path /*/reports/<id>. A link that must survive carries its
+     route in the query instead: /?go=bill/2027R:SB11, /?go=list/<id>, /?go=reports/<id>. This runs first, before the
+     front door below, so a reader who must sign in comes back to the page the link named:
+       /*/reports/<id>        becomes /?go=/reports/<id> (scripts/deploy/vercel.json sends the same redirect from the edge)
+       ?go=bill/2027R:SB11    becomes ?go=/bill/2027R:SB11, the form SG.shell opens as #/bill/2027R:SB11 (core/shell.js) -->
+<script>(function () {
+  try {
+    var star = /^\/(?:\*|%2A)\/+([^?#]+)/i.exec(location.pathname);
+    if (star) {
+      document.documentElement.style.visibility = "hidden";
+      var rest = new URLSearchParams(location.search);
+      rest.delete("go");
+      var more = rest.toString();
+      return location.replace("/?go=" + encodeURIComponent("/" + star[1]) + (more ? "&" + more : ""));
+    }
+    var q = new URLSearchParams(location.search), go = q.get("go");
+    if (!go) return;
+    // the route, however the gateway left its start: bill/.., /bill/.., #/bill/.. or a star in place of the #
+    var clean = "/" + String(go).replace(/^[\s#*\/\\]+/, "");
+    if (clean === go || clean.length < 2) return;
+    q.set("go", clean);
+    history.replaceState(history.state, "", location.pathname + "?" + q.toString() + location.hash);
+  } catch (e) {}
+})();</script>
+<!-- A partner link: ?ref=CODE anywhere on the address, or ?code=CODE before the hash or on #/upgrade and #/plans (the
+     calendar return keeps its own ?code= on #/calendar). The code is kept on this device for 30 days (sg1:referral_code)
+     before the front door below can send the reader away, and SG.referral (core/auth.js) reads it. The address then drops
+     the code, so removing it on #/upgrade holds through a reload. signin.html runs the same lines. -->
+<script>(function () {
+  try {
+    var hash = location.hash.split("?"), plans = /^#\/(?:upgrade|plans)$/.test(hash[0]);
+    var s = new URLSearchParams(location.search), h = new URLSearchParams(hash.slice(1).join("?"));
+    var code = String(s.get("ref") || s.get("code") || h.get("ref") || (plans && h.get("code")) || "").toUpperCase();
+    if (!/^[A-Z0-9_-]{2,32}$/.test(code)) return;
+    localStorage.setItem("sg1:referral_code", JSON.stringify({ code: code, at: Date.now() }));
+    s.delete("ref"); s.delete("code"); h.delete("ref");
+    if (plans) h.delete("code");
+    var search = s.toString(), route = h.toString();
+    history.replaceState(history.state, "", location.pathname + (search ? "?" + search : "") + hash[0] + (route ? "?" + route : ""));
+  } catch (e) {}
+})();</script>
 <!-- Runtime configuration (window.SG_CONFIG): hosted defaults in production, zero-auth local defaults when self-hosted. -->
 <script src="config.js"></script>
 <!-- The front door: on the live site a reader who is not signed in goes to the sign-in page (signin.html), which

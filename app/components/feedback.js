@@ -238,6 +238,9 @@
     } else {
       const d = FS() ? FS().answer(p.id) : null;
       if (d) { opened = d.opened || null; if (d.stance) a = { stance: d.stance, comment: d.comment || "", at: d.at, changed: !!d.changed }; }
+      /* the expert view on this device can carry comments on lines and sections too, the same shape as a link's */
+      if (d && Array.isArray(d.notes)) notes = d.notes.filter((c) => c && (c.anchor === "line" || c.anchor === "section")).slice(0, 40)
+        .map((c, i) => ({ id: c.id || `${p.id}-n${i}`, anchor: c.anchor, page: c.page, line: c.line, section: c.section, where: c.where, quote: c.quote || "", body: String(c.body || ""), at: c.at || d.at, src: F.src(r) }));
     }
     if (p.revoked) closed = true;
     /* an answer the liaison logged: it speaks for the person when it is newer than anything from their link */
@@ -255,13 +258,52 @@
     return { answered: !!a, a, notes, opened, closed, late, link, pending, text, tone };
   };
   /* a comment on a line or a section: where it sits in words, and the bill reader opened at that place */
+  F.anchored = (c) => !!c && ((c.anchor === "line" && c.page != null && c.line != null) || (c.anchor === "section" && !!c.section));
   F.whereText = (c) => (c.anchor === "line" && c.page != null && c.line != null ? `Page ${c.page}, line ${c.line}${c.section ? ` · Section ${c.section}` : ""}`
-    : c.anchor === "section" && c.section ? `Section ${c.section}` : c.where || "Whole bill");
+    : c.anchor === "section" && c.section ? `Section ${c.section}` : "On the whole bill");
+  /* the bill reader opened at a comment's printed line or section, with Comments open there (surfaces/bill.js reads
+     ?read=1&line= and ?read=1&section=); a comment on the whole bill opens the reader at the top */
   F.noteHref = (key, c) => {
     const base = db(() => C().route(key), "#/bills");
     if (base === "#/bills") return "";
-    return c.anchor === "line" && c.page != null && c.line != null ? `${base}?read=1&line=${encodeURIComponent(`${c.page}-${c.line}`)}`
-      : c.anchor === "section" && c.section ? `${base}?read=1&section=${encodeURIComponent(c.section)}` : "";
+    return c && c.anchor === "line" && c.page != null && c.line != null ? `${base}?read=1&line=${encodeURIComponent(`${c.page}-${c.line}`)}`
+      : c && c.anchor === "section" && c.section ? `${base}?read=1&section=${encodeURIComponent(c.section)}` : "";
+  };
+  F.readHref = (key) => {
+    const base = db(() => C().route(key), "#/bills");
+    return base === "#/bills" ? "" : `${base}?read=1&markup=1`;
+  };
+
+  /* ---------- every outside reviewer's comment on one bill, for the bill reader's Comments panel (components/marks.js) ----------
+     Signed in, each review link's comments on the bill (GET /org/reviews or /me/reviews, every request sent on it);
+     on the sample account, each answer given in the expert view on this device. Newest first within a place.
+     [{id, who, stance, anchor, page, line, section, quote, body, at (ms), src, demo}] */
+  F.billComments = (key) => {
+    const k = F.key(String(key || "").replace(/^bill:/, ""));
+    const out = [], c = C();
+    const reqs = F.forBill(k);
+    const byRid = new Map();
+    reqs.forEach((r) => r.people.forEach((p) => { if (p.rid) byRid.set(String(p.rid), p); }));
+    if (F.live() && c) {
+      (db(() => c.liveFor(k), []) || []).forEach((rv) => {
+        const rs = rv.recipients || [];
+        (rv.comments || []).forEach((cm) => {
+          const x = F.parse(cm.body), rc = rs.find((y) => String(y.id) === String(cm.recipient_id)) || {}, p = byRid.get(String(cm.recipient_id)) || {};
+          if (!x.stance && !x.comment) return;
+          out.push({ id: `rv-${cm.id}`, who: p.name || cm.reviewer_name || rc.reviewer_name || rc.name || p.email || rc.email || cm.recipient_email || "A reviewer",
+            role: p.role || "", stance: x.stance, anchor: cm.anchor || "bill", page: cm.page, line: cm.line, section: cm.section, quote: cm.quote || "",
+            body: x.comment, at: SG.time.ms(cm.created_at), src: db(() => c.rvCommentSrc(cm), null), demo: false });
+        });
+      });
+    }
+    reqs.filter((r) => !r.review_id).forEach((r) => r.people.forEach((p) => {
+      const d = FS() ? FS().answer(p.id) : null;
+      if (!d) return;
+      const src = p.demo ? demoExpertSrc : F.src(r), base = { who: p.name || p.email || "A reviewer", role: p.role || "", demo: !!p.demo };
+      if (d.stance) out.push({ ...base, id: `fa-${p.id}`, stance: d.stance, anchor: "bill", quote: "", body: d.comment || "", at: d.at, src: [src, F.src(r)] });
+      F.state(r, p).notes.forEach((n) => out.push({ ...base, id: `fa-${n.id}`, stance: null, anchor: n.anchor, page: n.page, line: n.line, section: n.section, quote: n.quote, body: n.body, at: n.at, src: [src, F.src(r)] }));
+    }));
+    return out.sort((x, y) => (y.at || 0) - (x.at || 0));
   };
   /* the notes as plain lines for a pasted summary */
   F.notesText = (s) => (s.notes || []).map((c) => `  ${F.whereText(c)}:${c.quote ? ` "${String(c.quote).trim()}"` : ""}${c.body ? ` ${String(c.body).trim()}` : ""}`);
@@ -486,15 +528,24 @@
   /* =================== views =================== */
   const drafts = {}; /* the position note you are writing, per bill, kept through a repaint */
 
-  /* a reviewer's comments on lines and sections: where (a link into the bill reader), the words they quoted, their note */
+  /* a reviewer's comment on a line or a section as one excerpt: where it sits (a link into the bill reader, opened and
+     lit at that line), the bill's own words they pointed at, verbatim, then their comment and Open in bill text */
+  ui.feedbackExcerpt = (key, c, o = {}) => {
+    const href = F.noteHref(key, c), w = esc(F.whereText(c)), El = o.tag || "li";
+    return `<${El} class="${o.cls || "fb-pr-note"} fb-xc"${o.attrs || ""}><p class="fb-pr-at fb-xc-at">${href ? `<a class="fb-xc-w" href="${esc(href)}"${tag(c.src)}>${w}</a>` : `<span class="fb-xc-w"${tag(c.src)}>${w}</span>`}</p>` +
+      (c.quote ? `<blockquote class="fb-pr-q fb-xc-q" data-verbatim${tag(c.src)}>${esc(String(c.quote).trim())}</blockquote>` : "") +
+      (c.body ? `<p class="fb-pr-nb fb-xc-b"${tag(c.src)}>${esc(c.body)}</p>` : "") +
+      (href ? `<p class="fb-xc-go"><a class="fb-link fb-xc-l" href="${esc(href)}" data-fb-open="${esc(c.anchor === "line" ? `${c.page}-${c.line}` : `s${c.section}`)}" data-ui>Open in bill text</a></p>` : "") + `</${El}>`;
+  };
+  /* a reviewer's comments on lines and sections, each an excerpt */
   ui.feedbackNotes = (r, s) => {
     if (!s.notes || !s.notes.length) return "";
-    return `<ul class="fb-pr-notes">${s.notes.map((c) => {
-      const href = F.noteHref(r.key, c), w = esc(F.whereText(c));
-      return `<li class="fb-pr-note"><p class="fb-pr-at">${href ? `<a class="fb-link" href="${esc(href)}"${tag(c.src)}>${w}</a>` : `<span${tag(c.src)}>${w}</span>`}</p>` +
-        (c.quote ? `<blockquote class="fb-pr-q" data-verbatim${tag(c.src)}>${esc(c.quote)}</blockquote>` : "") +
-        (c.body ? `<p class="fb-pr-nb"${tag(c.src)}>${esc(c.body)}</p>` : "") + `</li>`;
-    }).join("")}</ul>`;
+    return `<ul class="fb-pr-notes">${s.notes.map((c) => ui.feedbackExcerpt(r.key, c)).join("")}</ul>`;
+  };
+  /* a comment on the whole bill says so, with the way into the text */
+  ui.feedbackWhole = (key, src) => {
+    const href = F.readHref(key);
+    return `<p class="fb-pr-gen"><span class="fb-on-bill"${tag(src)}>On the whole bill</span>${href ? `<a class="fb-link fb-xc-l" href="${esc(href)}" data-ui>Read bill text</a>` : ""}</p>`;
   };
 
   /* one person on a request: who, their state, their answer, and what you can do */
@@ -517,7 +568,7 @@
       : p.nudged ? `<span class="fb-p-w"${tag(src)}>${p.nudgeSent ? "Reminded" : "Nudge drafted"} ${esc(dayText(p.nudged))}</span>` : "";
     return `<li class="fb-p fb-p--${esc(s.tone)}" data-mark-scope><div class="fb-p-h"><p class="fb-p-who">${who}</p>` +
       `<p class="fb-p-s"><span class="fb-st fb-st--${esc(s.tone)}"${tag(s.a && s.a.src ? s.a.src : src)}>${esc(s.text)}</span>${when ? dot + when : ""}</p></div>` +
-      (s.answered && s.a.comment ? `<p class="fb-p-c"${tag(s.a.src || src)}>${esc(s.a.comment)}</p>` : "") + ui.feedbackNotes(r, s) + acts + `</li>`;
+      (s.answered && s.a.comment ? ui.feedbackWhole(r.key, s.a.src || src) + `<p class="fb-p-c"${tag(s.a.src || src)}>${esc(s.a.comment)}</p>` : "") + ui.feedbackNotes(r, s) + acts + `</li>`;
   };
   /* a person's review link: the two things a sender does with it, each named */
   F.linkButtons = (r, link, name) => (link ? ui.button("Copy review link", { kind: "quiet", size: "s", icon: "copy", aria: name ? `Copy review link for ${name}` : "", attrs: `data-fb="copy" data-link="${esc(link)}"` }) : "") +

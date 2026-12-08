@@ -985,13 +985,19 @@
       !SG.canWrite() || !can("feedback") || !l.keys.length || (SG.account && !(c.live && c.live() && c.canSend())) ? "" : ui.button("Send for review", { kind: "secondary", size: "s", icon: "share",
         attrs: `data-cd="send" data-list="${lid}" data-keys="${esc(l.keys.slice(0, 12).join(","))}"${SG.lane.feedback && typeof SG.lane.feedback.openAsk === "function" ? " data-list-ask" : ""} aria-haspopup="dialog"` }),
       l.keys.length || (mine && l.goals.length) ? ui.button("Ask your AI", { kind: "secondary", size: "s", icon: "ask", cls: "cdl-ask", attrs: `data-cd="ask-ai" data-list="${lid}" aria-haspopup="dialog" title="Ask your AI"` }) : "",
-      mine && w ? ui.button("", { kind: "secondary", size: "s", icon: "more", attrs: `data-cd="list-menu" data-list="${lid}" aria-haspopup="menu" aria-label="More: Rename, Edit goals, Delete"` }) : "",
+      mine && w ? ui.button("", { kind: "secondary", size: "s", icon: "more", attrs: `data-cd="list-menu" data-list="${lid}" aria-haspopup="menu" aria-label="${c.canLead(l) ? "More: Rename, Edit goals, Team leads, Delete" : "More: Rename, Edit goals, Delete"}"` }) : "",
     ].filter(Boolean);
     const kicker = `<span class="pg-kick-n" data-ui>${c.scoped() && mine ? (priv ? "Private list" : "Team list") : "Watch list"}</span><span class="pg-kick-i"${tag(lsrc)}>${n(l.keys.length, "bill")}</span>` +
       (sessWord ? `<span class="pg-kick-i"${tag(lsrc)}>${esc(sessWord)}</span>` : "");
     const rule = mine ? "" : l.rule_text ? `<span class="cdl-rule"${tag(l.src)}>${esc(l.rule_text)}</span>` : "";
     const since = l.keys.length ? `<span class="cd-since"><span class="cd-since-t"${changed.length ? "" : ' data-src="setting:college"'}>${changed.length ? `<b data-ui>${n(changed.length, "bill")} changed</b> <span data-ui>since</span> ` : `<span data-ui>Last viewed</span> `}<span data-src="setting:college">${esc(SG.time.when(seenAt))}</span></span>` +
       (changed.length ? ui.button("Mark as seen", { kind: "quiet", size: "s", icon: "check", attrs: `data-cd="seen" data-list="${lid}"` }) : "") + `</span>` : "";
+    /* W98C: a Team list's leads, the people emailed when a bill is added to it; an editor changes them in the Edit sheet */
+    const leadEdit = c.canLead(l) ? `data-cd="edit-leads" data-list="${lid}" aria-haspopup="dialog"` : "";
+    const leads = !(c.scoped() && mine && l.scope === "team") ? ""
+      : l.leads.length ? `<span class="cdl-leads"><span class="cdl-leads-k" data-ui>${l.leads.length === 1 ? "Team lead" : "Team leads"}</span><span class="cdl-leads-n" data-src="setting:college">${esc(c.leadNames(l))}</span>` +
+        (leadEdit ? ui.button("Edit", { kind: "quiet", size: "s", attrs: `${leadEdit} aria-label="Edit the team leads of ${esc(l.name)}"` }) : "") + `</span>`
+        : leadEdit ? `<span class="cdl-leads">${ui.button("Add team leads", { kind: "quiet", size: "s", icon: "team", attrs: leadEdit })}</span>` : "";
     /* synced recovery banner: lastRemoved rides on the list document so Add back survives reload and syncs across browsers */
     const removed = l.lastRemoved && c.bill(l.lastRemoved);
     const receipt = w && removed && !l.keys.includes(removed.key) && !l.past.includes(removed.key)
@@ -1031,7 +1037,7 @@
     const rail = standPanel(c, l) + (mine ? forPanel(c, l) + kwPanel(c, l) : "") + alertsPanel(c, l);
     const body = bills + amends + sugg;
     return {
-      html: ui.page({ title: l.name, titleSrc: l.src, titleAttrs: "data-nav-title", flag: mine ? null : "demo", kicker, facts: [rule, since],
+      html: ui.page({ title: l.name, titleSrc: l.src, titleAttrs: "data-nav-title", flag: mine ? null : "demo", kicker, facts: [rule, since, leads],
         actions: acts.join(""), cls: "bl cd cd-b cd-one cdl", attrs: "data-mark-scope",
         body: (jumps.length > 1 ? jumpBar(jumps) : "") + body + `<div class="cd-rail-in">${rail}</div>` }),
       rail,

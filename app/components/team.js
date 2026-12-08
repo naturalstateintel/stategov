@@ -551,6 +551,26 @@
     refresh();
     return { ok: true, email: e, role: word };
   };
+  /* W98C (issues 94 and 80): one invitation's Resend and Revoke. While either runs the row's buttons are busy
+     (L.inviteBusy), a refusal stays on the row in plain words (L.inviteErr), and an invitation the service no longer
+     holds as pending (revoked or accepted from another tab, by another admin, or by the invitee) leaves the list. */
+  const IK = (id) => `inv:${id}`;
+  L.INVITE_GONE = "Invitation already revoked or accepted";
+  L.inviteBusy = (id) => AX.busy[IK(id)] || "";
+  L.inviteErr = (id) => AX.rowErr[IK(id)] || "";
+  const inviteGone = (r) => !!r && (r.code === "invitation_not_found" || r.code === "already_revoked");
+  /* a refused invitation write as words the admin can act on: the service's own when it gave any */
+  const inviteError = (r, verb) => {
+    const d = r && r.body && r.body.detail;
+    if (d && typeof d.message === "string" && d.message.trim()) return d.message.trim();
+    return !r || r.status === 0 ? "No connection. Check it and try again."
+      : r.status === 403 ? "Only an admin can do that."
+        : r.status === 429 ? "Too many tries just now. Wait a minute, then try again."
+          : r.status === 404 ? `This server cannot ${verb} invitations yet.`
+            : r.status >= 500 ? "The sign-in service did not answer. Try again in a moment."
+              : `Could not ${verb} the invitation. Try again.`;
+  };
+  const dropInvite = (id) => { if (AX.roster) AX.roster.invitations = AX.roster.invitations.filter((x) => x.id !== id); delete AX.rowErr[IK(id)]; };
   L.accessRevoke = async (id) => {
     const inv = L.access().invitations.find((x) => x.id === id);
     if (!inv) return { ok: false, error: "That invitation is gone." };
@@ -559,12 +579,41 @@
       emitAccess("revoke");
       return { ok: true, inv };
     }
+    if (AX.busy[IK(id)]) return { ok: false, busy: true };
+    AX.busy[IK(id)] = "revoke";
+    delete AX.rowErr[IK(id)];
     const r = await SG.platform.post(`/org/invitations/${encodeURIComponent(id)}/revoke`, {});
-    if (r.error === "feature_not_entitled") return r;
-    if (!r.ok) return { ok: false, error: L.accessError(r) };
-    if (AX.roster) AX.roster.invitations = AX.roster.invitations.filter((x) => x.id !== id);
+    delete AX.busy[IK(id)];
+    if (r.error === "feature_not_entitled") { emitAccess("revoke"); return r; }
+    /* a 404 that is not the bare "no such route" is the invitation's own, as already_revoked is: the row is stale */
+    const gone = inviteGone(r) || (r.status === 404 && r.code !== "Not Found");
+    if (!r.ok && !gone) { AX.rowErr[IK(id)] = inviteError(r, "revoke"); emitAccess("revoke"); return { ok: false, error: AX.rowErr[IK(id)] }; }
+    dropInvite(id);
     refresh();
-    return { ok: true, inv };
+    return { ok: true, inv, gone };
+  };
+  /* Resend: the service revokes the pending invitation and sends a new one to the same address and role, so the row
+     comes back with a new id and today's date. A refusal after the old one was revoked shows on a fresh roster. */
+  L.accessResend = async (id) => {
+    const inv = L.access().invitations.find((x) => x.id === id);
+    if (!inv) return { ok: false, error: "That invitation is gone." };
+    if (!writes()) return { ok: true, email: inv.email, sample: true };
+    if (AX.busy[IK(id)]) return { ok: false, busy: true };
+    AX.busy[IK(id)] = "resend";
+    delete AX.rowErr[IK(id)];
+    const r = await SG.platform.post(`/org/invitations/${encodeURIComponent(id)}/resend`, {});
+    delete AX.busy[IK(id)];
+    if (r.error === "feature_not_entitled") { emitAccess("resend"); return r; }
+    if (r.ok) {
+      const b = r.body && typeof r.body === "object" ? r.body : {};
+      if (AX.roster) AX.roster.invitations = AX.roster.invitations.map((x) => (x.id === id ? { ...x, id: String(b.id || id), at: b.created_at ? ms(b.created_at) : Date.now() } : x));
+      refresh();
+      return { ok: true, email: inv.email };
+    }
+    if (inviteGone(r)) { dropInvite(id); refresh(); return { ok: false, gone: true, error: L.INVITE_GONE }; }
+    AX.rowErr[IK(id)] = inviteError(r, "resend");
+    refresh();
+    return { ok: false, error: AX.rowErr[IK(id)] };
   };
   /* undo a revoke: the sample account's only (a revoked invitation on the service is gone; invite again) */
   L.accessUnrevoke = (inv) => {
@@ -1235,13 +1284,19 @@
       (acts ? `<span class="tm-mem-acts">${acts}</span>` : "") +
       `<p class="tm-mem-err" role="alert" data-ui${err ? "" : " hidden"}>${esc(err)}</p></li>`;
   };
-  /* one pending invitation: the address, its role, when it went, and Revoke for an admin */
-  ui.teamInvite = (x, o = {}) => (x
-    ? `<li class="tm-inv" data-inv="${esc(x.id)}"${tag(x.src)}><span class="tm-ini-pend" aria-hidden="true">${ui.icon("person")}</span>` +
+  /* one pending invitation: the address, its role, when it went, and Resend and Revoke for an admin. o.busy ("resend" or
+     "revoke") holds both buttons while one runs; o.error is the service's refusal, on the row */
+  ui.teamInvite = (x, o = {}) => {
+    if (!x) return "";
+    const busy = o.busy || "", held = busy ? ' disabled aria-busy="true"' : "", err = o.error || "";
+    const acts = !o.admin ? "" : `<span class="tm-inv-acts">` +
+      ui.button(busy === "resend" ? "Sending" : "Resend", { kind: "secondary", size: "s", act: "tm-resend", cls: "tm-inv-re", attrs: `data-inv="${esc(x.id)}" aria-label="Resend the invitation to ${esc(x.email)}"${held}` }) +
+      ui.button(busy === "revoke" ? "Revoking" : "Revoke", { kind: "quiet", size: "s", act: "tm-revoke", cls: "tm-inv-x", attrs: `data-inv="${esc(x.id)}" aria-label="Revoke the invitation for ${esc(x.email)}"${held}` }) + `</span>`;
+    return `<li class="tm-inv" data-inv="${esc(x.id)}"${tag(x.src)}><span class="tm-ini-pend" aria-hidden="true">${ui.icon("person")}</span>` +
       `<span class="tm-inv-t"><span class="tm-inv-e"${tag(x.src)}>${esc(x.email)}</span><span class="tm-inv-m"><span class="tm-role" data-role="${esc(L.roleKey(x.role))}" data-ui>${esc(L.roleWord(x.role))}</span>` +
-      (Number.isFinite(x.at) ? `<span${tag(x.src)}>Sent ${esc(SG.time.date(x.at))}</span>` : "") + `</span></span>` +
-      (o.admin ? ui.button("Revoke", { kind: "quiet", size: "s", act: "tm-revoke", cls: "tm-inv-x", attrs: `data-inv="${esc(x.id)}" aria-label="Revoke the invitation for ${esc(x.email)}"` }) : "") + `</li>`
-    : "");
+      (Number.isFinite(x.at) ? `<span${tag(x.src)}>Sent ${esc(SG.time.date(x.at))}</span>` : "") + `</span></span>` + acts +
+      `<p class="tm-inv-err tm-inv-rowerr" role="alert" data-ui${err ? "" : " hidden"}>${esc(err)}</p></li>`;
+  };
   /* the access summary card's lines: members, admins, pending invitations, alert recipients */
   ui.teamAccessSummary = (a, o = {}) => {
     const n = (k, v, one, many) => `<div class="tm-acc-r"><dt data-ui>${esc(v === 1 ? one : many)}</dt><dd${tag(a.src)} data-acc="${k}">${v}</dd></div>`;
@@ -1321,11 +1376,35 @@
     try { await navigator.clipboard.writeText(url); ok = true; } catch (e) { ok = false; }
     if (typeof ui.toast === "function") ui.toast(ok ? "Link copied" : "Copy did not work. Try again.", { from: el });
   };
+  /* the pressed button says what it is doing and both of the row's buttons hold until the service answers; the page
+     redraws the row from the roster when it does (team:access) */
+  const holdInvite = (el, word) => {
+    const row = el.closest(".tm-inv"), label = el.querySelector("span:not(.sg-i)") || el, was = label.textContent;
+    const btns = row ? [...row.querySelectorAll(".tm-inv-acts .sg-btn")] : [el];
+    btns.forEach((b) => { b.disabled = true; b.setAttribute("aria-busy", "true"); });
+    label.textContent = word;
+    return () => { if (!el.isConnected) return; btns.forEach((b) => { b.disabled = false; b.removeAttribute("aria-busy"); }); label.textContent = was; };
+  };
+  const inviteSaid = (el, text, o = {}) => { if (typeof ui.toast === "function") ui.toast(text, { near: document.querySelector("[data-tm-sec=invites]") || undefined, from: el.isConnected ? el : undefined, ...o }); };
   L.revoke = async (el) => {
+    if (el.disabled) return;
+    const free = L.account() ? holdInvite(el, "Revoking") : () => {};
     const r = await L.accessRevoke(el.getAttribute("data-inv"));
-    if (typeof ui.toast !== "function" || r.error === "feature_not_entitled") return;
-    if (!r.ok) { ui.toast(r.error, { from: el }); return; }
-    ui.toast("Invite revoked", { near: document.querySelector("[data-tm-sec=invites]"), undo: L.account() ? null : () => L.accessUnrevoke(r.inv) });
+    free();
+    if (r.busy || r.error === "feature_not_entitled") return;
+    /* a refusal from the service is on the row itself (L.inviteErr); only one with no row left to hold it is a toast */
+    if (!r.ok) { if (!L.inviteErr(el.getAttribute("data-inv"))) inviteSaid(el, r.error, { icon: "x" }); return; }
+    if (r.gone) { inviteSaid(el, L.INVITE_GONE); return; }
+    inviteSaid(el, "Invite revoked", { undo: L.account() ? null : () => L.accessUnrevoke(r.inv) });
+  };
+  L.resend = async (el) => {
+    if (el.disabled) return;
+    const free = L.account() ? holdInvite(el, "Sending") : () => {};
+    const r = await L.accessResend(el.getAttribute("data-inv"));
+    free();
+    if (r.busy || r.error === "feature_not_entitled") return;
+    if (r.ok) { L.haptic(); inviteSaid(el, `Invitation resent to ${r.email}`, r.sample ? { src: [AXS.demo()] } : {}); return; }
+    if (r.gone || !L.inviteErr(el.getAttribute("data-inv"))) inviteSaid(el, r.error, r.gone ? {} : { icon: "x" });
   };
 
   /* ---------- the master sheet ---------- */
@@ -1336,7 +1415,7 @@
     kit.add({
       id: "team-person", group: "Blocks", name: "Team member", frame: "phone",
       helper: "SG.ui.teamPerson(p, {me, action, holds}) · SG.lane.team.initials(p, {size, label}) in its SG.ui.teamHue · holds from SG.lane.team.holds()",
-      variants: ["Teammate with role and beat", "The viewer, marked You", "Members held, from the shared holder store", "Pending invite with Revoke"],
+      variants: ["Teammate with role and beat", "The viewer, marked You", "Members held, from the shared holder store", "Pending invite with Resend and Revoke"],
       demo: () => {
         const me = L.me(), ps = people(), hs = L.holds();
         return page(`<div class="tm-people">${ps.slice(0, 2).map((p) => ui.teamPerson(p, { me: me && p.id === me.id, holds: hs[p.id] })).join("")}` +
@@ -1347,7 +1426,7 @@
     kit.add({
       id: "team-access", group: "Blocks", name: "Member access row", frame: "phone",
       helper: "SG.ui.teamMember(member, {admin, error, link, busy}) · SG.ui.teamInvite(invitation, {admin}) · SG.ui.teamAccessSummary(access, {admin}) · from SG.lane.team.access()",
-      variants: ["Admin view: role select, sign-in link, Remove", "Read-only view: role badge", "Refused role change with its inline error", "Pending invitation with Revoke", "Account access summary"],
+      variants: ["Admin view: role select, sign-in link, Remove", "Read-only view: role badge", "Refused role change with its inline error", "Pending invitation with Resend and Revoke", "Account access summary"],
       demo: () => {
         const a = L.access(), ms0 = a.members;
         return page(`<ul class="tm-people tm-mems">${ms0.slice(0, 2).map((m) => ui.teamMember(m, { admin: true })).join("")}` +

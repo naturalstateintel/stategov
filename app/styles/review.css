@@ -96,6 +96,14 @@ body { background: var(--ground); color: var(--ink); }
 .rv-h3 { font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink2); }
 .rv-text { margin-top: var(--s-5); }
 .rv-text > .rv-h2 { margin-bottom: var(--s-3); }
+/* the line's number is its button: on a lit row it shows as one */
+.rv-lines .rv-ln-n { padding-inline: var(--s-1); }
+.rv-ln:not(.rv-ln--blank):hover .rv-ln-n, .rv-ln[data-on] .rv-ln-n { background: var(--pressed); }
+.rv-form-q { margin: 0 0 var(--s-2); padding: var(--s-1h) var(--s-2h); border-radius: var(--r-small); background: var(--ground); box-shadow: inset var(--line-strong) 0 0 var(--calm-bar);
+  font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink); overflow-wrap: anywhere; }
+.rv-form-q::before { content: "\201C"; }
+.rv-form-q::after { content: "\201D"; }
+.rv-sent-q { margin: var(--s-1) 0 0; font-size: var(--t-13); color: var(--ink2); }
 .rv-ins { text-decoration: underline; text-underline-offset: 2px; }
 .rv-del { text-decoration: line-through; color: var(--ink2); }
 

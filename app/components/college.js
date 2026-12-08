@@ -281,6 +281,20 @@
     return out.slice(0, 20);
   };
   C.keywordsOf = keywordsOf;
+  /* W98C: a Team list's leads, the people told when a bill is added to it. Members by their account (uid) or anyone by
+     email; kept on the list itself, so they sync with it to every teammate (core/sync.js sends the whole list) */
+  const LEAD_EMAIL = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
+  const leadsOf = (v) => {
+    const out = [], seen = new Set();
+    for (const p of Array.isArray(v) ? v : []) {
+      const email = String((p && p.email) || "").trim().toLowerCase().slice(0, 160);
+      if (!LEAD_EMAIL.test(email) || seen.has(email)) continue;
+      seen.add(email);
+      const uid = /^[A-Za-z0-9_]{1,80}$/.test(String((p && p.uid) || "")) ? String(p.uid) : "";
+      out.push({ email, name: clean(p.name, 80), ...(uid && { uid }) });
+    }
+    return out.slice(0, 20);
+  };
   const goalsOf = (text) => (Array.isArray(text) ? text : String(text || "").split(/\n+/)).map((g) => clean(g, 280)).filter(Boolean).slice(0, 8);
   /* a bill of a session Past sessions hides (core/sg.js) stays on its list, in the list's past and out of its keys */
   const hid = (k) => { const b = C.bill(k); return !!b && SG.hidesSession(b.session); };
@@ -294,7 +308,7 @@
       const shown = [...new Set((l.bills || []).map(C.key))].filter(visible), keys = shown.filter((k) => !hid(k));
       /* a list carried over from the earlier app (core/sync.js) also holds follows that are not bills: its keep */
       const also = l.carried && Array.isArray(l.keep) ? l.keep.filter((i) => i && i.type !== "bill") : [];
-      return { id: l.id, name: clean(l.name, 80) || "Untitled list", goals: goalsOf(l.goals), keys, past: shown.filter(hid), added: keys, dismissed: l.dismissed || [], mute: l.mute || [], keywords: keywordsOf(l.keywords || []), at: l.at || null, mine: true, lastRemoved: l.lastRemoved || null, carried: !!l.carried, also, scope: scoped ? (l.scope === "private" ? "private" : "team") : null, src: "setting:college" };
+      return { id: l.id, name: clean(l.name, 80) || "Untitled list", goals: goalsOf(l.goals), keys, past: shown.filter(hid), added: keys, dismissed: l.dismissed || [], mute: l.mute || [], keywords: keywordsOf(l.keywords || []), leads: leadsOf(l.leads), at: l.at || null, mine: true, lastRemoved: l.lastRemoved || null, carried: !!l.carried, also, scope: scoped ? (l.scope === "private" ? "private" : "team") : null, src: "setting:college" };
     });
     return own.concat((C.samples() ? D().lists || [] : []).map((l) => {
       const e = ed[l.id] || {};
@@ -421,6 +435,17 @@
     if (!l) return false;
     if (patch.name != null) l.name = clean(patch.name, 80) || l.name;
     if (patch.goals != null) { l.goals = goalsOf(patch.goals); l.mute = []; }
+    mineSave(all);
+    return true;
+  };
+  /* a Team list's leads: who may have them, who they are, and the write */
+  C.canLead = (l) => !!l && !!l.mine && C.scoped() && l.scope === "team" && SG.canWrite();
+  C.setLeads = (id, people) => {
+    const all = mineRaw(), l = all.find((x) => x.id === id);
+    if (!l) return false;
+    const next = leadsOf(people);
+    if (JSON.stringify(next) === JSON.stringify(leadsOf(l.leads))) return true;
+    if (next.length) l.leads = next; else delete l.leads;
     mineSave(all);
     return true;
   };
@@ -1064,13 +1089,84 @@
     setTimeout(tick, 100);
   };
 
+  /* ---------- mail the platform sends by hand: a share, a bill added to a list, a report sent now ---------- */
+  /* What the mail service did, one status per address. Only "sent" left StateGov: dry_run is the service's test mode,
+     and held, walled, suppressed, killed, failed and duplicate never went out. A count from the service alone is
+     believed only when it says its mail is live. */
+  const MAIL_WHY = { dry_run: "test mode", held: "on hold", walled: "blocked for this organization", suppressed: "unsubscribed or bounced", killed: "email is paused",
+    failed: "failed", duplicate: "already sent today", plan_unknown: "plan not confirmed" };
+  C.mailOutcome = (body) => {
+    const b = body && typeof body === "object" ? body : {};
+    const rs = Array.isArray(b.results) ? b.results.filter((x) => x && x.email) : null;
+    const live = !b.mode || b.mode === "live";
+    const sentTo = rs ? rs.filter((x) => x.status === "sent").map((x) => String(x.email)) : [];
+    const not = rs ? rs.filter((x) => x.status !== "sent").map((x) => ({ email: String(x.email), status: String(x.status || ""), why: MAIL_WHY[x.status] || "not sent" })) : [];
+    const sent = rs ? sentTo.length : live ? Math.max(0, Number(b.sent_count) || 0) : 0;
+    return { sent, sentTo, not, total: rs ? rs.length : sent, mode: String(b.mode || ""), test: b.mode === "dry_run" || (not.length > 0 && not.every((x) => x.status === "dry_run")) };
+  };
+  /* the addresses a send did not reach and why, short enough for a toast: "pat@example.org (on hold) and 2 more" */
+  C.mailNot = (o) => {
+    const xs = (o && o.not) || [];
+    if (!xs.length) return "";
+    return `${xs[0].email} (${xs[0].why})${xs.length > 1 ? ` and ${xs.length - 1} more` : ""}`;
+  };
+  /* a refused send in the service's own words, else by its status */
+  C.mailError = (r, fallback) => {
+    const d = r && r.body && r.body.detail;
+    if (d && typeof d.message === "string" && d.message.trim()) return d.message.trim();
+    return !r || r.status === 0 ? "No connection. Try again." : r.status === 401 ? "Sign in again, then send."
+      : r.status === 403 ? "Your role cannot send this." : r.status === 404 ? "Sending is not available on this server yet."
+        : r.status === 429 ? "Too many sends just now. Try again in a few minutes." : fallback || "Could not send. Try again.";
+  };
+
+  /* W98C: in an organization a share is the service's record (POST and GET /org/shares): it emails the teammate and
+     every member's devices read the same history. Kept in memory per organization; the sample account keeps its own */
+  let orgSh = { key: "", at: 0, rows: new Map() };
+  const orgKey = () => db(() => SG.workspace.tenant(), "") || "";
+  const myUid = () => db(() => SG.workspace.me().user_id, "") || "";
+  const myEmail = () => String((SG.account && SG.account.email) || "").trim().toLowerCase();
+  const orgShBox = () => { const k = orgKey(); if (orgSh.key !== k) orgSh = { key: k, at: 0, rows: new Map() }; return orgSh; };
+  const orgShare = (r) => ({ id: String(r.id), org: true, from: `u:${r.sender_user_id || ""}`, fromName: clean(r.sender_name, 80) || "A teammate",
+    to: r.recipient_user_id ? `u:${r.recipient_user_id}` : String(r.recipient_email || "").toLowerCase(), name: clean(r.recipient_name, 80),
+    email: String(r.recipient_email || "").toLowerCase(), ref: String(r.ref || ""), note: String(r.note || ""), at: Date.parse(r.created_at) || Date.now(),
+    mail: String(r.mail_status || ""), src: "setting:college" });
+  const orgShKeep = (rows) => {
+    const box = orgShBox();
+    let moved = false;
+    (Array.isArray(rows) ? rows : []).forEach((r) => {
+      if (!r || !r.id || !r.ref) return;
+      const next = orgShare(r), was = box.rows.get(next.id);
+      if (!was || was.mail !== next.mail) { box.rows.set(next.id, next); moved = true; }
+    });
+    if (moved) SG.emit("college", { what: "shares" });
+    return moved;
+  };
+  C.orgShares = () => (C.scoped() ? [...orgShBox().rows.values()].sort((a, b) => b.at - a.at) : []);
+  /* the organization's shares, or one item's (ref); the whole list is asked for at most once a minute */
+  C.loadOrgShares = async (o = {}) => {
+    if (!C.scoped() || !SG.platform) return [];
+    const box = orgShBox();
+    if (!o.ref && !o.force && box.at && Date.now() - box.at < 60e3) return C.orgShares();
+    if (!o.ref) box.at = Date.now();
+    const r = await SG.platform.get(`/org/shares${o.ref ? `?ref=${encodeURIComponent(o.ref)}` : ""}`);
+    /* a failed read waits out the same minute, so a page that redraws often never hammers the service */
+    if (r.ok && r.body) orgShKeep(r.body.shares);
+    return C.orgShares();
+  };
+  /* one ref for a bill however it was written ("bill:2027r:sb11"), as the service keeps it */
+  const shareRef = (ref) => (/^bill:/i.test(ref) ? `bill:${String(ref).slice(5).toUpperCase()}` : String(ref));
   C.shares = () => {
+    if (C.scoped()) return C.orgShares();
     const base = SG.clock.start, now = SG.clock.now();
     const seeds = (D().demo.shares || []).map((s) => ({ ...s, at: base - s.ago_h * H - jit(s.id || s.ref) }));
     const mine = (SG.store.get("shares", []) || []).map((s) => ({ ...s, src: "demo:college-sends" }));
     return [...mine.reverse(), ...seeds].filter((s) => s.at <= now);
   };
-  C.sharesToMe = () => { const me = db(() => SG.db.team.me.id, null); return C.shares().filter((s) => s.to === me); };
+  C.sharesToMe = () => {
+    if (C.scoped()) { const uid = `u:${myUid()}`, em = myEmail(); return C.orgShares().filter((s) => s.from !== uid && (s.to === uid || (!!em && s.email === em))); }
+    const me = db(() => SG.db.team.me.id, null);
+    return C.shares().filter((s) => s.to === me);
+  };
   C.newShare = (o) => {
     const all = SG.store.get("shares", []) || [];
     const me = db(() => SG.db.team.me, {}) || {};
@@ -2003,12 +2099,13 @@
      sec is the Team lane's section frame (SG.lane.team.sec) */
   ui.collegeTeam = (sec) => {
     if (!C.ready() || typeof sec !== "function") return { shared: "", reviews: "", lists: "" };
+    if (C.scoped()) C.loadOrgShares();
     const sh = C.sharesToMe().slice(0, 3);
     const shared = sh.length ? sec("Shared with you", `<div class="cd-shs">${sh.map((x) => {
-      const f = mate(x.from) || {};
+      const f = x.org ? { id: x.from, name: x.fromName, initials: initialsOf(x.fromName), src: x.src } : mate(x.from) || {};
       return `<a class="cd-sh" href="${esc(C.refRoute(x.ref))}"${tag(x.src)}>${ui.initials(f)}<span class="cd-sh-b"><span class="cd-sh-t"><b${tag(f.src)}>${esc(f.name || "")}</b> <span data-ui>shared</span> <b${tag(x.ref)}>${esc(C.refTitle(x.ref))}</b></span>` +
         (x.note ? `<span class="cd-sh-n"${tag(x.src)}>${esc(x.note)}</span>` : "") + `<span class="cd-sh-w"${tag(x.src)}>${esc(SG.time.when(x.at))}</span></span></a>`;
-    }).join("")}</div>`, { key: "shared", flag: "demo" }) : "";
+    }).join("")}</div>`, { key: "shared", flag: sh.some((x) => !x.org) ? "demo" : null }) : "";
     const ss = C.sends();
     const reviews = ss.length && can("feedback") ? sec("Outside reviews", `<div class="cd-srs">${ss.slice(0, 2).map((x) => ui.collegeSendRow(x, { short: true })).join("")}</div>`,
       { key: "reviews", flag: "demo", aside: `<a class="pg-sec-link" href="#/reviews" data-ui>All outside reviews</a>` }) : "";
@@ -2370,8 +2467,67 @@
     return r;
   });
 
-  /* Share with a teammate: a bill or a moment. The Teammates group starts picked */
+  /* Share with a teammate: a bill or a moment.
+     W98C (issue 92): in an organization the share is real. POST /org/shares emails each teammate and records the share
+     for the whole organization; the toast says what the mail service did, never more. Nobody starts picked there, since
+     Send now reaches inboxes. The sample account keeps its device-only shares, with the Teammates group picked. */
+  const initialsOf = (n) => String(n || "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
+  const orgMates = () => db(() => (SG.workspace.members() || []).filter((m) => m && m.user_id && m.email && m.user_id !== myUid())
+    .map((m) => ({ uid: String(m.user_id), name: clean(m.name, 80) || String(m.email), email: String(m.email).trim().toLowerCase(), role: clean(m.role, 20).replace(/^org:/, "") })), []);
+  C.orgMates = orgMates;
+  const SHARE_MAIL = { sent: "emailed", dry_run: "unsent", held: "held" };
+  const openOrgShare = (ref0, from) => {
+    const ref = shareRef(ref0), ms = orgMates(), title = C.refTitle(ref0);
+    const byEmail = new Map(ms.map((m) => [m.email, m]));
+    const team = ms.map((m) => ({ email: m.email, name: m.name, org: m.role ? m.role[0].toUpperCase() + m.role.slice(1) : "" }));
+    const meId = `u:${myUid()}`;
+    const rows = () => C.orgShares().filter((x) => x.ref === ref).map((x) => ({ id: x.id, name: x.name || (byEmail.get(x.email) || {}).name || x.email, email: x.email,
+      org: x.from === meId ? x.email : `From ${x.fromName}`, status: SHARE_MAIL[x.mail] || "unsent", at: isoOf(x.at), sentAt: isoOf(x.at), noLink: true }));
+    let said = "";
+    const share = SG.share.open({
+      kind: "bill", title: `Share ${title}`, from,
+      suggest: () => (team.length ? [{ id: "team", label: "Teammates", people: team }] : []),
+      directory: () => team,
+      people: [],
+      submitLabel: "Share and email",
+      toast: () => said,
+      recipients: rows,
+      onSend: async (p) => {
+        const b = /^bill:/.test(ref) ? C.bill(ref) : null;
+        const r = await SG.platform.post("/org/shares", { ref, bill_title: b ? C.title(b.key) : title,
+          recipients: p.people.map((x) => { const m = byEmail.get(String(x.email).toLowerCase()); return { email: x.email, name: x.name || (m ? m.name : "") || null, user_id: m ? m.uid : null }; }),
+          note: p.note || null });
+        if (r.error === "feature_not_entitled") return { error: "Sharing by email is not part of this plan." };
+        if (!r.ok) return { error: C.mailError(r, "Could not share. Try again.") };
+        const body = r.body || {}, out = C.mailOutcome(body), kept = Array.isArray(body.shares) ? body.shares : [];
+        /* nothing recorded and nothing mailed: not a share */
+        if (!kept.length && !out.sent) return { error: out.not.length ? `Not shared with ${C.mailNot(out)}.` : "Could not share. Try again." };
+        orgShKeep(kept);
+        const who = C.sentTo(p);
+        said = out.sent === p.people.length ? `Emailed ${who}`
+          : out.sent ? `Emailed ${out.sent} of ${p.people.length}. Not emailed: ${C.mailNot(out)}`
+            : out.test ? `Shared in StateGov with ${who}. Email is in test mode, so none was sent`
+              : `Shared in StateGov with ${who}. Email not sent: ${C.mailNot(out) || "on hold"}`;
+      },
+      copyLink: () => (/^bill:/.test(ref) ? new URL(C.readRoute(ref.slice(5)), location.href).href : location.href),
+    });
+    /* the organization's own history of this item, from every teammate and device */
+    C.loadOrgShares({ ref }).then(() => {
+      if (!share || !share.el || !share.el.isConnected) return;
+      const typed = share.el.querySelector("[data-share-f=people]");
+      if (rows().length && !share.people().length && !(typed && typed.value) && !share.el.querySelector("[data-share-view=shared]:not([hidden])")) share.view("shared");
+      else share.refresh();
+    });
+    return share;
+  };
   C.openShare = (ref, from) => {
+    if (C.scoped() && SG.platform && SG.platform.signedIn()) {
+      /* the members answer once per visit: a first open waits for them, so the Teammates group is whole */
+      if (orgMates().length) return openOrgShare(ref, from);
+      const W = SG.workspace;
+      Promise.resolve(W && W.loadMembers ? W.loadMembers() : null).catch(() => null).then(() => openOrgShare(ref, from));
+      return null;
+    }
     const ms = C.mates();
     const byEmail = new Map(ms.map((m) => [C.mateEmail(m), m]));
     const meId = db(() => SG.db.team.me.id, null);
@@ -2427,6 +2583,7 @@
     const desk = window.innerWidth >= 1024;
     const html = `<div class="sg-menu${desk ? "" : " sg-menu--sheet"} cd-lmenu" role="menu" aria-label="${esc(l.name)}">` +
       it("menu-open", "list", "Open") + it("menu-rename", "doc", "Rename") + it("edit-list", "amend", l.goals.length ? "Edit goals" : "Add goals") +
+      (C.canLead(l) ? it("edit-leads", "team", "Team leads") : "") +
       (l.scope === "private" && SG.canWrite() ? it("promote", "share", "Promote to Team") : "") +
       `<div class="sg-menu-sep" role="separator"></div>` + it("list-del", "x", "Delete") + `</div>`;
     if (desk && from && ui.popover) return ui.popover(from, html, { label: l.name });
@@ -2450,13 +2607,75 @@
       `${ui.button("Delete list", { kind: "fill", icon: "x", attrs: `data-cd="list-del-go" data-list="${esc(id)}"` })}</div>`;
     return sheet(html, "Delete watch list", from, { focus: '[data-cd="sheet-close"]' });
   };
-  C.openEditList = (id, from) => {
+  /* W98C (issue 90): a Team list's leads, in its Edit sheet. Each member is a tick box; anyone else goes in by email.
+     picked: the emails ticked so far, kept when the members arrive after the sheet opened */
+  const leadRows = (l, picked) => {
+    const me = myEmail() ? [{ uid: myUid(), name: (SG.account && SG.account.name) || myEmail(), email: myEmail(), me: true }] : [];
+    const known = me.concat(orgMates());
+    const on = picked || new Set(l.leads.map((x) => x.email));
+    const outside = l.leads.filter((x) => !known.some((m) => m.email === x.email));
+    const row = (m) => `<label class="cd-lead"><input type="checkbox" data-cd-lead value="${esc(m.email)}" data-name="${esc(m.name || "")}"${m.uid ? ` data-uid="${esc(m.uid)}"` : ""}${on.has(m.email) ? " checked" : ""}>` +
+      `<span class="cd-lead-t"><span class="cd-lead-n" data-src="setting:college">${esc(m.name || m.email)}${m.me ? ` <span class="cd-lead-you" data-ui>You</span>` : ""}</span>` +
+      (m.name && m.name !== m.email ? `<span class="cd-lead-e" data-src="setting:college">${esc(m.email)}</span>` : "") + `</span></label>`;
+    return known.concat(outside).map(row).join("");
+  };
+  const leadsField = (l) => (!C.canLead(l) ? "" : `<fieldset class="cd-fl cd-leads" data-cd-leads><legend class="cd-h3" title="Emailed when a bill is added to this list" data-ui>Team leads</legend>` +
+    `<div class="cd-leads-l" data-cd-leads-l>${leadRows(l)}</div>` +
+    `<label class="cd-leads-add"><span class="cd-vh" data-ui>Add a team lead by email</span><input class="sg-input" type="text" inputmode="email" autocomplete="off" spellcheck="false" data-cd-lead-add placeholder="Add a lead by email" aria-describedby="cd-leads-err"></label>` +
+    `<p class="cd-leads-err" id="cd-leads-err" role="alert" data-cd-leads-err data-ui hidden></p></fieldset>`);
+  /* the leads the sheet holds: the ticked rows and any address typed. -> { people } or { error } */
+  C.pickedLeads = (sheetEl) => {
+    const people = [...sheetEl.querySelectorAll("[data-cd-lead]:checked")].map((x) => ({ email: x.value, name: x.getAttribute("data-name") || "", uid: x.getAttribute("data-uid") || "" }));
+    const typed = String((sheetEl.querySelector("[data-cd-lead-add]") || {}).value || "").split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+    const bad = typed.find((x) => !LEAD_EMAIL.test(x));
+    if (bad) return { error: `${bad} is not an email address.` };
+    typed.forEach((email) => { if (!people.some((x) => x.email === email)) { const m = orgMates().find((x) => x.email === email); people.push({ email, name: m ? m.name : "", uid: m ? m.uid : "" }); } });
+    if (people.length > 20) return { error: "Choose up to 20 team leads." };
+    return { people };
+  };
+  /* "Pat Reader and Sam Field", "Pat Reader and 2 more" */
+  C.leadNames = (l) => { const xs = ((l && l.leads) || []).map((x) => x.name || x.email); return xs.length <= 2 ? xs.join(" and ") : `${xs[0]} and ${xs.length - 1} more`; };
+  C.openEditList = (id, from, o = {}) => {
     const l = C.list(id);
     if (!l || !l.mine) return null;
-    const html = listForm(l) +
+    const html = listForm(l) + leadsField(l) +
       `<div class="cd-sh-acts cd-sh-acts--foot">${ui.button("Delete list", { kind: "quiet", size: "s", icon: "x", attrs: `data-cd="list-del" data-list="${esc(id)}"` })}` +
       `${ui.button("Save", { kind: "fill", icon: "check", attrs: `data-cd="edit-list-go" data-list="${esc(id)}"` })}</div>`;
-    return sheet(html, "Edit watch list", from, { focus: "[data-cd-goals]" });
+    const rec = sheet(html, "Edit watch list", from, { focus: o.leads && C.canLead(l) ? "[data-cd-lead], [data-cd-lead-add]" : "[data-cd-goals]" });
+    /* a refused address clears as soon as it is edited */
+    const typed = rec && rec.panel ? rec.panel.querySelector("[data-cd-lead-add]") : null;
+    if (typed) typed.addEventListener("input", () => { const err = rec.panel.querySelector("[data-cd-leads-err]"); err.hidden = true; err.textContent = ""; typed.removeAttribute("aria-invalid"); });
+    /* the organization's members answer once per visit: a sheet opened before them fills in when they arrive */
+    if (C.canLead(l) && SG.workspace && SG.workspace.loadMembers) {
+      const had = orgMates().length;
+      Promise.resolve(SG.workspace.loadMembers()).catch(() => null).then(() => {
+        const box = rec && rec.panel && rec.panel.isConnected ? rec.panel.querySelector("[data-cd-leads-l]") : null;
+        if (!box || orgMates().length === had) return;
+        box.innerHTML = leadRows(C.list(id) || l, new Set([...box.querySelectorAll("[data-cd-lead]:checked")].map((x) => x.value)));
+      });
+    }
+    return rec;
+  };
+  /* W98C (issue 90): a bill added to a Team list tells the list's leads by email, and the service adds the people the
+     list's alerts already email (/org/alert-routing), which is who hears when no lead is set. It never tells the person
+     who added the bill. Fired after the add and never waited on: the add stands whatever the mail does.
+     o.toast: the "Added" toast, which gains "notified 2 leads" while it is still up. -> a promise of the outcome, or null */
+  C.notifyAdded = (l, k, o = {}) => {
+    if (!l || !l.mine || !C.scoped() || l.scope !== "team" || !SG.canWrite() || !SG.platform || !SG.platform.signedIn()) return null;
+    const key = C.key(k), b = C.bill(key);
+    if (!b) return null;
+    const leads = l.leads || [];
+    return SG.platform.post(`/org/lists/${encodeURIComponent(l.id)}/notify-added`, { list_name: l.name, bill_ref: C.ref(key), bill_id: b.id, bill_title: C.title(key) || null,
+      recipients: leads.map((x) => ({ email: x.email, name: x.name || null, user_id: x.uid || null })) }).then((r) => {
+      const out = r && r.ok ? C.mailOutcome(r.body) : { sent: 0, not: [] };
+      if (out.sent > 0) {
+        const word = leads.length && out.sent <= leads.length ? (out.sent === 1 ? "lead" : "leads") : out.sent === 1 ? "person" : "people";
+        const el = o.toast && o.toast.el && o.toast.el.isConnected ? o.toast.el.querySelector("span") : null;
+        if (el) el.textContent = `${el.textContent} · notified ${out.sent} ${word}`;
+        else if (ui.toast) ui.toast(`Notified ${out.sent} ${word} of ${l.name}`, { icon: "bell" });
+      }
+      return out;
+    }).catch(() => ({ sent: 0, not: [] }));
   };
   /* Ask your AI: open the list in Claude or ChatGPT with the prompt filled in, or copy the prompt for anything else */
   C.openAsk = (id, from) => {
@@ -2550,7 +2769,8 @@
           if (on) {
             if (ui.toast) ui.toast(`Removed ${bid} from ${l.name}`, { from: t, undo: () => { if (C.setMembership(lid, key, true)) toast(`Added ${bid} back to ${l.name}`, t); } });
           } else {
-            toast(`Added ${bid} to ${l.name}`, t);
+            const tb = ui.toast ? ui.toast(`Added ${bid} to ${l.name}`, { from: t }) : null;
+            if (!(l.lastRemoved && C.key(l.lastRemoved) === C.key(key))) C.notifyAdded(l, key, { toast: tb });
           }
         }
         break;
@@ -2594,11 +2814,23 @@
         break;
       }
       case "edit-list": { e.preventDefault(); if (top && t.closest(".cd-lmenu")) ui.closeLayer(top, true); C.openEditList(t.getAttribute("data-list"), t); break; }
+      case "edit-leads": { e.preventDefault(); if (top && t.closest(".cd-lmenu")) ui.closeLayer(top, true); C.openEditList(t.getAttribute("data-list"), t, { leads: true }); break; }
       case "edit-list-go": {
         const name = fromSheet(t, "[data-cd-name]"), goals = fromSheet(t, "[data-cd-goals]");
-        C.updateList(t.getAttribute("data-list"), { name: name ? name.value : null, goals: goals ? goals.value : null });
+        const lid = t.getAttribute("data-list"), box = fromSheet(t, "[data-cd-leads]");
+        const picked = box ? C.pickedLeads(box) : null;
+        if (picked && picked.error) {
+          const err = box.querySelector("[data-cd-leads-err]"), add = box.querySelector("[data-cd-lead-add]");
+          err.textContent = picked.error; err.hidden = false;
+          add.setAttribute("aria-invalid", "true"); add.focus();
+          break;
+        }
+        const was = picked ? JSON.stringify((C.list(lid) || { leads: [] }).leads.map((x) => x.email)) : "";
+        C.updateList(lid, { name: name ? name.value : null, goals: goals ? goals.value : null });
+        if (picked) C.setLeads(lid, picked.people);
         if (top) ui.closeLayer(top);
-        toast("Saved", t);
+        const now = picked ? C.list(lid) : null;
+        toast(now && JSON.stringify(now.leads.map((x) => x.email)) !== was ? (now.leads.length ? `Saved · ${now.leads.length} team ${now.leads.length === 1 ? "lead" : "leads"}` : "Saved · no team leads") : "Saved", t);
         break;
       }
       /* a list's menu and what it opens; Delete asks first, then offers Undo */

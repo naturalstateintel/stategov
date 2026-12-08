@@ -40,6 +40,8 @@
   const DOT = { supports: "yea", amended: "yea", opposes: "nay", late: "nay", concerns: "warn", new: "muted", open: "open" };
   const stDot = (tone) => `sg-status-dot${DOT[tone] ? ` sg-status-dot--${DOT[tone]}` : ""}`;
   const reqId = (r) => `fb-r-${String(r.id).replace(/[^A-Za-z0-9_-]/g, "")}`;
+  /* the bill's title as sent, else as the record has it now: a request never shows a bare number when the title is known */
+  const titleOf = (r) => (r.bill && r.bill.title) || (() => { try { return C().title(r.key) || SG.lane.bills.title(F().bill(r.key)) || ""; } catch (e) { return ""; } })();
 
   /* one person on a request: who, their state and when, their answer, and what you can do */
   const personRow = (r, p) => {
@@ -65,7 +67,7 @@
       `<span class="fb-pr-n"><b${tag(pSrc)}>${esc(who(p))}</b>${p.role ? `<span class="fb-pr-r"${tag(pSrc)}>${esc(p.role)}</span>` : ""}</span>` +
       `<span class="fb-pr-s"><span class="${stDot(s.tone)} fb-pr-st"${tag(s.a && s.a.src ? s.a.src : src)}>${esc(s.text)}</span>${w}</span>` +
       `<span class="fb-pr-a">${acts}</span>` +
-      (s.answered && s.a.comment ? `<p class="fb-pr-c"${tag(s.a.src || src)}>${esc(s.a.comment)}</p>` : "") + ui.feedbackNotes(r, s) + `</li>`;
+      (s.answered && s.a.comment ? ui.feedbackWhole(r.key, s.a.src || src) + `<p class="fb-pr-c"${tag(s.a.src || src)}>${esc(s.a.comment)}</p>` : "") + ui.feedbackNotes(r, s) + `</li>`;
   };
 
   /* the position under a request: what you wrote, or the form to write it once answers are in */
@@ -89,7 +91,7 @@
       `<header class="fb-req-h">${allow(route(r)) ? `<a class="fb-req-no" href="${esc(route(r))}"${tag(billRef(r))}>${esc(b.id || r.key)}</a>` : `<b class="fb-req-no"${tag(billRef(r))}>${esc(b.id || r.key)}</b>`}` +
       (b.stage ? `<span class="${/\bnow\b/i.test(b.stage) ? "sg-status-dot sg-status-dot--live" : "sg-status-dot"} fb-req-st"${tag(billRef(r))}>${esc(b.stage)}</span>` : "") +
       (r.people.some((p) => p.demo) ? `<span class="fb-req-flag">${ui.flag("demo")}</span>` : "") +
-      (b.title ? `<span class="fb-req-t"${tag(billRef(r))}>${esc(b.title)}</span>` : "") +
+      (titleOf(r) ? `<span class="fb-req-t"${tag(billRef(r))}>${esc(titleOf(r))}</span>` : "") +
       `<span class="fb-req-m"><span${tag(src)}>Asked ${esc(day(r.at))}</span>${dot}<span${tag(src)}>${r.closed ? "Closed" : `Due ${esc(f.dueText(r.due))}`}</span>` +
       `${dot}<span${tag(src)}>${c.answered} of ${c.asked} answered</span>${c.late ? `${dot}<span class="fb-late"${tag(src)}>${c.late} overdue</span>` : ""}` +
       (r.focus ? `${dot}<span${tag(src)}>${esc(f.focusShort(r.focus))}</span>` : "") + `</span></header>` + f.amendedRow(r) +
@@ -140,6 +142,12 @@
     return Promise.resolve(fallback());
   };
 
+  /* a Needs you line's lead: who and what, then the bill's number and its title, so the bill is never a bare number */
+  const billHead = (r, lead) => {
+    const b = r.bill || {}, no = esc(b.id || r.key), ref = billRef(r), title = titleOf(r);
+    return `<p class="fb-pt-h">${lead} ${allow(route(r)) ? `<a class="fb-pt-no" href="${esc(route(r))}"${tag(ref)}>${no}</a>` : `<b class="fb-pt-no"${tag(ref)}>${no}</b>`}` +
+      (title ? `<span class="fb-pt-t"${tag(ref)}>${esc(title)}</span>` : "") + `</p>`;
+  };
   /* what needs you: answers waiting on a position, people overdue, people who have not opened their link */
   const RANK = ["opposes", "concerns", "amended", "supports", "none"];
   const needs = (st) => {
@@ -149,21 +157,28 @@
       if (c.answered && !(syn && syn.position)) {
         const ans = r.people.map((p) => ({ p, s: f.state(r, p) })).filter((x) => x.s.answered)
           .sort((x, y) => RANK.indexOf(x.s.a.stance) - RANK.indexOf(y.s.a.stance));
-        const hit = ans[0];
+        /* the lead answer is the strongest stance; among equals, the one that points at the bill's own words */
+        const hit = ans.find((x) => x.s.a.stance === ans[0].s.a.stance && x.s.notes.length) || ans[0];
         const verb = { opposes: "opposes", concerns: "has concerns on", amended: "wants amendments to", supports: "supports", none: "sees no impact on" }[hit.s.a.stance] || "answered on";
-        /* the other answers count apart from the lead stance, and trace to their own sources */
-        const more = c.answered > 1 ? ` <span${tag([f.src(r), ...ans.slice(1).map((x) => x.s.a.src || f.src(r))])}>Plus ${n(c.answered - 1, "more answer", "more answers")}.</span>` : "";
+        const aSrc = hit.s.a.src || f.src(r), note = hit.s.notes[0];
+        /* the other answers and comments count apart from the lead, and trace to their own sources */
+        const others = c.answered - 1, notesLeft = hit.s.notes.length - 1;
+        const more = others > 0 || notesLeft > 0 ? `<p class="fb-pt-more"><span${tag([f.src(r), ...ans.filter((x) => x !== hit).map((x) => x.s.a.src || f.src(r))])}>` +
+          [notesLeft > 0 ? `${n(notesLeft, "more comment")} on the text` : "", others > 0 ? n(others, "more answer", "more answers") : ""].filter(Boolean).join(", ") +
+          `</span> <a class="fb-link fb-xc-l" href="#${reqId(r)}" data-fb-jump="1" data-ui>See all</a></p>` : "";
         out.push({ k: hit.s.a.stance === "opposes" || hit.s.a.stance === "concerns" ? "warn" : "", rank: 0,
-          html: `<b${tag(f.src(r))}>${esc(who(hit.p))}</b> <span data-ui>${verb}</span> <b${tag(billRef(r))}>${esc(r.bill.id)}</b>.` +
-            (hit.s.a.comment ? ` <span${tag(hit.s.a.src || f.src(r))}>${esc(first(hit.s.a.comment))}</span>` : "") + more,
+          html: billHead(r, `<b${tag(f.src(r))}>${esc(who(hit.p))}</b> <span data-ui>${verb}</span>`) +
+            (hit.s.a.comment ? `<p class="fb-pt-c">${hit.s.a.logged ? "" : `<span class="fb-on-bill"${tag(aSrc)}>On the whole bill</span>`}<span class="fb-pt-cq"${tag(aSrc)}>${esc(first(hit.s.a.comment))}</span></p>` : "") +
+            (note ? ui.feedbackExcerpt(r.key, note, { tag: "div", cls: "fb-pt-x", attrs: " data-fb-excerpt" })
+              : f.readHref(r.key) ? `<p class="fb-pt-gen"><a class="fb-link fb-xc-l" href="${esc(f.readHref(r.key))}" data-ui>Read bill text</a></p>` : "") + more,
           act: ui.button("Write the position", { kind: "secondary", size: "s", href: `#${reqId(r)}`, attrs: 'data-fb-jump="1"' }) });
       }
       r.people.forEach((p) => {
         const s = f.state(r, p);
         if (s.answered || s.closed || p.added) return;
-        if (s.late) out.push({ k: "late", rank: 1, html: `<b${tag(f.src(r))}>${esc(who(p))}</b> <span data-ui>is overdue on</span> <b${tag(billRef(r))}>${esc(r.bill.id)}</b>. <span${tag(f.src(r))}>${s.opened ? `Opened ${esc(day(s.opened))}, no answer.` : "Not opened."}</span>`,
+        if (s.late) out.push({ k: "late", rank: 1, html: billHead(r, `<b${tag(f.src(r))}>${esc(who(p))}</b> <span data-ui>is overdue on</span>`) + `<p class="fb-pt-s"${tag(f.src(r))}>${s.opened ? `Opened ${esc(day(s.opened))}, no answer.` : "Not opened."}</p>`,
           act: ui.button("Nudge", { kind: "secondary", size: "s", icon: "bell", attrs: `data-fb="nudge" data-req="${esc(r.id)}" data-p="${esc(p.id)}" aria-haspopup="dialog"` }) });
-        else if (!s.opened && !s.pending) out.push({ k: "", rank: 2, html: `<b${tag(f.src(r))}>${esc(who(p))}</b> <span data-ui>has not opened</span> <b${tag(billRef(r))}>${esc(r.bill.id)}</b>. <span${tag(f.src(r))}>Due ${esc(f.dueText(r.due))}.</span>`,
+        else if (!s.opened && !s.pending) out.push({ k: "", rank: 2, html: billHead(r, `<b${tag(f.src(r))}>${esc(who(p))}</b> <span data-ui>has not opened</span>`) + `<p class="fb-pt-s"${tag(f.src(r))}>Due ${esc(f.dueText(r.due))}.</p>`,
           act: ui.button("Remind", { kind: "secondary", size: "s", icon: "bell", attrs: `data-fb="nudge" data-req="${esc(r.id)}" data-p="${esc(p.id)}" aria-haspopup="dialog"` }) });
       });
     });
@@ -268,7 +283,7 @@
     const jump = `<nav class="fb-jump" aria-label="On this page" data-fb-jumpbar><a href="#fb-needs" data-fb-jump="1" aria-current="true">Needs you</a><a href="#fb-stands" data-fb-jump="1">Where it stands</a><a href="#fb-bills" data-fb-jump="1">By bill</a>` +
       (rel ? `<a href="#fb-drafts" data-fb-jump="1">Draft releases</a>` : "") + `</nav>`;
     const needsSec = `<section class="fb-sec fb-needs" id="fb-needs" aria-labelledby="fb-needs-h"><h2 class="fb-sec-h" id="fb-needs-h" data-ui>Needs you</h2>` +
-      (pts.length ? `<ul class="fb-points">${pts.slice(0, 6).map((x) => `<li><span class="fb-pt-k${x.k ? ` fb-pt-k--${x.k}` : ""}" aria-hidden="true"></span><p>${x.html}</p>${w ? x.act : ""}</li>`).join("")}</ul>`
+      (pts.length ? `<ul class="fb-points">${pts.slice(0, 6).map((x) => `<li><span class="fb-pt-k${x.k ? ` fb-pt-k--${x.k}` : ""}" aria-hidden="true"></span><div class="fb-pt-b">${x.html}</div>${w ? x.act : ""}</li>`).join("")}</ul>`
         : `<p class="fb-none" data-ui>Nothing needs you.</p>`) + `</section>`;
     const sync = SG.feedbackStore.status();
     const foot = !SG.account ? "" : sync.state === "offline" ? "No connection." : sync.state === "error" || sync.state === "full" ? "Your requests did not save to your account." : "";

@@ -1088,3 +1088,40 @@ button.bill-ln-n {
   .bill :is(.bill-vtp, .bl-fact, .bill-fact-dl > div, .bl-cb-rail, .bill-rec, .bill-sp, .bl-ana-i, .bill-hr, .bill-rc, .bill-figs, .bill-stop, .bill-stops > li) { break-inside: avoid; }
   .bill :is(.bill-sec-h, .bl-sec-h2, h2, h3) { break-after: avoid; }
 }
+
+/* ---------- outside reviewers in the reader (components/marks.js, issue 89) ----------
+   A line an outside reviewer commented on carries a slate rule at its left edge and a calm wash: a different hand from
+   the members' warm comment wash, so a reader scanning the text sees where the experts spoke. The active one deepens;
+   a deep link (?read=1&line=) flashes its line once. */
+.doc-ln[data-ext] { background: var(--calm-badge); box-shadow: calc(-1 * var(--line-strong)) 0 0 0 var(--calm-bar); border-radius: 0 var(--r-tick) var(--r-tick) 0; cursor: pointer; }
+.doc-ln[data-ext]:hover { background: var(--calm-select); }
+.doc-ln[data-ext]::before { color: var(--calm-bar); font-weight: var(--w-semi); }
+.doc-ln[data-ext][data-ext-on] { background: var(--calm-select); box-shadow: calc(-1 * var(--s-1)) 0 0 0 var(--calm-bar); }
+.doc-ln[data-flash] { animation: bill-ext-flash var(--dur-pulse) var(--ease-out); }
+@keyframes bill-ext-flash { 0%, 40% { background: var(--calm-select); } 100% { background: transparent; } }
+.doc-ln[data-ext][data-flash] { animation-name: bill-ext-flash-on; }
+@keyframes bill-ext-flash-on { 0%, 40% { background: var(--calm-select); } 100% { background: var(--calm-badge); } }
+@media (prefers-reduced-motion: reduce) { .doc-ln[data-flash] { animation: none; background: var(--calm-select); } }
+
+/* an outside reviewer's card: read only, a slate rule where a member's thread has amber */
+.mk-card--ext { gap: var(--s-1h); }
+.mk-card--ext[data-on] { box-shadow: var(--shadow-float), var(--edge-object), inset 3px 0 0 var(--calm-bar); }
+.mk-x-k { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin: 0; min-width: 0; }
+.mk-x-b {
+  display: inline-flex; align-items: center; min-height: var(--s-5); padding: 0 var(--s-2); border-radius: var(--r-small);
+  background: var(--calm-badge); color: var(--calm-badge-ink); font-size: var(--t-12); font-weight: var(--w-semi); letter-spacing: var(--track-meta); white-space: nowrap;
+}
+.mk-x-st { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink); }
+.mk-card--ext .mk-q--ext { box-shadow: inset 3px 0 0 var(--calm-bar); gap: var(--s-1); }
+.mk-q--ext .mk-q-w { font-weight: var(--w-semi); color: var(--ink2); }
+.mk-q-t { color: var(--ink); overflow-wrap: anywhere; }
+.mk-q-t::before { content: "\201C"; }
+.mk-q-t::after { content: "\201D"; }
+.mk-card--ext .mk-x-whole {
+  align-self: flex-start; margin: 0; padding: var(--s-1) var(--s-2); border-radius: var(--r-small);
+  box-shadow: inset 3px 0 0 var(--calm-bar); background: var(--ground); font-size: var(--t-12); font-weight: var(--w-semi); color: var(--ink2);
+}
+.mk-card--ext .mk-c-b { margin-top: 0; }
+@media print {
+  .doc-ln[data-ext] { background: none; box-shadow: none; text-decoration: underline; text-decoration-color: var(--rp-rule); }
+}

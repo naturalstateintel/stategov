@@ -1262,7 +1262,7 @@
   L.readerHost = (o) => {
     const BB = () => SG.lane && SG.lane.bills;
     const MK = () => SG.lane && SG.lane.marks;
-    const rd = { el: null, sh: null, key: null, diff: false, full: false, from: null, last: "", unbind: null, offs: [], marks: null, poll: 0, D: null, shown: null, raf: 0, sec: null };
+    const rd = { el: null, sh: null, key: null, diff: false, full: false, from: null, last: "", unbind: null, offs: [], marks: null, poll: 0, D: null, shown: null, raf: 0, sec: null, flash: 0 };
     const shellEl = () => document.querySelector(".sg-shell") || document.body;
     const layerOpen = () => !!document.querySelector(".sg-layer:not([data-out]):not([data-still])");
     const isDesk = () => !!(SG.shell && SG.shell.isDesk && SG.shell.isDesk(o.anchor || document.body));
@@ -1337,10 +1337,12 @@
       if (rd.sec && D) {
         const sec = L.sections(v).find((y) => y.n.toUpperCase() === rd.sec);
         rd.sec = null;
-        if (sec) jumpTo(sec.at);
+        if (sec) jumpTo(sec.at, { deep: true });
       }
     };
-    const jumpTo = (at) => {
+    /* o.deep (a ?line= or ?section= link, or a comment's place on #/feedback): the line flashes and the comment on it,
+       an outside reviewer's first, becomes the active one in Comments */
+    const jumpTo = (at, x = {}) => {
       if (!rd.sh || !at) return;
       if (cv().lines.hasAttribute("data-diff")) { rd.diff = false; show(); }
       if (phone() && rd.sh.panel.current()) rd.sh.panel.close();
@@ -1349,6 +1351,13 @@
         if (!el) return;
         try { el.scrollIntoView({ block: "center", behavior: calm() ? "auto" : "smooth" }); } catch (y) { el.scrollIntoView(); }
         cv().scrollTo(at);
+        if (!x.deep) return;
+        if (rd.marks) rd.marks.focusAt(at, { stay: true });
+        el.removeAttribute("data-flash");
+        void el.offsetWidth;
+        el.setAttribute("data-flash", "");
+        clearTimeout(rd.flash);
+        rd.flash = setTimeout(() => { if (el.isConnected) el.removeAttribute("data-flash"); }, 2400);
       });
     };
     /* the outline marks the section in view */
@@ -1586,12 +1595,14 @@
       rd.sh.bar.setTool("full", { on: rd.full });
       fullIcon();
       show({ top: true });
-      if (x.mk) {
-        const n = MK() ? MK().threads(mkKey()).length : 0;
-        rd.sh.panel.open(n || !(o.bb && BB()) ? "comments" : "review");
+      /* a link to a printed line or a section opens Comments there (the phone keeps the text in view instead) */
+      const deep = !!(x.jump || x.section);
+      if (x.mk && !(deep && phone())) {
+        const n = rd.marks ? rd.marks.total() : 0;
+        rd.sh.panel.open(n || deep || !(o.bb && BB()) ? "comments" : "review");
       }
       if (x.thread && rd.marks) rd.marks.focus(x.thread, { jump: true });
-      else if (x.jump) jumpTo(x.jump);
+      else if (x.jump) jumpTo(x.jump, { deep: true });
       if (!x.mk && !x.thread) {
         const back = rd.sh.el.querySelector(".doc-back");
         if (back) back.focus({ preventScroll: true });

@@ -91,7 +91,7 @@
         { id: "votes", label: "Hearings and votes", short: "Votes" }, { id: "review", label: "Review" },
       ].filter((t) => (t.id === "review" ? !!(bb && ui.billsInspector) : can({ amendments: "amendments" }[t.id] || "bills")));
       const tabHref = (k) => `#/bill/${encodeURIComponent(id)}${k === "overview" ? "" : `?tab=${k}`}`;
-      let curTab = TABS.some((t) => t.id === q.tab) ? q.tab : st.vote ? "votes" : (q.markup === "1" && !q.text && TABS.some((t) => t.id === "review")) ? "review" : "overview";
+      let curTab = TABS.some((t) => t.id === q.tab) ? q.tab : st.vote ? "votes" : (q.markup === "1" && !q.text && q.read !== "1" && TABS.some((t) => t.id === "review")) ? "review" : "overview";
       const amN = db(() => L.amendments(first), { n: 0 });
       /* B bill page (Nov 18): one scroll, the briefing direction; the old tabs are a jump bar over the sections */
       const tabsHTML = `<nav class="bl-jump" aria-label="${SG.esc(label)} sections">${TABS.map((t) =>
@@ -943,10 +943,11 @@
       art.addEventListener("click", onMore);
       art.addEventListener("change", onVerChange);
       /* ?text=filed|act opens the reader on load (deep links, screenshots); &diff=1 shows changes, &full=1 full screen, &markup=1 expands Markup */
-      if (q.text || q.read === "1") openReader(q.text, null, { diff: q.diff === "1", full: q.full === "1", mk: q.markup === "1", jump: lineQ(q), section: secQ(q) });
+      /* ?read=1&line= or &section= (a reviewer's comment on #/feedback) opens Comments at that place too */
+      if (q.text || q.read === "1") openReader(q.text, null, { diff: q.diff === "1", full: q.full === "1", mk: q.markup === "1" || !!(lineQ(q) || secQ(q)), jump: lineQ(q), section: secQ(q) });
 
       /* ?tab= (or ?markup=1 without text): bring that section into view once the shell has restored the scroll */
-      if ((q.tab || (q.markup === "1" && !q.text)) && !st.vote && curTab !== "overview") {
+      if ((q.tab || (q.markup === "1" && !q.text && q.read !== "1")) && !st.vote && curTab !== "overview") {
         requestAnimationFrame(() => requestAnimationFrame(() => {
           if (curTab === "review") { toInsp(false); return; }
           const sec = art.querySelector(`#bill-panel-${curTab}`);

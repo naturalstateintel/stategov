@@ -82,16 +82,27 @@
 
   /* ================= #/reports/<id>: the Team copy strip ================= */
   /* what the platform said for each saved report and scope, kept while the app is open */
-  const state = { team: {}, hist: {}, scope: {}, drafts: {}, cc: null, ccOpen: false, off: false, busy: false };
+  const state = { team: {}, hist: {}, scope: {}, drafts: {}, cc: null, ccOrg: "", ccOpen: false, off: false, busy: false };
+  const curOrg = () => { try { return (SG.account && SG.account.org) || ""; } catch (e) { return ""; } };
   /* Constant Contact for this organization: null until asked, { enabled: false } when the server has it off */
-  const ccLoad = async () => { const r = await P().get("/org/constant-contact"); state.cc = r.ok ? r.body : { enabled: false }; };
-  const ccOn = () => !!(state.cc && state.cc.enabled && state.cc.connected);
+  const ccOn = () => !!(state.cc && state.cc.enabled && state.cc.connected && state.ccOrg === curOrg());
+  const ccLoad = async () => {
+    const org = curOrg(), was = ccOn();
+    const r = await P().get("/org/constant-contact");
+    if (curOrg() !== org) return;
+    state.cc = r.ok ? r.body : { enabled: false };
+    state.ccOrg = org;
+    if (ccOn() !== was && typeof SG.emit === "function") SG.emit("report-share:cc", { connected: ccOn() });
+  };
+  S.usesExternalMail = () => S.on() && ccOn();
   const draftsLoad = async (teamId) => { const r = await P().get(`/org/reports/${encodeURIComponent(teamId)}/constant-contact`); state.drafts[teamId] = r.ok ? r.body.drafts || [] : []; };
   const load = async (localId, scope) => {
     const teamId = S.linked(localId);
+    const needCc = !state.cc || state.ccOrg !== curOrg();
     const [h, one] = await Promise.all([
       P().get(`/org/reports?scope=${encodeURIComponent(scope)}`),
       teamId ? P().get(`/org/reports/${encodeURIComponent(teamId)}`) : Promise.resolve(null),
+      needCc ? ccLoad() : Promise.resolve(null),
     ]);
     if (!h.ok) { state.off = true; return; }
     state.off = false;
@@ -99,7 +110,7 @@
     if (one && one.ok) {
       state.team[localId] = one.body.report; state.hist[localId] = one.body.history || [];
       if (one.body.report.status === "approved") {
-        if (!state.cc) await ccLoad();
+        if (!state.cc || state.ccOrg !== curOrg()) await ccLoad();
         if (ccOn()) await draftsLoad(one.body.report.id);
       }
     }
@@ -324,6 +335,7 @@
         } else {
           const r = await P().del("/org/constant-contact");
           if (r.error === "feature_not_entitled") { x.disabled = false; return; }
+          if (r.ok) { state.cc = { enabled: true, connected: false }; state.ccOrg = curOrg(); if (typeof SG.emit === "function") SG.emit("report-share:cc", { connected: false }); }
           ui.toast(r.ok ? "Constant Contact is disconnected" : msg(r, "It was not disconnected. Try again."), { icon: r.ok ? "check" : "x" });
         }
         fetchIt();

@@ -17,7 +17,13 @@
 
    In an organization, core/workspace.js keeps each person's records on the platform as notes "mk|<user>|<id>" the
    whole organization reads, and everyone else's land in SG.store "org_marks". Signed out or on a personal account they
-   stay on this device. A viewer reads every mark and adds none. */
+   stay on this device. A viewer reads every mark and adds none.
+
+   Outside reviewers (Esther, ASU, issue 89: "see the comments the other people have made"): the comments people left
+   from a review link (SG.lane.feedback.billComments, the same answers #/feedback lists) ride in the same Comments panel
+   beside the members' threads, read only: an "Outside reviewer" mark, who, their stance, when, where (page and line,
+   section, or the whole bill), the bill's words they pointed at and their comment. Their lines carry a slate rule on the
+   canvas (.doc-ln[data-ext]); clicking one opens its comment, and a comment's place opens its line. */
 (function () {
   "use strict";
   const SG = window.SG;
@@ -199,6 +205,36 @@
       `<button class="mk-hlm-i" type="button" data-mk-act="hl-remove" data-val="${esc(r.id)}">${ui.icon("x")}<span data-ui>Remove highlight</span></button></div>`;
   };
 
+  /* ---------- outside reviewers' comments (read only) ---------- */
+  const STANCE = { supports: ["Supports", "yea"], amended: ["Support as amended", "yea"], concerns: ["Concerns", "warn"], opposes: ["Opposes", "nay"], none: ["No impact", "muted"] };
+  const srcAttr = (x) => { const l = ui.ids ? ui.ids(x) : [].concat(x || []).filter(Boolean); return l.length ? ` data-src="${esc(l.join(" "))}"` : " data-ui"; };
+  /* the outside comments on a bill key ("bill:<session>:<id>"), newest first */
+  M.outside = (key) => {
+    const F = SG.lane && SG.lane.feedback;
+    if (!F || typeof F.billComments !== "function" || !/^bill:/.test(String(key || ""))) return [];
+    try { return F.billComments(String(key).slice(5)) || []; } catch (e) { return []; }
+  };
+  /* where an outside comment sits, in words */
+  M.extWhere = (x) => (x.anchor === "line" && x.page != null && x.line != null ? `Page ${x.page}, line ${x.line}${x.section ? ` · Section ${x.section}` : ""}`
+    : x.anchor === "section" && x.section ? `Section ${x.section}` : "On the whole bill");
+  const whenMs = (ms) => (Number.isFinite(+ms) && +ms ? (SG.time.ymd(+ms) === SG.time.ymd(Date.now()) ? SG.time.clock(+ms) : SG.time.date(+ms)) : "");
+  /* an outside comment as a card: no reply, resolve, edit or delete. o.where names a place not in this text */
+  M.extCard = (x, o = {}) => {
+    const st = STANCE[x.stance], src = srcAttr(x.src), where = M.extWhere(x);
+    const face = ui.initials({ id: `x:${x.who}`, initials: initialsOf(x.who), src: [] }, { cls: "mk-face mk-face--ext" });
+    const place = x.anchor === "line" || x.anchor === "section"
+      ? `<button class="mk-q mk-q--ext" type="button" data-mk-act="go" data-val="${esc(x.id)}" aria-label="${esc(`Show ${where} in the text`)}"><span class="mk-q-w"${src}>${esc(where)}${o.where ? `<span data-ui>, ${esc(o.where)}</span>` : ""}</span>` +
+        (x.quote ? `<span class="mk-q-t" data-verbatim${src}>${esc(clip(String(x.quote).trim(), 240))}</span>` : "") + `</button>`
+      : `<p class="mk-x-whole"${src}>${esc(where)}</p>`;
+    return `<article class="mk-card mk-card--ext" data-thread="${esc(x.id)}" data-ext-card data-mark-scope${o.on ? " data-on" : ""} tabindex="-1">` +
+      `<div class="mk-c-h">${face}<span class="mk-c-w"><span class="mk-c-n"${src}>${esc(x.who)}</span>` +
+      `<span class="mk-c-t"${src}>${esc(whenMs(x.at))}</span></span></div>` +
+      `<p class="mk-x-k"><span class="mk-x-b" data-ui>Outside reviewer</span>` +
+      (st ? `<span class="sg-status-dot sg-status-dot--${st[1]} mk-x-st"${src}>${esc(st[0])}</span>` : "") +
+      (x.demo ? ui.flag("demo", { inline: true }) : "") + `</p>` + place +
+      (x.body ? `<p class="mk-c-b"${src}>${esc(x.body)}</p>` : "") + `</article>`;
+  };
+
   /* ---------- marks on a document: M.attach(target, key, o) ----------
      target is a shell (SG.doc.mount) or a bare canvas (SG.doc.canvas). key is any marks key: "bill:<key>" (with o.ver
      per version) or "doc:<id>" for a draft or any other canvas. Highlights and open comments paint as canvas
@@ -211,7 +247,8 @@
        o.actions    extra bubble actions [{id, label, icon, run(sel)}]
        o.verName    fn(ver) -> a version's name, for a thread on another version
        o.onVer      fn(ver): show that version (a thread on it was opened)
-     Returns {key, panel, paint, refresh, setVer, comment, focus, layout, destroy}. paint() again after the canvas
+       o.outside    fn() -> outside reviewers' comments (default M.outside(key)); false for none
+     Returns {key, panel, paint, refresh, setVer, comment, focus, focusAt, total, layout, destroy}. paint() again after the canvas
      text is redrawn (setText, showDiff(null)). */
   const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
   const CKEY = MAC ? "Cmd+Option+M" : "Ctrl+Alt+M";
@@ -226,7 +263,7 @@
     const canvas = shell ? shell.canvas : target;
     if (!canvas || !key) return null;
     const ro = !!o.readOnly || !shell;
-    const st = { ver: o.ver || "latest", on: null, draft: null, showDone: false, gone: new Set(), dirty: false, body: null, T: 0, base: 0, raf: 0, pin: null };
+    const st = { ver: o.ver || "latest", on: null, draft: null, showDone: false, gone: new Set(), dirty: false, body: null, T: 0, base: 0, raf: 0, pin: null, want: null };
     const host = shell ? shell.el : canvas.el;
     host.setAttribute("data-mk-key", key);
     const root = () => canvas.lines;
@@ -239,13 +276,37 @@
     const sheet = () => !!shell && shell.el.clientWidth < 700;
     const clearSel = () => { try { const s = getSelection(); if (s && s.rangeCount && root().contains(s.anchorNode)) s.removeAllRanges(); } catch (e) { /* none */ } };
 
+    /* ---------- outside reviewers: their comments, and the line each one sits on in this text ---------- */
+    const outsideOf = o.outside === false ? () => [] : typeof o.outside === "function" ? o.outside : () => M.outside(key);
+    const exts = () => { try { return (outsideOf() || []).filter((x) => x && x.id && (x.body || x.stance || x.quote)); } catch (e) { return []; } };
+    const extById = (id) => exts().find((x) => x.id === id) || null;
+    const squashW = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+    /* the line key an outside comment sits on here: its printed line, or its section's heading; null when the text has
+       no such line, or the line there holds other words than the ones they quoted (another version) */
+    const extAt = (x) => {
+      const r = root();
+      if (!r || r.hasAttribute("data-diff")) return null;
+      const ls = linesOf(r);
+      let el = null;
+      if (x.anchor === "line" && x.page != null && x.line != null) el = ls.find((l) => l.getAttribute("data-ln") === `${x.page}-${x.line}`) || null;
+      else if (x.anchor === "section" && x.section) {
+        const re = new RegExp(`^\\s*SECTION\\s+${String(x.section).replace(/[^0-9A-Za-z]/g, "")}\\.`, "i");
+        el = ls.find((l) => re.test(l.textContent)) || null;
+      }
+      if (!el) return null;
+      const q = squashW(x.quote).slice(0, 24);
+      if (q && !squashW(el.textContent).includes(q) && !q.includes(squashW(el.textContent).slice(0, 24))) return null;
+      return el.getAttribute("data-ln");
+    };
+    const lineAt = (at) => linesOf(root()).find((l) => l.getAttribute("data-ln") === String(at)) || null;
+
     /* ---------- paint ---------- */
     const paint = () => {
       const r = root();
       if (!r) return;
       const ls = linesOf(r);
-      ls.forEach((l) => { l.classList.remove("mk-hl", "mk-cm"); l.removeAttribute("data-hl"); l.removeAttribute("data-cm"); });
-      if (r.hasAttribute("data-diff")) return;
+      ls.forEach((l) => { l.classList.remove("mk-hl", "mk-cm", "mk-ext"); l.removeAttribute("data-hl"); l.removeAttribute("data-cm"); l.removeAttribute("data-ext"); l.removeAttribute("data-ext-on"); l.removeAttribute("title"); });
+      if (r.hasAttribute("data-diff")) { if (shell) shell.setBadge("comments", total()); return; }
       const at = new Map(ls.map((l, i) => [l.getAttribute("data-ln"), i]));
       const fits = (x) => {
         const i = at.get(String(x.a && x.a[0])), j = at.get(String(x.b && x.b[0]));
@@ -267,8 +328,20 @@
         l.setAttribute("data-hl", [...cs].join(" "));
       }));
       open.forEach((t) => each(t, (l) => { l.classList.add("mk-cm"); l.setAttribute("data-cm", ""); }));
-      if (shell) shell.setBadge("comments", M.count(key));
+      /* an outside reviewer's line: a slate rule and wash, and its comment ids for a click to find */
+      exts().forEach((x) => {
+        const at = extAt(x), l = at && lineAt(at);
+        if (!l) return;
+        const has = (l.getAttribute("data-ext") || "").split(" ").filter(Boolean);
+        has.push(x.id);
+        l.classList.add("mk-ext");
+        l.setAttribute("data-ext", has.join(" "));
+        l.setAttribute("title", has.length > 1 ? `${has.length} outside reviewer comments` : `Outside reviewer comment from ${x.who}`);
+        if (st.on === x.id) l.setAttribute("data-ext-on", "");
+      });
+      if (shell) shell.setBadge("comments", total());
     };
+    const total = () => M.count(key) + (shell && !ro ? exts().length : 0);
 
     /* ---------- the bubble over a selection ---------- */
     const highlight = (sel, c) => {
@@ -320,7 +393,14 @@
       const ts = M.threads(key), done = ts.filter((t) => t.done).length, W = wide() && !st.showDone;
       const show = ts.filter((t) => t.done === st.showDone);
       const draft = st.draft && !st.showDone ? M.draftCard(st.draft, { quote: !W }) : "";
-      const cards = show.map((t) => M.card(t, { on: st.on === t.id, quote: !W || !here(t), where: W && here(t) ? "" : whereOf(t) })).join("");
+      /* members' threads and outside reviewers' comments in the order of the text; a comment on the whole bill leads */
+      const xs = st.showDone ? [] : exts();
+      const ix = new Map(linesOf(root()).map((l, i) => [l.getAttribute("data-ln"), i]));
+      const placeOf = (c) => (c.ext ? (c.at == null ? -1 : ix.has(c.at) ? ix.get(c.at) : 1e9) : (here(c.t) && ix.has(String(c.t.a && c.t.a[0])) ? ix.get(String(c.t.a[0])) : 1e9));
+      const all = [...show.map((t) => ({ t })), ...xs.map((x) => ({ x, ext: true, at: x.anchor === "line" || x.anchor === "section" ? extAt(x) || "gone" : null }))]
+        .map((c, i) => ({ ...c, i, p: placeOf(c) })).sort((a, b) => a.p - b.p || a.i - b.i);
+      const cards = all.map((c) => (c.ext ? M.extCard(c.x, { on: st.on === c.x.id, where: c.at === "gone" ? "not in this text now" : "" })
+        : M.card(c.t, { on: st.on === c.t.id, quote: !W || !here(c.t), where: W && here(c.t) ? "" : whereOf(c.t) }))).join("");
       const tog = done || st.showDone ? `<div class="mk-ph"><button class="sg-btn sg-btn--quiet sg-btn--s sg-clip mk-done-t" type="button" data-mk-act="show-done" aria-pressed="${st.showDone}"><span data-ui>${st.showDone ? "Open" : `Resolved ${done}`}</span></button></div>` : "";
       const empty = draft || cards ? "" : `<p class="mk-empty" data-ui>${st.showDone ? "No resolved comments" : canW() ? "Select words in the text to comment." : "No comments yet."}</p>`;
       const track = W && !!(draft || cards);
@@ -329,13 +409,19 @@
       if (!track) { shell.panel.el.removeAttribute("data-mk-track"); canvas.el.style.marginBottom = ""; }
       clipAll(body);
       if (track) layout();
+      /* narrower, the panel is a list: a comment made active from the text or a link scrolls into view in it */
+      else if (st.reveal && st.on) {
+        const c = body.querySelector(`[data-thread="${CSS.escape(st.on)}"]`);
+        if (c) requestAnimationFrame(() => { try { c.scrollIntoView({ block: "nearest" }); } catch (e) { /* gone */ } });
+      }
+      st.reveal = false;
       if (st.draft && st.draft.focus) {
         st.draft.focus = false;
         const ta = body.querySelector(".mk-new textarea");
         if (ta) requestAnimationFrame(() => { try { ta.focus({ preventScroll: true }); } catch (e) { ta.focus(); } });
       }
     };
-    const panel = { id: "comments", label: "Comments", icon: "comment", badge: () => M.count(key), render };
+    const panel = { id: "comments", label: "Comments", icon: "comment", badge: () => total(), render };
     /* wide: each card level with its words. The active card sits level and the others make room above and below; the
        column moves with the page as it scrolls */
     const layout = () => {
@@ -346,13 +432,29 @@
       const cards = [...tr.children].map((el, i) => ({ el, i, id: el.getAttribute("data-thread"), h: el.offsetHeight }));
       const all = M.threads(key);
       cards.forEach((c) => {
+        const ex = c.el.hasAttribute("data-ext-card") ? extById(c.id) : null;
+        if (ex) {
+          /* an outside comment rides level with its line; one on the whole bill sits at the top of the text */
+          if (!(ex.anchor === "line" || ex.anchor === "section")) { c.want = 0; c.soft = true; return; }
+          const l = lineAt(extAt(ex));
+          c.want = l ? l.getBoundingClientRect().top - mt + sc.scrollTop : null;
+          return;
+        }
         const x = c.id === "draft" ? st.draft : all.find((t) => t.id === c.id);
         const top = x && (c.id === "draft" || here(x)) ? M.topOf(root(), x) : null;
         c.want = top == null ? null : top - mt + sc.scrollTop;
       });
-      const placed = cards.filter((c) => c.want != null).sort((x, y) => x.want - y.want || x.i - y.i);
+      let placed = cards.filter((c) => c.want != null).sort((x, y) => x.want - y.want || x.i - y.i);
       const rest = cards.filter((c) => c.want == null);
-      const k = placed.findIndex((c) => c.id === (st.draft ? "draft" : st.on));
+      let k = placed.findIndex((c) => c.id === (st.draft ? "draft" : st.on));
+      /* with a comment active, outside comments on the whole bill never push it off its line: they take the room above
+         the first card on a line, and what does not fit follows the last one */
+      let soft = [];
+      if (k >= 0 && !placed[k].soft && placed.some((c) => c.soft)) {
+        soft = placed.filter((c) => c.soft);
+        placed = placed.filter((c) => !c.soft);
+        k = placed.findIndex((c) => c.id === (st.draft ? "draft" : st.on));
+      }
       const pos = new Map();
       if (k < 0) {
         let y = 0;
@@ -364,7 +466,14 @@
       }
       const low = placed.length ? Math.min(...placed.map((c) => pos.get(c))) : 0;
       if (low < 0) placed.forEach((c) => pos.set(c, pos.get(c) - low));
-      let end = placed.reduce((m, c) => Math.max(m, pos.get(c) + c.h + GAP), 0);
+      if (soft.length) {
+        const room = placed.length ? Math.min(...placed.map((c) => pos.get(c))) : Infinity;
+        let y = 0;
+        const over = [];
+        soft.forEach((c) => { if (y + c.h + GAP <= room) { pos.set(c, y); y += c.h + GAP; } else over.push(c); });
+        rest.unshift(...over);
+      }
+      let end = [...placed, ...soft.filter((c) => pos.has(c))].reduce((m, c) => Math.max(m, pos.get(c) + c.h + GAP), 0);
       rest.forEach((c) => { pos.set(c, end); end += c.h + GAP; });
       cards.forEach((c) => { c.el.style.top = `${Math.round(pos.get(c))}px`; c.el.toggleAttribute("data-on", c.id === st.on || c.id === "draft"); });
       tr.style.height = `${Math.round(end)}px`;
@@ -400,11 +509,29 @@
       paint();
       openPanel();
     };
+    /* an outside comment: mark it and its line, open the panel, and (x.jump) bring the line into view */
+    const focusExt = (ex, x = {}) => {
+      st.on = ex.id;
+      st.reveal = true;
+      st.draft = null;
+      st.showDone = false;
+      paint();
+      const at = extAt(ex);
+      if (x.jump && sheet() && shell) shell.panel.close();
+      else if (!x.stay) openPanel();
+      else refresh(true);
+      if (x.jump && at) canvas.scrollTo(at);
+      if (x.jump && !at && ex.anchor !== "bill" && ui.toast) ui.toast("That line is not in this version of the text.");
+    };
     const focus = (id, x = {}) => {
+      st.want = null;
+      const ex = extById(id);
+      if (ex) { focusExt(ex, x); return; }
       const t = M.threads(key).find((y) => y.id === id);
       if (!t) return;
       if (ver(t) !== st.ver && typeof o.onVer === "function") o.onVer(ver(t));
       st.on = id;
+      st.reveal = true;
       st.draft = null;
       st.showDone = !!t.done;
       paint();
@@ -465,7 +592,13 @@
         return;
       }
       const h = !ro && M.highlights(key).filter((y) => ver(y) === st.ver && !st.gone.has(y.id) && inside(y)).pop();
-      if (h) { e.preventDefault(); hlMenu(h, e.clientX, e.clientY); }
+      if (h) { e.preventDefault(); hlMenu(h, e.clientX, e.clientY); return; }
+      /* a line an outside reviewer commented on opens their comment; a second click moves to the next one on it */
+      const ln = lineAt(p[0]), xid = ln && (ln.getAttribute("data-ext") || "").split(" ").filter(Boolean);
+      if (xid && xid.length) {
+        const next = xid[(xid.indexOf(st.on) + 1) % xid.length];
+        if (shell) { e.preventDefault(); focus(next); } else if (typeof o.onThread === "function") o.onThread(next);
+      }
     };
     const cancelForm = (el) => {
       const f = el.closest("form"), ta = f && f.querySelector("textarea");
@@ -562,7 +695,9 @@
         return;
       }
       if (e.altKey && !e.metaKey && !e.ctrlKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && !(t && /^(TEXTAREA|INPUT|SELECT)$/.test(t.tagName))) {
-        const ts = M.threads(key).filter((x) => !x.done && here(x));
+        const ix = new Map(linesOf(root()).map((l, i) => [l.getAttribute("data-ln"), i]));
+        const ts = [...M.threads(key).filter((x) => !x.done && here(x)).map((x) => ({ id: x.id, p: ix.get(String(x.a[0])) })),
+          ...exts().map((x) => ({ id: x.id, p: ix.get(extAt(x)) })).filter((x) => x.p != null)].sort((a, b) => a.p - b.p);
         if (!ts.length) return;
         e.preventDefault();
         const i = ts.findIndex((x) => x.id === st.on);
@@ -574,6 +709,7 @@
       if (e && e.ref && e.ref !== key) return;
       paint();
       refresh();
+      retry();
     };
     let lastWide = wide();
     const onResize = () => {
@@ -583,7 +719,12 @@
     };
     const onScroll = () => { if (!st.raf) st.raf = requestAnimationFrame(() => { st.raf = 0; slide(); }); };
 
-    const offs = [SG.on("marks", onMarks)];
+    /* outside comments arrive with the review list (components/college.js) and the feedback store */
+    const onOutside = (e) => { if (o.outside === false || (e && e.what && !/^(reviews|feedback|answers|pull|doc)$/.test(e.what))) return; paint(); refresh(); retry(); };
+    /* a deep link asked for a line before its comments arrived (the review list, a teammate's marks): take it once they do */
+    const retry = () => { if (st.want && !st.on && !st.draft) api.focusAt(st.want.at, st.want.x); };
+    const offs = [SG.on("marks", onMarks), SG.on("feedback", onOutside), SG.on("college", onOutside)];
+    if (o.outside !== false) { const C = SG.lane && SG.lane.college; try { if (C && C.freshen) C.freshen(); } catch (e) { /* none */ } }
     canvas.el.addEventListener("click", onCanvasClick);
     if (shell) {
       shell.panel.register(panel);
@@ -601,7 +742,8 @@
     }
     bubble();
     paint();
-    const api = {
+    let api = null;
+    api = {
       key, panel,
       paint() { paint(); layout(); },
       refresh,
@@ -609,6 +751,17 @@
       setVer(v) { st.ver = v || "latest"; st.draft = null; paint(); refresh(); },
       comment,
       focus,
+      /* the comment on a line key, an outside one first, made the active one: for a deep link (?read=1&line=) */
+      focusAt(at, x = {}) {
+        st.want = { at: String(at), x, until: Date.now() + 15e3 };
+        const ex = exts().find((y) => extAt(y) === String(at));
+        const t = !ex && M.threads(key).find((y) => !y.done && here(y) && String(y.a && y.a[0]) === String(at));
+        if (ex || t || Date.now() > st.want.until) st.want = null;
+        if (ex) { focusExt(ex, { stay: !!x.stay }); return ex.id; }
+        if (t) { st.on = t.id; paint(); refresh(true); return t.id; }
+        return null;
+      },
+      total,
       bubble,
       destroy() {
         offs.forEach((u) => { try { if (typeof u === "function") u(); } catch (e) { /* gone */ } });

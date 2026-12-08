@@ -60,7 +60,7 @@
   };
   /* Pending invitations: who was asked in and has not joined yet */
   const invitesSec = (a) => (a.invitations.length
-    ? L.sec("Pending invitations", `<ul class="sg-list tm-rows tm-invs">${a.invitations.map((x) => ui.teamInvite(x, { admin: a.admin })).join("")}</ul>`,
+    ? L.sec("Pending invitations", `<ul class="sg-list tm-rows tm-invs">${a.invitations.map((x) => ui.teamInvite(x, { admin: a.admin, busy: L.inviteBusy(x.id), error: L.inviteErr(x.id) })).join("")}</ul>`,
       { key: "invites", flag: demo(), aside: `<span class="tm-sec-n"${tag(a.src)}>${a.invitations.length}</span>` })
     : "");
   /* Also touching this account: the addresses outside the organization that get its watch-list alerts, and its outside reviewers */
@@ -199,6 +199,7 @@
           "tm-count-menu": (el) => L.openCountMenu(el),
           "tm-invite": (el) => L.openInvite(el, repaint),
           "tm-revoke": (el) => L.revoke(el),
+          "tm-resend": (el) => L.resend(el),
           "tm-signin": (el) => L.signin(el),
           "tm-copy-link": (el) => L.copyLink(el),
           "tm-remove": (el) => L.openRemove(el, el.getAttribute("data-uid"), repaint),

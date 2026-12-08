@@ -55,7 +55,9 @@
   const esc = (s) => SG.esc(s);
   const S = (SG.share = SG.share || {});
   const EMAIL = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
-  const STATUS = { sent: "Not opened", opened: "Opened", answered: "Answered", revoked: "Revoked", scheduled: "Scheduled", paused: "Paused", logged: "Logged", removed: "Removed" };
+  /* emailed, held and unsent are what the platform's mail did with a hand-sent message (a share, a report sent now) */
+  const STATUS = { sent: "Not opened", opened: "Opened", answered: "Answered", revoked: "Revoked", scheduled: "Scheduled", paused: "Paused", logged: "Logged", removed: "Removed",
+    emailed: "Emailed", held: "Email on hold", unsent: "Not emailed" };
   let seq = 0;
 
   const call = (fn, ...a) => { if (typeof fn === "function") { try { return fn(...a); } catch (e) { console.error(e); } } return undefined; };

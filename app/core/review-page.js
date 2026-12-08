@@ -228,6 +228,7 @@
         : c.anchor === "section" && st.starts.has(String(c.section)) ? `<button type="button" class="rv-link" data-sec-jump="${esc(c.section)}" data-src="review-comment">${esc(whereText(c))}</button>`
         : `<span data-src="review-comment">${esc(whereText(c))}</span>`;
       return `<li class="rv-sent-i"><p class="rv-sent-m">${where}<span class="rv-dot" aria-hidden="true">·</span><span data-src="review-comment">${esc(when(c.created_at))}</span></p>` +
+        (c.quote && c.anchor !== "bill" ? `<blockquote class="rv-form-q rv-sent-q" data-src="review-comment" data-verbatim>${esc(c.quote)}</blockquote>` : "") +
         (r.verdict ? `<p class="rv-sent-v" data-src="review-comment">${esc(r.verdict)}</p>` : "") +
         (r.text ? `<p class="rv-sent-b" data-src="review-comment">${esc(r.text)}</p>` : "") + `</li>`;
     }).join("")}</ul></section>`;
@@ -347,7 +348,9 @@
   };
   const typing = () => {
     const dock = main.querySelector("[data-dock]"), a = document.activeElement;
-    if (dock) dock.toggleAttribute("data-typing", !!(a && a.matches && a.matches("textarea, input:not([type=radio]):not([type=checkbox])")));
+    /* away while a field has the keyboard, and while focus stays in a line's comment form: tapping its Send must not
+       bring the bar back up under the finger */
+    if (dock) dock.toggleAttribute("data-typing", !!(a && a.matches && (a.matches("textarea, input:not([type=radio]):not([type=checkbox])") || a.closest(".rv-form--inline"))));
   };
   document.addEventListener("focusin", typing);
   document.addEventListener("focusout", () => setTimeout(typing, 0));
@@ -373,7 +376,10 @@
   const inlineHTML = (at, ln, sec) => {
     const [p, n] = at.split("-");
     const who = nameNow();
+    /* the words the comment rides on, verbatim, so the reviewer sees exactly what the sender will see beside it */
+    const words = String(ln.t || "").replace(/\s+/g, " ").trim();
     return `<form class="rv-form rv-form--inline" data-form="line" data-at="${esc(at)}" aria-label="Comment on page ${esc(p)}, line ${esc(n)}" novalidate>` +
+      (words ? `<blockquote class="rv-form-q" data-src="bill-text" data-verbatim>${esc(words)}</blockquote>` : "") +
       `<label class="rv-f"><span class="rv-f-l" data-ui>Comment on page ${esc(p)}, line ${esc(n)}</span>` +
       `<textarea class="sg-textarea rv-ta" name="body" rows="3" maxlength="4000" placeholder="What should change, and why"></textarea></label>` +
       (sec ? `<label class="rv-check"><input type="checkbox" name="whole_sec" value="${esc(sec)}"><span data-ui>About all of Section ${esc(sec)}</span></label>` : "") +
@@ -525,11 +531,14 @@
   const ASK = "How does this affect us?";
   const fDue = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "short", month: "short", day: "numeric" });
   let fakeId = 0;
+  /* the service quotes the line (or the section's heading) itself; the preview does the same from the bundled text */
   const previewPost = (body, name, anchor) => {
     const m = /^line:(\d+)-(\d+)$/.exec(anchor || ""), sc = /^section:(\w+)$/.exec(anchor || "");
+    const ls = (st.data && st.data.lines) || [];
+    const hit = m ? ls.find((x) => x.p === +m[1] && x.n === +m[2]) : sc ? ls.find((x) => x.s && String(x.s) === sc[1].toUpperCase()) : null;
     fakeId += 1;
     return { ok: true, status: 201, body: { id: `preview-${fakeId}`, anchor: m ? "line" : sc ? "section" : "bill", page: m ? +m[1] : null, line: m ? +m[2] : null,
-      section: sc ? sc[1] : null, body, reviewer_name: name || null, created_at: new Date().toISOString() } };
+      section: sc ? sc[1] : null, quote: hit ? String(hit.t).replace(/\s+/g, " ").trim().slice(0, 400) : null, body, reviewer_name: name || null, created_at: new Date().toISOString() } };
   };
   const script = (src) => new Promise((res) => {
     const el = document.createElement("script");

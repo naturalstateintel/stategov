@@ -22,6 +22,31 @@
   const A = (SG.auth = {});
   let loading = null;
 
+  /* SG.referral: the partner code a link carried (?ref=CODE or ?code=CODE; index.html and signin.html keep it before
+     anything else runs) or the reader typed on #/upgrade. It is kept on the device, not under the account, so it is
+     there before sign-up and after it, for 30 days (sg1:referral_code). An entry past that is removed when read.
+       get()      the kept code, or ""
+       set(raw)   keeps a well-formed code (uppercase) and returns it, or "" for anything else
+       clear()    removes it
+       clean(raw) the code as it is kept, or "" when it is not well formed */
+  const REF = "sg1:referral_code", REF_TTL = 30 * 86400e3;
+  const R = (SG.referral = {});
+  R.clean = (raw) => { const c = String(raw == null ? "" : raw).trim().toUpperCase(); return /^[A-Z0-9_-]{2,32}$/.test(c) ? c : ""; };
+  R.clear = () => { try { localStorage.removeItem(REF); } catch (e) { /* storage blocked: nothing kept */ } };
+  R.get = () => {
+    let kept = null;
+    try { kept = JSON.parse(localStorage.getItem(REF) || "null"); } catch (e) { /* unreadable: removed below */ }
+    const code = kept && typeof kept.at === "number" && Date.now() - kept.at < REF_TTL ? R.clean(kept.code) : "";
+    if (!code) R.clear();
+    return code;
+  };
+  R.set = (raw) => {
+    const code = R.clean(raw);
+    if (!code) return "";
+    try { localStorage.setItem(REF, JSON.stringify({ code, at: Date.now() })); } catch (e) { return ""; }
+    return code;
+  };
+
   /* a signed-in reader: take the sample team out of the data before anything reads it (this file loads before
      core/data.js). No client, teammate, note, follow or save here is theirs, so none is shown as theirs */
   (function own() {
@@ -147,7 +172,10 @@
   };
   /* the free sign-up front door (signin.html?up=1). With no screen of its own to come back to, a brand-new account with
      no organization lands on the Free plan's welcome (#/onboarding?welcome=free); o.back names a screen to return to */
-  A.signUpHref = (o = {}) => "signin.html?up=1" + (o.back ? "&back=" + encodeURIComponent(o.back) : "");
+  A.signUpHref = (o = {}) => {
+    const ref = R.get();
+    return "signin.html?up=1" + (o.back ? "&back=" + encodeURIComponent(o.back) : "") + (ref ? "&ref=" + encodeURIComponent(ref) : "");
+  };
   A.signUp = (o = {}) => { SG.store.set(SEEN, true); location.assign(A.signUpHref(o)); };
   /* sign in and become the account: the page reloads as the reader (Settings, the sidebar, the You sheet) */
   A.enter = async () => { await A.signIn(); if (!same(stored(), SG.account)) reload(); };

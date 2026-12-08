@@ -1552,3 +1552,25 @@ a.cdl-aside-a:hover { color: var(--ink); }
   .am-tri-r { color: var(--rp-ink2); }
   .am-tri--substantive .am-tri-r { color: var(--rp-ink); }
 }
+
+/* W98C: a Team list's leads. In the Edit sheet: one tick row per member, then an address field. On the list page: one
+   fact under the title */
+.cd-leads { min-width: 0; margin: 0; padding: 0; border: 0; }
+.cd-leads > legend { padding: 0; }
+.cd-leads-l { display: grid; max-height: 14rem; overflow-y: auto; overscroll-behavior: contain; border-radius: var(--r-row); box-shadow: var(--ring); }
+.cd-leads-l:empty { display: none; }
+.cd-lead { display: flex; align-items: center; gap: var(--s-3); min-height: var(--hit); padding: var(--s-1h) var(--s-3); cursor: pointer; }
+.cd-lead + .cd-lead { border-top: var(--line) solid var(--rule); }
+.cd-lead:hover { background: var(--hover); }
+.cd-lead input { flex: none; width: var(--icon); height: var(--icon); margin: 0; accent-color: var(--ink); }
+.cd-lead-t { display: grid; min-width: 0; }
+.cd-lead-n { font-size: var(--t-15); font-weight: var(--w-medium); color: var(--ink); overflow-wrap: anywhere; }
+.cd-lead-you { margin-left: var(--s-1); font-size: var(--t-12); font-weight: var(--w-regular); color: var(--ink3); }
+.cd-lead-e { font-size: var(--t-13); color: var(--ink2); overflow-wrap: anywhere; }
+.cd-leads-add { display: block; margin-top: var(--s-2); }
+.cd-leads-err { margin: var(--s-1h) 0 0; font-size: var(--t-13); color: var(--nay-ink); }
+.cd-leads-err[hidden] { display: none; }
+.cdl-leads { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); min-width: 0; font-size: var(--t-13); color: var(--ink2); }
+.cdl-leads-k { color: var(--ink3); }
+.cdl-leads-n { font-weight: var(--w-medium); color: var(--ink); overflow-wrap: anywhere; }
+@media print { .cdl-leads .sg-btn { display: none; } }
