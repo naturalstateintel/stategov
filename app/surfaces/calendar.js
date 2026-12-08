@@ -216,6 +216,9 @@
       if (q.view) SG.store.set("calendar_view", pick(VIEW, q.view, "week"));
       if (q.scope) SG.store.set("calendar_scope", pick(SCOPE, q.scope, "all"));
       let view = pick(VIEW, SG.store.get("calendar_view", "week"), "week");
+      /* Month on a desktop can drop Saturday and Sunday, so the five working days take the width (kept on this device) */
+      let noWeekends = SG.store.get("calendar_no_weekends", false) === true;
+      const desk = () => !!(SG.shell && SG.shell.isDesk && SG.shell.isDesk(root));
       /* a reader who has said who they are opens on their own calendar; anyone else on everything */
       let scope = pick(SCOPE, SG.store.get("calendar_scope", SG.member && SG.member() ? "mine" : "all"), "all");
       /* the day the view is anchored on; null follows the clock (Today) */
@@ -353,18 +356,27 @@
 
       /* ---------- month ---------- */
       const MAX_CELL = 3;
+      /* a month cell reads "10a ALC Medicaid": the time without its minutes on the hour, and the name without the parent
+         body's long prefix or the words every committee carries; the full name rides in the title */
+      const compactTime = (clock) => String(clock || "").replace(/:00(?=\s|\u202f|\u00a0|$)/, "").replace(/[\s\u202f\u00a0]*([AP])\.?M\.?$/i, (m, x) => x.toLowerCase());
+      const cellName = (t) => String(t || "")
+        .replace(/^(?:Arkansas\s+)?Legislative Council,?\s*|^ALC,\s*/i, "ALC ")
+        .replace(/^Legislative Joint Auditing,?\s*/i, "Audit ")
+        .replace(/^House\s+/i, "H. ").replace(/^Senate\s+/i, "S. ").replace(/^Joint\s+/i, "Jt. ")
+        .replace(/\s+(?:Study\s+)?(?:Sub)?committee$/i, "").replace(/\s+Oversight$/i, "").replace(/\s+/g, " ").trim() || String(t || "");
       const cellItem = (it, index) => {
         const time = it.posted && !it.posted.unknown && it.posted.at ? SG.time.clock(it.posted.at) : "";
         const src = it.kind === "ext" ? [EXT] : it.src;
-        /* one line: the time and the name, cut with an ellipsis; the full name rides in the title */
-        const inner = `${time ? `<span class="cal-mi-t"${tag(it.posted.src || src)}>${esc(time)}</span>` : ""}<span class="cal-mi-n" title="${esc(it.title)}"${tag(src)}>${esc(it.title)}</span>`;
+        /* one line on the phone's print, two on the desktop's: the short time and the short name; the full name rides in the title */
+        const inner = `${time ? `<span class="cal-mi-t"${tag(it.posted.src || src)}>${esc(compactTime(time))}</span>` : ""}<span class="cal-mi-n" title="${esc(it.title)}"${tag(src)}>${esc(cellName(it.title))}</span>`;
         const attrs = ` class="cal-mi" data-kind="${esc(it.kind)}" data-status="${esc(it.status || "upcoming")}"${it.why && it.why.length ? ` data-why="${esc(it.why[0].kind)}"` : ""}`;
         const item = it.route && allow(it.route) ? `<a${attrs} href="${esc(it.route)}">${inner}</a>` : `<span${attrs}>${inner}</span>`;
         return `<li${index >= MAX_CELL ? ' class="cal-print-item"' : ""}>${item}</li>`;
       };
       const monthGrid = (s) => {
-        const head = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((w) => `<span class="cal-m-w" data-ui>${w}</span>`).join("");
-        const cells = s.days.map((d) => {
+        const five = noWeekends && desk();
+        const head = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].slice(0, five ? 5 : 7).map((w) => `<span class="cal-m-w" data-ui>${w}</span>`).join("");
+        const cells = s.days.filter((d) => !five || (d.dow !== 0 && d.dow !== 6)).map((d) => {
           const more = d.items.length - MAX_CELL;
           return `<div class="cal-m-c"${d.inMonth ? "" : " data-out"}${d.today ? " data-today" : ""}${d.past ? " data-past" : ""}>` +
             `<button class="cal-m-d" type="button" data-cal-day="${esc(d.ymd)}" aria-label="${esc(SG.time.date(d.noon))}"${tag(CLOCK)}>${esc(String(+d.ymd.slice(8)))}</button>` +
@@ -379,7 +391,7 @@
           });
           return items.length ? [group({ ...day, items }, s)] : [];
         });
-        return `<div class="cal-month" role="grid" aria-label="Month">${head}${cells}</div>` +
+        return `<div class="cal-month${five ? " cal-month--five" : ""}" role="group" aria-label="Month">${head}${cells}</div>` +
           (corrected.length ? `<div class="cal-list">${corrected.join("")}</div>` : "");
       };
       /* ---------- header ---------- */
@@ -409,6 +421,7 @@
           `</span>` +
           `<span class="cal-range"${tag(CLOCK)}>${esc(rangeText(s))}</span>` +
           `<span class="cal-view">${ui.seg(VIEW, view, { name: "cal-view", aria: "Show a day, week or month", attrs: "data-cal-view" })}</span>` +
+          (view === "month" ? `<span class="cal-wkend">${ui.switch({ label: "Hide weekends", on: noWeekends, manual: true, attrs: "data-cal-weekends" })}</span>` : "") +
           '<span class="cal-filters">' + menu("scope", "Whose meetings", SHOW.map((o) => `<option value="${o.value}"${scope === o.value ? " selected" : ""}>${esc(o.label)}</option>`).join("")) +
           menu("who", "Which chamber", CHAMBER.map((o) => {
             const n = inView(s, scope, o.value);
@@ -525,8 +538,10 @@
           `<button class="cal-conflict" type="button" data-cal-conflict="${esc(g.first.ref)}" aria-pressed="${!!active}"${tag(g.members.map(it => [it.src, it.posted.src]))}>${active ? "Show all" : `Conflict · ${esc(g.first.posted.label)} (${g.rooms.size} rooms)`}</button>`).join("");
         let rows = "";
         if (d.today) {
-          const before = items.filter((x) => x.status !== "upcoming"), after = items.filter((x) => x.status === "upcoming");
-          rows = before.map(renderRow).join("") + nowRow(s) + after.map(renderRow).join("");
+          /* what has met, then the day's meetings with no posted time in a quiet band, then the now line and what is ahead */
+          const untimed = (x) => x.status === "upcoming" && (!x.posted || x.posted.unknown || !x.posted.at);
+          const before = items.filter((x) => x.status !== "upcoming"), loose = items.filter(untimed), after = items.filter((x) => x.status === "upcoming" && !untimed(x));
+          rows = before.map(renderRow).join("") + loose.map(renderRow).join("") + nowRow(s) + after.map(renderRow).join("");
         } else rows = items.map(renderRow).join("");
         return `<section class="cal-g" data-cal-group="${esc(d.ymd)}"${d.today ? " data-today" : ""}><div class="cal-g-h">${head}<span${tag(d.items.map((x) => x.src))}>${n ? esc(n === 1 ? "1 meeting" : `${n} meetings`) : ""}</span></div>${strip}<div class="cal-rows">${rows}</div></section>`;
       };
@@ -544,17 +559,11 @@
         const firstDemo = mine.find((x) => demoReason(x.why[0]));
         const list = mine.length ? `<ul class="cal-rl-l"${firstDemo ? " data-mark-scope" : ""}>${mine.map((x) => `<li><button type="button" data-cal-day="${esc(x.d.ymd)}"><span><b${tag(x.src)}>${esc(shortName(x.title))}</b><span${tag(x.why[0].src)}>${esc(x.why[0].text)}</span>${x === firstDemo ? ` ${ui.flag("demo", { inline: true })}` : ""}</span>` +
           `<time${tag(CLOCK, x.posted.src)}>${esc(SG.time.date(x.d.noon).replace(/^([A-Za-z]+), /, "$1, "))}<br>${esc(x.posted.label || "")}</time></button></li>`).join("")}</ul>` : "";
-        const card1 = next || list ? `<div class="cal-rl-card">${next}${list}</div>` : "";
-        const signed = s.signed;
-        const extOn = !!(extState.data && extState.data.connected);
-        const feedOn = !!SG.store.get("calendar_feed_url", "");
-        const onOff = (on) => `<span class="cal-rl-on" data-on="${on}" data-ui>${on ? "On" : "Off"}</span>`;
-        const card2 = `<div class="cal-rl-card cal-rl-sy">` +
-          `<div class="cal-rl-sr">${ui.icon("calendar")}<span data-ui>Personal calendar</span>${onOff(signed && extOn)}</div>` +
-          `<div class="cal-rl-sr">${ui.icon("calendar")}<span data-ui>StateGov feed</span>${onOff(signed && feedOn)}</div>` +
-          ui.button("Manage", { kind: "secondary", size: "s", attrs: "data-cal-connect" }) + `</div>`;
-        return card1 + card2;
+        /* calendar sync lives in the page header's one button, never twice */
+        return next || list ? `<div class="cal-rl-card">${next}${list}</div>` : "";
       };
+      /* the header's one sync control, with its state once either link is on: "Calendar sync · On" */
+      const syncOn = (s) => !!(s.signed && ((extState.data && extState.data.connected) || SG.store.get("calendar_feed_url", "")));
       /* the kicker (B): a count only, the meetings posted in view with the scope and chamber applied (a month counts its own days) */
       const kicker = (s, focusedItems) => {
         const its = focusedItems || s.days.filter((d) => view !== "month" || d.inMonth).flatMap((d) => d.items.filter((x) => x.kind !== "ext"));
@@ -588,6 +597,7 @@
         jumpT = setTimeout(() => { g.classList.remove("wl-jump"); jumpT = 0; }, 900);
       };
 
+      let barRO = null;
       const paint = (s) => {
         last = s.key;
         s.days.forEach(readDay);
@@ -611,10 +621,18 @@
           title: "Calendar", kicker: kicker(s, focused?.members), wide: true, cls: "cal-pg", attrs: `data-view="${view}" data-scope="${scope}" data-sel="${esc(sel || "")}"${s.demo ? " data-mark-scope" : ""}`,
           facts: facts(s),
           actions: ui.button("Print", { kind: "quiet", size: "s", icon: "doc", attrs: "data-cal-print" }) +
-            ui.button("Calendar sync", { kind: "secondary", size: "s", icon: "calendar", cls: "cal-connect", attrs: "data-cal-connect" }),
+            ui.button(syncOn(s) ? "Calendar sync · On" : "Calendar sync", { kind: "secondary", size: "s", icon: "calendar", cls: "cal-connect", attrs: `data-cal-connect data-on="${syncOn(s)}"` }),
           body: header(s) + mineEmpty(s) + body,
         });
-        if (SG.shell && SG.shell.rail) { railNode = SG.shell.rail(rail(s)); if (railNode) railNode.onclick = onClick; }
+        /* Month takes the full width: the rail stands down so seven (or five) columns read whole */
+        if (SG.shell && SG.shell.rail) { railNode = SG.shell.rail(view === "month" ? "" : rail(s)); if (railNode) railNode.onclick = onClick; }
+        /* the sticky bar's height, for the day groups' scroll margin on the phone, kept as the bar wraps or the shell resizes */
+        const bar = root.querySelector(".cal-bar"), pg = root.querySelector(".cal-pg");
+        if (barRO) barRO.disconnect();
+        if (bar && pg && typeof ResizeObserver === "function") {
+          barRO = new ResizeObserver(() => pg.style.setProperty("--cal-bar-h", `${bar.offsetHeight}px`));
+          barRO.observe(bar);
+        }
         /* the week line (components/weekline.js) draws the current Monday to Friday over everything posted, so it
            stands over this week's list only, on All, with no weekend beside it */
         const slot = root.querySelector("[data-wl-slot]");
@@ -890,6 +908,14 @@
           root.querySelector(`[data-cal-conflict="${CSS.escape(ref)}"]`)?.focus();
           return;
         }
+        if ((b = hit("[data-cal-weekends]"))) {
+          e.preventDefault();
+          noWeekends = !noWeekends;
+          SG.store.set("calendar_no_weekends", noWeekends);
+          paint(build());
+          root.querySelector("[data-cal-weekends]")?.focus({ preventScroll: true });
+          return;
+        }
         if ((b = hit("[data-cal-view][data-val]"))) {
           e.preventDefault();
           const v = pick(VIEW, b.getAttribute("data-val"), "week");
@@ -990,12 +1016,19 @@
         if (at.getBoundingClientRect().top - sc.getBoundingClientRect().top < sc.clientHeight / 2) return;
         const toolbar = root.querySelector(".cal-bar");
         const pinned = toolbar && getComputedStyle(toolbar).position === "sticky" ? toolbar.offsetHeight : 0;
-        const dy = at.getBoundingClientRect().top - sc.getBoundingClientRect().top - Math.max(0, bar) - pinned - 8;
+        /* the day's own heading lands just under the sticky bar when the now line is near it, so no sliver of the day
+           before peeks under the bar; deep in a long day the now line itself lands there */
+        const day = at.closest(".cal-g");
+        const to = day && at.getBoundingClientRect().top - day.getBoundingClientRect().top < sc.clientHeight * 0.4 ? day : at;
+        const gap = parseFloat(getComputedStyle(root).getPropertyValue("--s-3")) || 12;
+        const dy = to.getBoundingClientRect().top - sc.getBoundingClientRect().top - Math.max(0, bar) - pinned - gap;
         /* with the week line on the page the top of the phone screen is the week's shape: where the now line already
            stands on the first screen, clear of the tab bar, the page stays at the top; later in the day it goes to now as before */
         const wl = root.querySelector("[data-wl-slot]:not([hidden]) [data-wl]");
         if (wl && at.getBoundingClientRect().top - sc.getBoundingClientRect().top < sc.clientHeight * 0.7) return;
-        if (dy > 0) sc.scrollTop += dy;
+        /* a short week that cannot scroll that far stays at the top: a part scroll would leave a sliver of the day before
+           under the bar */
+        if (dy > 0 && sc.scrollTop + dy <= sc.scrollHeight - sc.clientHeight + 1) sc.scrollTop += dy;
       };
       requestAnimationFrame(() => requestAnimationFrame(openAtNow));
       const repaint = () => { if (current()) paint(build()); };
@@ -1009,7 +1042,7 @@
         SG.on("seat", repaint),
       ];
       if (SG.member && SG.member.ready) SG.member.ready().then(repaint);
-      return { title: "Calendar", tab: "calendar", cleanup: () => { mounted = false; clearTimeout(jumpT); offs.forEach((f) => f()); root.removeEventListener("click", onClick); root.removeEventListener("change", onShow); if (WL) WL.unmount(); if (SG.shell && SG.shell.rail) SG.shell.rail(null); } };
+      return { title: "Calendar", tab: "calendar", cleanup: () => { mounted = false; clearTimeout(jumpT); if (barRO) barRO.disconnect(); offs.forEach((f) => f()); root.removeEventListener("click", onClick); root.removeEventListener("change", onShow); if (WL) WL.unmount(); if (SG.shell && SG.shell.rail) SG.shell.rail(null); } };
     },
   });
 

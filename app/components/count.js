@@ -761,9 +761,67 @@
       /* rule 48: the card prints the needed number once, in the Expected line under the arc; the pill names the rule */
       `<span class="count-need-f" data-ui>Floor</span><span class="count-need-rule">${esc(RULE_WORD[M.rule])}</span>` +
       `${M.th.sitting != null && M.th.sitting < M.seats ? `<span class="count-need-r">${esc(M.th.sitting)}\u00a0sitting</span>` : ""}${ui.icon("chev-r")}</button>` +
+      ui.button("Print whip sheet", { kind: "quiet", size: "s", icon: "report", act: "count-print", cls: "count-print", aria: "Print whip sheet" }) +
+      (o.start === false || L.readOnly(M) ? "" : ui.button("Start a count", { kind: "secondary", size: "s", icon: "plus", act: "count-new", cls: "count-new", attrs: 'aria-haspopup="dialog"' })) +
       `<button class="sg-btn sg-btn--quiet sg-btn--icon sg-btn--s count-more" type="button" data-act="count-more" aria-haspopup="menu" aria-label="Count actions">${ui.icon("more")}</button>` +
       `</div></header>`;
   };
+  /* W102C: "Start a count" on any count page and on #/count: one list of the bills a count can start on (the record's
+     counts, then the newest session's pre-filed bills), with a search over number and title; each row opens that bill's
+     count, where Start count is one press */
+  const newChoices = () => {
+    const out = [], seen = new Set(), B = lane.bills;
+    const add = (key, id, ch, title, href, src) => { if (seen.has(href)) return; seen.add(href); out.push({ key, id, ch, title, href, src }); };
+    L.available().forEach((o) => {
+      const b = db(() => SG.db.bill(o.bill), null);
+      add(o.bill, o.bill, o.ch, (b && (b.title_plain || b.title)) || "", `#/count/${encodeURIComponent(o.bill)}?chamber=${o.ch}`, b && b.id);
+    });
+    L.prefiled().forEach((p) => {
+      const b = B && typeof B.get === "function" ? db(() => B.get(p.bill), null) : null;
+      add(p.bill, p.id, p.ch, (b && B.title ? db(() => B.title(b), "") : "") || "", `#/count/${encodeURIComponent(p.bill)}?chamber=${p.ch}`, p.src);
+    });
+    return out;
+  };
+  ui.countNew = () => {
+    const list = newChoices();
+    const row = (x) => `<li data-count-new-i data-q="${esc(`${x.id} ${x.id.replace(/^([A-Z]+)/, "$1 ")} ${x.title}`.toLowerCase())}"><a class="count-new-a" href="${esc(x.href)}"${tag(x.src)}>` +
+      `<span class="count-new-id">${esc(x.id)}</span><span class="count-new-t">${esc(x.title || `${x.id} in the ${chWord(x.ch)}`)}</span><span class="count-new-ch" data-ui>${esc(chWord(x.ch))}</span></a></li>`;
+    return `<div class="count count-newp" data-count-newp>` +
+      `<label class="count-q count-new-q">${ui.icon("search")}<input type="search" data-count-new-q placeholder="Bill number or title" aria-label="Find a bill to count" autocomplete="off"></label>` +
+      (list.length ? `<ul class="count-new-l" data-count-new-l>${list.map(row).join("")}</ul><p class="count-none" data-count-new-none hidden data-ui>No bill matches.</p>`
+        : `<p class="count-none" data-ui>No bills to count yet.</p>`) + `</div>`;
+  };
+  L.openNew = (from) => {
+    const desk = (window.innerWidth || 0) >= 1024 && ui.popover;
+    if (desk) ui.popover(from, ui.countNew(), { label: "Start a count", align: "end" });
+    else ui.sheet(ui.countNew(), { title: "Start a count", from });
+    const q = document.querySelector("[data-count-new-q]");
+    if (q) { try { q.focus({ preventScroll: true }); } catch (e) { /* gone */ } }
+  };
+  if (typeof document !== "undefined" && !L.newWired) {
+    L.newWired = true;
+    document.addEventListener("click", (e) => {
+      const b = e.target && e.target.closest ? e.target.closest('[data-act="count-new"]') : null;
+      if (!b) return;
+      e.preventDefault();
+      L.openNew(b);
+    });
+    const filter = (inp) => {
+      const box = inp.closest("[data-count-newp]");
+      if (!box) return;
+      const w = String(inp.value || "").toLowerCase().trim().split(/\s+/).filter(Boolean);
+      let n = 0;
+      box.querySelectorAll("[data-count-new-i]").forEach((li) => { const on = w.every((x) => li.getAttribute("data-q").includes(x)); li.hidden = !on; if (on) n++; });
+      const none = box.querySelector("[data-count-new-none]");
+      if (none) none.hidden = n > 0;
+    };
+    document.addEventListener("input", (e) => { if (e.target && e.target.matches && e.target.matches("[data-count-new-q]")) filter(e.target); });
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || !e.target || !e.target.matches || !e.target.matches("[data-count-new-q]")) return;
+      const a = e.target.closest("[data-count-newp]")?.querySelector("[data-count-new-i]:not([hidden]) a");
+      if (a) { e.preventDefault(); if (ui.closeLayers) ui.closeLayers(true); location.hash = a.getAttribute("href"); }
+    });
+  }
 
   /* the key draws each swatch as the arc draws its seat: the team's marks, then the seats not asked by their expected vote */
   const legend = (M, t, tab) => {
@@ -931,9 +989,10 @@
     const nbs = (x) => String(x).replace(/ /g, "\u00a0");
     const by = mk ? (mk.how === "carry" ? "From committee" : `${when(mk.at)}`) : "";
     const team = mk && (ht || marker) ? `<span class="count-row-team"${tag(ht && ht.src, marker && marker.src)}>` +
+      /* W102C: the holder's initials sit once, beside the marks (count-row-hold); the line under the name says it in words */
       (mk && marker && (!ht || marker.id === ht.id)
-        ? `<span class="count-row-who">${initials(marker)}<span>${esc(nbs(`Marked by ${who(M, marker)}`))}</span></span><span class="count-row-at">${esc(nbs(by))}</span>`
-        : `<span class="count-row-who">${initials(ht)}<span>${esc(nbs(`Assigned to ${who(M, ht)}`))}</span></span>` +
+        ? `<span class="count-row-who">${ht ? "" : initials(marker)}<span>${esc(nbs(`Marked by ${who(M, marker)}`))}</span></span><span class="count-row-at">${esc(nbs(by))}</span>`
+        : `<span class="count-row-who"><span>${esc(nbs(`Assigned to ${who(M, ht)}`))}</span></span>` +
           (mk ? `<span class="count-row-at">${esc(nbs(mk.how === "carry" ? `Marked by ${who(M, marker)}, from committee` : `Marked by ${who(M, marker)}, ${when(mk.at)}`))}</span>` : "")) +
       `</span>` : "";
     /* one word for an unmarked member: "Unmarked" (rule 49). After the roll call the group says the recorded vote ("Voted yes
@@ -960,7 +1019,18 @@
   /* the list: Maybe, Not asked, Yes, No; "yours" keeps the rows the viewer holds; pins keep a just-marked row in place */
   L.visible = (M, row, tab, filter) => {
     if (filter === "maybe") return M.marks[tab].get(row.key)?.pos === "maybe";
+    /* W102C: Needs ask, the undecided: marked Maybe or not marked at all */
+    if (filter === "ask") { if (row.vacant) return false; const p = M.marks[tab].get(row.key)?.pos; return !p || p === "maybe"; }
     return filter !== "yours" || (!row.vacant && L.isMine(M, row));
+  };
+  /* a member search: every word in the name, the district ("SD 12", "District 12") or the seat label */
+  L.matchQ = (row, q) => {
+    const w = String(q || "").toLowerCase().trim().split(/\s+/).filter(Boolean);
+    if (!w.length) return true;
+    if (row.vacant) return false;
+    const m = row.m || {}, d = m.district ? `${m.chamber === "H" ? "hd" : "sd"} ${m.district} district ${m.district}` : "";
+    const hay = `${nm(m)} ${m.name || ""} ${m.display_name || ""} ${d} ${m.district_label || ""}`.toLowerCase();
+    return w.every((x) => hay.includes(x));
   };
   L.earlier = M => {
     if (M.res || M.c.synthetic) return null;
@@ -989,12 +1059,13 @@
   ui.countList = (M, o = {}) => {
     const tab = o.tab || "floor", pins = o.pins || null;
     let list = tab === "committee" ? M.comRows : M.rows;
-    list = list.filter(r => L.visible(M, r, tab, o.filter));
+    list = list.filter(r => L.visible(M, r, tab, o.filter) && L.matchQ(r, o.q));
     /* an empty list keeps its heading, which carries the tabs and the filter */
     const emptyHead = () => (o.head ? `<div class="count-blk" data-blk="ask"><div class="count-blk-h"><h2 class="count-blk-t" data-ui>Still to ask<span class="count-blk-n">0</span></h2>${o.head()}</div></div>` : "");
     if (!list.length && tab === "committee" && M.mode === "whip" && !M.whip.committee && o.filter !== "yours") return emptyHead() + ui.empty({ icon: "count", title: "No committee count on this bill" });
     if (!list.length) return emptyHead() +
-      ui.empty({ icon: "count", title: o.filter === "maybe" ? "No members marked Maybe" : o.filter === "yours" ? "Nobody on this count is yours" : "No members", body: o.filter === "yours" ? "Assign a member from their row." : "" });
+      ui.empty({ icon: String(o.q || "").trim() ? "search" : "count", title: String(o.q || "").trim() ? "No member matches" : o.filter === "maybe" ? "No members marked Maybe" : o.filter === "ask" ? "Every member has an answer" : o.filter === "yours" ? "Nobody on this count is yours" : "No members",
+        body: String(o.q || "").trim() ? "Try a last name or a district number." : o.filter === "yours" ? "Assign a member from their row." : "" });
     if (tab === "floor" && M.res) {
       /* the roll call landed: the record leads, grouped by recorded vote; the team mark stays on each row */
       const vg = { yes: [], no: [], excused: [], not_voting: [], present: [], unknown: [], vacant: [] };
@@ -1021,7 +1092,7 @@
     const now = (k, rs) => (k === "vacant" ? rs.length : list.filter((r) => !r.vacant && ((M.marks[tab].get(r.key) || {}).pos || "none") === k).length);
     const more = o.more || new Set();
     const rowsOf = (k, rs) => {
-      const all = more.has(k) || rs.length <= 8;
+      const all = more.has(k) || rs.length <= 8 || !!String(o.q || "").trim();
       return `<ul class="sg-list count-rows">${(all ? rs : rs.slice(0, 6)).map((r) => ui.countRow(M, r, { tab })).join("")}</ul>` +
         (all ? "" : `<button type="button" class="count-all" data-act="count-all" data-val="${esc(k)}" data-ui>Show all ${rs.length}</button>`);
     };
@@ -1064,10 +1135,10 @@
     const cur = (M.com && M.com.slug) || "";
     const list = L.comChoices(M.c.chamber);
     if (cur && !list.some((x) => x.slug === cur)) list.unshift({ slug: cur, short: comName(M) });
-    const opt = (v, t) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(t)}</option>`;
+    /* W102C: the shared W101A select (.sg-select): 32 high and 13px on the desk, 16px only where the pointer is coarse */
     return `<label class="count-com"${tag(M.com ? M.com.src : allComs().filter((x) => x.chamber === M.c.chamber).slice(0, 1).map((x) => x.src))}>` +
       `<span class="count-com-k">Committee</span>` +
-      `<select class="count-com-sel" data-count-com${roAttr(M)}>${opt("", "None")}${list.map((x) => opt(x.slug, x.short)).join("")}</select>` +
+      ui.select([{ value: "", label: "None" }, ...list.map((x) => ({ value: x.slug, label: x.short }))], cur, { cls: "count-com-s", disabled: L.readOnly(M), attrs: "class=\"count-com-sel\" data-count-com" }) +
       (M.com ? `<span class="count-com-n"${tag(M.com.src, "derived:threshold-committee")}>${L.comMajority(M)} of ${M.comRows.length} to report</span>` : "") +
       `</label>`;
   };
@@ -1338,8 +1409,8 @@
     const opt = (v, label) => `<option value="${esc(v)}">${esc(label)}</option>`;
     const preG = pre.length ? `<optgroup label="${esc(sw(pre[0].session))}">${pre.map((p) => opt(`${p.bill}|${p.ch}`, `${p.id} in the ${chWord(p.ch)}`)).join("")}</optgroup>` : "";
     const recG = opts.map((o) => opt(`${o.bill}|${o.ch}`, `${o.bill} in the ${chWord(o.ch)}`)).join("");
-    const pick = opts.length || pre.length ? `<form class="count-open" data-count-pick><label class="bl-sel count-open-sel"><select name="count" aria-label="Bill to count" data-ui>` +
-      (preG && recG ? `<optgroup label="${esc(sw(((SG.db && SG.db.session) || {}).code || ""))}">${recG}</optgroup>` : recG) + preG + `</select>${ui.icon("chev", "bl-sel-i")}</label>` +
+    const pick = opts.length || pre.length ? `<form class="count-open" data-count-pick><span class="sg-select count-open-sel"><select name="count" aria-label="Bill to count" data-ui>` +
+      (preG && recG ? `<optgroup label="${esc(sw(((SG.db && SG.db.session) || {}).code || ""))}">${recG}</optgroup>` : recG) + preG + `</select>${ui.icon("chev")}</span>` +
       ui.button("Open count", { kind: "primary", size: "s", icon: "count", type: "submit" }) + `</form>` : "";
     return (list || ui.empty({ icon: "count", title: "No counts yet" })) + pick;
   };

@@ -8,14 +8,16 @@
   color-scheme: light;
 
   /* ground and ink */
-  --ground: #FAFAFA;
-  --side: #F4F4F5;
+  /* warm paper (W101A): grounds sit 2% warmer than neutral zinc, the editorial tone of signin.html and report.html.
+     Raised stays pure white; ink3 still clears 5.6:1 on ground and 5.3:1 on the sidebar */
+  --ground: #FAF9F7;
+  --side: #F3F2EF;
   --raised: #FFFFFF;
   --raised2: #F4F4F5;
   --pressed: #E4E4E7;
   --ink: #09090B;
   --ink2: #52525B;
-  --ink3: #63636E; /* secondary text: 5.9:1 on raised, 5.7:1 on ground, 5.4:1 on the sidebar (rule 68) */
+  --ink3: #63636E; /* secondary text: 5.9:1 on raised, 5.6:1 on ground, 5.3:1 on the sidebar (rule 68) */
   --rule: rgba(9, 9, 11, .08);
   --rule-strong: rgba(9, 9, 11, .15);
   --hover: rgba(9, 9, 11, .04);
@@ -30,8 +32,8 @@
   --lg-hi: rgba(255, 255, 255, .85);
   --lg-edge: rgba(9, 9, 11, .09);
   --lg-drop: rgba(9, 9, 11, .18);
-  --ground-0: rgba(250, 250, 250, 0);
-  --ground-88: rgba(250, 250, 250, .90);
+  --ground-0: rgba(250, 249, 247, 0);
+  --ground-88: rgba(250, 249, 247, .90);
 
   /* colour owners (one meaning per hue) */
   /* rule 65: brass has three jobs, and every brass use carries a trailing tag naming its job:
@@ -77,7 +79,7 @@
   --slate: #3D4D63;
   --spruce: #1F5E5B;
   --walnut: #6B5A3E;
-  --clay: #D9774A;
+  --clay: #D67448; /* W101A: one notch deeper so the priority ring holds 3:1 on the warm ground */
   --mark-star: #8B3A1E;           /* the star in the house mark */
   --ochre: #B07A1F;
   --ochre-ink: #85590F;           /* ochre text, 5.3:1 on ground */
@@ -191,8 +193,9 @@
     --edge-object: inset 0 0 0 1px rgba(250, 250, 250, .08);
     --panel: #141417;
     --focus: #FAFAFA;
-    /* a field edge, the current chip ring and the Withdrawn bar at 3:1 on raised and ground (WCAG 1.4.11): 3.2:1 */
-    --edge-input: inset 0 0 0 1px rgba(250, 250, 250, .36);
+    /* W101A: an idle field edge is a calm hairline (26%), never a chalk-white box; the field's raised fill carries its shape
+       and focus adds the full --focus ring. The current chip ring and the Withdrawn bar keep 3:1 (WCAG 1.4.11): 3.2:1 */
+    --edge-input: inset 0 0 0 1px rgba(250, 250, 250, .26);
     --ring-on: inset 0 0 0 1px rgba(250, 250, 250, .36);
     --ob-withdrawn: #71717A;
   }
@@ -268,8 +271,8 @@
   --edge-object: inset 0 0 0 1px rgba(250, 250, 250, .08);
   --panel: #141417;
   --focus: #FAFAFA;
-  /* a field edge, the current chip ring and the Withdrawn bar at 3:1 on raised and ground (WCAG 1.4.11): 3.2:1 */
-  --edge-input: inset 0 0 0 1px rgba(250, 250, 250, .36);
+  /* W101A: an idle field edge is a calm hairline (26%), never a chalk-white box (see the prefers-color-scheme block) */
+  --edge-input: inset 0 0 0 1px rgba(250, 250, 250, .26);
   --ring-on: inset 0 0 0 1px rgba(250, 250, 250, .36);
   --ob-withdrawn: #71717A;
 }
@@ -580,7 +583,7 @@
   --fan-card-w: 64px;
   --fan-card-h: 92px;
   --brand-mark: 30px;
-  --brand-h: 64px;
+  --brand-h: 56px; /* W101A: level with the 56 top bar, 8 more for the watch lists */
   --initials: 30px;
   --initials-md: 34px;
   --initials-lg: 44px;

@@ -130,7 +130,7 @@
     { tab: "amendments", label: "Amendments", icon: "amend", href: "#/amendments", count: "amend", route: "amendments" },
     { tab: "people", label: "People", icon: "person", href: "#/people" },
     { tab: "committees", label: "Committees", icon: "committee", href: "#/committees" },
-    { tab: "lists", label: "Watch lists", icon: "list", href: "#/lists" },
+    { tab: "lists", label: "Watch lists", short: "Lists", icon: "list", href: "#/lists" },
     { tab: "feedback", label: "Reviews", icon: "comment", href: "#/feedback", route: "reviews" },
     /* Team shows for a signed-in reader too (SG-21) */
     { tab: "team", label: "Team", icon: "team", href: "#/team" },
@@ -184,10 +184,14 @@
     { tab: "security", label: "Security", icon: "lock", href: "#/security", route: "security" },
     { tab: "changelog", label: "What's new", icon: "again", href: "#/changelog", route: "changelog", count: "changelog" },
   ];
-  /* the phone tab bar (Tal, Nov 5; B redesign): Today, Watch and Team, then Menu, a button that raises the Menu sheet (the
-     sidebar's other places, then Following, Search, Progress and the settings pages). */
-  const TABS = ["today", "watch", "team"];
+  /* the phone tab bar (W102D, the Capitol hallway bar): Today, Bills and Watch, then Count for a seat that has it (Pro,
+     Enterprise, the sample account) or Watch lists for one that does not, then Menu, a button that raises the Menu sheet
+     (Alerts, Lists, Calendar, Reports and Team up top, then the sidebar's other places and the settings pages). Search
+     keeps its own circle beside the bar. */
   const place = (k) => PLACES.find((p) => p.tab === k);
+  const tabs = () => ["today", "bills", "watch", open(place("count")) ? "count" : "lists"];
+  /* the Menu sheet's shortcuts, one tap each, leaving out whatever the bar already holds */
+  const QUICK = ["alerts", "lists", "calendar", "reports", "team"];
   /* the Menu sheet's one short list (Tal, Nov 5 r2): the sidebar's other places in its order, Search (with its own tab,
      "search", so it is current on its screen) and Following (#/following, the follows on their own page), then Settings.
      The lists themselves live on those pages, not in the sheet. W57A: there are no clients; every seat keeps watch
@@ -206,7 +210,7 @@
   const MENU_SET = { tab: "settings", label: "Settings", icon: "settings", href: "#/settings" };
   /* a route that lives in the Menu sheet selects the Menu tab: its places, Following and Settings. Search keeps the search
      circle selected (OWN-O6), so the bar never shows two selections. */
-  const MENU_TABS = { reviews: 1, alerts: 1, search: 0, progress: 1, security: 1, "lists-progress": 1, calendar: 1, hearings: 1, bills: 1, people: 1, committees: 1, amendments: 1, drafts: 1, reports: 1, feedback: 1, count: 1, lists: 1, alerts: 1, following: 1, settings: 1, connect: 1, changelog: 1 };
+  const MENU_TABS = { reviews: 1, alerts: 1, search: 0, progress: 1, security: 1, "lists-progress": 1, calendar: 1, hearings: 1, bills: 1, people: 1, committees: 1, amendments: 1, drafts: 1, reports: 1, feedback: 1, count: 1, lists: 1, alerts: 1, following: 1, settings: 1, connect: 1, changelog: 1, team: 1 };
   /* the college lane (components/college.js) draws every seat's watch lists: the sidebar block and #/lists */
   const college = () => (SG.lane && SG.lane.college && SG.lane.college.ready() ? SG.lane.college : null);
   const isOrg = () => { const c = college(); return !!c && c.isOrg(); };
@@ -222,7 +226,7 @@
     const label = db(() => SG.lane.onboarding.current().label, "") || SEAT_LINE[seatId()] || "";
     return { name: label, src: null };
   };
-  const menuOn = (tab) => !!MENU_TABS[tab];
+  const menuOn = (tab) => !!MENU_TABS[tab] && !tabs().includes(tab);
   /* the three-line Menu glyph joins the kit's sprite (the sprite is kit-ui's; requested in review/fb-r1/requests.md) */
   const menuGlyph = () => {
     if (document.getElementById("i-menu")) return;
@@ -434,7 +438,7 @@
     menuGlyph();
     const mOn = o.tab === "menu" || menuOn(o.tab);
     return `<nav class="sg-cap${o.field ? " sg-cap--field" : ""}" aria-label="Tabs"><div class="sg-tabs">` +
-      TABS.map((k) => { const p = place(k); if (!open(p)) return ""; return `<a class="sg-tab" href="${p.href}" data-tab="${k}" data-ui${o.tab === k && !mOn ? ' aria-current="page"' : ""}>${I(p.icon)}<span>${esc(p.label)}</span></a>`; }).join("") +
+      tabs().map((k) => { const p = place(k); if (!open(p)) return ""; return `<a class="sg-tab" href="${p.href}" data-tab="${k}" data-ui${o.tab === k && !mOn ? ' aria-current="page"' : ""}>${I(p.icon)}<span>${esc(p.short || p.label)}</span></a>`; }).join("") +
       `<button class="sg-tab" type="button" data-act="menu" data-menu-tab aria-haspopup="dialog" data-ui${mOn ? ' aria-current="page"' : ""}>${I("menu")}<span>Menu</span></button>` +
       `</div><button class="sg-circle" type="button" data-act="search" aria-label="Search"${o.tab === "search" ? ' aria-current="page"' : ""}>${I("search")}</button></nav>`;
   };
@@ -454,13 +458,20 @@
       `<span class="sg-foot-firm"><span${tag(f.src)}>${esc(f.name || (own ? m.role : "") || "")}</span></span></span></button>`;
     const all = PLACES.concat(UPSELL, MORE, SETTINGS_PLACES.filter((p) => p.tab === "connect" || p.tab === "security")).filter(shown);
     const byTab = (k) => all.find((p) => p.tab === k);
-    const top = (MENU_TOP[org ? "organization" : seatId()] || MENU_TOP.lobbyist).map(byTab).filter((p) => p && !gateOf(p));
-    const rest = all.filter((p) => !top.includes(p));
+    /* the shortcuts: Alerts, Lists, Calendar, Reports and Team as one row of tiles, less what the tab bar holds */
+    const bar = tabs();
+    const quick = QUICK.filter((k) => !bar.includes(k)).map(byTab).filter((p) => p && !gateOf(p));
+    const skip = (p) => quick.includes(p) || bar.includes(p.tab);
+    const top = (MENU_TOP[org ? "organization" : seatId()] || MENU_TOP.lobbyist).map(byTab).filter((p) => p && !gateOf(p) && !skip(p));
+    const rest = all.filter((p) => !top.includes(p) && !skip(p));
+    const tile = (p) => `<a class="sg-quick" href="${esc(p.href)}" data-tab="${p.tab}" data-ui${tab === p.tab ? ' aria-current="page"' : ""}>${I(p.icon)}` +
+      `<span>${esc(p.short || p.label)}</span>${p.count === "inbox" ? (SG.inbox ? SG.inbox.badge() : `<span class="sg-nav-n" data-inbox-n data-ui hidden></span>`) : ""}</a>`;
     const row = (p) => navItem(p, tab);
     /* the current place lives under More: the sheet opens with More open, so the reader sees where they are */
     const curOn = !!tab && rest.some((p) => p.tab === tab);
     return `<div class="sg-drawer" data-drawer data-mark-scope>${head}` +
-      `<nav class="sg-nav" aria-label="Places">${top.map(row).join("")}</nav>` +
+      (quick.length ? `<nav class="sg-quicks" aria-label="Shortcuts">${quick.map(tile).join("")}</nav>` : "") +
+      (top.length ? `<nav class="sg-nav" aria-label="Places">${top.map(row).join("")}</nav>` : "") +
       `<div class="sg-drawer-more">` +
       `<button class="sg-nav-i sg-drawer-more-b" type="button" data-act="menu-more" data-menu-more aria-expanded="${curOn}" aria-controls="sg-menu-rest" data-ui>${I("more")}<span>More</span>${I("chev", "sg-drawer-chev")}</button>` +
       `<div class="sg-drawer-rest" id="sg-menu-rest" data-menu-rest${curOn ? "" : " hidden"}><nav class="sg-nav" aria-label="More places">${rest.map(row).join("")}</nav></div></div>` +
@@ -652,7 +663,7 @@
     const rt = fallback && SG.parse ? SG.parse() : null;
     const parent = rt && allowed(PARENT_OF[rt.name]) ? PARENT_OF[rt.name] : null;
     if (parent) { fallback = parent; o = Object.assign({}, o, { history: false, label: null }); }
-    const href = fallback ? (typeof fallback === "string" ? fallback : "#/today") : null;
+    let href = fallback ? (typeof fallback === "string" ? fallback : "#/today") : null;
     const up = s.querySelector("[data-shell-up]");
     if (up) {
       /* rule 55: a place in the sidebar is a root on a desktop, so it shows no back link there (Calendar, Hearings);
@@ -670,6 +681,9 @@
     }
     const b = s.querySelector(".sg-phead-back");
     if (!b) return null;
+    /* W102D: a place on the phone tab bar (Bills, Count, Watch lists) is a tab root there: its index never wears a Back */
+    const rt1 = SG.parse ? SG.parse() : null;
+    if (rt1 && tabs().includes(rt1.name) && tabRoot(rt1)) href = null;
     b.hidden = !href;
     const ph = b.closest(".sg-phead");
     if (ph) ph.toggleAttribute("data-pushed", !!href);
@@ -683,11 +697,13 @@
   /* rule 45, the phone title rule: the tab roots (Today, Watch and Team) keep a large title that folds into the bar;
      every other screen is pushed. A pushed screen whose page did not call SG.shell.back gets the nav bar's glass Back on
      the phone (history back, else Today) so it shows the inline title too; the desktop top bar is left as it is. */
-  const ROOTS = { today: 1, watch: 1, team: 1, hearings: own ? 1 : 0 };
+  /* W102D: the bar's own places (Bills, Count, Watch lists) are roots too, so a tab never opens on a Back button */
+  const ROOTS = { today: 1, watch: 1, team: 1, hearings: own ? 1 : 0, bills: 1, count: 1, lists: 1 };
+  const ROOT_PATH = { team: "/team", bills: "/bills", count: "/count", lists: "/lists" };
   const tabRoot = (r) => {
     if (!r || !ROOTS[r.name]) return false;
     const p = String(r.path || "").replace(/\/+$/, "");
-    if (r.name === "team") return p === "/team";
+    if (ROOT_PATH[r.name]) return p === ROOT_PATH[r.name];
     return true;
   };
   shell.tabRoot = () => tabRoot(SG.parse ? SG.parse() : null);
@@ -784,6 +800,11 @@
       /* only interface words repeat a place name ("Calendar"); a record's own name (a person, a committee) stays in its card */
       const said = pushed && h1.hasAttribute("data-ui") ? titleFor(false).text : "";
       h1.toggleAttribute("data-shell-dup", !!(said && normT(said) === normT(h1.textContent)));
+      /* W101A: one Demo mark per phone screen. A heading said once in the bar leaves its Demo mark alone where the title
+         was; when the bar's account tile already carries Demo, that mark is not drawn twice */
+      const tileDemo = !!(ph && ph.querySelector(".sg-you > .sg-flag--demo"));
+      const dupDemo = h1.hasAttribute("data-shell-dup") && tileDemo;
+      if (h1.parentElement) h1.parentElement.querySelectorAll(":scope > .sg-flag--demo").forEach((f) => f.toggleAttribute("data-shell-dup", dupDemo));
     }
     /* rule 56: the pushed screen's content title, marked by its lane; a heading said once in the bar ([data-shell-dup]) or
        one not on screen does not count, so the inline title stays at rest */
@@ -2240,7 +2261,7 @@
       demo: () => parts.frame({ w: 390, h: 844, tab: "today", title: "Today", content: phoneDeck() }) },
     { id: "shell-phone-paper", group: "Shell", name: "Phone, on paper",
       helper: "SG.shell.parts.frame({w: 390, h: 844, tab: \"watch\"}) · .sg-phead .sg-you .sg-cap .sg-tabs .sg-tab[aria-current] .sg-circle",
-      variants: ["glass header, Demo mark, the You tile", "capsule: Today, Watch, Team, Menu", "the search circle"],
+      variants: ["glass header, Demo mark, the You tile", "capsule: Today, Bills, Watch, Count or Lists, Menu", "the search circle"],
       demo: () => parts.frame({ w: 390, h: 844, tab: "watch", title: "Watch", content: watchPage() }) },
     { id: "shell-desktop", group: "Shell", name: "Desktop at 1440", panes: "stack",
       helper: "SG.shell.parts.frame({w: 1440, h: 900, tab, title, content, rail}) · SG.shell.mount() · SG.shell.rail(html) · SG.shell.actions(html) · SG.shell.title(text, src) · SG.shell.chrome(mode)",

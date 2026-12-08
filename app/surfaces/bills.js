@@ -267,7 +267,19 @@
        the last two words, which stay together so a surname never sits alone on its own line (rule 58) */
     const sp = `<span class="bl-row-sp"${attrs}>${text.replace(/&nbsp;|\u00a0/g, " ").replace(/ (\S+)$/, "&nbsp;$1")}</span>`;
     return last ? `${sp}<span class="bl-row-sn"${attrs}>${last}</span>` : sp;
-  });
+  }).replace(/<\/a>([\s\S]*)<\/div>$/, (all, rest) => `</a><span class="bl-row-end">${o && o.sec === "find" ? qaHTML(b) : ""}${rest}</span></div>`);
+  /* W102C: a row's quick actions, shown on hover beside it: Support, Oppose and the watchlist bell, one click each. They
+     stay out of the tab order (w, r and x and the open row's pills are the keyboard's way) */
+  const qaHTML = (b) => {
+    if (B().canWrite && !B().canWrite()) return "";
+    const t = B().tags(b), r = B().mine(b) || {}, fw = B().followWord();
+    const btn = (k, val, label, on, icon, title) => `<button class="bl-qa-b bl-qa-b--${esc(k === "action" ? String(val).toLowerCase() : k)}" type="button" tabindex="-1" data-bills-qa="${k}" data-key="${esc(b.key)}"${val ? ` data-val="${esc(val)}"` : ""} aria-pressed="${!!on}" title="${esc(title)}" data-ui>` +
+      `${icon ? ui.icon(icon) : ""}<span>${esc(label)}</span></button>`;
+    return `<span class="bl-qa" role="group" aria-label="${esc(`Quick actions for ${b.id}`)}">` +
+      btn("action", "Support", "Support", r.action === "Support", "", r.action === "Support" ? "Clear the Support position" : `Support ${b.id}`) +
+      btn("action", "Oppose", "Oppose", r.action === "Oppose", "", r.action === "Oppose" ? "Clear the Oppose position" : `Oppose ${b.id}`) +
+      btn("follow", "", fw === "Following" ? (t.follow ? "Following" : "Follow") : "Watchlist", t.follow, t.follow ? "bell" : "plus", t.follow ? `Take ${b.id} off the ${fw.toLowerCase()}` : `Add ${b.id} to the ${fw.toLowerCase()}`) + `</span>`;
+  };
   const rowsHTML = (v) => {
     const list = filtered(v);
     if (!list.length) {
@@ -317,8 +329,9 @@
   const optionsHTML = (opts, val) => opts.map(o =>
     `<option value="${esc(o.value)}"${String(o.value) === String(val) ? " selected" : ""}${o.hidden ? " hidden" : ""}>${esc(o.label)}</option>`
   ).join("");
-  const sel = (name, opts, val, cls) => `<label class="bl-sel${cls ? ` ${cls}` : ""}"><span class="bl-vh" data-ui>${esc(name)}</span><select data-bills-s="${esc(name)}" aria-label="${esc(name)}" data-ui>` +
-    optionsHTML(opts, val) + `</select>${ui.icon("chev", "bl-sel-i")}</label>`;
+  /* W102C: each filter is a labelled row in the Filters popover, its native picker in the shared W101A wrapper (.sg-select) */
+  const sel = (name, opts, val, cls) => `<label class="bl-fsel${cls ? ` ${cls}` : ""}"><span class="bl-fsel-k" data-ui>${esc(name)}</span><span class="sg-select"><select id="bl-f-${esc(name.toLowerCase())}" data-bills-s="${esc(name)}" data-ui>` +
+    optionsHTML(opts, val) + `</select>${ui.icon("chev")}</span></label>`;
   const subjectOptions = (v) => {
     const subjects = SG.subjects.counts(inView({ ...v, subject: "all" }));
     const active = SG.subjects.list().find(s => s.slug === v.subject);
@@ -336,33 +349,68 @@
     if (!can("watch_lists") || !C() || typeof C().openNewList !== "function") return "";
     /* a viewer in an organization filters by the lists and makes none */
     const w = !B().canWrite || B().canWrite();
-    if (!ls.length) return w ? `<button class="bl-tog" type="button" data-cd="new-list" aria-haspopup="dialog" data-ui>${ui.icon("plus")}<span>Make a watch list</span></button>` : "";
+    if (!ls.length) return w ? `<button class="bl-tog bl-tog--new" type="button" data-cd="new-list" aria-haspopup="dialog" data-ui>${ui.icon("plus")}<span>Make a watch list</span></button>` : "";
     return sel("List", [{ value: "all", label: "All bills" }, ...ls.map((l) => ({ value: l.id, label: l.name })), ...(w ? [{ value: NEW_LIST, label: "New watch list" }] : [])],
-      listOf(v) ? v.list : "all", "bl-sel--list");
+      listOf(v) ? v.list : "all", "bl-fsel--list");
   };
   /* "Both sessions" while the menu's two are all there is; "All sessions" once more show, text hits from an earlier
      session included */
   const allSessions = (v, sessions) => (sessions.length > 2 || textHits(v).some((h) => !sessions.includes(h.b.session)) ? "All sessions" : "Both sessions");
-  const togAgenda = (v) => `<button class="bl-tog${v.agenda ? " bl-tog--on" : ""}" type="button" data-bills-f="agenda" data-val="${v.agenda ? "0" : "1"}" aria-pressed="${!!v.agenda}" data-ui>${ui.icon(v.agenda ? "check" : "plus")}<span>On agenda</span></button>`;
-  const toolsHTML = (v, mineN, sessions = sessionsIn(baseOf(v).concat(pickable()))) =>
-    `<div class="bl-tools">` +
-    `<label class="bl-q-w">${ui.icon("search", "bl-q-i")}<input class="bl-q" type="search" data-bills-q placeholder="Search bills, sponsors or words in the text" aria-label="Search bills" autocomplete="off" value="${esc(v.q)}">${SG.singleKeys() ? ui.kbd("/") : ""}</label>` +
+  /* W102C: Appropriations and On agenda are switches in the Filters popover (the W101A .sg-switch) */
+  const swHTML = (f, on, label) => `<button class="sg-switch bl-sw" type="button" role="switch" aria-checked="${!!on}" data-bills-f="${f}" data-val="${on ? "0" : "1"}" data-ui>` +
+    `<span class="sg-switch-t" aria-hidden="true"></span><span class="sg-switch-l">${esc(label)}</span></button>`;
+  /* the filters off their default, in the order the popover lists them: the toggle's count and the chips under the bar */
+  const CLEAR = { list: "all", session: "all", chamber: "all", subject: "all", priority: "all", sort: "default", approp: false, agenda: false };
+  const activeFilters = (v) => {
+    const out = [], l = listOf(v);
+    if (l) out.push({ k: "list", label: l.name });
+    if (v.session !== "all") out.push({ k: "session", label: SESSION_SHORT[v.session] || v.session });
+    if (v.chamber !== "all") out.push({ k: "chamber", label: v.chamber === "H" ? "House" : "Senate" });
+    if (v.subject !== "all") { const s = SG.subjects.list().find((x) => x.slug === v.subject); out.push({ k: "subject", label: s ? s.label : v.subject }); }
+    if (v.priority && v.priority !== "all") out.push({ k: "priority", label: v.priority === "none" ? "No priority" : `${B().priorityLabel(v.priority)} priority` });
+    if (v.sort === "priority") out.push({ k: "sort", label: "By priority" });
+    if (v.approp) out.push({ k: "approp", label: "Appropriations" });
+    if (v.agenda) out.push({ k: "agenda", label: "On agenda" });
+    return out;
+  };
+  let filtOpen = false;
+  /* Filters: one button with the number of filters on, and a popover holding every menu and switch */
+  const filtHTML = (v, sessions = sessionsIn(baseOf(v).concat(pickable()))) => {
+    const on = activeFilters(v), n = on.length;
+    return `<div class="bl-filt" data-bills-filt>` +
+      `<button class="bl-filt-b${n ? " is-on" : ""}" type="button" data-bills-filt-t aria-expanded="${filtOpen}" aria-controls="bl-filt-pop" aria-label="${esc(n ? `Filters, ${n} on` : "Filters")}" data-ui>` +
+      `<span>Filters</span>${n ? `<span class="bl-filt-n" aria-hidden="true">${n}</span>` : ""}${ui.icon("chev", "bl-filt-i")}</button>` +
+      `<div class="bl-filt-pop" id="bl-filt-pop" role="group" aria-label="Filters"${filtOpen ? "" : " hidden"}>` +
+      `<div class="bl-filt-g">` + listMenu(v) +
+      (sessions.length > 1 ? sel("Session", [{ value: "all", label: allSessions(v, sessions) }].concat(sessions.map((c) => ({ value: c, label: SESSION_SHORT[c] || c }))), v.session) : "") +
+      sel("Chamber", [{ value: "all", label: "Both chambers" }, { value: "H", label: "House" }, { value: "S", label: "Senate" }], v.chamber) +
+      sel("Subject", subjectOptions(v), v.subject, "bl-fsel--subject") +
+      sel("Priority", [{ value: "all", label: "Any priority" }, ...B().PRIORITIES, { value: "none", label: "No priority" }], v.priority || "all") +
+      sel("Sort", [{ value: "default", label: "Default order" }, { value: "priority", label: "By priority" }], v.sort === "priority" ? "priority" : "default") +
+      `</div><div class="bl-filt-sws">` + swHTML("approp", v.approp, "Appropriations") + swHTML("agenda", v.agenda, "On agenda") + `</div>` +
+      `<div class="bl-filt-f">${n ? `<button class="bl-filt-x" type="button" data-bills-clear="all" data-ui>Clear all</button>` : ""}` +
+      `<button class="sg-btn sg-btn--secondary sg-btn--s bl-filt-done" type="button" data-bills-filt-t data-ui><span>Done</span></button></div></div></div>`;
+  };
+  /* each filter that is on, as a chip under the bar; its x clears it */
+  const chipsHTML = (v) => {
+    const on = activeFilters(v);
+    return `<div class="bl-chips" data-bills-chips${on.length ? "" : " hidden"}>` + on.map((x) =>
+      `<button class="bl-chip" type="button" data-bills-clear="${esc(x.k)}" aria-label="${esc(`Clear ${x.label}`)}" data-ui><span>${esc(x.label)}</span>${ui.icon("x")}</button>`).join("") +
+      (on.length > 1 ? `<button class="bl-chip bl-chip--all" type="button" data-bills-clear="all" data-ui>Clear all</button>` : "") + `</div>`;
+  };
+  /* the bar: one row on a desk, the search taking what the scope and Filters leave (W102C) */
+  const toolsHTML = (v, mineN) =>
+    `<div class="bl-tools" data-bills-tools>` +
+    `<label class="bl-q-w">${ui.icon("search", "bl-q-i")}<input class="bl-q" type="search" data-bills-q placeholder="Search bills, sponsors or bill text" aria-label="Search bills, sponsors or bill text" autocomplete="off" value="${esc(v.q)}">${SG.singleKeys() ? ui.kbd("/") : ""}</label>` +
+    `<div class="bl-tools-r">` +
     ui.seg([{ value: "recent", label: "Recent" }, { value: "all", label: "All" }, { value: "mine", label: `Mine${mineN ? ` ${mineN}` : ""}` }], v.view, { name: "view", aria: "Which bills", attrs: 'data-bills-f="view"' }) +
-    `<div class="bl-filts">` + listMenu(v) +
-    sel("Subject", subjectOptions(v), v.subject, "bl-sel--subject") +
-    (sessions.length > 1 ? sel("Session", [{ value: "all", label: allSessions(v, sessions) }].concat(sessions.map((c) => ({ value: c, label: SESSION_SHORT[c] || c }))), v.session) : "") +
-    sel("Chamber", [{ value: "all", label: "Both chambers" }, { value: "H", label: "House" }, { value: "S", label: "Senate" }], v.chamber) +
-    sel("Priority", [{ value: "all", label: "Any priority" }, ...B().PRIORITIES, { value: "none", label: "No priority" }], v.priority || "all") +
-    sel("Sort", [{ value: "default", label: "Default order" }, { value: "priority", label: "By priority" }], v.sort === "priority" ? "priority" : "default") +
-    `<button class="bl-tog${v.approp ? " bl-tog--on" : ""}" type="button" data-bills-f="approp" data-val="${v.approp ? "0" : "1"}" aria-pressed="${!!v.approp}" data-ui>${ui.icon(v.approp ? "check" : "plus")}<span>Appropriations</span></button>` +
-    togAgenda(v) +
-    `</div></div>`;
+    filtHTML(v) + `</div></div>` + chipsHTML(v);
 
-  /* ---------- B's Bills page: New today, Yours and Find a bill in the column, where they stand and the desk in the rail ---------- */
+  /* ---------- the Bills page (W102C): the bar and the list first; where they stand, the latest filed and yours in the rail ---------- */
   const SHOW = 3;
-  const rowsBlock = (list, sec, more) => `<div class="bl-list" data-bills-rows="${esc(sec)}">` +
-    list.map((b) => rowOf(b, { sec, sel: b.key === selKey && selSec === sec })).join("") + (more || "") + `</div>`;
-  const secHead = (title, aside, src) => `<div class="bl-sec-h2"><h2 class="sg-sec" data-ui>${esc(title)}</h2>${aside ? `<span class="bl-aside"${tag(src)}>${esc(aside)}</span>` : ""}</div>`;
+  /* a compact rail row: the number and the title on one line, a link to the bill */
+  const miniRow = (b) => `<li><a class="bl-mini" href="${esc(B().route(b))}" data-bill-key="${esc(b.key)}"${tag(b.src)}><span class="bl-mini-id">${esc(b.id)}</span><span class="bl-mini-t">${esc(B().title(b) || b.id)}</span></a></li>`;
+  const miniMore = (n, view) => `<button class="bl-mini-more" type="button" data-bills-f="view" data-val="${view}" data-bills-jump="find" data-ui>Show all ${esc(n)}</button>`;
   /* the latest day anything was filed, up to the clock: "New today" when that is today */
   const newestDay = (all) => {
     const t = SG.time.ymd(SG.clock.now());
@@ -370,36 +418,43 @@
     return days[days.length - 1] || null;
   };
   const newestList = (all) => { const d = newestDay(all); return d ? all.filter((b) => b.filed === d).sort(B().order) : []; };
-  /* the bills the New section shows as rows; Yours does not repeat them (P1-11) */
-  const newestShown = (all) => new Set(newestList(all).slice(0, 6).map((b) => b.key));
+  /* the bills the New panel shows; Yours does not repeat them (P1-11) */
+  const newestShown = (all) => new Set(newestList(all).slice(0, SHOW).map((b) => b.key));
   const newestHTML = (all) => {
     const t = SG.time.ymd(SG.clock.now());
     const d = newestDay(all);
     if (!d) return "";
     const list = newestList(all);
-    return `<section class="bl-new" id="bl-new" aria-label="${d === t ? "New today" : "Latest filed"}">` +
-      secHead(d === t ? "New today" : "Latest filed", `Filed ${SG.time.date(noon(d))}`, list.map((b) => b.src)) +
-      rowsBlock(list.slice(0, 6), "new", list.length > 6 ? `<button class="bl-more" type="button" data-bills-f="view" data-val="recent" data-bills-jump="find" data-ui>Show all ${esc(list.length)}</button>` : "") + `</section>`;
+    /* the Recent list already opens on that day's bills: the panel steps aside until the list shows something else */
+    const v = getView(), same = v.view === "recent" && !String(v.q || "").trim() && v.sort !== "priority" && !listOf(v);
+    return `<section class="bl-new" id="bl-new" aria-label="${d === t ? "New today" : "Latest filed"}"${same ? " hidden" : ""}>` +
+      ui.panel({ title: d === t ? "New today" : "Latest filed", cls: "bl-railp", flat: true, body: `<p class="bl-rp-sub"${tag(list.map((b) => b.src))}>${esc(`Filed ${SG.time.date(noon(d))}`)}</p>` +
+        `<ul class="bl-minis" data-bills-rows="new">${list.slice(0, SHOW).map(miniRow).join("")}</ul>` + (list.length > SHOW ? miniMore(list.length, "recent") : "") }) + `</section>`;
   };
   const yoursHTML = (mineAll, above = newestShown(B().now())) => {
     const list = baseOf({ view: "mine", list: "all" }).filter(isMine).sort(B().order);
-    /* a bill already shown as a row in New is not shown again here; "Show all" still counts every bill on the list */
+    /* a bill already shown in New is not shown again here; "Show all" still counts every bill on the list */
     const rest = list.filter((b) => !above.has(b.key));
     const firm = db(() => SG.db.team.firm, null);
     const aside = SG.account ? "On your list" : firm ? `On ${firm.name}'s list` : "";
-    const more = rest.length > SHOW || rest.length < list.length ? `<button class="bl-more" type="button" data-bills-f="view" data-val="mine" data-bills-jump="find" data-ui>Show all ${esc(list.length)}</button>` : "";
-    return `<section class="bl-yours" id="bl-yours" aria-label="Yours">` + secHead("Yours", aside, firm && firm.src) +
-      (list.length ? rowsBlock(rest.slice(0, SHOW), "yours", more)
-        : ui.empty({ icon: "list", title: "Nothing on your list yet", body: "Open a bill and tag it." })) + `</section>`;
+    return `<section class="bl-yours" id="bl-yours" aria-label="Yours">` +
+      ui.panel({ title: "Yours", cls: "bl-railp", flat: true, body: (aside ? `<p class="bl-rp-sub"${tag(firm && firm.src)}>${esc(aside)}</p>` : "") +
+        (list.length ? `<ul class="bl-minis" data-bills-rows="yours">${rest.slice(0, SHOW).map(miniRow).join("")}</ul>` + (list.length > Math.min(SHOW, rest.length) ? miniMore(list.length, "mine") : "")
+          : `<p class="bl-rp-none" data-ui>Open a bill and tag it.</p>`) }) + `</section>`;
   };
-  /* the rail's stage filters: Moving, Passed, Died over the bills in view */
+  /* the rail's stage filters: one proportional bar (Moving, Passed, Died) over the rows that filter the list */
   const stagesHTML = (v) => {
     const list = inView(v, { anyState: true });
     const total = B().now().length;
+    const n = { open: 0, law: 0, dead: 0 };
+    list.forEach((b) => { const s = B().stage(b).state; n[s] = (n[s] || 0) + 1; });
+    const tot = list.length || 1;
+    const bar = `<div class="bl-sb-bar bl-stand-bar" role="img" aria-label="${esc(STATES.map((x) => `${n[x.value]} ${x.label.toLowerCase()}`).join(", "))}"${tag(list.map((b) => b.src))}>` +
+      STATES.map((x) => n[x.value] ? `<span class="bl-sb-seg bl-sb-seg--${x.value}${v.state !== "all" && v.state !== x.value ? " is-off" : ""}" style="flex-grow:${(n[x.value] / tot).toFixed(4)}"></span>` : "").join("") + `</div>`;
     const scopeNote = list.length < total
       ? `<p class="bl-stages-note" data-ui>${esc(list.length)} of ${esc(total)} bills${!v.approp && !qOf(v).trim() && v.view !== "mine" && !listOf(v) ? " · appropriations hidden" : " in view"}</p>`
       : "";
-    return scopeNote + `<div class="bl-stages" role="group" aria-label="Filter by stage">` + STATES.map((x) => {
+    return bar + scopeNote + `<div class="bl-stages" role="group" aria-label="Filter by stage">` + STATES.map((x) => {
       const on = v.state === x.value, src = list.filter((b) => B().stage(b).state === x.value).map((b) => b.src);
       return `<button class="bl-stage" type="button" data-bills-f="state" data-val="${on ? "all" : x.value}" aria-pressed="${on}"><i class="bl-stage-d bl-stage-d--${x.value}" aria-hidden="true"></i><span data-ui>${esc(x.label)}</span><b${tag(src)}>${esc(src.length)}</b></button>`;
     }).join("") + `</div>`;
@@ -447,30 +502,28 @@
           `<span class="bl-st" data-ui>${done === l.length ? "Reviewed" : `${done} of ${l.length}`}</span></li>`;
       }).join("") + `</ul>` });
   };
-  const railHTML = (v) => ui.panel({ title: "Where they stand", cls: "bl-stand", body: `<div data-bills-sbw>${stagesHTML(v)}</div>` }) + deskHTML();
+  const railHTML = (v) => `<div class="bl-stand-w" id="bl-stand">${ui.panel({ title: "Where they stand", cls: "bl-stand", flat: true, body: `<div data-bills-sbw>${stagesHTML(v)}</div>` })}</div>` +
+    newestHTML(B().now()) + yoursHTML(mineCount()) + deskHTML();
   const listPage = (v) => {
     const all = B().now();
     const mineAll = mineCount();
     const n27 = all.filter((b) => b.session === NEXT).length;
-    const kick = `<span class="pg-kick-n" data-ui>Bills</span><span class="pg-kick-i"${tag(all.map((b) => b.src))}>${esc(n27 ? "2027 regular session" : "2026 sessions")}</span>` +
+    /* W102C: the page is named once, by its title; the kicker carries the session only */
+    const kick = `<span class="pg-kick-n"${tag(all.map((b) => b.src))}>${esc(n27 ? "2027 regular session" : "2026 sessions")}</span>` +
       (n27 ? `<span class="pg-kick-i"${tag(all.filter((b) => b.session === NEXT).map((b) => b.src))}>${esc(`${n27} pre-filed`)}</span>` : "") +
       (SG.account ? "" : ui.flag("demo", { text: "Demo desk", inline: true }));
     /* the head's count summary: the bills on the record and, when there are any, the bills on your list */
     const mineList = baseOf({ view: "mine", list: "all" }).filter(isMine);
     const sum = `<p class="bl-sum"><span${tag(all.map((b) => b.src))}><b>${esc(all.length.toLocaleString("en-US"))}</b> ${esc(all.length === 1 ? "bill" : "bills")} on the record</span>` +
       (mineList.length ? `<span class="bl-dot" aria-hidden="true">·</span><span${tag(mineList.map((b) => b.src))}><b>${esc(mineList.length)}</b> on your list</span>` : "") + `</p>`;
-    const first = newestDay(all) ? "new" : "rail";
-    const cur = (k) => (k === first ? ' aria-current="true"' : "");
     return ui.page({
       title: "Bills", wide: true, cls: "bl bl-b", attrs: "data-mark-scope", kicker: kick, lead: sum,
       actions: ui.button("Review desk", { kind: "quiet", size: "s", icon: "team", href: "#/bills/desk", cls: "bl-rep-btn" }) +
         ui.button("Weekly report", { kind: "quiet", size: "s", icon: "report", href: "#/bills/report", cls: "bl-rep-btn bl-rep-btn--next" }),
-      body: `<nav class="bl-jump" aria-label="On this page">${newestDay(all) ? `<a href="#bl-new" data-bills-jump="new"${cur("new")} data-ui>New</a>` : ""}<a href="#bl-rail" data-bills-jump="rail"${cur("rail")} data-ui>Where they stand</a><a href="#bl-yours" data-bills-jump="yours" data-ui>Yours</a><a href="#bl-find" data-bills-jump="find" data-ui>Find a bill</a></nav>` +
-        `<div class="bl-grid">` + newestHTML(all) +
-        `<aside class="bl-rail" id="bl-rail" aria-label="Where they stand">${railHTML(v)}</aside>` +
-        yoursHTML(mineAll) +
-        `<section class="bl-find" id="bl-find" aria-label="Find a bill">` + secHead("Find a bill", `${all.length.toLocaleString("en-US")} on the record`, all.map((b) => b.src)) +
-        toolsHTML(v, mineAll) + `<div class="bl-results" data-bills-list>${listHTML(v)}</div></section></div>`,
+      body: `<div class="bl-tools-w" id="bl-find">${toolsHTML(v, mineAll)}</div>` +
+        `<div class="bl-grid">` +
+        `<section class="bl-find" aria-labelledby="bl-find-h"><h2 class="bl-vh" id="bl-find-h" data-ui>Find a bill</h2><div class="bl-results" data-bills-list>${listHTML(v)}</div></section>` +
+        `<aside class="bl-rail" id="bl-rail" aria-label="Where they stand, latest filed and yours">${railHTML(v)}</aside></div>`,
     });
   };
 
@@ -841,15 +894,51 @@
             }, 450);
           });
         };
+        /* the bar follows the view: the scope's pressed button, the Filters popover and its count, the chips; focus stays on
+           the control that had it */
         const syncTools = () => {
           const v = getView();
-          root.querySelectorAll(".bl-tools [data-bills-f]").forEach((b) => {
-            const f = b.getAttribute("data-bills-f");
-            if (f === "approp") { b.setAttribute("aria-pressed", String(!!v.approp)); b.setAttribute("data-val", v.approp ? "0" : "1"); b.classList.toggle("bl-tog--on", !!v.approp); b.innerHTML = `${ui.icon(v.approp ? "check" : "plus")}<span>Appropriations</span>`; return; }
-            if (f === "agenda") { b.outerHTML = togAgenda(v); return; }
-            b.setAttribute("aria-pressed", String(String(v[f]) === b.getAttribute("data-val")));
-          });
+          root.querySelectorAll('.bl-tools [data-bills-f="view"]').forEach((b) => b.setAttribute("aria-pressed", String(v.view === b.getAttribute("data-val"))));
+          const f = root.querySelector("[data-bills-filt]");
+          if (f) {
+            const a = document.activeElement;
+            const key = a && f.contains(a) ? (a.getAttribute("data-bills-s") ? `[data-bills-s="${a.getAttribute("data-bills-s")}"]`
+              : a.getAttribute("data-bills-f") ? `[data-bills-f="${a.getAttribute("data-bills-f")}"]` : a.classList.contains("bl-filt-done") ? ".bl-filt-done" : ".bl-filt-b") : null;
+            f.outerHTML = filtHTML(v);
+            fitFilt();
+            const again = key && (root.querySelector(`[data-bills-filt] ${key}`) || root.querySelector(".bl-filt-b"));
+            if (again) { try { again.focus({ preventScroll: true }); } catch (x) { /* gone */ } }
+          }
+          const c = root.querySelector("[data-bills-chips]");
+          if (c) c.outerHTML = chipsHTML(v);
         };
+        /* the Filters popover opens and closes in place; Escape or a click outside it closes it */
+        /* the popover never runs under the phone's tab bar or off the screen: it scrolls inside the room it has */
+        const fitFilt = () => {
+          const pop = root.querySelector("#bl-filt-pop");
+          if (!pop || pop.hidden) return;
+          pop.style.maxHeight = "";
+          const dock = [...document.querySelectorAll(".sg-dock")].map((d) => d.getBoundingClientRect()).find((r) => r.height > 0 && r.top > 0);
+          const floor = dock ? dock.top : window.innerHeight;
+          pop.style.maxHeight = `${Math.max(240, Math.floor(floor - pop.getBoundingClientRect().top - 12))}px`;
+        };
+        const setFilt = (open, o = {}) => {
+          filtOpen = !!open;
+          const btn = root.querySelector(".bl-filt-b"), pop = root.querySelector("#bl-filt-pop");
+          if (btn) btn.setAttribute("aria-expanded", String(filtOpen));
+          if (pop) pop.hidden = !filtOpen;
+          fitFilt();
+          if (filtOpen && o.focus && pop) { const first = pop.querySelector("select, button"); if (first) { try { first.focus({ preventScroll: true }); } catch (x) { /* gone */ } } }
+          if (!filtOpen && o.focus && btn) { try { btn.focus({ preventScroll: true }); } catch (x) { /* gone */ } }
+        };
+        const onDocClick = (e) => {
+          if (!filtOpen || !root.isConnected) return;
+          const t = e.target;
+          if (t && t.closest && (t.closest("[data-bills-filt]") || t.closest(".sg-layer, dialog, .sg-pop, .sg-sheet"))) return;
+          setFilt(false);
+        };
+        document.addEventListener("click", onDocClick, true);
+        offs.push(() => document.removeEventListener("click", onDocClick, true));
         const select = (key, o = {}) => {
           if (o.sec === undefined) o.sec = selSec || "find";
           if (o.toggle && key === selKey && o.sec === selSec) key = null;
@@ -883,14 +972,41 @@
             if (next) { try { next.focus({ preventScroll: true }); } catch (x) { /* gone */ } }
             return;
           }
+          const ft = t.closest("[data-bills-filt-t]");
+          if (ft && root.contains(ft)) { e.preventDefault(); setFilt(!filtOpen, { focus: e.detail === 0 || !filtOpen || ft.classList.contains("bl-filt-done") }); return; }
+          const clr = t.closest("[data-bills-clear]");
+          if (clr && root.contains(clr)) {
+            e.preventDefault();
+            const k = clr.getAttribute("data-bills-clear"), inPop = !!clr.closest("#bl-filt-pop");
+            setView(k === "all" ? { ...CLEAR } : { [k]: CLEAR[k] });
+            if (k === "all" || k === "list") paint(); else { syncTools(); paintList(); }
+            const back = inPop ? root.querySelector(".bl-filt-done") : root.querySelector(".bl-chip") || root.querySelector(".bl-filt-b");
+            if (back) { try { back.focus({ preventScroll: true }); } catch (x) { /* gone */ } }
+            return;
+          }
+          /* a row's quick action: Support, Oppose or the watchlist, in one click */
+          const qa = t.closest("[data-bills-qa]");
+          if (qa && root.contains(qa)) {
+            e.preventDefault();
+            const key = qa.getAttribute("data-key"), b = B().get(key), k = qa.getAttribute("data-bills-qa"), val = qa.getAttribute("data-val") || "";
+            if (!b) return;
+            let said = "";
+            if (k === "follow") { const was = B().tags(b).follow; B().toggleFollow(b); said = was ? `${b.id} off the ${B().followWord().toLowerCase()}` : `${b.id} on the ${B().followWord().toLowerCase()}`; }
+            else if (k === "action") { const r = B().mine(b) || {}; B().setMine(b, { action: r.action === val ? null : val }); said = r.action === val ? `Position cleared on ${b.id}` : `${val} on ${b.id}`; }
+            paintList();
+            if (said && ui.toast) ui.toast(said, { from: qa });
+            return;
+          }
           const pk = t.closest("[data-peek]");
           if (pk && root.contains(pk)) {
             e.preventDefault();
             const b = selKey && B().get(selKey);
-            if (!b) return;
-            const k = pk.getAttribute("data-peek");
+            if (!b || pk.disabled) return;
+            const k = pk.getAttribute("data-peek"), val = pk.getAttribute("data-val") || "";
             if (k === "follow") B().toggleFollow(b);
-            else if (k === "status") B().setStatus(b, pk.getAttribute("data-val"));
+            else if (k === "status") B().setStatus(b, val);
+            else if (k === "action") { const r = B().mine(b) || {}; B().setMine(b, { action: r.action === val ? null : val }); }
+            else if (k === "priority") B().setPriority(b, B().priority(b) === val ? "" : val);
             paintList();
             const again = root.querySelector(`[data-peek="${k}"]${pk.getAttribute("data-val") ? `[data-val="${CSS.escape(pk.getAttribute("data-val"))}"]` : ""}`);
             if (again) { try { again.focus({ preventScroll: true }); } catch (x) { /* gone */ } }
@@ -951,23 +1067,31 @@
           }
           setView({ [s.toLowerCase()]: e.target.value }, { push: s === "Subject" });
           /* a list holds bills from other sessions, so the Session menu follows the list */
-          if (s === "List") { const v = getView(); if (v.session !== "all" && !sessionsIn(baseOf(v)).includes(v.session)) setView({ session: "all" }); return paint(); }
+          if (s === "List") { const v = getView(); if (v.session !== "all" && !sessionsIn(baseOf(v)).includes(v.session)) setView({ session: "all" }); paint(); root.querySelector('[data-bills-s="List"]')?.focus({ preventScroll: true }); return; }
+          syncTools();
           paintList();
         };
         /* keys (earlier bill desk's): j/k or arrows move, Enter opens, / searches, w watchlist, r Reviewing, x Not relevant */
         const onKey = (e) => {
           if (!root.isConnected || e.metaKey || e.ctrlKey || e.altKey || SG.oneKey(e)) return;
           const tg = e.target, typing = tg && (tg.tagName === "INPUT" || tg.tagName === "TEXTAREA" || tg.tagName === "SELECT" || tg.isContentEditable);
-          if (e.key === "/" && !typing) { const q = root.querySelector("[data-bills-q]"); if (q) { e.preventDefault(); q.focus(); } return; }
-          if (typing) { if (e.key === "Escape") tg.blur(); return; }
-          if (document.querySelector("dialog[open], .sg-sheet.is-open, .sg-pal.is-open")) return;
+          /* the page's keys run in the capture phase and stop there, so the shell's own "/" (the app search) and j and k
+             never act on the same press */
+          const own = () => { e.preventDefault(); e.stopPropagation(); };
+          if (e.key === "Escape" && filtOpen) { own(); setFilt(false, { focus: !!(tg && tg.closest && tg.closest("[data-bills-filt]")) }); return; }
+          /* a layer on top (a dialog, a sheet, the app search, a popover) keeps its own keys */
+          if (document.querySelector("dialog[open], .sg-sheet.is-open, .sg-pal.is-open, .sg-pop")) return;
+          if (e.key === "/" && !typing) { const q = root.querySelector("[data-bills-q]"); if (q) { own(); q.focus(); } return; }
+          if (typing) { if (e.key === "Escape" && tg.hasAttribute && tg.hasAttribute("data-bills-q")) tg.blur(); return; }
           const list = visible(getView());
           if (!list.length) return;
-          const i = Math.max(0, list.findIndex((b) => b.key === selKey));
-          if (e.key === "j" || e.key === "ArrowDown") { e.preventDefault(); select(list[Math.min(i + 1, list.length - 1)].key, { scroll: true, focus: true }); }
-          else if (e.key === "k" || e.key === "ArrowUp") { e.preventDefault(); select(list[Math.max(i - 1, 0)].key, { scroll: true, focus: true }); }
-          else if (e.key === "Enter" && selKey && paneOn() && !(tg && tg.closest && tg.closest("button, a:not(.bl-row)"))) { e.preventDefault(); location.hash = B().readRoute(B().get(selKey)); }
+          /* nothing selected yet: j and k start on the first row */
+          const at = list.findIndex((b) => b.key === selKey), i = Math.max(0, at);
+          if (e.key === "j" || e.key === "ArrowDown") { own(); select(list[at < 0 ? 0 : Math.min(i + 1, list.length - 1)].key, { sec: "find", scroll: true, focus: true }); }
+          else if (e.key === "k" || e.key === "ArrowUp") { own(); select(list[at < 0 ? 0 : Math.max(i - 1, 0)].key, { sec: "find", scroll: true, focus: true }); }
+          else if (e.key === "Enter" && selKey && paneOn() && !(tg && tg.closest && tg.closest("button, a:not(.bl-row)"))) { own(); location.hash = B().readRoute(B().get(selKey)); }
           else if (selKey && paneOn() && (e.key === "w" || e.key === "r" || e.key === "x")) {
+            own();
             const b = B().get(selKey);
             if (e.key === "w") B().toggleFollow(b);
             else B().setStatus(b, e.key === "r" ? "Reviewing" : "Not relevant");
@@ -984,8 +1108,8 @@
         };
         root.addEventListener("dblclick", onDbl);
         root.addEventListener("change", onChange);
-        document.addEventListener("keydown", onKey);
-        offs.push(() => { root.removeEventListener("dblclick", onDbl); root.removeEventListener("change", onChange); document.removeEventListener("keydown", onKey); });
+        document.addEventListener("keydown", onKey, true);
+        offs.push(() => { root.removeEventListener("dblclick", onDbl); root.removeEventListener("change", onChange); document.removeEventListener("keydown", onKey, true); });
         let lastDay = SG.time.ymd(SG.clock.now());
         offs.push(SG.on("tick", () => { const d = SG.time.ymd(SG.clock.now()); if (d !== lastDay) { lastDay = d; paintList(); } }));
         offs.push(SG.on("bills:review", paintList), SG.on("follows", paintList), SG.on("saved", paintList));

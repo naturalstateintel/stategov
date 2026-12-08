@@ -1,0 +1,94 @@
+{
+  "date": "2026-12-04",
+  "title": "Search hearing transcripts and read amendments in StateGov",
+  "kind": "Feature",
+  "summary": "Search what was said across full hearing transcripts on Hearings, and open amendment text directly in the StateGov reader.",
+  "hero": "transcript-search",
+  "items": [
+    {
+      "lead": "Search across hearing transcripts.",
+      "text": "On Hearings, type a word or phrase into the search bar to search full hearing transcripts. Matching excerpts show the speaker, committee, timestamp and highlighted words, and you can filter by All, House, Senate or Joint. Click any result to jump straight to that moment in the hearing.",
+      "shots": [
+        "transcript-search"
+      ]
+    },
+    {
+      "lead": "Read amendments inside StateGov.",
+      "text": "From a bill's Amendments tab, the Amendments page, or Amendment alerts, open an amendment to read its text in StateGov instead of downloading a separate PDF. The reader shows numbered lines, lets you search inside the amendment text, copies the full text with Copy text, and keeps an Official PDF link at the top.",
+      "shots": [
+        "amendment-reader"
+      ]
+    }
+  ],
+  "shots": {
+    "transcript-search": {
+      "alt": "Hearings page searching full transcripts for education, showing chamber filters and matching quotes with timestamps",
+      "width": 1440,
+      "height": 960,
+      "route": "#/hearings",
+      "steps": [
+        {
+          "theme": "light"
+        },
+        {
+          "waitFor": "[data-hrs-q]"
+        },
+        {
+          "type": "[data-hrs-q]",
+          "text": "education"
+        },
+        {
+          "waitFor": "[data-hrs-results] .hrs-hit"
+        },
+        {
+          "blur": true
+        }
+      ],
+      "callout": {
+        "sel": ".hrs-q-w",
+        "side": "right",
+        "len": 72
+      },
+      "clip": [
+        ".hrs-q-w",
+        "[data-hrs-results]",
+        ".cl-callout-box"
+      ],
+      "pad": 24,
+      "maxH": 760
+    },
+    "amendment-reader": {
+      "alt": "Amendment text open in the StateGov reader on a bill page, with numbered lines, search inside the amendment, Copy text and an Official PDF link",
+      "width": 1440,
+      "height": 960,
+      "route": "#/bill/2026F:HB1018?tab=amendments",
+      "mock": "amendments",
+      "steps": [
+        {
+          "theme": "light"
+        },
+        {
+          "waitFor": "button[data-amid=\"amend:2026F:HB1018:H1\"]"
+        },
+        {
+          "click": "button[data-amid=\"amend:2026F:HB1018:H1\"]"
+        },
+        {
+          "waitFor": "[role=\"dialog\"] .doc-ln"
+        },
+        {
+          "type": "[role=\"dialog\"] input[type=\"search\"]",
+          "text": "education"
+        },
+        {
+          "blur": true
+        }
+      ],
+      "clip": [
+        "[role=\"dialog\"]:has(.am-text)"
+      ],
+      "pad": 28,
+      "maxH": 820
+    }
+  }
+}

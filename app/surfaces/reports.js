@@ -69,6 +69,10 @@
   const viewPref = () => ({ full: true, panel: true, ...(SG.store.get("report_view", {}) || {}) });
   const setView = (p) => SG.store.set("report_view", { ...viewPref(), ...p });
   const wide = () => window.matchMedia && window.matchMedia("(min-width: 1024px)").matches;
+  /* a phone: the report's controls fold into the Customize sheet so the paper starts on the first screen */
+  const narrow = () => !!(window.matchMedia && window.matchMedia("(max-width: 700px)").matches);
+  /* typing in the statement, a note or an Impact line saves once the reader pauses this long (or leaves the field) */
+  const HOLD_MS = 2500;
   const save = (blob, name) => {
     const url = URL.createObjectURL(blob), a = document.createElement("a");
     a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
@@ -209,31 +213,37 @@
   const scopeOpts = (m) => [{ value: "all", label: m.words.all }, { value: "every", label: R().EVERY },
     ...m.scopes.map(s => ({ value: s.id, label: s.name }))];
   /* a brief's own controls: how far back it reaches, the day it was last sent, and Mark brief sent */
+  /* the day the brief was last marked sent: a fact under the title */
+  const sentFact = (m) => {
+    const ls = m.lastSent;
+    return `<span class="pg-fact rp-sentf"><span class="rp-sentl" data-ui>Last sent</span> <span data-rp-sentd${tag(ls.src)}>${esc(ls.none ? "Not marked yet" : R().date(ls.d))}</span>${ls.demo ? flag() : ""}</span>`;
+  };
   const briefBar = (m) => {
-    const r = R(), v = m.v, ls = m.lastSent;
-    const sent = ls.none ? "Not marked yet" : r.date(ls.d);
+    const r = R(), v = m.v;
     return sel("Since", r.LOOK, v.look, 'data-rp-sel="look"', " rp-fl--look") +
       (v.look === "custom" ? `<label class="rp-fl rp-fl--since"><span class="rp-lab" data-ui>Day</span><input class="sg-input rp-date" type="date" data-rp-since value="${esc(v.since)}" max="${esc(r.today())}"></label>` : "") +
-      `<div class="rp-fl rp-fl--sent"><span class="rp-lab" data-ui>Last sent</span><p class="rp-sentd"><span data-rp-sentd${tag(ls.src)}>${esc(sent)}</span>${ls.demo ? flag() : ""}</p></div>` +
       `<div class="rp-fl rp-fl--mark">${ui.button("Mark brief sent", { kind: "secondary", size: "s", icon: "check", attrs: 'data-rp="mark-sent"' })}</div>`;
   };
   const bar = (m) => {
     const v = m.v, r = R();
     const sessOpts = (v.kind === "final" ? [] : [{ value: "all", label: "All sessions" }]).concat(m.sessions.map((s) => ({ value: s.value, label: s.n || s.value === r.current() ? s.label : `${s.label} (none on it)` })));
+    /* one row on a desk: kind, what it covers and the session, then Needs action, the count and Page or Email */
     return `<div class="rp-bar rp-noprint" role="group" aria-label="What the report covers">` +
-      `<div class="rp-fl rp-fl--kind"><span class="rp-lab" data-ui>Kind</span>${ui.seg(r.KINDS, v.kind, { name: "rp-kind", aria: "Kind of report", attrs: 'data-rp="kind"' })}</div>` +
-      sel("Kind", r.KINDS, v.kind, 'data-rp-sel="kind"', " rp-fl--compact-kind") +
+      sel("Kind", r.KINDS, v.kind, 'data-rp-sel="kind"', " rp-fl--kind") +
       sel(m.words.one, scopeOpts(m), v.scope, 'data-rp-sel="scope"', " rp-fl--scope") +
-      sel("Note scope", [{ value: "all", label: "General notes" }, ...(m.scope ? [{ value: m.scope.id, label: m.scope.name }] : [])],
-        v.noteScope, 'data-rp-sel="noteScope"', " rp-fl--notes") +
       sel("Session", sessOpts, m.session, 'data-rp-sel="session"', " rp-fl--sess") +
       (v.kind === "brief" ? briefBar(m) : "") +
       (v.kind === "snapshot" ? `<label class="rp-fl rp-fl--since"><span class="rp-lab" data-ui>Moved since</span><input class="sg-input rp-date" type="date" data-rp-since value="${esc(v.since)}" max="${esc(r.today())}"></label>` : "") +
-      `<div class="rp-bar-foot"><div class="rp-selection"><button type="button" class="sg-chip${v.pri === "action" ? " sg-chip--on" : ""}" data-rp="needs-action" aria-pressed="${v.pri === "action"}" data-ui>${v.pri === "action" ? ui.icon("check") : ""}Needs action</button>` +
-      `<span class="rp-count" role="status" data-src="setting:report">${n(m.included, "bill")} included${m.left ? ` · ${m.left} left out` : ""}</span>` +
-      (m.left ? ui.button("Include all", { kind: "quiet", size: "s", attrs: 'data-rp="inc-all"' }) : "") + `</div>` +
-      `<div class="rp-fl rp-fl--view">${ui.seg([{ value: "page", label: "Page" }, { value: "email", label: "Email" }], view, { name: "rp-view", aria: "Show the report as", attrs: 'data-rp="view"' })}</div></div></div>`;
+      `<div class="rp-fl rp-fl--na"><button type="button" class="sg-chip${v.pri === "action" ? " sg-chip--on" : ""}" data-rp="needs-action" aria-pressed="${v.pri === "action"}" data-ui>${v.pri === "action" ? ui.icon("check") : ""}Needs action</button></div></div>`;
   };
+  /* the desk's own line over the paper: how many bills are in, and Page or Email */
+  /* on a phone Customize leads it, and opens the sheet with the bar and Shape */
+  const deskHead = (m) => `<div class="rp-deskh rp-noprint">` +
+    (narrow() ? ui.button("Customize", { kind: "secondary", size: "s", icon: "settings", cls: "rp-custb", attrs: 'data-rp="customize" aria-haspopup="dialog" aria-controls="rp-cust"' }) : "") +
+    `<div class="rp-selection">` +
+    `<span class="rp-count" role="status" data-src="setting:report">${n(m.included, "bill")} included${m.left ? ` · ${m.left} left out` : ""}</span>` +
+    (m.left ? ui.button("Include all", { kind: "quiet", size: "s", attrs: 'data-rp="inc-all"' }) : "") + `</div>` +
+    `<div class="rp-fl rp-fl--view">${ui.seg([{ value: "page", label: "Page" }, { value: "email", label: "Email" }], view, { name: "rp-view", aria: "Show the report as", attrs: 'data-rp="view"' })}</div></div>`;
   /* a weekly report, signed in: StateGov emails it every week to the people its owner lists (platform org mail).
      When an organization sends reports through Constant Contact instead, hide StateGov direct-email controls so staff
      never accidentally bypass their Constant Contact draft and approval flow. */
@@ -256,14 +266,18 @@
       `<p class="rp-hint" data-rp-send-line data-ui>${esc(scheduleFact(x))}</p>` +
       (x.on ? `<p class="rp-hint">${ui.button("Preview this week's email", { kind: "quiet", size: "s", attrs: 'data-rp="send-preview"' })}</p>` : "") + `</fieldset>`;
   };
-  const panel = (m, brandHref) => {
+  const noteScopeSel = (m) => sel("Note scope", [{ value: "all", label: "General notes" }, ...(m.scope ? [{ value: m.scope.id, label: m.scope.name }] : [])],
+    m.v.noteScope, 'data-rp-sel="noteScope"', " rp-fl--notes");
+  /* o.sheet: inside the phone's Customize sheet, which has its own head and Done */
+  const panel = (m, brandHref, o = {}) => {
     const r = R(), v = m.v, b = m.brand;
     const cols = r.colsFor(v.kind).map((x) => `<label class="rp-ck"><input type="checkbox" data-rp-col="${esc(x.id)}"${v.colsOn.includes(x.id) ? " checked" : ""}><span data-ui>${esc(x.label)}</span></label>`).join("");
     const count = (id) => { if (id === "still" && m.brief) return m.brief.n; if (id === "drafts") return m.draftsAll || 0; const g = m.groups.find((x) => x.id === id); return g ? g.n : 0; };
     const S = r.SECTIONS(v.kind).filter((x) => x.id !== "drafts");
     const secs = S.map((x) => `<label class="rp-ck"><input type="checkbox" data-rp-sec="${esc(x.id)}"${r.secOn(v, x.id) ? " checked" : ""}><span data-ui>${esc(x.label)}${x.id !== "facts" && r.secOn(v, x.id) ? `<span class="rp-ckn">${count(x.id)}</span>` : ""}</span></label>`).join("");
     return `<aside class="rp-set rp-noprint" id="rp-shape" aria-label="Shape the report">` +
-      `<div class="rp-set-h"><h2 class="rp-set-t" data-ui>Shape</h2>${ui.button("Hide", { kind: "quiet", size: "s", attrs: 'data-rp="panel" aria-controls="rp-shape"' })}</div>` +
+      (o.sheet ? `<h3 class="rp-set-t rp-set-t--sheet" data-ui>Shape</h3>` : `<div class="rp-set-h"><h2 class="rp-set-t" data-ui>Shape</h2>${ui.button("Hide", { kind: "quiet", size: "s", attrs: 'data-rp="panel" aria-controls="rp-shape"' })}</div>`) +
+      noteScopeSel(m) +
       (r.GROUPS(v.kind).length > 1 ? sel("Group by", r.GROUPS(v.kind), v.group, 'data-rp-sel="group"') : "") +
       (r.PRI_FILTER ? sel("Priority", r.PRI_FILTER, v.pri || "all", 'data-rp-sel="pri"') + sel("Sort by", r.SORTS, v.sort || "default", 'data-rp-sel="sort"') : "") +
       (secs ? `<fieldset class="rp-fs"><legend class="rp-lab" data-ui>Sections</legend><div class="rp-cks">${secs}</div></fieldset>` : "") +
@@ -277,40 +291,116 @@
       `<div class="rp-fs rp-brandln"><span class="rp-lab" data-ui>Branding</span><p class="rp-bname"><span${tag(b.src)}>${esc(b.name || "No name yet")}</span>${b.demo ? flag() : ""}</p>` +
       ui.button("Edit branding", { kind: "secondary", size: "s", icon: "settings", href: brandHref }) + `</div></aside>`;
   };
-  const moreMenu = (vp) => `<div class="sg-menu" role="menu" aria-label="More report actions">` + [
-    ["download", "Download .html", "download"],
-    ...(wide() ? [["full", vp.full ? "Show the sidebar" : "Full screen", "menu"]] : []),
-    ["shape", "Shape", "settings"],
-  ].map(([id, label, icon]) => `<button class="sg-menu-i" type="button" role="menuitem" data-rp="${id}">${ui.icon(icon)}<span>${esc(label)}</span></button>`).join("") + `</div>`;
+  /* the header's three menus (W102B): Export, Send & Share, and a quiet "..." for the rest */
+  const menuHtml = (label, items) => `<div class="sg-menu" role="menu" aria-label="${esc(label)}">` + items.filter(Boolean).map((it) => (it.sep
+    ? `<div class="sg-menu-sep" role="separator"></div>`
+    : `<button class="sg-menu-i" type="button" role="menuitem" data-rp="${esc(it.id)}">${ui.icon(it.icon)}<span>${esc(it.label)}</span></button>`)).join("") + `</div>`;
+  const exportItems = () => {
+    const ext = extMail();
+    return [
+      { id: "print", label: "Export PDF", icon: "doc" },
+      { id: "word", label: "Word (.docx)", icon: "download" },
+      { id: "copy", label: "Copy email", icon: "copy" },
+      { id: "markdown", label: "Copy Markdown", icon: "copy" },
+      { id: "download", label: "Download .html", icon: "download" },
+      ...(ext && SG.canWrite() ? [{ sep: true }, { id: "cc", label: "Constant Contact draft", icon: "report" }] : []),
+    ];
+  };
+  /* Send & Share keeps the Constant Contact guard: an organization that sends through Constant Contact never gets
+     StateGov's direct email here, but a public link (report.html?t=...) is one click either way */
+  const sendItems = (cur) => {
+    const ext = extMail(), w = SG.canWrite(), weekly = cur.kind === "weekly" && sendOn() && !ext;
+    return [
+      w && can("reports") && !ext ? { id: "send-email", label: "Send via email", icon: "share" } : null,
+      w && can("reports") && sendOn() ? { id: "public-link", label: "Copy public link", icon: "link" } : null,
+      w && ext ? { id: "cc", label: "Constant Contact draft", icon: "report" } : null,
+      w && !(cur.kind === "weekly" && ext) ? { id: "share", label: weekly ? "Email schedule" : "Recipient log", icon: weekly ? "calendar" : "person" } : null,
+    ].filter(Boolean);
+  };
+  const moreItems = (cur, vp) => [
+    SG.canWrite() ? { id: "dup", label: "Duplicate", icon: "plus" } : null,
+    SG.canWrite() && cur.id ? { id: "del", label: "Delete", icon: "x" } : null,
+    SG.canWrite() ? { sep: true } : null,
+    ...(wide() && !narrow() ? [{ id: "full", label: vp.full ? "Show the sidebar" : "Full screen", icon: "sidebar" }] : []),
+    { id: "shape", label: narrow() ? "Customize" : "Shape", icon: "settings" },
+  ];
+  /* a menu button: the label, then a chevron */
+  const ddBtn = (label, act, kind) => `<button class="sg-btn sg-btn--${kind} sg-btn--s rp-dd" type="button" data-rp="${act}" aria-haspopup="menu" aria-expanded="false" data-ui>` +
+    `<span>${esc(label)}</span>${ui.icon("chev", "rp-dd-i")}</button>`;
   /* who a report was shared with on this device (SG.store "report_shares"); nothing is emailed from here */
   const sharesOf = (id) => { const all = SG.store.get("report_shares", {}) || {}; return Array.isArray(all[id]) ? all[id] : []; };
   const setShares = (id, list) => { const all = SG.store.get("report_shares", {}) || {}; all[id] = list.slice(-100); SG.store.set("report_shares", all); };
   const savedLine = (cur) => (cur.id ? `Saved${when(cur.at) ? ` ${when(cur.at)}` : ""}` : "");
   const editor = (m, cur, vp, brandHref) => {
     const lab = R().label(cur);
-    const ext = extMail();
+    const ext = extMail(), small = narrow();
     const weekly = cur.kind === "weekly" && sendOn() && !ext;
     const schedule = weekly ? ui.button(scheduleFact(cur.send), { kind: "quiet", size: "s",
       src: ["setting:report"], attrs: 'data-rp="schedule"' }) : "";
-    const acts = `<div class="rp-acts" role="group" aria-label="Export and share">` +
-      ui.button("Export PDF", { kind: "fill", size: "s", icon: "doc", attrs: 'data-rp="print"' }) +
-      ui.button("Word (.docx)", { kind: "secondary", size: "s", attrs: 'data-rp="word"' }) +
-      ui.button("Copy email", { kind: "secondary", size: "s", attrs: 'data-rp="copy"' }) +
-      (SG.canWrite() && can("reports") && !ext ? ui.button("Send via email", { kind: "secondary", size: "s", icon: "share", attrs: 'data-rp="send-email" aria-haspopup="dialog"' }) : "") +
-      (SG.canWrite() && !(cur.kind === "weekly" && ext) ? ui.button(weekly ? "Email schedule" : "Recipient log", { kind: "secondary", size: "s", attrs: 'data-rp="share" aria-haspopup="dialog"' }) : "") +
-      ui.button("More", { kind: "quiet", size: "s", attrs: 'data-rp="more" aria-haspopup="menu" aria-expanded="false"' }) + `</div>`;
-    return `<div class="rp rp-ed${vp.panel ? " rp-ed--panel" : ""}" data-mark-scope>` +
-      /* the kit's page head (the markup of ui.page's): Reports and the kind as the kicker, the report as the title, when
-         it was saved as the fact, the exports as the actions */
-      `<header class="pg-head rp-noprint"><div class="pg-head-t"><p class="pg-kick"><span class="pg-kick-n" data-ui>Reports</span><span class="pg-kick-i" data-ui>${esc(lab.kind)}</span></p>` +
+    const shaping = SG.canWrite();
+    /* three calm actions: Export, Send & Share (the one filled button) and "..." */
+    const acts = `<div class="rp-acts rp-hacts" role="group" aria-label="Export and share">` +
+      ddBtn("Export", "export", "secondary") +
+      (sendItems(cur).length ? ddBtn("Send & Share", "send", "fill") : "") +
+      ui.button("More report actions", { kind: "quiet", size: "s", icon: "more", iconOnly: true, cls: "rp-more", attrs: 'data-rp="more" aria-haspopup="menu" aria-expanded="false"' }) + `</div>`;
+    /* on a phone the bar and Shape wait in the Customize sheet (a modal dialog, opened by Customize) */
+    const cust = !small ? "" : `<dialog class="rp-cust rp-noprint" id="rp-cust" aria-labelledby="rp-cust-t"><div class="rp-cust-in">` +
+      `<div class="rp-cust-h"><span class="rp-cust-grab" aria-hidden="true"></span><h2 class="rp-cust-t" id="rp-cust-t" tabindex="-1" autofocus data-ui>Customize</h2>` +
+      ui.button("Done", { kind: "secondary", size: "s", attrs: 'data-rp="cust-done"' }) + `</div>` +
+      `<div class="rp-cust-b">${bar(m)}${shaping ? panel(m, brandHref, { sheet: true }) : ""}</div></div></dialog>`;
+    return `<div class="rp rp-ed${vp.panel && !small ? " rp-ed--panel" : ""}${small ? " rp-ed--small" : ""}" data-mark-scope>` +
+      /* the kit's page head (the markup of ui.page's): the kind as the kicker (the bar above already says Reports), the
+         report as the title, when it was saved as the fact, the three actions */
+      `<header class="pg-head rp-noprint"><div class="pg-head-t"><p class="pg-kick"><span class="pg-kick-n" data-ui>${esc(lab.kind)}</span></p>` +
       `<div class="pg-title-row"><h1 class="pg-title" data-nav-title${m.scope ? tag(m.scope.src) : " data-ui"}>${esc(lab.what)}</h1>${m.demo ? flag() : ""}</div>` +
-      `<div class="pg-facts"><span class="pg-fact rp-saved" data-src="setting:report">${esc([savedLine(cur), cur.lost ? `Its ${m.words.one.toLowerCase()} is gone, so it covers ${m.words.all.toLowerCase()}` : ""].filter(Boolean).join(". "))}</span>${schedule}</div></div>${acts}</header>` +
-      bar(m) +
-      /* redesign B: the paper leads; the rail holds the team copy card, then Shape as grouped cards (under a long paper
-         Shape would sit hundreds of rows down, so it stays beside it) */
-      `<div class="rp-body"><div class="rp-main"><div class="rp-paper">` +
+      `<div class="pg-facts"><span class="pg-fact rp-saved" data-src="setting:report">${esc([savedLine(cur), cur.lost ? `Its ${m.words.one.toLowerCase()} is gone, so it covers ${m.words.all.toLowerCase()}` : ""].filter(Boolean).join(". "))}</span>${cur.kind === "brief" ? sentFact(m) : ""}${schedule}</div></div>${acts}</header>` +
+      (small ? "" : bar(m)) +
+      /* the paper leads on a recessed desk mat; the rail holds the team copy card, then Shape (under a long paper Shape
+         would sit hundreds of rows down, so it stays beside it) */
+      `<div class="rp-body"><div class="rp-main">${deskHead(m)}<div class="rp-paper">` +
       (view === "email" ? `<iframe class="rp-mail" title="The report as an email" data-rp-mail></iframe>` : doc(m, { edit: SG.canWrite(), brandHref })) +
-      `</div></div><div class="rp-rail rp-noprint"><div class="rs-slot" data-rs-slot></div>${vp.panel && SG.canWrite() ? panel(m, brandHref) : ""}</div></div></div>`;
+      `</div></div><div class="rp-rail rp-noprint"><div class="rs-slot" data-rs-slot></div>${vp.panel && shaping && !small ? panel(m, brandHref) : ""}</div></div>${cust}</div>`;
+  };
+
+  /* plain text on the clipboard (a public link, Markdown) */
+  const copyText = async (text) => {
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); return true; } } catch (e) { /* fall through */ }
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly", ""); ta.className = "rp-vh";
+    document.body.appendChild(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    ta.remove();
+    return ok;
+  };
+  /* the report as Markdown: title, the line under it, the statement, each group's bills with their public links */
+  const mdEsc = (t) => String(t == null ? "" : t).replace(/([\\`*_[\]<>|#])/g, "\\$1");
+  const markdown = (m) => {
+    const L = [], b = m.brand;
+    L.push(`# ${mdEsc(m.title)}`, "", mdEsc([b.name, m.kicker, ...m.sub].filter(Boolean).join(" \u00b7 ")));
+    const st = m.statement.text.trim();
+    if (st) st.split(/\n\s*\n/).forEach((x) => L.push("", mdEsc(x.replace(/\s*\n\s*/g, " "))));
+    if (m.inn.length && m.tally.length) L.push("", m.tally.map((t) => `**${t.n}** ${mdEsc(t.label)}`).join(" \u00b7 "));
+    if (m.facts.length) { L.push("", "## Session facts", ""); m.facts.forEach((f) => L.push(`- ${mdEsc(f.label)}: ${mdEsc(f.text)}`)); }
+    if (m.notice) L.push("", mdEsc(m.notice));
+    for (const g of m.groups.filter((x) => x.n || x.none)) {
+      L.push("", `## ${mdEsc(g.name || m.title)}`, "");
+      if (g.none && !g.n) L.push(mdEsc(g.none));
+      for (const r of g.rows.filter((x) => !x.left)) {
+        const id = /^https:\/\//.test(r.pub || "") ? `[${mdEsc(r.id)}](${r.pub})` : mdEsc(r.id);
+        L.push(`- **${id}** ${mdEsc(r.title)}`);
+        for (const c of [...g.pre, ...g.cols]) {
+          const val = r.cells[c.id];
+          if (val && val.text) L.push(`  - ${mdEsc(c.id === "status" && R().moving(m.kind) ? "Where it stands" : c.label)}: ${mdEsc(c.id === "ec" && val.yes ? "Yes" : val.full || val.text)}`);
+        }
+        if (r.impact) L.push(`  - Impact: ${mdEsc(r.impact)}`);
+        if (r.note) L.push(`  - ${r.brief ? "Takeaway" : "Note"}: ${mdEsc(r.note)}`);
+      }
+    }
+    if (m.brief && m.brief.n) L.push("", `${mdEsc(m.brief.text)}.`);
+    L.push("", "---", "", mdEsc(`Sources: ${m.srcs.map(([x, y]) => `${x}: ${y}.`).join(" ")}`));
+    if (b.footer) L.push("", mdEsc(b.footer));
+    return L.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
   };
 
   const copyHtml = async (body, docText) => {
@@ -414,18 +504,45 @@
         f.srcdoc = reportMail(model).doc;
         f.addEventListener("load", () => { try { f.style.height = `${f.contentDocument.documentElement.scrollHeight}px`; } catch (e) { /* cross-origin */ } }, { once: true });
       };
+      /* the phone's Customize sheet: open across a repaint, at the same scroll */
+      let custOpen = false, small = narrow();
+      const cust = () => root.querySelector("#rp-cust");
+      const openCust = (focus) => {
+        const d = cust();
+        if (!d) return;
+        if (!d.open) { try { d.showModal(); } catch (e) { d.setAttribute("open", ""); } }
+        custOpen = true;
+        const f = focus && d.querySelector(focus);
+        if (f) f.focus();
+      };
+      const closeCust = () => { const d = cust(); if (d && d.open) d.close(); custOpen = false; };
+      const wireCust = (reopen, top) => {
+        const d = cust();
+        if (!d) { custOpen = false; return; }
+        d.addEventListener("close", () => {
+          if (!d.isConnected) return;
+          custOpen = false;
+          if (!root.contains(document.activeElement) || document.activeElement === document.body) root.querySelector("[data-rp=customize]")?.focus({ preventScroll: true });
+        });
+        /* a tap on the dimmed page outside the sheet closes it */
+        d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
+        if (reopen) { openCust(); const b = d.querySelector(".rp-cust-b"); if (b) b.scrollTop = top; }
+      };
       const paint = () => {
         const a = document.activeElement, key = a && root.contains(a) ? [...a.attributes].find((x) => /^data-rp/.test(x.name)) : null;
         const value = a?.dataset.val;
+        const reopen = custOpen && small, top = cust()?.querySelector(".rp-cust-b")?.scrollTop || 0;
         model = reportModel(cur);
         root.innerHTML = editor(model, cur, viewPref(), brandHref());
         ui.wire && ui.wire(root);
+        wireCust(reopen, top);
         fillMail();
         if (Team()) Team().mount(root.querySelector("[data-rs-slot]"), { cur, model, keep: () => (persist({}, { quiet: true }) ? cur : null) });
         if (key) { const el = root.querySelector(`[${key.name}${key.value ? `="${CSS.escape(key.value)}"` : ""}]${value ? `[data-val="${CSS.escape(value)}"]` : ""}`); if (el) try { el.focus({ preventScroll: true }); } catch (e) { /* gone */ } }
       };
       /* every change saves the report; the first one gives a new report its id and its address */
       const persist = (patch, o = {}) => {
+        if (held && !o.held) flush();
         const next = R().norm({ ...cur, ...patch });
         // The email worker reads the saved document, including immediately after a bill note edit.
         const notes = SG.store.clientNotes.forScope(next.noteScope, next.notes);
@@ -440,7 +557,7 @@
         if (o.note) SG.store.clientNotes.set(o.note.key, next.noteScope, o.note.text.trim().slice(0, R().NOTE_MAX));
         const was = cur.id;
         cur = R().norm(kept);
-        if (!was) { try { history.replaceState(history.state, "", `#/reports/${cur.id}`); SG._current = location.hash; } catch (e) { /* the address stays new */ } }
+        if (!was && !leaving) { try { history.replaceState(history.state, "", `#/reports/${cur.id}`); SG._current = location.hash; } catch (e) { /* the address stays new */ } }
         if (!o.quiet) paint();
         else {
           const saved = root.querySelector(".rp-saved");
@@ -450,6 +567,30 @@
         }
         return true;
       };
+      /* typing waits (HOLD_MS) before it is saved, so a burst of keystrokes is one save and one write to the
+         organization (PUT /api/org/saved-reports/<id>), not one per key. The paper follows every key at once. Any
+         action, leaving the field, leaving the report or hiding the tab saves at once */
+      let held = null, heldT = 0, gone = false, leaving = false;
+      const flush = () => {
+        clearTimeout(heldT); heldT = 0;
+        if (!held || gone) { held = null; return true; }
+        const h = held;
+        held = null;
+        return persist(h.patch, { quiet: true, note: h.note, held: true });
+      };
+      const hold = (patch, note) => {
+        if (held && note && held.note && held.note.key !== note.key) flush();
+        held = { patch: { ...(held ? held.patch : {}), ...patch }, note: note || (held ? held.note : null) };
+        clearTimeout(heldT);
+        heldT = setTimeout(flush, HOLD_MS);
+      };
+      /* leaving: save what is held and hand it to the organization now, before the page goes */
+      const flushOut = () => {
+        if (!held) return;
+        flush();
+        try { const W = WS(); if (W && typeof W.flush === "function") W.flush(); } catch (e) { /* kept on this device */ }
+      };
+      const onHide = () => { if (document.visibilityState === "hidden") flushOut(); };
       paint();
       /* the organization's email frame, when it has one, redraws the Email view */
       R().loadLayout().then((changed) => { if (changed && root.isConnected) fillMail(); }).catch(() => { /* the plain column stays */ });
@@ -497,7 +638,7 @@
           onClose: () => {
             if (!weekly || !root.isConnected || !root.contains(from)) return;
             paint();
-            if (document.activeElement === document.body) root.querySelector(".rp-acts [data-rp=share]")?.focus({ preventScroll: true });
+            if (document.activeElement === document.body) root.querySelector(".rp-hacts [data-rp=send]")?.focus({ preventScroll: true });
           },
         });
       };
@@ -558,10 +699,90 @@
         if (!live) C().shareFlag(share);
         return share;
       };
+      /* Copy public link: one read-only copy of the report as it reads now, at report.html?t=... (the token rides in the
+         query, so a mail gateway that rewrites links keeps it). The platform makes that copy when it mails a report, so
+         the link is mailed to the reader's own address and copied here; it works with Constant Contact connected too */
+      let linking = false;
+      const publicLink = async (from) => {
+        if (linking) return;
+        if (!persist({}, { quiet: true })) return;
+        const me = SG.account || {};
+        if (!sendOn() || !me.email) { ui.toast("Sign in to make a public link.", { icon: "x", from }); return; }
+        linking = true;
+        try {
+          model = reportModel(cur);
+          const lab = R().label(cur);
+          const res = await SG.platform.post(`/me/org-mail/reports/${encodeURIComponent(cur.id)}/send`, {
+            recipients: [{ email: me.email, name: me.name || null, user_id: me.id || null }],
+            subject: cut(`Public link: ${model.title || lab.what}`, 200), title: cut(model.title || lab.what, 300), kind: KIND_OUT[cur.kind] || "custom",
+            statement: cut(model.statement.text, 4000), bills: mailBills(model),
+          });
+          if (res.error === "feature_not_entitled") return;
+          const url = res.ok && res.body && typeof res.body.report_url === "string" ? res.body.report_url : "";
+          if (!/^https?:\/\/[^\s"<>]+\/report\.html\?t=[A-Za-z0-9._~-]{8,400}$/.test(url)) {
+            ui.toast(res.ok ? "The link did not come back. Try again." : C().mailError(res), { icon: "x", from });
+            return;
+          }
+          const status = ((res.body.results || [])[0] || {}).status || "sent";
+          setShares(cur.id, [...sharesOf(cur.id), { email: me.email, name: me.name || "", note: "", at: Date.now(), mail: status === "dry_run" ? "sent" : status, link: true }]);
+          const ok = await copyText(url);
+          ui.toast(ok ? "Public link copied" : `Copy did not work here. The link: ${url}`, { icon: ok ? "check" : "x", from, src: ["setting:report"] });
+        } finally { linking = false; }
+      };
+      /* the Constant Contact draft lives on the approved team copy, in the rail */
+      const ccDraft = (from) => {
+        const slot = root.querySelector("[data-rs-slot]");
+        const make = slot && slot.querySelector('[data-rs="cc-open"]:not([disabled])');
+        const strip = slot && slot.querySelector(".rs");
+        if (make) { make.scrollIntoView({ block: "center" }); make.click(); return; }
+        if (strip) {
+          strip.scrollIntoView({ block: "center" });
+          strip.querySelector("[data-rs]:not([disabled])")?.focus({ preventScroll: true });
+        }
+        ui.toast("Save and approve the team copy, then make its Constant Contact draft.", { icon: "check", from });
+      };
+      const openMenu = (t, label, items) => {
+        const pop = ui.popover(t, menuHtml(label, items), { label, align: "end", focus: ".sg-menu-i", onClose: () => t.setAttribute("aria-expanded", "false") });
+        t.setAttribute("aria-expanded", "true");
+        pop.panel.addEventListener("click", (ev) => {
+          const b = ev.target.closest("[data-rp]");
+          if (!b) return;
+          ui.closeLayer(pop);
+          onClick(null, { t, what: b.getAttribute("data-rp") });
+        });
+      };
       const onClick = async (e, over) => {
         const t = over ? over.t : e.target.closest && e.target.closest("[data-rp]");
         if (!t || (!over && !root.contains(t))) return;
         const what = over ? over.what : t.getAttribute("data-rp");
+        /* an action saves what typing holds first */
+        flush();
+        if (what === "export") { openMenu(t, "Export the report", exportItems()); return; }
+        if (what === "send") { openMenu(t, "Send and share the report", sendItems(cur)); return; }
+        if (what === "customize") { openCust(); return; }
+        if (what === "cust-done") { closeCust(); return; }
+        if (what === "public-link") { publicLink(t); return; }
+        if (what === "cc") { ccDraft(t); return; }
+        if (what === "markdown") {
+          persist({}, { quiet: true });
+          model = reportModel(cur);
+          const ok = await copyText(markdown(model));
+          ui.toast(ok ? "Markdown copied" : "Copy did not work here. Use Download .html instead.", { icon: ok ? "check" : "x", from: t, src: ["setting:report"] });
+          return;
+        }
+        if (what === "dup") {
+          if (!persist({}, { quiet: true })) return;
+          const copy = R().duplicate(cur.id);
+          if (copy) { ui.toast(`Duplicated. ${R().label(copy).text}`, { icon: "check", persist: true, src: ["setting:report"] }); location.hash = `#/reports/${encodeURIComponent(copy.id)}`; }
+          return;
+        }
+        if (what === "del") {
+          held = null; gone = true;
+          const out = cur.id ? R().remove(cur.id) : null;
+          location.hash = "#/reports";
+          if (out) ui.toast("Report deleted", { icon: "check", persist: true, undo: () => { R().restore(out); location.hash = `#/reports/${encodeURIComponent(out.id)}`; }, src: ["setting:report"] });
+          return;
+        }
         if (what === "share") { openShare(t); return; }
         if (what === "send-email") {
           /* the organization's members answer once per visit; the dialog waits for them so Teammates is whole */
@@ -570,26 +791,18 @@
           if (root.isConnected) openSend(t);
           return;
         }
-        if (what === "more") {
-          const pop = ui.popover(t, moreMenu(viewPref()), { label: "More report actions", align: "end", focus: ".sg-menu-i", onClose: () => t.setAttribute("aria-expanded", "false") });
-          t.setAttribute("aria-expanded", "true");
-          pop.panel.addEventListener("click", (ev) => {
-            const b = ev.target.closest("[data-rp]");
-            if (!b) return;
-            ui.closeLayer(pop);
-            onClick(null, { t, what: b.getAttribute("data-rp") });
-          });
-          return;
-        }
+        if (what === "more") { openMenu(t, "More report actions", moreItems(cur, viewPref())); return; }
         if (what === "kind" && t.getAttribute("data-val")) { const k = t.getAttribute("data-val"); if (k !== cur.kind) persist({ kind: k, group: "" }); return; }
         if (what === "view" && t.getAttribute("data-val")) { view = t.getAttribute("data-val"); paint(); return; }
         if (what === "needs-action") { persist({ pri: cur.pri === "action" ? "all" : "action" }); return; }
         if (what === "schedule") {
+          if (small) { openCust("[data-rp-send-on]"); return; }
           if (!viewPref().panel) { setView({ panel: true }); paint(); }
           root.querySelector("[data-rp-send-on]")?.focus();
           return;
         }
         if (what === "shape") {
+          if (small) { openCust(); return; }
           if (!viewPref().panel) { setView({ panel: true }); paint(); }
           root.querySelector("#rp-shape [data-rp=panel]")?.focus();
           return;
@@ -659,7 +872,9 @@
       const onInput = (e) => {
         const t = e.target;
         if (t.matches("[data-rp-stmt]")) {
-          persist({ statement: t.value }, { quiet: true });
+          /* the paper follows the key at once; the save waits for a pause */
+          cur = R().norm({ ...cur, statement: t.value });
+          hold({ statement: t.value });
           model = reportModel(cur);
           const d = root.querySelector(".rp-doc");
           if (d) {
@@ -667,9 +882,10 @@
             if (old) { if (html) old.outerHTML = html; else old.remove(); } else if (html) d.querySelector(".rp-sub").insertAdjacentHTML("afterend", html);
           }
           if (view === "email") fillMail();
-        } else if (t.matches("[data-rp-note]")) persist({}, { quiet: true, note: { key: t.dataset.rpNote, text: t.value } });
-        else if (t.matches("[data-rp-impact]")) persist(R().impactPatch(cur, t.getAttribute("data-rp-impact"), t.value), { quiet: true });
+        } else if (t.matches("[data-rp-note]")) hold({}, { key: t.dataset.rpNote, text: t.value });
+        else if (t.matches("[data-rp-impact]")) hold(R().impactPatch(cur, t.getAttribute("data-rp-impact"), t.value));
       };
+      const onBlur = (e) => { if (e.target.matches && e.target.matches("[data-rp-stmt], [data-rp-note], [data-rp-impact]")) flush(); };
       const onChange = (e) => {
         const t = e.target;
         if (t.matches('[data-rp-sel="scope"], [data-rp-sel="noteScope"]')) {
@@ -707,16 +923,24 @@
         root.querySelectorAll(".rp-doc a[data-pub]").forEach(a => { a.href = a.dataset.pub; });
       };
       const after = () => paint();
-      const onResize = () => chrome();
+      const onResize = () => {
+        chrome();
+        if (narrow() !== small) { small = narrow(); if (!small) custOpen = false; paint(); }
+      };
       root.addEventListener("click", onClick);
       root.addEventListener("input", onInput);
       root.addEventListener("change", onChange);
+      root.addEventListener("focusout", onBlur);
+      document.addEventListener("visibilitychange", onHide);
+      window.addEventListener("pagehide", flushOut);
+      window.addEventListener("beforeunload", flushOut);
       window.addEventListener("beforeprint", before);
       window.addEventListener("afterprint", after);
       window.addEventListener("resize", onResize);
       /* the account's copy arrived, or the branding changed elsewhere: read it again (never while a note is open) */
       const onReports = (p) => {
         if (!p || p.quiet || editing || editingImpact) return;
+        if (p.from === "sync") flush();
         if (p.from === "sync" && cur.id) { const got = R().get(cur.id); if (!got) { location.replace("#/reports"); return; } cur = R().norm(got); }
         if (p.from === "sync" || p.what === "brand") paint();
       };
@@ -724,8 +948,11 @@
       return {
         title: "Reports", tab: "reports",
         cleanup() {
+          leaving = true; flushOut(); gone = true; clearTimeout(heldT);
           editing = null; editingImpact = null; view = "page";
           root.removeEventListener("click", onClick); root.removeEventListener("input", onInput); root.removeEventListener("change", onChange);
+          root.removeEventListener("focusout", onBlur); document.removeEventListener("visibilitychange", onHide);
+          window.removeEventListener("pagehide", flushOut); window.removeEventListener("beforeunload", flushOut);
           window.removeEventListener("beforeprint", before); window.removeEventListener("afterprint", after); window.removeEventListener("resize", onResize);
           offs.forEach((off) => { try { off(); } catch (e) { /* gone */ } });
         },
@@ -735,11 +962,38 @@
 
   /* ================= #/reports: the saved reports ================= */
   const templates = [
-    ["brief", "Weekly / Friday Brief", "Since last sent: decisions, changes and next week’s calendar."],
-    ["list&needsAction=1", "Needs Action Report", "Top or High priority, or on an upcoming committee agenda."],
-    ["list", "Full Watch List Status", "Every bill on the watch list, grouped by position."],
-    ["session", "Session Summary", "Session outcomes, enacted acts and effective dates."],
+    ["brief", "Weekly / Friday Brief", "Since last sent: decisions, changes and next week’s calendar.", "brief"],
+    ["list&needsAction=1", "Needs Action Report", "Top or High priority, or on an upcoming committee agenda.", "action"],
+    ["list", "Full Watch List Status", "Every bill on the watch list, grouped by position.", "status"],
+    ["session", "Session Summary", "Session outcomes, enacted acts and effective dates.", "session"],
   ];
+  /* each starter's page in miniature, drawn in the report's own paper tones (the --rp-* tokens): what the first page of
+     that report looks like, so the four read apart at a glance */
+  const sk = (x, y, w, h, c) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" class="rp-sk-${c}"/>`;
+  const skRows = (y0, n, step, row) => Array.from({ length: n }, (_, i) => row(y0 + i * step, i)).join("");
+  const SKETCH = {
+    /* the brief: a statement, three tallies, then what moved, each with its day */
+    brief: () => sk(52, 30, 74, 2, "ink2") + sk(52, 35, 70, 2, "ink2") + sk(52, 40, 44, 2, "ink2") +
+      sk(52, 48, 96, 1, "rule") + [0, 1, 2].map((i) => sk(52 + i * 26, 53, 10, 7, i === 1 ? "law" : "ink") + sk(52 + i * 26, 62, 18, 1.5, "ink3")).join("") +
+      sk(52, 70, 96, 1.5, "ink") + skRows(76, 4, 9, (y) => sk(52, y, 9, 2, "acc") + sk(66, y, 60, 2, "ink2") + sk(66, y + 4, 40, 1.5, "ink3") + sk(52, y + 7.5, 96, 0.75, "rule")),
+    /* Needs action: one priority list, a mark beside each bill */
+    action: () => sk(52, 30, 84, 2, "ink2") + sk(52, 35, 52, 2, "ink2") +
+      sk(52, 44, 30, 3, "ink") + sk(52, 49, 96, 1.5, "ink") +
+      skRows(54, 5, 10, (y, i) => sk(52, y + 0.5, 3, 3, i < 2 ? "died" : "acc") + sk(59, y, 14, 2.5, "ink") + sk(76, y, 64, 2, "ink2") + sk(76, y + 4, 44, 1.5, "ink3") + sk(52, y + 8, 96, 0.75, "rule")),
+    /* the full list: a table, column heads over hairline rows */
+    status: () => sk(52, 30, 80, 2, "ink2") +
+      [[52, 14], [72, 34], [112, 18], [134, 14]].map(([x, w]) => sk(x, 40, w * 0.7, 1.5, "ink3")).join("") + sk(52, 44, 96, 1.5, "ink") +
+      skRows(48, 7, 7.5, (y, i) => sk(52, y, 12, 2, "ink") + sk(72, y, 34 - (i % 3) * 6, 2, "ink2") + sk(112, y, 16, 2, i % 3 === 0 ? "law" : "ink3") + sk(134, y, 12, 2, "ink3") + sk(52, y + 5, 96, 0.75, "rule")),
+    /* the session: the big outcome counts, then what became law and what did not */
+    session: () => sk(52, 30, 78, 2, "ink2") + sk(52, 35, 60, 2, "ink2") +
+      sk(52, 42, 16, 11, "law") + sk(52, 55, 20, 1.5, "ink3") + sk(80, 42, 12, 11, "died") + sk(80, 55, 20, 1.5, "ink3") + sk(108, 42, 12, 11, "ink") + sk(108, 55, 18, 1.5, "ink3") +
+      sk(52, 63, 30, 3, "ink") + sk(52, 68, 96, 1.5, "ink") + skRows(72, 2, 8, (y) => sk(52, y, 12, 2, "law") + sk(68, y, 56, 2, "ink2") + sk(52, y + 5.5, 96, 0.75, "rule")) +
+      sk(52, 91, 34, 3, "ink") + sk(52, 96, 96, 1.5, "ink") + skRows(100, 2, 8, (y) => sk(52, y, 12, 2, "died") + sk(68, y, 50, 2, "ink2") + sk(52, y + 5.5, 96, 0.75, "rule")),
+  };
+  /* a letter page on the desk mat: the organization's accent across the top, its masthead, kicker and title, then the body */
+  const sketch = (kind) => `<svg class="rp-start-sk" viewBox="0 0 200 120" preserveAspectRatio="xMidYMin slice" aria-hidden="true" focusable="false">` +
+    `<rect x="40" y="8" width="120" height="124" class="rp-sk-page"/>` + sk(40, 8, 120, 2.5, "acc") +
+    sk(52, 16, 22, 2.5, "ink") + sk(52, 21, 30, 1.5, "ink3") + sk(52, 24.5, 64, 3.5, "ink") + SKETCH[kind]() + `</svg>`;
   /* the desk's weekly bill report rides beside Branding for every seat but an organization (a university system) */
   const billReport = () => { try { return can("bills") && !(C() && C().isOrg()); } catch (e) { return false; } };
   const listPage = () => {
@@ -757,9 +1011,12 @@
       title: "Reports", titleAttrs: "data-nav-title", flag: b.demo ? "demo" : null, cls: "rp rp-home", attrs: "data-mark-scope",
       actions: ui.button("Branding", { kind: "secondary", size: "s", icon: "settings", href: "#/report-branding" }) +
         (billReport() ? ui.button("Weekly bill report", { kind: "secondary", size: "s", icon: "report", href: "#/bills/report" }) : ""),
-      body: (!SG.canWrite() ? "" : ui.section({ title: "Start a report", cls: "rp-sec", body: `<ul class="rp-starts">` +
-        templates.map(([query, title, description]) => `<li><a class="rp-start-card" href="#/reports/new?kind=${esc(query)}" data-ui><span class="rp-start-t">${esc(ui.keepLast(title))}</span><span class="rp-start-d">${esc(description)}</span></a></li>`).join("") + `</ul>` })) +
-        ui.section({ title: "Saved reports", cls: "rp-sec", body: saved.length ? `<ol class="rp-rows">${saved.map(row).join("")}</ol>` : `<p class="rp-none" data-ui>No saved reports yet.</p>` }),
+      body: (!SG.canWrite() ? "" : ui.section({ title: "Start a report", cls: "rp-sec", body: `<ul class="rp-starts" style="${accVars(b)}">` +
+        templates.map(([query, title, description, kind]) => `<li><a class="rp-start-card" href="#/reports/new?kind=${esc(query)}" data-kind="${kind}" data-ui>` +
+          `<span class="rp-start-fig">${sketch(kind)}</span><span class="rp-start-x"><span class="rp-start-t">${esc(ui.keepLast(title))}</span>` +
+          `<span class="rp-start-d">${esc(description)}</span><span class="rp-start-go" aria-hidden="true">Start${ui.icon("back", "rp-start-gi")}</span></span></a></li>`).join("") + `</ul>` })) +
+        ui.section({ title: "Saved reports", cls: "rp-sec", body: saved.length ? `<ol class="rp-rows">${saved.map(row).join("")}</ol>`
+          : ui.empty({ icon: "report", title: "No saved reports yet", action: SG.canWrite() ? { label: "Start a weekly brief", href: "#/reports/new?kind=brief", icon: "plus" } : null }) }),
     });
   };
   SG.surface("reports", {

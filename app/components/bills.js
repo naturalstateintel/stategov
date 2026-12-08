@@ -612,8 +612,10 @@
       e.preventDefault();
       const act = el.getAttribute("data-bills-act"), val = el.getAttribute("data-val");
       const r = B.mine(b) || {};
+      if (el.disabled || el.getAttribute("aria-disabled") === "true") return;
       if (act === "status") B.setStatus(b, val);
       else if (act === "action") B.setMine(b, { action: r.action === val ? null : val });
+      else if (act === "priority") B.setPriority(b, B.priority(b) === val ? "" : val);
       else if (act === "section") {
         const s = new Set(r.sections || []);
         if (s.has(val)) s.delete(val); else s.add(val);
@@ -885,6 +887,15 @@
     if (!sp || !(sp.lead.length || sp.co.length)) return { html: "", many: false };
     return { html: PN.sponsorChips(sp, o), many: sp.lead.length + sp.co.length > 1 };
   };
+  /* the open row's triage (W102C): Position, Priority and Status as one-click pills, so a bill is triaged in three clicks */
+  const peekPills = (b, status) => {
+    const desk = B.onDesk(b), org = orgSeat() && !desk, r = B.mine(b) || {}, ro = !B.canWrite();
+    const acts = B.ACTIONS.filter((x) => !(org && x === "Refer"));
+    const line = (k, body) => `<div class="bl-call-row bl-call-row--pills"><span class="bl-call-k" data-ui>${esc(k)}</span>${body}</div>`;
+    return line(desk ? "Recommend" : "Position", pills(desk ? "Recommend" : "Position", "data-peek", "action", acts, r.action || "", { disabled: ro, src: desk ? B.deskSrc() : "setting:bill-review" })) +
+      line("Priority", pills("Priority", "data-peek", "priority", B.PRIORITIES, B.priority(b), { disabled: !B.canPriority(), title: "Viewers cannot change priority", src: "setting:bill-priority" })) +
+      line("Status", pills("Status", "data-peek", "status", B.STATUSES, status, { disabled: ro, src: "setting:bill-status" }));
+  };
   /* SG.ui.billsPeek(bill): the preview pane beside the list on a wide screen: what it is, where it stands, the AI lead,
      what it is to you (tags and status you can change here), and the way into the full bill page. */
   ui.billsPeek = (b) => {
@@ -902,8 +913,7 @@
       `<dl class="bl-facts bl-facts--flat">` + spFact + fact("Filed", fDay(b.filed), b.src) + `</dl>` +
       (a ? `<div class="bl-peek-ai"><p class="bl-peek-k"><span data-ui>Analysis</span>${ui.flag("generated", { text: "AI analysis", inline: true })}</p><p class="bl-peek-lead" data-mark="generated"${tag(a.src, a.doc)}>${esc(a.lead)}</p></div>` : "") +
       `<div class="bl-peek-sec"><p class="bl-peek-k"><span data-ui>Yours</span></p>` +
-      `<div class="bl-call">` + pickRow("Status", `pk-status-${b.id}`, 'data-peek-set="status"' + (B.canWrite() ? "" : " disabled"), B.STATUSES, status, "setting:bill-status") +
-      priRow(b, `pk-pri-${b.id}`, 'data-peek-set="priority"') +
+      `<div class="bl-call bl-call--pills">` + peekPills(b, status) +
       `<div class="bl-call-cks">` + checkRow(B.followWord(), `pk-follow-${b.id}`, 'data-peek-set="follow"', t.follow, t.src) +
       `</div>` +
       (canList() && typeof ui.collegeBillListsRow === "function" ? ui.collegeBillListsRow(b.key, { cls: "cd-bl--peek" }) : "") +
@@ -965,6 +975,33 @@
     [{ value: "", label: "No priority" }, ...B.PRIORITIES], B.priority(b), "setting:bill-priority");
   const checkRow = (label, id, attrs, on, src, o = {}) =>
     `<label class="bl-call-ck" for="${esc(id)}"${o.title ? ` title="${esc(o.title)}"` : ""}><input type="checkbox" id="${esc(id)}" ${attrs}${on ? " checked" : ""}${o.fixed ? " disabled" : ""}>${o.icon ? ui.icon(o.icon, "mk-review-symbol") : ""}<span${tag(src)}>${esc(label)}</span></label>`;
+  /* W102C: a property as one-click pills (Status, Position, Priority): every value is a toggle button, the current one
+     pressed; attr names the click (data-bills-act on the inspector, data-peek in the Bills list's open row). A Position or
+     Priority pill pressed again clears it; Status always holds one value */
+  const PILL_TONE = { New: "new", Reviewing: "reviewing", Tracking: "tracking", "Not relevant": "off", Support: "yea", Oppose: "nay", top: "top", high: "high", watch: "watch" };
+  const pills = (label, attr, act, opts, val, o = {}) =>
+    `<div class="bi-pills${o.cls ? " " + o.cls : ""}" role="group" aria-label="${esc(label)}"${tag(o.src)}>` + opts.map((x) => {
+      const v = typeof x === "object" ? x.value : x, l = typeof x === "object" ? x.label : x, on = String(v) === String(val);
+      return `<button type="button" class="bi-pill" ${attr}="${esc(act)}" data-val="${esc(v)}" data-tone="${esc(PILL_TONE[v] || "plain")}" aria-pressed="${on}"${o.disabled ? ` disabled${o.title ? ` title="${esc(o.title)}"` : ""}` : ""} data-ui>${esc(l)}</button>`;
+    }).join("") + `</div>`;
+  /* the bill's alert state, live from the watchlist and the alert policy: "Alerting on" while it is followed and bill
+     movement reaches at least one channel, "Muted" otherwise; the bell turns it on or off, Alert settings opens the policy */
+  B.alerting = (b) => {
+    if (!B.tags(b).follow) return false;
+    const AP = SG.alertPolicy;
+    const m = AP && typeof AP.client === "function" ? db(() => AP.client("me").model, null) : null;
+    const cell = m && m.cells && m.cells.bill_moves;
+    return cell ? Object.keys(cell).some((ch) => cell[ch] && cell[ch].cadence && cell[ch].cadence !== "off") : true;
+  };
+  const alertHTML = (b, attr) => {
+    const on = B.alerting(b), t = B.tags(b);
+    return `<span class="bi-alert" data-bills-alert="${on ? "on" : "muted"}">` +
+      `<button type="button" class="bi-alert-b" ${attr}="follow" data-val="" aria-pressed="${!!t.follow}"${B.canWrite() ? "" : " disabled"}${tag(t.src, "setting:alert-policy")}>${ui.icon(on ? "bell" : "mute")}<span>${on ? "Alerting on" : "Muted"}</span></button>` +
+      `<a class="bi-alert-l" href="#/settings?section=alerts" data-ui>Alert settings</a></span>`;
+  };
+  (function (P) {
+    if (!P["setting:alert-policy"]) P["setting:alert-policy"] = { kind: "setting", title: "Your alert settings", note: "Not a record. Alerts follow the bills you follow and the channels in your alert settings." };
+  })(SG.prov || (window.__PROV__ = window.__PROV__ || {}));
   /* in an organization (core/workspace.js): the review is the organization's, saved to its workspace; the note is the
      reader's, for them only or for everyone in it; a viewer reads it all and changes none of it */
   const WS = () => { const w = SG.workspace; try { return w && w.isOrg() ? w : null; } catch (e) { return null; } };
@@ -1059,7 +1096,6 @@
      and reviews, the lines you marked, the organization's call on the live desk and the outside reviews (o.outside, HTML).
      Every control saves through SG.lane.bills.bind on the inspector itself, so the page can move the one node between the
      rail (from 1280) and the column without a second copy. o.m: the replay bill's model, for the tag picker. */
-  const STATUS_TONE = { New: "new", Reviewing: "reviewing", Tracking: "tracking", "Not relevant": "off" };
   /* o.rows: more property rows (HTML <li class="bi-row">) at the foot of the list, e.g. the bill page's Experts row */
   ui.billsInspector = (b, o = {}) => {
     const desk = B.onDesk(b), rsrc = desk ? B.deskSrc() : "setting:bill-review";
@@ -1080,11 +1116,13 @@
         return `<option value="${esc(v)}"${String(v) === String(val) ? " selected" : ""}>${esc(l)}</option>`;
       }).join("") + `</select>${ui.icon("chev", "bi-chev")}</span>`);
     /* the property list: the status leads with its dot, unset values read quiet */
-    const status = pick("Status", `${key}-status`, 'data-bills-set="status"' + ro, B.STATUSES, st, "setting:bill-status", ` bi-pick--dot" data-tone="${STATUS_TONE[st] || "new"}`);
-    const position = pick(desk ? "Recommend" : "Position", `${key}-action`, 'data-bills-set="action"' + ro, acts, r.action || "", rsrc, r.action ? "" : " bi-pick--unset");
+    /* W102C: Status, Position and Priority are one-click pills (no native pickers), the alert state under them */
+    const prow = (label, body) => row(`<span class="bi-k" data-ui>${esc(label)}</span>`, `<div class="bi-v">${body}</div>`, "bi-row--top bi-row--pills");
+    const status = prow("Status", pills("Status", "data-bills-act", "status", B.STATUSES, st, { disabled: !!ro, src: "setting:bill-status" }));
+    const position = prow(desk ? "Recommend" : "Position", pills(desk ? "Recommend" : "Position", "data-bills-act", "action", acts.filter((x) => x.value !== ""), r.action || "", { disabled: !!ro, src: rsrc }));
     const pri = B.priority(b);
-    const priority = pick("Priority", `${key}-pri`, 'data-bills-set="priority"' + (B.canPriority() ? "" : ' disabled title="Viewers cannot change priority"'),
-      [{ value: "", label: "No priority" }, ...B.PRIORITIES], pri, "setting:bill-priority", pri ? ` bi-pick--pri" data-pri="${esc(pri)}` : " bi-pick--unset");
+    const priority = prow("Priority", pills("Priority", "data-bills-act", "priority", B.PRIORITIES, pri, { disabled: !B.canPriority(), title: "Viewers cannot change priority", src: "setting:bill-priority" }));
+    const alerts = row(`<span class="bi-k" data-ui>Alerts</span>`, `<div class="bi-v">${alertHTML(b, "data-bills-act")}</div>`, "bi-row--alert");
     const refer = r.action === "Refer" && secs.length
       ? pick("Refer", `${key}-kind`, 'data-bills-set="kind"' + ro, B.KINDS, r.kind || "comment", rsrc) +
         row(`<span class="bi-k" data-ui>Refer to</span>`, `<fieldset class="bi-v bi-checks"><legend class="vh" data-ui>Refer to</legend>` +
@@ -1117,7 +1155,7 @@
       (headFlag ? ui.flag("demo", { inline: true }) : "") +
       (lane ? `<span class="bl-rev-who bi-who" title="${esc(lane)}"><span${tag(as.src, b.src)}>${esc(lane)}</span></span>` : "") +
       (desk ? `<span class="bl-note bl-save" data-desk-save="${esc(b.key)}" aria-live="polite">${saveHTML(b.key)}</span>` : "") + `</div>` +
-      `<ul class="bi-props">` + status + position + refer + referHint + priority + listsRow + (o.rows || "") + `</ul>` +
+      `<ul class="bi-props">` + status + position + refer + referHint + priority + alerts + listsRow + (o.rows || "") + `</ul>` +
       note + (ws ? notesHTML(b) : "") + ui.billsOthers(b, { inspector: true }) + linesHTML(b, null) +
       ui.billsOrgCall(b) + (o.outside || "") +
       `<p class="bl-vh" data-bills-sum data-ui>${esc(sum ? `Your call: ${sum}` : "No call yet")}</p></section>`;

@@ -596,15 +596,21 @@
 /* The Watch channel. The shell owns its header and bottom navigation. */
 .wt-channel { color: var(--ink); min-width: 0; }
 .wt-channel .pg-head { margin-bottom: var(--s-4); }
-.wt-channel .wt-pills { display: flex; gap: var(--s-1); width: max-content; max-width: 100%; padding: var(--s-1); margin-bottom: var(--s-5); border-radius: var(--r-pill); background: var(--pressed); }
-.wt-pills :is(a, button) { display: inline-grid; place-items: center; min-height: 32px; border: 0; border-radius: var(--r-pill); background: transparent; padding: 0 var(--s-4); color: var(--ink2); font: inherit; font-size: var(--t-13); font-weight: var(--w-medium); text-decoration: none; }
-.wt-pills [aria-current] { color: var(--ink); background: var(--raised); box-shadow: var(--edge-object); }
+/* Moments, Hearings and Clips: the page's underline tabs (.pg-tabs, shell.css), the open one on the 2px ink bar; the phone's
+   swipe feed floats them instead as one glass capsule over the frame (.wt-pills, below) */
 .wt-theater { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; gap: var(--s-5); }
 .wt-main, .wt-card, .wt-info, .wt-next-copy, .wt-queue, .wt-grid > * { min-width: 0; }
 .wt-card { position: relative; }
 .wt-screen, .wt-thumb { position: relative; display: block; aspect-ratio: 16 / 9; background: var(--field-photo); overflow: hidden; isolation: isolate; border-radius: var(--r-card); }
 .wt-screen { border-radius: var(--r-hero); }
-.wt-screen > :is(img,video), .wt-thumb > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.wt-screen > video { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* a still in the lower-third crop (.sg-still, --crop-room): the broadcast caption bar under the frame never shows */
+.wt-still > img { filter: var(--photo-grade); }
+/* a frame with no picture of its own, or one already shown in the list: the room's monogram on the spruce field */
+.wt-slate { position: absolute; inset: 0; display: grid; place-items: center; background: var(--field-spruce); color: var(--on-field-2); box-shadow: inset 0 0 0 var(--line) var(--on-field-rule); }
+.wt-slate > b { font-size: var(--t-19); font-weight: var(--w-semi); letter-spacing: var(--track-meta); font-variant-numeric: tabular-nums; }
+.wt-screen .wt-slate > b { font-size: var(--t-30); }
+.wt-slate .sg-i { width: var(--s-6); height: var(--s-6); }
 .wt-screen video { object-fit: contain; opacity: 0; }
 .wt-screen video.is-ready { opacity: 1; }
 .wt-camera { position: absolute; inset: 0; display: grid; place-items: center; color: var(--on-field-3); }
@@ -623,17 +629,27 @@
 .wt-bill { padding: var(--s-0) var(--s-2); background: var(--pressed); border-radius: var(--r-pill); font-size: var(--t-12); }
 .wt-context { margin: 0; font-size: var(--t-13); color: var(--ink2); }
 .wt-actions { margin-top: var(--s-4); }
-.wt-action { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-1h); min-height: 34px; padding: var(--s-1) var(--s-3); border: 0; background: var(--pressed); color: var(--ink); border-radius: var(--r-pill); font: inherit; font-size: var(--t-13); font-weight: var(--w-medium); text-decoration: none; }
+/* the actions: the shared small buttons (Clip spruce, Full hearing secondary, Share and the schedule quiet); the phone
+   feed draws its own glass circles below */
+.wt-btn { text-decoration: none; }
+.wt-action { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-1h); border: 0; color: var(--ink); font: inherit; font-size: var(--t-13); font-weight: var(--w-medium); text-decoration: none; }
 .wt-action svg { width: var(--s-4); height: var(--s-4); }
-.wt-action:hover, .wt-next:hover { background: var(--hover); }
+/* the schedule link, a quiet button whose icon lines up with the page edge */
+.wt-sched { margin-inline-start: calc(-1 * var(--s-3)); }
 .wt-channel :is(h2, h3) { text-wrap: pretty; }
 .wt-queue h2, .wt-archive-section h2, .wt-channel #wt-clips > h2 { margin: 0 0 var(--s-3); font-size: var(--t-22); font-weight: var(--w-semi); letter-spacing: var(--track-tight); }
-.wt-chipline { display: flex; gap: var(--s-1); margin-bottom: var(--s-3); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; padding-bottom: var(--s-1); }
-.wt-chipline button { flex: none; }
-.wt-chipline button[aria-pressed="true"] { background: var(--ink); color: var(--ground); }
+/* the queue's filter chips scroll sideways and fade at the edge they can still scroll toward (.sg-scroll-x); the chosen
+   chip is paper with an ink edge (.sg-chip--on), never a black fill */
+.wt-chipline { display: flex; gap: var(--s-1); margin-bottom: var(--s-3); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding-bottom: var(--s-1); }
+.wt-chipline button { flex: none; cursor: pointer; }
+/* with motion reduced the scroll-driven fade does not run, so the trailing edge keeps its fade */
+@media (prefers-reduced-motion: reduce) { .wt-chipline.sg-scroll-x { --sx-r: var(--sx-fade); } }
+.wt-chipline button[aria-pressed="true"] { background: var(--raised); border-color: var(--ink); color: var(--ink); font-weight: var(--w-semi); box-shadow: inset 0 0 0 .5px var(--ink); }
 .wt-queue-scroll { max-height: min(58dvh, 560px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .wt-channel .wt-next { width: 100%; padding: var(--s-1h); display: grid; grid-template-columns: minmax(80px, 38%) minmax(0, 1fr); align-items: center; gap: var(--s-2h); text-align: left; font: inherit; color: var(--ink); background: transparent; border: 0; border-radius: var(--r-card); }
-.wt-channel .wt-next[aria-current="true"], .wt-channel .wt-next:hover { background: var(--pressed); }
+.wt-channel .wt-next:hover { background: var(--hover); }
+/* the playing item: a 2px ink bar on its leading edge, not a grey slab */
+.wt-channel .wt-next[aria-current="true"] { background: var(--hover); box-shadow: inset calc(2 * var(--line)) 0 0 var(--ink); border-radius: 0 var(--r-card) var(--r-card) 0; }
 .wt-next .wt-thumb { border-radius: var(--r-small); }
 .wt-next-copy { display: grid; gap: var(--s-1); }
 .wt-channel .wt-next strong { font-size: var(--t-14); font-weight: var(--w-semi); line-height: var(--lh-snug); -webkit-line-clamp: 2; }
@@ -644,33 +660,37 @@
 .wt-archive-card { display: grid; gap: var(--s-1); align-content: start; text-decoration: none; color: var(--ink); }
 .wt-archive-card strong { margin-top: var(--s-1); font-size: var(--t-15); }
 @media (width < 720px) {
-  .wt-channel .wt-pills :is(a,button) { min-height: var(--hit); }
-  .wt-channel .wt-pills { position: sticky; top: calc(var(--phead-h) + var(--safe-t)); z-index: var(--z-raise); }
+  .wt-channel .wt-tabs > * { min-height: var(--hit); }
+  .wt-channel .wt-tabs { position: sticky; top: calc(var(--phead-h) + var(--safe-t)); z-index: var(--z-raise); background: var(--ground-88); -webkit-backdrop-filter: var(--blur-soft); backdrop-filter: var(--blur-soft); }
   .wt-channel .wt-grid { grid-template-columns: 1fr; gap: var(--s-4); }
   .wt-archive-card { grid-template-columns: 32% minmax(0, 1fr); column-gap: var(--s-3); align-content: center; }
   .wt-archive-card .wt-thumb { grid-row: span 2; }
   .wt-archive-card strong { align-self: end; }
   .wt-channel.wt-shorts { min-height: 100dvh; background: var(--field-photo); position: relative; margin: 0; padding: 0; max-width: none; }
   .wt-shorts > .pg-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .wt-shorts .wt-pills { position: absolute; top: calc(var(--phead-h) + var(--safe-t) + var(--s-2)); left: 50%; transform: translateX(-50%); margin: 0; background: var(--capsule-glass); box-shadow: var(--ring-field); backdrop-filter: var(--blur-glass); }
-  .wt-shorts .wt-pills :is(a,button) { color: var(--on-field); }
-  .wt-shorts .wt-pills [aria-current] { background: var(--on-field); color: var(--field-photo); }
+  /* the swipe feed floats the tabs as one glass capsule over the frame */
+  .wt-shorts .wt-pills { position: absolute; z-index: var(--z-raise); top: calc(var(--phead-h) + var(--safe-t) + var(--s-2)); left: 50%; transform: translateX(-50%); display: flex; gap: var(--s-1); width: max-content; max-width: calc(100% - 2 * var(--s-3)); margin: 0; padding: var(--s-1); border-radius: var(--r-pill); background: var(--capsule-glass); box-shadow: var(--ring-field); -webkit-backdrop-filter: var(--blur-glass); backdrop-filter: var(--blur-glass); }
+  .wt-shorts .wt-pills > * { display: inline-grid; place-items: center; min-height: var(--hit); padding: 0 var(--s-4); border: 0; border-radius: var(--r-pill); background: transparent; color: var(--on-field); font: inherit; font-size: var(--t-13); font-weight: var(--w-medium); text-decoration: none; }
+  .wt-shorts .wt-pills > [aria-current] { background: var(--on-field); color: var(--field-photo); }
   .wt-feed { height: calc(100dvh - var(--nav-b, 64px) - var(--safe-b, 0px)); overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none; }
   .wt-feed::-webkit-scrollbar { display: none; }
   .wt-feed .wt-card { height: 100%; scroll-snap-align: start; scroll-snap-stop: always; overflow: hidden; isolation: isolate; color: var(--on-field); background: var(--field-photo); }
   .wt-ambient, .wt-ambient img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .wt-ambient { filter: var(--blur-glass); opacity: .36; transform: scale(1.1); }
   .wt-feed .wt-screen { position: absolute; inset: 21% 0 27%; aspect-ratio: auto; border-radius: 0; background: transparent; }
-  .wt-feed .wt-screen > :is(img,video) { object-fit: cover; }
+  .wt-feed .wt-screen > video { object-fit: cover; }
   .wt-feed .wt-card::after { content: ""; position: absolute; inset: 47% 0 0; z-index: 1; pointer-events: none; background: var(--scrim-deep); }
   .wt-feed .wt-info { position: absolute; z-index: 2; bottom: var(--s-7); left: calc(var(--s-4) + var(--safe-l)); right: calc(var(--s-8) + var(--s-5) + var(--safe-r)); gap: var(--s-2h); pointer-events: none; }
   .wt-feed .wt-info h2 { font-size: var(--t-22); line-height: var(--lh-snug); -webkit-line-clamp: 4; }
   .wt-feed .wt-context { color: var(--on-field-2); }
   .wt-feed .wt-bill { background: var(--on-field-glass-2); }
-  .wt-feed .wt-marker { top: calc(21% + var(--s-2)); left: var(--s-4); }
+  /* the kind tag (Amendment, Live now) sits under the floating tabs, never across their edge: the capsule's top, its
+     two paddings and one tab, then a gap */
+  .wt-feed .wt-marker { top: max(calc(21% + var(--s-2)), calc(var(--phead-h) + var(--safe-t) + var(--s-2) + 2 * var(--s-1) + var(--hit) + var(--s-2))); left: var(--s-4); }
   .wt-feed .wt-actions { position: absolute; z-index: 3; right: calc(var(--s-2) + var(--safe-r)); bottom: var(--s-7); flex-direction: column; flex-wrap: nowrap; gap: var(--s-3); }
   .wt-feed .wt-action { flex-direction: column; gap: var(--s-1); padding: 0; width: auto; min-width: var(--s-8); min-height: var(--hit); white-space: nowrap; background: transparent; color: var(--on-field); font-size: var(--t-12); line-height: var(--lh-snug); text-align: center; }
   .wt-feed .wt-action svg { box-sizing: content-box; width: var(--s-5); height: var(--s-5); padding: var(--s-2h); background: var(--capsule-glass); box-shadow: var(--ring-field); border-radius: var(--r-round); }
+  .wt-feed .wt-action--clip svg { background: var(--field-clip); }
   .wt-feed .wt-play { width: 100%; height: 100%; border-radius: 0; box-shadow: none; background: transparent; }
   .wt-feed .wt-play svg { box-sizing: content-box; padding: var(--s-4); border-radius: var(--r-round); background: var(--capsule-glass); }
   .wt-feed .is-playing .wt-play:not(:focus-visible) svg { opacity: 0; }
@@ -686,7 +706,7 @@
 }
 
 @media (pointer: coarse) {
-  .wt-channel .wt-pills :is(a, button), .wt-channel .wt-action { min-height: var(--hit); }
+  .wt-channel .wt-tabs > *, .wt-channel .wt-action { min-height: var(--hit); }
 }
 /* A short landscape viewport has room for the controls across the bottom of the frame. */
 @media (width < 720px) and (max-height: 520px) and (orientation: landscape) {
@@ -707,8 +727,8 @@
 
 @media print {
   .wt-channel {
-    & :is(.wt-screen, .wt-actions, .wt-pills, .wt-chipline, .wt-ambient, .wt-byline img,
-      .wt-thumb img, .wt-thumb svg, .cl-row-th, .cl-row-chev, .clip-acts,
+    & :is(.wt-screen, .wt-actions, .wt-tabs, .wt-pills, .wt-chipline, .wt-ambient, .wt-byline img,
+      .wt-thumb img, .wt-thumb svg, .wt-slate, .cl-row-th, .cl-row-chev, .clip-acts,
       #wt-clips:not(:has(.cl-row)), .wt-queue button:not(.wt-next)) { display: none !important; }
     & :is(.wt-feed, .wt-card, .wt-theater, .wt-queue-scroll, .wt-grid, .wt-info, .wt-marker, .wt-length, .wt-thumb) {
       display: block;

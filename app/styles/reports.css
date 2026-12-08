@@ -18,7 +18,9 @@
 /* ---------- one report, full screen ---------- */
 body[data-route="report-edit"][data-chrome="focus"] .sg-frame { max-width: none; }
 .rp-ed { max-width: 1320px; width: 100%; margin: 0 auto; }
-.rp-ed .pg-facts:has(> .rp-saved:only-child:empty) { display: none; }
+/* the facts line keeps its height before the first save, so the actions beside or under it never move under a click */
+.rp-ed .pg-facts { min-height: 1lh; }
+.rp-ed .pg-facts:has(> .rp-saved:only-child:empty) { visibility: hidden; }
 .rp-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
 .rp-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-3) var(--s-5); padding: var(--s-3) 0 var(--s-4); margin: 0 0 var(--s-5); border-top: var(--line) solid var(--rule); border-bottom: var(--line) solid var(--rule); }
 .rp-fl--scope { flex: 0 1 300px; min-width: 200px; }
@@ -64,8 +66,6 @@ body[data-route="report-edit"][data-chrome="focus"] .sg-frame { max-width: none;
 .rp-rows--start .rp-row-m { font-size: var(--t-13); color: var(--ink2); max-width: 62ch; }
 .rp-row-x { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: var(--s-1); }
 @media (max-width: 600px) { .rp-row-x { grid-column: 1; grid-row: auto; margin-left: calc(-1 * var(--s-2)); } .rp-row-k { min-width: 0; } }
-/* the empty Saved line sits under its heading like a row would, with no void above it */
-.rp-home .rp-none { margin: 0; border-top: 0; padding: var(--s-1) 0 0; color: var(--ink2); }
 
 /* ---------- the controls: labels over fields, separated by space and one hairline per group ---------- */
 .rp-set { display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; }
@@ -316,7 +316,7 @@ body[data-route="report-edit"][data-chrome="focus"] .sg-frame { max-width: none;
   /* Reports on paper: the saved reports, without the buttons or Start a report */
   .rp-home .pg-acts, .rp-home .rp-row-x, .rp-home .rp-sec:has(> .rp-starts) { display: none !important; }
   /* no saved reports: the empty line points at Start a report, which paper leaves out, so the empty Saved section goes too */
-  .rp-home .rp-sec:has(.rp-none):not(:has(.rp-rows)), .rp-home .rp-none { display: none !important; }
+  .rp-home .rp-sec:has(.sg-empty):not(:has(.rp-rows)), .rp-home .sg-empty { display: none !important; }
 }
 
 /* ---------- the team copy (components/report-share.js): a strip above the report, and the Word template on Branding ---------- */
@@ -354,21 +354,6 @@ body[data-route="report-edit"][data-chrome="focus"] .sg-frame { max-width: none;
 .rs-ccf .rp-acts { margin: var(--s-3) 0 0; }
 @media (max-width: 600px) { .rs-ccg { grid-template-columns: minmax(0, 1fr); } }
 
-/* One open strip of report templates, with the saved reports below. */
-.rp-starts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-block: var(--line) solid var(--rule); }
-.rp-starts li + li { border-inline-start: var(--line) solid var(--rule); }
-.rp-start-card { display: flex; flex-direction: column; gap: var(--s-2); height: 100%; padding: var(--s-4); color: var(--ink); text-decoration: none; }
-.rp-start-card:hover, .rp-start-card:focus-visible { background: var(--hover); }
-.rp-start-t { font-size: var(--t-16); font-weight: var(--w-semi); text-wrap: balance; }
-.rp-start-d { font-size: var(--t-13); color: var(--ink2); line-height: var(--lh-snug); }
-@media (max-width: 900px) {
-  .rp-starts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .rp-start-card { padding: var(--s-3); }
-  .rp-start-t { font-size: var(--t-15); }
-  .rp-starts li:nth-child(odd) { border-inline-start: 0; }
-  .rp-starts li:nth-child(n+3) { border-top: var(--line) solid var(--rule); }
-}
-
 /* redesign B editor: paper first; the rail holds the team copy card, then Shape as grouped cards */
 .rp-ed .rp-body, .rp-ed--panel .rp-body { grid-template-columns: minmax(0, 1fr); }
 .rp-ed .rp-main { min-width: 0; }
@@ -378,22 +363,19 @@ body[data-route="report-edit"][data-chrome="focus"] .sg-frame { max-width: none;
 .rp-ed .rp-set, .rp-ed--panel .rp-set { position: static; max-height: none; overflow: visible; padding: 0; border-top: 0; gap: var(--s-3); }
 .rp-ed .rp-set > .rp-set-h { border-bottom: 0; padding: 0; }
 .rp-ed .rp-set-t { font-size: var(--t-19); letter-spacing: normal; }
-.rp-ed .rp-set > .rp-fs { border-top: 0; background: var(--raised); border-radius: var(--r-card); box-shadow: var(--edge-object); padding: var(--s-4); }
+/* W102B: Shape's groups are flat hairline groups (the Dec 1 canon), not cards */
+.rp-ed .rp-set > .rp-fs { border-top: var(--line) solid var(--rule); padding: var(--s-3) 0 0; }
 @container shell (min-width: 1024px) {
   .rp-ed .rp-body:has(> .rp-rail > .rp-set, > .rp-rail > .rs-slot:not(:empty)) { grid-template-columns: minmax(0, 1fr) 320px; }
   .rp-ed .rp-rail { position: sticky; top: var(--s-4); max-height: calc(100dvh - var(--s-7)); overflow-y: auto; padding: var(--s-1); margin: calc(-1 * var(--s-1)); }
 }
 
 .rp-fl--look { flex: 0 1 200px; min-width: 160px; }
-.rp-fl--sent { flex: 0 0 auto; }
-.rp-sentd { display: flex; align-items: center; gap: var(--s-2); margin: 0; min-height: var(--btn-h-sm); font-size: var(--t-14); color: var(--ink); font-variant-numeric: tabular-nums; }
 .rp-fl--mark { flex: 0 0 auto; justify-content: flex-end; }
 @media (max-width: 700px) {
   .rp-fl--look { min-width: 0; }
   .rp-fl--mark { grid-column: 1 / -1; }
   .rp-fl--mark .sg-btn { width: 100%; justify-content: center; }
-  /* the date sits on the same baseline as the Since select beside it */
-  .rp-sentd { min-height: var(--hit); }
 }
 
 /* proof under a bill: next week's calendar, the review answers, the clips */
@@ -469,7 +451,6 @@ body[data-route="report-edit"][data-chrome="focus"] .sg-frame { max-width: none;
 .rp-home .rp-row-n { font-size: var(--t-15); }
 /* the changed line sits under the report name, not under the kind */
 @media (min-width: 601px) { .rp-home .rp-row-m { padding-left: calc(108px + var(--s-3)); } }
-.rp-start-card { transition: background-color var(--dur-1) var(--ease-out); }
 
 /* the client report: the section jump as underline tabs on one hairline, the current one on a 2px ink bar */
 .tm-report .tm-tabs {
@@ -507,22 +488,14 @@ body[data-route="report-edit"][data-chrome="focus"] .sg-frame { max-width: none;
   .rp-fl--notes select, .rp-ed :is([data-rp="note"], [data-rp="note-done"], .rp-nta) { min-height: var(--hit); }
 }
 
-.rp-bar-foot { flex: 1 0 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
-.rp-bar-foot .rp-fl--view { flex: none; }
 .rp-selection { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); }
 .rp-count { color: var(--ink2); font-size: var(--t-13); font-variant-numeric: tabular-nums; }
-.rp-ed .rp-fl--compact-kind { display: none; }
 .rp-ed .pg-head { flex-wrap: wrap; }
 .rp-ed .rp-acts { min-width: 0; }
 .rp-selection .sg-chip { cursor: pointer; }
 .rp-doc .rp-c--priority { width: 10%; }
 .rp-doc .rp-c--bill { overflow-wrap: anywhere; }
-@media screen and (max-width: 900px) {
-  .rp-ed .rp-fl--compact-kind { display: flex; }
-  .rp-ed .rp-fl--kind { display: none; }
-}
 @media screen and (max-width: 700px) {
-  .rp-bar-foot { grid-column: 1 / -1; }
   .rp-ed .rp-doc { width: 100%; }
   .rp-doc .rp-c--priority { width: auto; }
 }
@@ -545,3 +518,130 @@ body[data-route="report-edit"][data-chrome="focus"] .sg-frame { max-width: none;
   .rp-t--list.rp-t--n4 .rp-c--position { width: 13%; }
   .rp-t--list.rp-t--n4 .rp-c--priority { width: 10%; }
 }
+
+/* ---------- W102B: the publishing desk ----------
+   #/reports: four starter cards, each with its first page in miniature on the desk mat; #/reports/<id>: the three header
+   actions, a one-row bar, the paper on a recessed desk mat (warm paper on a dark desk in dark mode) and, on a phone, the
+   Customize sheet that holds the bar and Shape so the paper starts on the first screen. */
+.rp-home, .rp-ed { --rp-desk: var(--rp-mat); --rp-sheet: var(--rp-paper); }
+:root[data-theme="dark"] :is(.rp-home, .rp-ed) { --rp-desk: var(--side); --rp-sheet: color-mix(in oklab, var(--rp-paper) 45%, var(--rp-mat)); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) :is(.rp-home, .rp-ed) { --rp-desk: var(--side); --rp-sheet: color-mix(in oklab, var(--rp-paper) 45%, var(--rp-mat)); }
+}
+
+/* the starter cards */
+.rp-starts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-4); }
+.rp-start-card {
+  position: relative; display: flex; flex-direction: column; height: 100%; overflow: hidden;
+  border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); color: var(--ink); text-decoration: none;
+  transition: box-shadow var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out);
+}
+/* the organization's accent as one hairline across the top */
+.rp-start-card::before { content: ""; position: absolute; inset: 0 0 auto; height: var(--line-strong, 2px); background: var(--rp-acc); z-index: 1; }
+.rp-start-fig { display: block; aspect-ratio: 5 / 3; overflow: hidden; background: var(--rp-desk); box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule); }
+.rp-start-sk { display: block; width: 100%; height: 100%; transition: transform var(--dur-3) var(--ease-out); }
+.rp-sk-page { fill: var(--rp-sheet); }
+.rp-sk-ink { fill: var(--rp-ink); }
+.rp-sk-ink2 { fill: var(--rp-ink2); opacity: 0.45; }
+.rp-sk-ink3 { fill: var(--rp-ink3); opacity: 0.5; }
+.rp-sk-rule { fill: var(--rp-rule); }
+.rp-sk-acc { fill: var(--rp-acc); }
+.rp-sk-law { fill: var(--rp-law); }
+.rp-sk-died { fill: var(--rp-died); }
+.rp-start-x { flex: 1; display: flex; flex-direction: column; gap: var(--s-1h); padding: var(--s-3) var(--s-4) var(--s-3); }
+.rp-start-t { font-size: var(--t-15); font-weight: var(--w-semi); line-height: var(--lh-snug); text-wrap: balance; }
+.rp-start-d { font-size: var(--t-13); color: var(--ink2); line-height: var(--lh-snug); text-wrap: pretty; }
+.rp-start-go {
+  margin-top: auto; align-self: flex-end; display: inline-flex; align-items: center; gap: var(--s-1); padding-top: var(--s-1);
+  font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink);
+  opacity: 0; transform: translateX(calc(-1 * var(--s-1)));
+  transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out);
+}
+.rp-start-gi { width: var(--icon-sm); height: var(--icon-sm); transform: scaleX(-1); }
+.rp-start-card:hover { box-shadow: var(--edge-object), var(--shadow-lift); transform: translateY(calc(-1 * var(--line-strong, 2px))); }
+.rp-start-card:hover .rp-start-sk { transform: translateY(calc(-1 * var(--s-1))); }
+.rp-start-card:is(:hover, :focus-visible) .rp-start-go { opacity: 1; transform: none; }
+@media (hover: none) { .rp-start-go { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .rp-start-card, .rp-start-sk, .rp-start-go { transition: none; }
+  .rp-start-card:hover, .rp-start-card:hover .rp-start-sk { transform: none; }
+  .rp-start-go { transform: none; }
+}
+@media (max-width: 1100px) { .rp-starts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) {
+  .rp-starts { gap: var(--s-3); }
+  .rp-start-x { padding: var(--s-2h) var(--s-3) var(--s-3); }
+  .rp-start-t { font-size: var(--t-14); }
+  .rp-start-d { font-size: var(--t-12); }
+}
+.rp-home .rp-sec + .rp-sec { margin-top: var(--s-6); }
+
+/* the builder's head: the kind as the kicker, the title, and three actions */
+body[data-route="report-edit"][data-chrome="focus"] .sg-top-t { display: none; }
+.rp-ed > .pg-head { align-items: flex-end; }
+.rp-hacts { flex-wrap: nowrap; }
+.rp-dd { gap: var(--s-1); }
+.rp-dd-i { width: var(--icon-sm); height: var(--icon-sm); flex: none; transition: transform var(--dur-2) var(--ease-out); }
+.rp-dd[aria-expanded="true"] .rp-dd-i { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .rp-dd-i { transition: none; } }
+
+/* one calm bar on a desk: labels sit beside their fields */
+@media screen and (min-width: 701px) {
+  .rp-ed .rp-bar { align-items: center; gap: var(--s-2) var(--s-4); padding: var(--s-2) 0; margin-bottom: var(--s-4); }
+  .rp-ed .rp-bar > .rp-fl { flex-direction: row; align-items: center; gap: var(--s-2); }
+  .rp-ed .rp-bar .rp-lab { white-space: nowrap; color: var(--ink3); font-weight: var(--w-medium); letter-spacing: 0; }
+  .rp-ed .rp-bar .rp-fl--kind { flex: 0 1 200px; min-width: 150px; }
+  .rp-ed .rp-bar .rp-fl--scope { flex: 0 1 300px; min-width: 190px; }
+  .rp-ed .rp-bar .rp-fl--sess { flex: 0 1 260px; min-width: 170px; }
+  .rp-ed .rp-bar .rp-fl--look { flex: 0 1 220px; min-width: 150px; }
+}
+
+/* the desk's line over the paper: the count, Include all, and Page or Email */
+.rp-deskh { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--s-2) var(--s-3); width: 100%; max-width: var(--rp-w); margin: 0 auto var(--s-4); }
+.rp-deskh .rp-fl--view { margin: 0; }
+.rp-sentf { display: inline-flex; align-items: center; gap: var(--s-1); }
+.rp-sentl { color: var(--ink3); }
+.rp-cust .rp-fl--na .sg-chip { min-height: var(--hit); }
+
+/* the paper on a recessed desk mat */
+@media screen {
+  .rp-ed .rp-main { padding: var(--s-6) var(--s-5) var(--s-7); border-radius: var(--r-card); background: var(--rp-desk); box-shadow: inset 0 0 0 var(--line) var(--rule); }
+  .rp-ed .rp-doc { background: var(--rp-sheet); box-shadow: var(--edge-object), var(--shadow-object); --raised: var(--rp-sheet); }
+}
+@media screen and (max-width: 700px) {
+  .rp-ed .rp-main { margin: 0 calc(-1 * var(--s-4)); padding: var(--s-3) var(--s-2) var(--s-5); border-radius: 0; box-shadow: inset 0 var(--line) 0 var(--rule); }
+  .rp-ed .rp-doc { border-radius: var(--r-small); }
+  .rp-ed > .pg-head { gap: var(--s-3); margin-bottom: var(--s-3); }
+  .rp-ed .rp-hacts { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s-2); }
+  /* Customize and Page or Email on one line over the paper, the count under them */
+  .rp-ed .rp-deskh { display: grid; grid-template-columns: auto auto; justify-content: space-between; align-items: center; gap: var(--s-2) var(--s-3); margin-bottom: var(--s-3); }
+  .rp-ed .rp-deskh .rp-selection { grid-row: 2; grid-column: 1 / -1; }
+  .rp-ed .rp-deskh .rp-custb { min-height: var(--hit); }
+  .rp-ed .rp-hacts .sg-btn { min-height: var(--hit); justify-content: center; }
+  .rp-ed .rp-hacts .rp-more { min-width: var(--hit); }
+}
+
+/* the phone's Customize sheet: a modal dialog that rises from the bottom edge */
+.rp-cust {
+  position: fixed; inset: auto 0 0 0; width: 100%; max-width: none; max-height: calc(100dvh - var(--safe-t) - var(--s-7)); margin: 0; padding: 0;
+  border: 0; border-radius: var(--r-sheet-top, var(--r-sheet)) var(--r-sheet-top, var(--r-sheet)) 0 0;
+  background: var(--raised); color: var(--ink); box-shadow: var(--shadow-float); overflow: hidden;
+}
+.rp-cust[open] { display: flex; animation: rp-cust-in var(--dur-3) var(--ease-out); }
+.rp-cust::backdrop { background: var(--veil); }
+@keyframes rp-cust-in { from { transform: translateY(100%); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .rp-cust[open] { animation: none; } }
+.rp-cust-in { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; }
+.rp-cust-h { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); padding: var(--s-4) var(--s-4) var(--s-3); box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule); }
+.rp-cust-grab { position: absolute; top: var(--s-1h); left: 50%; width: var(--s-6); height: var(--s-1); margin-left: calc(-0.5 * var(--s-6)); border-radius: var(--r-pill); background: var(--rule-strong); }
+.rp-cust-t { margin: 0; font-size: var(--t-17); font-weight: var(--w-semi); color: var(--ink); }
+.rp-cust-h .sg-btn { min-height: var(--hit); }
+.rp-cust-b { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--s-5); padding: var(--s-4) var(--s-4) calc(var(--s-6) + var(--safe-b)); }
+.rp-cust .rp-bar { display: flex; flex-direction: column; align-items: stretch; gap: var(--s-3); margin: 0; padding: 0; border: 0; }
+.rp-cust .rp-bar > * { flex: none; min-width: 0; }
+.rp-cust .rp-fl--mark .sg-btn { width: 100%; justify-content: center; }
+.rp-cust .rp-set { gap: var(--s-3); }
+.rp-cust .rp-set-t--sheet { margin: 0; padding-top: var(--s-4); box-shadow: inset 0 var(--line) 0 var(--rule); font-size: var(--t-15); }
+.rp-cust .rp-ck { min-height: var(--hit); }
+.rp-ed .pg-facts > .rp-saved:empty { display: none; }
+.rp-cust-t:focus { outline: 0; }

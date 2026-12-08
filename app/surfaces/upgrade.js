@@ -45,10 +45,12 @@
   ];
 
   const HERO = {
-    pro: { kicker: "Pro", title: "Pro Clip Studio", price: "$297/month", line: "Email and SMS alerts, personal whip counts, Clips, MCP AI and unlimited watch lists" },
+    pro: { kicker: "Pro", title: "StateGov Pro", price: "$297/month", line: "Email and SMS alerts, personal whip counts, Clips, MCP AI and unlimited watch lists" },
     enterprise: { kicker: "Enterprise", title: "Enterprise Firm & Association Suite", price: "$5,000/session or $7,500/year", line: "Shared team whip counts, Team, Reports and Feedback for your whole shop" },
   };
-  const HERO_TITLE = { connect_ai: "Connect your AI with Pro", watch_lists: "Unlimited watch lists with Pro", alerts_email: "Email alerts with Pro", alerts_sms: "SMS alerts with Pro", whip: "Whip counts with Pro" };
+  /* a hero title per feature; Clip Studio is Pro's name only where Clips sent the reader (W101A: #/plans and the plan
+     line read "StateGov Pro") */
+  const HERO_TITLE = { clips: "Pro Clip Studio", connect_ai: "Connect your AI with Pro", watch_lists: "Unlimited watch lists with Pro", alerts_email: "Email alerts with Pro", alerts_sms: "SMS alerts with Pro", whip: "Whip counts with Pro" };
 
   /* either phone app (SG.native.storeApp). The store copy keeps its data-up-ios hook, which the funnel QA reads. */
   const ios = () => !!(SG.native && typeof SG.native.storeApp === "function" ? SG.native.storeApp() : window.SG_NATIVE && window.SG_NATIVE.platform === "ios");
@@ -58,6 +60,28 @@
   /* the reader's plan as a grid column: All access sits with Enterprise; the sample and community have none */
   const currentTier = () => { const t = fn("tier", () => "sample")(); return t === "all_access" ? "enterprise" : t; };
   const signedIn = () => !!SG.account;
+
+  /* the way back (W101A): the screen the reader left for the plans is kept for this tab (SG.features.rememberReturn,
+     sessionStorage sg:upgrade_return), so Stripe checkout's round trip, a cancel or the welcome can bring them back to it */
+  const PLACE = { today: "Today", alerts: "Alerts", watch: "Watch", calendar: "Calendar", hearings: "Hearings", hearing: "the hearing",
+    bills: "Bills", bill: "the bill", amendments: "Amendments", drafts: "Draft room", draft: "the draft", people: "People",
+    legislator: "the legislator", committees: "Committees", committee: "the committee", lists: "Watch lists", list: "the watch list",
+    feedback: "Reviews", reviews: "Reviews", team: "Team", count: "Count", reports: "Reports", clips: "Clips", clip: "the clip",
+    connect: "Connect your AI", settings: "Settings", following: "Following", search: "Search", local: "Local", changelog: "What's new" };
+  const keptReturn = () => fn("upgradeReturn", () => "")() || "";
+  const remember = (hash) => fn("rememberReturn", () => false)(hash);
+  const backLabel = (hash) => {
+    const place = PLACE[String(hash || "").replace(/^#\//, "").split(/[/?]/)[0].toLowerCase()];
+    return place ? "Back to " + place : "Back to where you were";
+  };
+  const backCta = (kind) => {
+    const h = keptReturn();
+    return h ? ui.button(backLabel(h), { kind, href: h, attrs: "data-up-return-cta" }) : "";
+  };
+  /* following the way back spends it */
+  const bindReturn = (scope) => scope.addEventListener("click", (e) => {
+    if (e.target.closest && e.target.closest("[data-up-return-cta]")) fn("clearReturn", () => {})();
+  });
 
   const terms = [
     { value: "enterprise_session", label: "Per session" },
@@ -181,8 +205,8 @@
   };
   /* every price and paid button in a scope, with or without a partner code (the page's data-up-off, set from perk) */
   let perk = null;
-  const paint = (scope) => {
-    const off = scope.closest("[data-up-off]") ? perk : null;
+  const paint = (scope, given) => {
+    const off = given !== undefined ? given : scope.closest("[data-up-off]") ? perk : null;
     const term = termOf(scope);
     scope.querySelectorAll("[data-up-checkout]").forEach((form) => {
       const button = form.querySelector("[data-up-cta]");
@@ -416,7 +440,7 @@
       body = '<ol class="up-steps">' + steps.map(([key, label, links]) =>
         `<li class="up-card"><label class="up-step" data-ui><input type="checkbox" data-step-key="${key}" ${progress()[key] ? "checked" : ""}>${label}</label><div class="up-hero-acts">` +
         links.map(([name, href]) => btn(name, { href })).join("") + "</div></li>").join("") + "</ol>" +
-        btn("Open StateGov", { href: "#/today" });
+        (backCta("fill") || btn("Open StateGov", { href: "#/today" }));
     } else if (state === "signed-out") {
       body = btn("Sign in", { href: "signin.html?back=" + encodeURIComponent(welcomeBack), kind: "fill" }) +
         btn("Create account", { href: SG.auth.signUpHref({ back: welcomeBack }) });
@@ -428,6 +452,7 @@
       body: `<div class="up-welcome${state === "active" ? " up-welcome--active" : ""}">${body}</div>` +
         (state === "wrong-account" ? cardHtml(TIERS[1], currentTier(), "pro") : "") });
     const page = root.querySelector("[data-up-page]");
+    bindReturn(page);
     if (state === "confirming") {
       page.querySelector(".pg-title-row").setAttribute("role", "status");
       refreshPlan(page, true);
@@ -453,7 +478,7 @@
         }
       }).catch(() => {});
     }
-    SG.shell.back("#/today");
+    SG.shell.back(keptReturn() || "#/today");
     return { title, tab: "settings" };
   }
 
@@ -461,6 +486,9 @@
     routes: ["/upgrade", "/plans"],
     render(route, root) {
       const q = route.query || {};
+      /* the screen this one was opened from (the router's last hash, before it moves on); a reload or a return from
+         checkout has none and keeps what was kept */
+      if (!q.checkout && !q.welcome) remember(SG._current);
       if (q.welcome === "pro" || (q.checkout === "success" && q.plan === "pro")) return welcome(root, q);
       const src = /^[a-z0-9_-]{1,40}$/i.test(q.src || "") ? q.src : "";
       const from = fromOf(q.from);
@@ -477,18 +505,22 @@
       const hero = heroHtml(stream, from, src), grid = gridHtml(stream, src);
       /* the code slot shows only where this page can start a web checkout: signed in, not a store app, a plan to buy */
       const slot = (hero + grid).includes("data-up-checkout") ? `<div class="up-partner" data-up-partner-slot></div>` : "";
+      /* back from checkout: the way back to the screen that sent the reader leads the page */
+      const back = q.checkout === "success" || q.checkout === "cancel" ? backCta(q.checkout === "success" ? "fill" : "secondary") : "";
       root.innerHTML = ui.page({
         title: "Plans",
         cls: "up",
         facts: ['<span class="up-facts" data-ui>Arkansas General Assembly<span aria-hidden="true"> · </span>Free, Pro and Enterprise</span>'],
+        actions: back || undefined,
         attrs: `data-up-page data-up-stream="${esc(stream)}"`,
         body: (notice ? `<p class="up-receipt" role="status" data-up-return data-ui>${notice}</p>` : "") + hero + slot + grid,
       });
       const page = root.querySelector("[data-up-page]");
       bindCheckout(page);
+      bindReturn(page);
       if (slot) partner(root.querySelector("[data-up-partner-slot]"), (off) => { perk = off; page.toggleAttribute("data-up-off", !!off); paint(page); });
       if (q.checkout === "success") refreshPlan(root.querySelector("[data-up-return]"));
-      if (SG.shell && typeof SG.shell.back === "function") SG.shell.back("#/today");
+      if (SG.shell && typeof SG.shell.back === "function") SG.shell.back(keptReturn() || "#/today");
       return { title: "Plans", tab: "settings" };
     },
   });
@@ -503,6 +535,13 @@
     alerts_sms: { title: "SMS alerts are in Pro", from: "alerts_sms" },
     whip: { title: "Whip counts are in Pro", from: "whip" },
   };
+  /* the partner line in the dialog: the code, and what it takes off once the service has said */
+  const modalPerk = (code, off) => {
+    const line = off ? perkLine(off) : "";
+    return `<span class="up-partner-i" aria-hidden="true">${off ? ui.icon("check") : TAG}</span>` +
+      `<p class="up-partner-t" data-ui><span class="up-partner-h">Partner code <strong>${esc(code)}</strong>${off ? " applied" : ""}</span>` +
+      (line ? `<span class="up-partner-v">${esc(line)}</span>` : "") + `</p>`;
+  };
   ui.openUpgradeModal = (featureKey, opts = {}) => {
     if (community() || typeof ui.sheet !== "function") return null;
     const key = String(featureKey || "").toLowerCase();
@@ -513,12 +552,30 @@
     const h = HERO[stream];
     const compare = ui.button("Compare plans", { kind: "secondary", href: `#/upgrade?stream=${stream}&from=${encodeURIComponent(from)}`, attrs: 'data-up-compare' });
     const lead = key === "watch_lists_limit" ? `<p class="up-m-k" data-ui>${esc(opts.note || "2 of 2 free watch lists")}</p>` : "";
-    const html = `<div class="up-m" data-up-modal="${esc(key)}">${lead}` +
-      `<p class="up-m-p" data-ui><strong>${esc(h.price)}</strong><span aria-hidden="true"> · </span><span>${esc(h.line)}</span></p>` +
-      `<div class="up-m-acts">${ctaFor(stream, true)}${compare}</div></div>`;
+    const cta = ctaFor(stream, true);
+    /* W101A: a partner code this reader keeps rides into the dialog too: its line over the price, then the partner price
+       on the price and the button once the service confirms it. Read only: the code is managed on #/upgrade */
+    const code = cta.includes("data-up-checkout") && SG.referral ? SG.referral.get() : "";
+    const perkHtml = code ? `<div class="up-partner-on up-m-partner" data-up-modal-partner="kept" role="status">${modalPerk(code, null)}</div>` : "";
+    const html = `<div class="up-m" data-up-modal="${esc(key)}">${lead}${perkHtml}` +
+      `<p class="up-m-p" data-ui><strong data-up-hero-price="${esc(stream)}">${esc(heroPrice(stream, false))}</strong><span aria-hidden="true"> · </span><span>${esc(h.line)}</span></p>` +
+      `<div class="up-m-acts">${cta}${compare}</div></div>`;
+    /* the paywall's own screen is the way back after checkout */
+    remember(location.hash);
     const rec = ui.sheet(html, { title: opts.title || m.title || h.title, label: "Upgrade", from: opts.from, dialog: true });
     const layer = rec && rec.layer;
     if (layer) bindCheckout(layer);
+    if (layer && code) {
+      checkCode(code).then((off) => {
+        const box = layer.querySelector("[data-up-modal-partner]");
+        if (!box || !box.isConnected) return;
+        if (off === false) { SG.referral.clear(); box.remove(); return; }
+        if (!off) return;
+        box.setAttribute("data-up-modal-partner", "applied");
+        box.innerHTML = modalPerk(code, off);
+        paint(layer.querySelector("[data-up-modal]"), off);
+      });
+    }
     if (layer) layer.addEventListener("click", (e) => { const a = e.target.closest && e.target.closest("a[href]"); if (a && typeof ui.closeLayer === "function") ui.closeLayer(rec); });
     return rec || null;
   };

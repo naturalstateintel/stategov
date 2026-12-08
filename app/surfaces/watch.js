@@ -11,15 +11,36 @@
   const allowed = href => href && SG.features.routeAllowed(href);
   const canClip = () => SG.can("clips");
   const clipGate = () => SG.features.isCommercialGate("clips");
-  const schedule = () => allowed("#/hearings") ? action("calendar", "Hearing schedule", "#/hearings") : "";
-  const action = (icon, label, href, attrs = "") => {
+  const schedule = (feed) => allowed("#/hearings") ? action("calendar", "Hearing schedule", "#/hearings", "", { feed }) : "";
+  /* one action: on the phone feed a glass circle over its label (Clip in spruce); elsewhere the shared small button, with
+     Clip the one spruce fill, Full hearing secondary, Share and the schedule quiet */
+  const action = (icon, label, href, attrs = "", o = {}) => {
     const body = ui.icon(icon) + `<span>${esc(label)}</span>`;
-    return href ? `<a class="wt-action" href="${esc(href)}" ${attrs}>${body}</a>` :
-      `<button type="button" class="wt-action" ${attrs}>${body}</button>`;
+    const cls = o.feed ? `wt-action wt-action--${o.kind || "plain"}` : `sg-btn sg-btn--s sg-btn--${o.kind || "quiet"} wt-btn`;
+    return href ? `<a class="${cls}" href="${esc(href)}" ${attrs}>${body}</a>` :
+      `<button type="button" class="${cls}" ${attrs}>${body}</button>`;
   };
-  const image = (still, lazy, cls = "") => still?.file ?
-    `<img class="${cls}" src="${esc(still.file)}" alt="" decoding="async"${lazy ? ' loading="lazy"' : ""}${tag(still.src)}>` :
-    `<span class="wt-camera" aria-hidden="true">${ui.icon("hearings")}</span>`;
+  /* a room's monogram for a frame that has no picture of its own: "Joint Performance Review" reads JPR */
+  const monogram = (name) => /^(?:Arkansas )?Legislative Council\b|^ALC\b/i.test(String(name || "")) ? "ALC" :
+    String(name || "").split(/[\s,/&]+/).filter((w) => /^[A-Za-z]/.test(w) && !/^(and|of|the|on|for|a|an)$/i.test(w))
+      .slice(0, 3).map((w) => w[0].toUpperCase()).join("");
+  const slate = (mono) => `<span class="wt-slate" aria-hidden="true">${mono ? `<b>${esc(mono)}</b>` : ui.icon("hearings")}</span>`;
+  /* a still in the lower-third crop (.sg-still): the broadcast's own caption bar sits under the fold of the frame.
+     A frame already shown in the same list (o.repeat) gives way to the room's monogram, so no two tiles repeat a picture */
+  const image = (still, lazy, o = {}) => {
+    if (o.repeat || !still?.file) return still?.file || o.mono ? slate(o.mono) : `<span class="wt-camera" aria-hidden="true">${ui.icon("hearings")}</span>`;
+    return `<span class="sg-photo sg-still sg-still--fill wt-still${o.cls ? " " + o.cls : ""}" style="--crop:var(--crop-room);--pos:${esc(still.pos || "50% 0%")}"` +
+      `${o.mono ? ` data-mono="${esc(o.mono)}"` : ""}><img src="${esc(still.file)}" alt="" decoding="async"${lazy ? ' loading="lazy"' : ""}${tag(still.src)}></span>`;
+  };
+  /* the first tile to draw a frame owns it; a later tile in the same list showing the same file is a repeat */
+  const owners = () => {
+    const by = new Map();
+    return (file, id) => {
+      if (!file) return false;
+      if (!by.has(file)) by.set(file, id);
+      return by.get(file) !== id;
+    };
+  };
 
   function momentEntry(row) {
     const m = row.m, sp = m.speaker;
@@ -48,8 +69,8 @@
       still: it.still, duration: recording?.duration, live: it.live, full, share: full, day: day.label };
   }
   const length = item => item.duration ? `<span class="wt-length"${tag(item.m?.timing_src, item.src)}>${esc(SG.time.mmss(item.duration))}</span>` : "";
-  const thumb = (item, selected) => `<button class="wt-next" type="button" data-pick="${esc(item.id)}"${selected ? ' aria-current="true"' : ""}>` +
-    `<span class="wt-thumb">${image(item.still, true)}${length(item)}</span><span class="wt-next-copy"><strong${tag(item.titleSrc)}>${esc(item.title)}</strong>` +
+  const thumb = (item, selected, repeat) => `<button class="wt-next" type="button" data-pick="${esc(item.id)}"${selected ? ' aria-current="true"' : ""}>` +
+    `<span class="wt-thumb">${image(item.still, true, { repeat: repeat && repeat(item.still?.file, item.id), mono: monogram(item.room) })}${length(item)}</span><span class="wt-next-copy"><strong${tag(item.titleSrc)}>${esc(item.title)}</strong>` +
     `<small${tag(item.sp?.src, item.roomSrc)}>${esc(item.who)}</small></span></button>`;
   const meta = item => `<span${tag(item.metaSrc)}>${item.meta || ""}</span>`;
   const bill = item => item.bill ? `<span class="wt-bill"${tag(item.bill, item.m.bill_src)}>${esc(item.bill.split(":").pop())}</span>` : "";
@@ -57,11 +78,12 @@
     const m = item.m;
     const clip = canClip() ? (m && !m.pointer ? L.clipHref(m) : L.liveClipHref(m || { hearing_id: item.hid, start_ms: 0 }) ||
       `#/clip/live/${encodeURIComponent(m?.hearing_id || item.hid)}?s=${m?.start_ms || 0}&e=${m?.end_ms || 60000}`) : "";
+    const feed = phone;
     return '<div class="wt-actions">' +
-      (phone ? action("mute", "Sound", "", 'data-sound aria-pressed="false"') : "") +
-      (clip ? action("clip", "Clip", clip) : clipGate() ? action("clip", "Clip", "", 'data-clip-act="upgrade"') : "") +
-      (item.share ? action("share", "Share", "", `data-clip-act="share" data-url="${esc(item.share)}" data-title="${esc(item.title)}"`) : "") +
-      (item.full ? action("hearings", latest ? "Watch hearing" : "Full hearing", item.full, "data-full") : "") +
+      (phone ? action("mute", "Sound", "", 'data-sound aria-pressed="false"', { feed }) : "") +
+      (clip ? action("clip", "Clip", clip, "", { feed, kind: "clip" }) : clipGate() ? action("clip", "Clip", "", 'data-clip-act="upgrade"', { feed, kind: "clip" }) : "") +
+      (item.full ? action("hearings", latest ? "Watch hearing" : "Full hearing", item.full, "data-full", { feed, kind: "secondary" }) : "") +
+      (item.share ? action("share", "Share", "", `data-clip-act="share" data-url="${esc(item.share)}" data-title="${esc(item.title)}"`, { feed }) : "") +
       (phone ? "" : schedule()) + '</div>';
   }
   function card(item, phone, latest, lazy) {
@@ -70,8 +92,8 @@
     const name = item.sp ? ui.portrait(item.sp, { size: "s", alt: "" }) : "";
     const label = latest ? "Latest on video" : kind;
     return `<article class="wt-card" data-id="${esc(item.id)}"${latest ? ' role="region" aria-label="Latest on video"' : ""}>` +
-      (phone && still?.file ? `<div class="wt-ambient" aria-hidden="true">${image(still, lazy)}</div>` : "") +
-      `<div class="wt-screen">${image(still, lazy, "wt-poster")}<button type="button" class="wt-play" aria-label="Play" data-play>${ui.icon("play")}</button></div>` +
+      (phone && still?.file ? `<div class="wt-ambient" aria-hidden="true"><img src="${esc(still.file)}" alt="" decoding="async"${lazy ? ' loading="lazy"' : ""}></div>` : "") +
+      `<div class="wt-screen">${image(still, lazy, { cls: "wt-poster", mono: monogram(item.room) })}<button type="button" class="wt-play" aria-label="Play" data-play>${ui.icon("play")}</button></div>` +
       `<div class="wt-info"><div class="wt-byline">${name}<span${tag(item.sp?.src, item.roomSrc)}>${esc(item.who)}</span>${bill(item)}</div>` +
       `<h2${tag(item.titleSrc)}>${m ? "“" + esc(item.title.replace(/\s*(?:\.\.\.|…)$/, "")) + "”" : esc(item.title)}</h2>` +
       `<p class="wt-context">${item.sp ? `<span${tag(item.roomSrc)}>${esc(item.room)}</span>` : ""}${meta(item)}</p>` +
@@ -79,8 +101,9 @@
       `<div class="wt-marker"${tag(item.src)}>${esc(label)}</div>${controls(item, phone, latest)}</article>`;
   }
   function archive(days) {
+    const repeat = owners();
     const group = (title, items) => items.length ? `<section class="wt-archive-section"><h2 data-ui>${title}</h2><div class="wt-grid">` +
-      items.map(item => `<a class="wt-archive-card" href="${esc(item.route)}"><span class="wt-thumb">${image(item.still, true)}</span>` +
+      items.map(item => `<a class="wt-archive-card" href="${esc(item.route)}"><span class="wt-thumb">${image(item.still, true, { repeat: repeat(item.still?.file, item.id), mono: monogram(item.title) })}</span>` +
         `<strong${tag(item.src)}>${esc(item.title)}</strong><small${tag(item.whenSrc, item.src)}>${esc(item.day)} · ${item.met || esc(item.when)}</small></a>`).join("") + '</div></section>' : "";
     const items = days.flatMap(day => day.items.filter(it => allowed(it.route)).map(it => ({ ...it, day: day.label })));
     return group("Live rooms", items.filter(x => x.live)) + group("Recent hearings", items.filter(x => !x.live)) +
@@ -94,9 +117,10 @@
     const tab = ["recent", "hearings"].includes(qa.tab) ? "recent" : qa.tab === "clips" && clipTab ? "clips" :
       qa.tab === "picks" && clips ? "picks" : "moments";
     const pills = [["moments", "Moments"], ["recent", "Hearings"], ...(clipTab ? [["clips", "Clips"]] : [])];
-    const nav = `<nav class="wt-pills" aria-label="Watch">${pills.map(([id, label]) =>
-      id === "clips" && gate ? `<button type="button" data-clip-tab data-clip-act="upgrade">Clips</button>` :
-        `<a href="#/watch?tab=${id}"${tab === id ? ' aria-current="page"' : ""}>${label}</a>`).join("")}</nav>`;
+    /* the page's underline tabs (.pg-tabs); the phone's swipe feed floats them as one glass capsule over the frame (.wt-pills) */
+    const tabsNav = (capsule) => `<nav class="${capsule ? "wt-pills" : "pg-tabs wt-tabs"}" aria-label="Watch">${pills.map(([id, label]) =>
+      id === "clips" && gate ? `<button type="button"${capsule ? "" : ' class="pg-tab"'} data-clip-tab data-clip-act="upgrade">Clips</button>` :
+        `<a${capsule ? "" : ' class="pg-tab"'} href="#/watch?tab=${id}"${tab === id ? ' aria-current="page"' : ""}>${label}</a>`).join("")}</nav>`;
     let shelf;
     const days = () => shelf || (shelf = L.shelf());
     const rows = tab === "moments" ? L.list({ scope: qa.all === "0" ? "following" : "all", filters: {}, pin: pin.id, compact: true }) : [];
@@ -122,8 +146,8 @@
     if (tab === "recent" || (!phone && tab === "moments") || (!stage && tab === "moments" && !waitFor)) body += '<div id="wt-recent"></div>';
     if ((tab === "clips" || (!phone && tab === "moments")) && clips) body += clipsSection;
     if (tab === "picks") body += '<div data-library></div>';
-    if (tab === "clips" && gate) body += '<div data-owned-clips>' + action("clip", "Your clips", "", 'data-clip-act="upgrade"') + "</div>";
-    root.innerHTML = ui.page({ title: "Watch", wide: true, cls: "wt-channel" + (phone && stage ? " wt-shorts sg-deck" : ""), body: nav + body });
+    if (tab === "clips" && gate) body += '<div data-owned-clips>' + action("clip", "Your clips", "", 'data-clip-act="upgrade"', { kind: "clip" }) + "</div>";
+    root.innerHTML = ui.page({ title: "Watch", wide: true, cls: "wt-channel" + (phone && stage ? " wt-shorts sg-deck" : ""), body: tabsNav(phone && stage) + body });
     const view = root.firstElementChild, feed = view.querySelector(".wt-feed"), main = view.querySelector(".wt-main");
     // Today keeps a picture and a page copy above the route until the incoming player is ready.
     const handoff = document.querySelector("[data-shell-stage] > [data-handoff]");
@@ -231,13 +255,22 @@
       [...feed.children].forEach(el => observer.observe(el));
     } else if (main) {
       activate(main.firstElementChild, false);
-      SG.lane.watchDesk.render(view.querySelector(".wt-queue"), entries, { thumb, selected: first, select(item) {
+      const repeat = owners();
+      SG.lane.watchDesk.render(view.querySelector(".wt-queue"), entries, { thumb: (item, selected) => thumb(item, selected, repeat), selected: first, select(item) {
         release();
         main.innerHTML = card(item, false, latestCard(item), false);
         activate(main.firstElementChild, true);
         if (item.m) history.replaceState(history.state, "", L.link(item.id));
       } });
+      /* the queue's filter chips fade at the edge they can still scroll toward (.sg-scroll-x), never a cut word */
+      view.querySelector(".wt-chipline")?.classList.add("sg-scroll-x");
     }
+    /* a frame that fails to load gives way to its room's monogram, never a broken picture */
+    view.addEventListener("error", (e) => {
+      const img = e.target;
+      const box = img?.tagName === "IMG" && img.parentElement?.classList.contains("wt-still") ? img.parentElement : null;
+      if (box) box.outerHTML = slate(box.dataset.mono || "");
+    }, true);
     const onVisibility = () => {
       if (document.hidden) release();
       else activate(feed ? visible : main?.firstElementChild, !!feed && !reduced());
@@ -263,7 +296,7 @@
     function loadLibrary() {
       if (disposed) return;
       const section = view.querySelector("#wt-recent");
-      if (section) section.innerHTML = (tab === "recent" || !stage ? schedule() : "") + archive(days());
+      if (section) section.innerHTML = (tab === "recent" || !stage ? `<div class="wt-sched">${schedule()}</div>` : "") + archive(days());
       const host = view.querySelector("[data-library]");
       if (host) library = SG.lane.watchClips.mount(host, tab === "picks" ? "moments" : "clips", route);
     }
@@ -274,6 +307,7 @@
         const button = view.querySelector("[data-clip-tab]");
         if (button) {
           const link = document.createElement("a");
+          if (button.classList.contains("pg-tab")) link.className = "pg-tab";
           link.href = "#/watch?tab=clips";
           link.textContent = "Clips";
           if (tab === "clips") link.setAttribute("aria-current", "page");

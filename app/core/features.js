@@ -26,6 +26,8 @@
      SG.features.info()                 { plan, source, enabled, org } for Settings' account view: the plan named (or null),
                                         where the answer comes from (sample, default, clerk-org, clerk-user, d20), the keys
                                         that are on, and the organization id ("" for none)
+     SG.features.rememberReturn(hash) / upgradeReturn() / clearReturn()   the screen a reader left for the plans
+                                        (sessionStorage sg:upgrade_return), so checkout can bring them back
      SG.features.planLabel(plan)        a plan's display name ("free" is "Free", "all_access" is "All access")
      SG.features.tier()                 the reader's tier: "sample" (signed out), "free", "pro", "enterprise", "all_access",
                                         or "community" (the open-source edition)
@@ -379,6 +381,31 @@
     if ((changed.length || wasTier !== activeTier || oldCap !== F.limits().maxWatchLists) && typeof SG.emit === "function") SG.emit("features", { map: F.all(), changed, tier: activeTier });
     return F.all();
   };
+
+  /* the screen a reader left for the plans (W101A): kept per tab in sessionStorage (sg:upgrade_return), so the way back
+     survives Stripe checkout's full page round trip. Only an app route counts; the plans page, sign-in and checkout
+     returns never do, and a partner code never rides along.
+       SG.features.rememberReturn(hash)   keep hash (true when kept)
+       SG.features.upgradeReturn()        the kept hash, or ""
+       SG.features.clearReturn()          forget it */
+  const RETURN_KEY = "sg:upgrade_return";
+  const returnable = (h) => typeof h === "string" && h.length <= 300 && /^#\/[a-z]/i.test(h) && !/^#\/(?:upgrade|plans|signin)(?:[/?]|$)/i.test(h);
+  const cleanReturn = (h) => {
+    const [path, qs] = String(h || "").split("?");
+    if (!qs) return path;
+    const q = new URLSearchParams(qs);
+    ["ref", "code", "checkout", "plan"].forEach((k) => q.delete(k));
+    return path + (q.toString() ? "?" + q : "");
+  };
+  F.rememberReturn = (hash) => {
+    const h = cleanReturn(hash);
+    if (!returnable(h)) return false;
+    try { root.sessionStorage.setItem(RETURN_KEY, h); return true; } catch (e) { return false; }
+  };
+  F.upgradeReturn = () => {
+    try { const h = root.sessionStorage.getItem(RETURN_KEY); return returnable(h) ? h : ""; } catch (e) { return ""; }
+  };
+  F.clearReturn = () => { try { root.sessionStorage.removeItem(RETURN_KEY); } catch (e) { /* storage unavailable */ } };
 
   F.KEYS = KEYS.slice();
   F.GA = GA.slice();

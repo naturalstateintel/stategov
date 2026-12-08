@@ -134,10 +134,12 @@
     if (!prefs.email_enabled) return "Off";
     return mail || "Account email";
   };
-  const channelToggle = (name, label, on, busy) =>
-    ui.seg([{ value: "off", label: "Off" }, { value: "on", label: "On" }], on ? "on" : "off",
-      { name, aria: label, attrs: busy ? "disabled" : "" });
-  const emailRow = () => SR({ icon: "doc-out", label: "Instant email alerts", sub: emailLine(), subAttrs: "data-ob-email-note data-ui",
+  /* every on/off in Settings is the one shared switch (W101A); Settings flips it itself (manual), so a save that fails
+     never leaves it showing a state the account does not have */
+  const stSwitch = (name, label, on, o = {}) =>
+    ui.switch({ aria: label, on, manual: true, disabled: !!o.disabled, attrs: `data-st-switch="${esc(name)}"${o.attrs ? " " + o.attrs : ""}` });
+  const channelToggle = (name, label, on, busy) => stSwitch(name, label, on, { disabled: busy });
+  const emailRow = () => SR({ icon: "doc-out", label: "Instant email alerts", sub: emailLine(), subAttrs: "data-ob-email-note data-ui", sw: !!prefs,
     seg: prefs && !prefs.email_enabled && chLocked("email") ? upBtn("alerts_email", "Upgrade", ":row") : prefs ? channelToggle("email-alerts", "Instant email alerts", prefs.email_enabled, prefsState === "saving") : "" });
   /* ---------- Evening digest (SG-87): one email each evening with the day's news on the reader's watch lists, for the
      active workspace (platform /me/digest). A server without the route (404), a signed-out reader or the demo gets no
@@ -153,11 +155,11 @@
     const on = !!digest.enabled;
     if (!on && chLocked("email")) return SR({ icon: "clock", label: "Evening digest", sub: "Off", attrs: "data-ob-digest-row", seg: upBtn("alerts_email", "Upgrade", ":digest") });
     const badge = MAIL_MODE[digest.mode] || "";
-    const row = SR({ icon: "clock", label: "Evening digest", sub: on ? [`${hourWord(digest.hour)} Central`, badge].filter(Boolean).join(" \u00b7 ") : badge, subAttrs: "data-ob-digest-note data-ui", attrs: "data-ob-digest-row",
+    const row = SR({ icon: "clock", label: "Evening digest", sub: on ? [`${hourWord(digest.hour)} Central`, badge].filter(Boolean).join(" \u00b7 ") : badge, subAttrs: "data-ob-digest-note data-ui", attrs: "data-ob-digest-row", sw: true,
       seg: channelToggle("digest", "Evening digest", on, digestState === "saving") });
-    const hour = on ? SR({ icon: "bell", label: "Send at (Central time)", static: true, attrs: "data-ob-digest-hour-row",
-      seg: `<label class="bl-sel"><select data-ob-digest-hour ${digestState === "saving" ? "disabled" : ""} aria-label="Send the evening digest at, Central time" data-ui>` +
-        digestHours().map((h) => `<option value="${h}"${h === digest.hour ? " selected" : ""}>${esc(hourWord(h))}</option>`).join("") + `</select>${ui.icon("chev", "bl-sel-i")}</label>` }) : "";
+    const hour = on ? SR({ icon: "bell", label: "Send at (Central time)", static: true, attrs: "data-ob-digest-hour-row", sw: true,
+      seg: ui.select(digestHours().map((h) => ({ value: h, label: hourWord(h) })), digest.hour,
+        { ghost: true, label: "Send the evening digest at, Central time", disabled: digestState === "saving", attrs: "data-ob-digest-hour" }) }) : "";
     const pv = digestPv === "ok" ? SR({ icon: "doc", label: "Preview tonight's digest", ob: "digest-preview" }) : "";
     return row + hour + pv;
   };
@@ -195,10 +197,10 @@
       const on = x.cadence === "immediate";
       /* the inbox's own filter follows this switch (SG.alertState), so it carries that filter's event id */
       const legacy = view === "me" && AP().CATEGORIES.find((k) => k.legacy === c.legacy) === c ? ` data-event="${c.legacy}" data-channel="app"` : "";
-      ctl = `<button type="button" class="st-switch st-al-sw" role="switch" aria-checked="${on}" data-al-cell ${ids}${legacy} aria-label="${esc(label)}" title="${on ? "Now" : "Off"}"><i></i></button>`;
+      ctl = ui.switch({ aria: label, on, manual: true, attrs: `data-al-cell ${ids}${legacy} title="${on ? "Now" : "Off"}"` });
     } else {
-      ctl = `<label class="bl-sel st-al-sel"><select data-al-cell ${ids} aria-label="${esc(label)}">` +
-        ch.cadences.filter((v) => !chLocked(ch.key) || v === "off" || v === x.cadence).map((v) => `<option value="${v}"${v === x.cadence ? " selected" : ""}>${AP().CADENCE[v]}</option>`).join("") + `</select>${ui.icon("chev", "bl-sel-i")}</label>`;
+      ctl = ui.select(ch.cadences.filter((v) => !chLocked(ch.key) || v === "off" || v === x.cadence).map((v) => ({ value: v, label: AP().CADENCE[v] })), x.cadence,
+        { ghost: true, label, cls: "st-al-sel", attrs: `data-al-cell ${ids}` });
     }
     const why = view !== "org" && !x.deliverable && x.cadence !== "off" ? AP().BLOCKED[x.blocked_reason] : "";
     const blk = why ? `<span class="st-al-blk" data-al-blocked="${esc(x.blocked_reason)}" title="${esc(why)}">${ui.icon("x")}${vh(why)}</span>` : "";
@@ -255,17 +257,15 @@
     const times = s.frequency === "hourly" ? "" : s.frequency === "twice_daily"
       ? timeIn(`data-al-time="0"`, s.times[0], "First digest time", dis) + timeIn(`data-al-time="1"`, s.times[1], "Second digest time", dis)
       : timeIn(`data-al-time="0"`, s.times[0], "Digest time", dis);
-    const day = s.frequency === "weekly" ? `<label class="bl-sel st-al-sel"><select data-al-weekday data-al-key="${k("weekday")}" aria-label="Digest day"${dis}>` +
-      AP().WEEKDAYS.map((d) => `<option value="${d.value}"${d.value === s.weekday ? " selected" : ""}>${d.label}</option>`).join("") + `</select>${ui.icon("chev", "bl-sel-i")}</label>` : "";
+    const day = s.frequency === "weekly" ? ui.select(AP().WEEKDAYS, s.weekday, { ghost: true, label: "Digest day", disabled: fixed, cls: "st-al-sel", attrs: `data-al-weekday data-al-key="${k("weekday")}"` }) : "";
     const q = s.quiet_hours;
     const lock = view === "org" || (view === "member" && !s.orgLock)
       ? alLock(view, k("sched-lock"), "the digest schedule", view === "org" ? s.orgLock : s.memberLock, "data-al-slock")
       : fixed ? `<span class="st-al-fixed" title="Locked by organization admin">${ui.icon("lock")}${vh("Locked by organization admin")}</span>` : "";
     return `<div class="st-al-sch" data-al-sched role="group" aria-label="Digest schedule"${fixed ? ' data-state="locked"' : ""}>` +
       `<span class="st-al-sch-h" data-ui>Digest</span>` +
-      `<span class="st-al-sch-f"><label class="bl-sel st-al-sel"><select data-al-freq data-al-key="${k("freq")}" aria-label="Digest frequency"${dis}>` +
-      AP().FREQUENCIES.map((f) => `<option value="${f.value}"${f.value === s.frequency ? " selected" : ""}>${f.label}</option>`).join("") + `</select>${ui.icon("chev", "bl-sel-i")}</label>${day}${times}</span>` +
-      `<span class="st-al-sch-q"><label class="st-al-qh"><input type="checkbox" role="switch" data-al-quiet data-al-key="${k("quiet")}"${q.enabled ? " checked" : ""}${dis}><span data-ui>Quiet hours</span></label>` +
+      `<span class="st-al-sch-f">${ui.select(AP().FREQUENCIES, s.frequency, { ghost: true, label: "Digest frequency", disabled: fixed, cls: "st-al-sel", attrs: `data-al-freq data-al-key="${k("freq")}"` })}${day}${times}</span>` +
+      `<span class="st-al-sch-q">${ui.switch({ label: "Quiet hours", on: !!q.enabled, manual: true, disabled: fixed, attrs: `data-al-quiet data-al-key="${k("quiet")}"` })}` +
       (q.enabled ? timeIn(`data-al-qstart`, q.start, "Quiet hours start", dis) + timeIn(`data-al-qend`, q.end, "Quiet hours end", dis) : "") + `</span>${lock}</div>`;
   };
   const alOverrides = (m, view) => view !== "org" && (Object.values(m.cells).some((row) => Object.values(row).some((x) => /^(user_override|admin_set)$/.test(x.source) || (view === "member" && x.source === "admin_locked")))
@@ -273,7 +273,9 @@
   const alTop = (m, view) => {
     const push = !!(m.readiness && m.readiness.push.state === "ok");
     const reset = alOverrides(m, view) ? ui.button(m.inOrg || view === "member" ? "Reset to org defaults" : "Reset to defaults", { kind: "secondary", size: "s", cls: "st-al-reset", attrs: `data-al-reset data-al-key="${view}:reset"` }) : "";
-    return `<div class="st-al-top">${ui.seg(AP().PRESETS.map((p) => ({ value: p.key, label: p.label, attrs: `data-al-key="${view}:preset:${p.key}"` })), AP().presetOf(m.cells, { push }), { name: `al-preset:${view}`, aria: "Preset" })}${reset}</div>`;
+    /* the preset strip under the scope tabs: named, so scope and cadence never read as two of the same control */
+    return `<div class="st-al-top"><span class="st-al-k" aria-hidden="true" data-ui>Cadence preset</span>` +
+      `${ui.seg(AP().PRESETS.map((p) => ({ value: p.key, label: p.label, attrs: `data-al-key="${view}:preset:${p.key}"` })), AP().presetOf(m.cells, { push }), { name: `al-preset:${view}`, aria: "Cadence preset" })}${reset}</div>`;
   };
   const alErr = (C) => `<p class="st-al-err" data-al-err role="alert" data-ui${C.error ? "" : " hidden"}>${esc(C.error || "")}</p>`;
   const alPolicy = (C, view) => {
@@ -305,9 +307,13 @@
   const alRoot = () => {
     if (!al || !SG.alertPolicy) return "";
     const tab = alTabNow();
-    const tabs = alCanOrg() ? `<div class="st-al-tabs">${ui.seg(AL_TABS.map((x) => ({ ...x, attrs: `data-al-key="tab:${x.value}"` })), tab, { name: "al-tab", aria: "Alert settings" })}${alDemo() ? ui.flag("demo") : ""}</div>` : "";
+    /* scope is the page's underline tabs (.pg-tabs); the tab pattern's keys come from SG.ui.tabs (arrows, Home, End) */
+    const tabs = alCanOrg() ? `<div class="pg-tabrow st-al-tabs"><div class="pg-tabs" role="tablist" data-tabs aria-label="Alert settings">` +
+      AL_TABS.map((x) => `<button type="button" class="pg-tab" role="tab" id="st-al-tab-${x.value}" data-tab="${x.value}" data-al-tab="${x.value}" data-al-key="tab:${x.value}"` +
+        ` aria-selected="${x.value === tab}" aria-controls="st-al-panel" tabindex="${x.value === tab ? 0 : -1}" data-ui>${esc(x.label)}</button>`).join("") +
+      `</div>${alDemo() ? `<div class="pg-tabs-end">${ui.flag("demo")}</div>` : ""}</div>` : "";
     const panel = tab === "team" ? alTeam() : alPolicy(tab === "org" ? AP().client("org") : al.me, tab === "org" ? "org" : "me");
-    return tabs + panel;
+    return tabs + (tabs ? `<div class="st-al-panel" id="st-al-panel" role="tabpanel" aria-labelledby="st-al-tab-${tab}">${panel}</div>` : panel);
   };
   /* the member drawer: that member's matrix and schedule, their consent blocks, and a way to the org lock that holds a cell */
   /* the member's own consent, read-only: an admin sees it and cannot change it. [state, channel, words] */
@@ -412,9 +418,10 @@
   /* ---------- the modal's rows (st-): an icon, a label with an optional line under it, then a value, a segment or a chevron ---------- */
   const SR = (o) => {
     const ic = o.icon ? `<span class="st-r-ic" aria-hidden="true">${ui.icon(o.icon)}</span>` : (o.lead || "");
+    const mod = (o.sw ? " st-r--sw" : "") + (ic ? "" : " st-r--noic");
     const t = `<span class="st-r-t"><span class="st-r-l"${o.labelSrc ? tag(o.labelSrc) : " data-ui"}>${esc(o.label || "")}</span>${o.flag ? ui.flag(o.flag) : ""}` +
       (o.sub != null && o.sub !== "" ? `<small class="st-r-s"${o.subAttrs ? " " + o.subAttrs : o.subSrc ? tag(o.subSrc) : " data-ui"}>${esc(o.sub)}</small>` : "") + `</span>`;
-    if (o.seg != null) return `<div class="st-r st-r--seg"${o.attrs ? " " + o.attrs : ""}>${ic}${t}<span class="st-r-c">${o.seg}</span></div>`;
+    if (o.seg != null) return `<div class="st-r st-r--seg${mod}"${o.attrs ? " " + o.attrs : ""}>${ic}${t}<span class="st-r-c">${o.seg}</span></div>`;
     const v = `<span class="st-r-v">${o.value ? `<span${o.valueSrc ? tag(o.valueSrc) : " data-ui"}>${esc(o.value)}</span>` : ""}${o.static ? "" : `<span class="st-r-go" aria-hidden="true">${ui.icon(o.expand ? "chev" : "chev-r")}</span>`}</span>`;
     if (o.static) return `<div class="st-r"${o.attrs ? " " + o.attrs : ""}>${ic}${t}${v}</div>`;
     if (o.href) return `<a class="st-r" href="${esc(o.href)}"${o.attrs ? " " + o.attrs : ""}>${ic}${t}${v}</a>`;
@@ -449,14 +456,13 @@
     if (chLocked("sms") && al?.me?.model?.readiness?.sms?.state !== "ok" && !hot.list().length)
       return `<section class="st-hot" aria-labelledby="st-hot-h"><h3 id="st-hot-h" data-ui>Alert track (Hot bills)</h3><div class="st-hot-phone" data-hot-phone>${hotPhone() || upBtn("alerts_sms", "Text alerts with Pro", ":hot")}</div></section>`;
     return `<section class="st-hot" aria-labelledby="st-hot-h"><h3 id="st-hot-h" data-ui>Alert track (Hot bills)</h3>` +
-      `<button type="button" class="st-r st-ai-switch" role="switch" data-hot-only aria-checked="${hot.only()}"><span data-ui>Text only Hot bills</span><span class="st-ai-track" aria-hidden="true"></span></button>` +
+      SR({ label: "Text only Hot bills", sw: true, seg: ui.switch({ aria: "Text only Hot bills", on: hot.only(), manual: true, attrs: "data-hot-only" }) }) +
       `<div class="st-hot-phone" data-hot-phone>${hotPhone()}</div><ul class="st-hot-pins" data-hot-pins>${hotPins()}</ul>` +
       `<label class="st-hot-field"><span data-ui>Add a hot bill</span><input type="search" class="sg-input" data-hot-search placeholder="Bill number or title" autocomplete="off"></label>` +
       `<ul class="st-hot-results" data-hot-results></ul><span class="st-r-s" role="status" data-hot-status data-ui>${esc(hot.error())}</span></section>`;
   };
-  const aiSwitch = (name, label) => `<button type="button" class="st-r st-ai-switch" role="switch" data-ai-control="${name}"` +
-    ` aria-checked="${SG.aiPolicy[name]()}"${SG.aiPolicy.canEdit() ? "" : " disabled"}><span data-ui>${label}</span>` +
-    `<span class="st-ai-track" aria-hidden="true"></span></button>`;
+  const aiSwitch = (name, label) => SR({ label, sw: true,
+    seg: ui.switch({ aria: label, on: !!SG.aiPolicy[name](), manual: true, disabled: !SG.aiPolicy.canEdit(), attrs: `data-ai-control="${name}"` }) });
   const SEC = (id, title, inner, aside, attrs) => `<section class="st-sec" id="st-${id}" data-st-sec="${id}"${attrs ? " " + attrs : ""}><div class="st-sec-h"><h2 class="st-h"><span data-ui>${esc(title)}</span></h2>${aside || ""}</div>${inner}</section>`;
   const canDelete = () => !!(SG.account && SG.auth?.available());
   const NAV = [
@@ -605,8 +611,8 @@
     const liveName = () => { const c = SG.liveSession(), x = ((window.__SESSIONS__ || {}).sessions || []).find((s) => s.code === c); return (x && x.name) || c; };
     const display = SEC("display", "Display", `<div class="st-rows" data-mark-scope>` +
       SR({ icon: "read", label: "Appearance", seg: ui.seg([{ value: "auto", label: "System" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }], SG.shell.theme(), { name: "theme", aria: "Appearance", wide: true }) }) +
-      SR({ icon: "search", label: "Single-key shortcuts", sub: "/ to search, J and K to move", seg: ui.seg([{ value: "on", label: "On" }, { value: "off", label: "Off" }], SG.singleKeys() ? "on" : "off", { name: "single-keys", aria: "Single-key shortcuts", wide: true }) }) +
-      (SG.liveSession() ? SR({ icon: "doc", label: "Past sessions", sub: `Bills from before the ${liveName()}`, seg: ui.seg([{ value: "off", label: "Hide" }, { value: "on", label: "Show" }], SG.pastSessions() ? "on" : "off", { name: "past-sessions", aria: "Past sessions", wide: true }) }) : "") +
+      SR({ icon: "search", label: "Single-key shortcuts", sub: "/ to search, J and K to move", sw: true, seg: stSwitch("single-keys", "Single-key shortcuts", SG.singleKeys()) }) +
+      (SG.liveSession() ? SR({ icon: "doc", label: "Show past sessions", sub: `Bills from before the ${liveName()}`, sw: true, seg: stSwitch("past-sessions", "Show past sessions", SG.pastSessions()) }) : "") +
       `</div>`);
 
     const connRows = (app || !can("connect_ai") ? "" : SR({ icon: "link", label: "Connect your AI", href: "#/connect" })) +
@@ -625,14 +631,17 @@
       SR({ icon: "doc", label: "What's new", flag: "demo", ob: "news" }) + `</div>`);
 
     const out = canOut ? `<div class="st-out">${ui.button("Sign out", { kind: "secondary", attrs: 'data-ob="signout"' })}</div>` : "";
-    const account = canDelete() ? SEC("account", "Account", meBlock + `<div class="st-rows">` +
-      SR({ icon: "person", label: "Delete account", ob: "delete-account" }) + `</div>`) : meBlock;
+    /* Delete account sits apart at the foot of Account: a quiet bordered danger zone, never a row like the others */
+    const danger = canDelete() ? `<div class="st-danger" data-st-danger><span class="st-danger-t"><h3 class="st-danger-h" data-ui>Danger zone</h3>` +
+      `<span class="st-danger-s" data-ui>Delete your account, its watch lists and its alerts.</span></span>` +
+      `<button type="button" class="st-danger-b" data-ob="delete-account" data-ui>Delete account</button></div>` : "";
+    const account = meBlock || danger ? SEC("account", "Account", meBlock + danger) : "";
     return account + alerts + seat + team + display + connect + help + out;
   };
-  const navOf = (L) => {
-    const has = (id) => id !== "team" || (can("team") && !!((L.current().count && (db(() => SG.db.team.teammates, []) || []).length) || !inApp()));
-    return NAV.filter((x) => has(x.id) && (x.id !== "account" || canDelete())).map((x, i) => `<button type="button" class="st-nav-a" data-st-go="${x.id}"${i === 0 ? ' aria-current="true"' : ""}>${ui.icon(x.icon)}<span data-ui>${esc(x.label)}</span></button>`).join("");
-  };
+  /* the nav lists the sections the body drew, one pane each: a click shows that pane alone */
+  const secsOf = (html) => [...String(html).matchAll(/data-st-sec="([a-z]+)"/g)].map((m) => m[1]);
+  const navOf = (ids, cur) => NAV.filter((x) => ids.includes(x.id)).map((x) =>
+    `<button type="button" class="st-nav-a" data-st-go="${x.id}" aria-controls="st-${x.id}"${x.id === cur ? ' aria-current="true"' : ""}>${ui.icon(x.icon)}<span data-ui>${esc(x.label)}</span></button>`).join("");
 
   SG.surface("settings", {
     routes: ["/settings"],
@@ -658,6 +667,10 @@
 
       /* the modal (desktop) or sheet (phone), in this surface's own markup: a left section nav on desktop, sticky chips on the phone */
       const host = root.closest(".sg-shell") || document.querySelector(".sg-shell") || document.body;
+      /* one pane at a time: ?section= names it (Alerts also when you came from the inbox), else the first section */
+      const first = L ? body(L) : "";
+      const ids0 = secsOf(first);
+      let pane = ids0.includes(route.query.section) ? route.query.section : ids0.includes("alerts") && /^#\/alerts(?:$|\?)/.test(prev) ? "alerts" : ids0[0] || "";
       const layer = document.createElement("div");
       /* sg-layer: the background's own key handlers (Watch's j, k, Space, m) stand down while a layer is up, as for a sheet */
       layer.className = "st-layer sg-layer";
@@ -668,8 +681,8 @@
         `<div class="st-top"><h1 class="st-t" id="st-t" tabindex="-1" data-ui>Settings</h1>` +
         ui.button("Close", { kind: "quiet", size: "s", iconOnly: true, icon: "x", cls: "st-x-btn", attrs: "data-st-close" }) +
         ui.button("Done", { kind: "secondary", size: "s", cls: "st-done", attrs: "data-st-close" }) + `</div>` +
-        `<div class="st-body"><nav class="st-nav" aria-label="Settings sections" data-st-nav>${L ? navOf(L) : ""}</nav>` +
-        `<div class="st-main" data-ob-set>${L ? body(L) : `<p class="st-note" data-ui>Settings did not load.</p>`}</div></div></div>`;
+        `<div class="st-body"><nav class="st-nav sg-scroll-x" aria-label="Settings sections" data-st-nav>${navOf(ids0, pane)}</nav>` +
+        `<div class="st-main" data-ob-set data-st-pane="${esc(pane)}">${L ? first : `<p class="st-note" data-ui>Settings did not load.</p>`}</div></div></div>`;
       host.appendChild(layer);
       const background = root.closest(".sg-app");
       const isolate = background && !background.inert;
@@ -685,24 +698,32 @@
       const rec = { panel: layer };
       const set = layer.querySelector("[data-ob-set]");
       const nav = layer.querySelector("[data-st-nav]");
-      let io = null;
-      const watchSecs = () => {
-        if (io) io.disconnect();
-        if (typeof IntersectionObserver !== "function" || !nav) return;
-        io = new IntersectionObserver((es) => es.forEach((e) => {
-          if (!e.isIntersecting) return;
-          const id = e.target.getAttribute("data-st-sec");
-          nav.querySelectorAll("[data-st-go]").forEach((a) => { if (a.getAttribute("data-st-go") === id) { a.setAttribute("aria-current", "true"); if (!SG.shell.isDesk() && a.scrollIntoView) a.scrollIntoView({ block: "nearest", inline: "nearest" }); } else a.removeAttribute("aria-current"); });
-        }), { root: layer, rootMargin: "-20% 0px -70% 0px" });
-        set.querySelectorAll("[data-st-sec]").forEach((x) => io.observe(x));
+      /* show one pane: its section alone, its nav item current, the pane scrolled to its top; the address keeps ?section= */
+      const showPane = (id, o = {}) => {
+        if (!set) return;
+        const secs = [...set.querySelectorAll("[data-st-sec]")];
+        if (!secs.some((x) => x.getAttribute("data-st-sec") === id)) id = secs[0] ? secs[0].getAttribute("data-st-sec") : "";
+        const moved = id !== pane;
+        pane = id;
+        set.setAttribute("data-st-pane", id);
+        secs.forEach((x) => { x.hidden = x.getAttribute("data-st-sec") !== id; });
+        if (nav) nav.querySelectorAll("[data-st-go]").forEach((a) => { if (a.getAttribute("data-st-go") === id) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
+        const cur = nav && nav.querySelector("[aria-current]");
+        if (cur && cur.scrollIntoView && !SG.shell.isDesk()) try { cur.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (e) { /* old engines */ }
+        if (moved || o.top) { set.scrollTop = 0; if (!SG.shell.isDesk()) layer.scrollTop = 0; }
+        if (o.hash !== false && /^#\/settings\b/.test(location.hash)) {
+          if (id === "alerts" && al) alHash();
+          else { const h = `#/settings?section=${id}`; if (location.hash !== h) try { history.replaceState(history.state, "", h); } catch (e) { /* sandboxed */ } }
+        }
       };
       const paint = () => {
         if (!L || !set) return;
         const open = [...set.querySelectorAll("[data-st-x] > [aria-expanded='true']")].map((b) => b.getAttribute("data-ob"));
-        set.innerHTML = body(L);
-        if (nav) nav.innerHTML = navOf(L);
+        const html = body(L);
+        set.innerHTML = html;
+        if (nav) nav.innerHTML = navOf(secsOf(html), pane);
         open.forEach((k) => toggleX(k, true));
-        watchSecs();
+        showPane(pane, { hash: false });
       };
       const toggleX = (k, want) => {
         const b = set && set.querySelector(`[data-st-x] > [data-ob="${k}"]`), x = set && set.querySelector(`#st-x-${k}`);
@@ -715,7 +736,7 @@
       /* ---------- Alerts: the policy clients, the tabs in the hash, the member drawer ---------- */
       const alOffs = [], subbed = new Set();
       const alHash = () => {
-        if (!al || !/^#\/settings\b/.test(location.hash)) return;
+        if (!al || !/^#\/settings\b/.test(location.hash) || pane !== "alerts") return;
         const q = new URLSearchParams({ section: "alerts", tab: alTabNow() });
         if (al.member && alTabNow() === "team") q.set("member", al.member);
         const h = "#/settings?" + q.toString();
@@ -957,14 +978,21 @@
           row.closest("tr").toggleAttribute("data-open", open);
           return true;
         }
+        const tabBtn = al && e.target.closest && e.target.closest("[data-al-tab]");
+        if (tabBtn) { e.preventDefault(); if (tabBtn.getAttribute("aria-selected") !== "true") { haptic("selection"); setTab(tabBtn.getAttribute("data-al-tab")); } return true; }
         const up = e.target.closest && e.target.closest("[data-al-upgrade]");
         if (up) { e.preventDefault(); ui.openUpgradeModal?.(up.getAttribute("data-al-upgrade"), { from: up }); return true; }
-        const t = e.target.closest && e.target.closest("button[data-al-cell], [data-al-lock], [data-al-slock], [data-al-reset], [data-al-resub], [data-al-phone], [data-al-push], [data-al-member], [data-al-jump-org]");
+        const t = e.target.closest && e.target.closest("button[data-al-cell], button[data-al-quiet], [data-al-lock], [data-al-slock], [data-al-reset], [data-al-resub], [data-al-phone], [data-al-push], [data-al-member], [data-al-jump-org]");
         if (!t || !al) return false;
         e.preventDefault();
         const view = (t.closest("[data-al-view]") || {}).getAttribute?.("data-al-view") || "me";
         const C = view === "team" ? null : alClient(view);
+        if (t.disabled) return true;
         if (t.hasAttribute("data-al-cell")) { haptic("selection"); after(C, view, { type: "cell", cat: t.dataset.cat, ch: t.dataset.ch, cadence: t.getAttribute("aria-checked") === "true" ? "off" : "immediate" }); }
+        else if (t.hasAttribute("data-al-quiet")) {
+          const s = C && C.model && C.model.schedule;
+          if (s) { haptic("selection"); after(C, view, { type: "schedule", patch: { quiet_hours: { ...s.quiet_hours, enabled: t.getAttribute("aria-checked") !== "true" } } }); }
+        }
         else if (t.hasAttribute("data-al-lock")) { haptic("selection"); after(C, view, { type: "lock", cat: t.dataset.cat, ch: t.dataset.ch, locked: t.getAttribute("aria-pressed") !== "true" }); }
         else if (t.hasAttribute("data-al-slock")) { haptic("selection"); after(C, view, { type: "scheduleLock", locked: t.getAttribute("aria-pressed") !== "true" }); }
         else if (t.hasAttribute("data-al-reset")) {
@@ -981,7 +1009,7 @@
         else if (t.hasAttribute("data-al-jump-org")) {
           closeDrawer();
           setTab("org");
-          set.querySelector('[data-seg="al-tab"] [data-val="org"]')?.focus({ preventScroll: true });
+          set.querySelector('[data-al-tab="org"]')?.focus({ preventScroll: true });
         }
         return true;
       };
@@ -1001,7 +1029,6 @@
           op = { type: "schedule", patch: { times } };
         }
         else if (t.matches("[data-al-weekday]")) op = { type: "schedule", patch: { weekday: +t.value } };
-        else if (t.matches("[data-al-quiet]")) op = { type: "schedule", patch: { quiet_hours: { ...s.quiet_hours, enabled: t.checked } } };
         else if (t.matches("[data-al-qstart], [data-al-qend]")) {
           if (!/^\d\d:\d\d$/.test(t.value)) return;
           op = { type: "schedule", patch: { quiet_hours: { ...s.quiet_hours, [t.matches("[data-al-qstart]") ? "start" : "end"]: t.value } } };
@@ -1060,10 +1087,7 @@
       layer.addEventListener("click", (e) => {
         if (e.target === layer || (e.target.closest && e.target.closest("[data-st-close]"))) { e.preventDefault(); close(); return; }
         const go = e.target.closest && e.target.closest("[data-st-go]");
-        if (go) {
-          const sec = set.querySelector(`[data-st-sec="${go.getAttribute("data-st-go")}"]`);
-          if (sec) sec.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-        }
+        if (go) { e.preventDefault(); showPane(go.getAttribute("data-st-go"), { top: true }); }
       });
       /* Escape closes Settings and Tab stays in it, when no sheet sits over it (the shell's stack handles that sheet) */
       const onKey = (e) => {
@@ -1093,12 +1117,11 @@
       document.addEventListener("focusin", keepFocus);
       /* the shell's single-key shortcuts (/, j, k) act on the page behind; keys typed in Settings stop here */
       layer.addEventListener("keydown", (e) => { if (e.key.length === 1 && e.key !== " " && !e.metaKey && !e.ctrlKey && !e.altKey) e.stopPropagation(); });
-      watchSecs();
+      showPane(pane, { hash: !!route.query.section && route.query.section !== pane });
       requestAnimationFrame(() => { const h = layer.querySelector("#st-t"); if (h && token === seq) {
-        if (/^#\/alerts(?:$|\?)/.test(prev) || route.query.section === "alerts") {
-          set.querySelector("#st-alerts").scrollIntoView({ block: "start" });
-          nav.querySelector('[data-st-go="alerts"]')?.focus({ preventScroll: true });
-        } else h.focus({ preventScroll: true });
+        if (route.query.section && pane === route.query.section) nav.querySelector(`[data-st-go="${CSS.escape(pane)}"]`)?.focus({ preventScroll: true });
+        else if (pane === "alerts") nav.querySelector('[data-st-go="alerts"]')?.focus({ preventScroll: true });
+        else h.focus({ preventScroll: true });
       } });
 
       /* ---------- stacked sheets ---------- */
@@ -1229,6 +1252,18 @@
           return;
         }
         if (alClick(e)) return;
+        const sw = e.target.closest("[data-st-switch]");
+        if (sw) {
+          e.preventDefault();
+          if (sw.disabled) return;
+          const name = sw.getAttribute("data-st-switch"), want = sw.getAttribute("aria-checked") !== "true";
+          haptic("selection");
+          if (name === "single-keys") { SG.store.set("single_keys", want); sw.setAttribute("aria-checked", String(want)); }
+          else if (name === "past-sessions") { SG.store.set("past_sessions", want); sw.setAttribute("aria-checked", String(want)); }
+          else if (name === "digest" && digest) saveDigest({ enabled: want });
+          else if (name === "email-alerts" && prefs) saveEmail({ email_enabled: want });
+          return;
+        }
         if (e.target.closest("[data-hot-only]")) {
           hot.setOnly(!hot.only());
           return;
@@ -1350,11 +1385,7 @@
         if (d && open) d.open = true;
       };
       const offFeatures = SG.on("features", paintAccess);
-      const off = SG.on("seg", (ev) => {
-        if (ev && ev.name === "single-keys") { SG.store.set("single_keys", ev.value !== "off"); haptic("selection"); return; }
-        if (ev && ev.name === "past-sessions") { SG.store.set("past_sessions", ev.value === "on"); haptic("selection"); return; }
-        if (ev && alSeg(ev)) haptic("selection");
-      });
+      const off = SG.on("seg", (ev) => { if (ev && alSeg(ev)) haptic("selection"); });
 
       /* signed in: the email switch and each list's level are the account's */
       const paintEmail = () => { const el = set && set.querySelector("[data-ob-email]"); if (el) el.innerHTML = emailRow(); };
@@ -1433,8 +1464,6 @@
       };
       const offAcct = SG.on("seg", (ev) => {
         if (!ev) return;
-        if (ev.name === "digest" && digest) { saveDigest({ enabled: ev.value === "on" }); return; }
-        if (ev.name === "email-alerts" && prefs) { saveEmail({ email_enabled: ev.value === "on" }); return; }
         const m = /^list-alerts:(.+)$/.exec(ev.name || "");
         const C = college();
         if (m && C && C.isMine(m[1])) {
@@ -1457,7 +1486,6 @@
         tab: "settings",
         cleanup() {
           seq++;
-          if (io) io.disconnect();
           document.removeEventListener("keydown", onKey);
           document.removeEventListener("focusin", keepFocus);
           if (layer.parentNode) layer.parentNode.removeChild(layer);

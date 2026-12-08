@@ -852,3 +852,23 @@ body[data-route="today"] .sg-shell .sg-app > .sg-phead[data-own-title]:not([data
     }
   }
 }
+
+/* W102A: the alerts line in the head ("3 new alerts since 3:40 PM", the same mark as #/alerts) */
+.td-pg a.td-meta-al { color: inherit; text-decoration: none; }
+.td-pg a.td-meta-al:hover { color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: var(--s-1); }
+.td-pg a.td-meta-al:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: var(--line-strong); border-radius: var(--r-small); }
+
+/* W102A: reviewers' replies waiting, a rail card (the phone puts it under Coming up): who answered, on which bill, a line of it */
+.td-rv-l { display: grid; margin: 0; padding: 0; list-style: none; }
+.td-rv-l > li + li { box-shadow: var(--hair-t); }
+.td-rv-i { display: grid; gap: var(--s-0); min-height: var(--hit); padding: var(--s-2) 0; color: var(--ink); text-decoration: none; }
+.td-rv-i:hover .td-rv-w { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: var(--s-1); }
+.td-rv-i:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); border-radius: var(--r-small); }
+.td-rv-t { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); min-width: 0; font-size: var(--t-14); }
+.td-rv-b { font-weight: var(--w-semi); font-variant-numeric: tabular-nums; }
+.td-rv-w { min-width: 0; overflow-wrap: anywhere; }
+.td-rv-s { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); }
+.td-rv-more { display: inline-block; margin-top: var(--s-1); font-size: var(--t-13); color: var(--ink2); }
+@media (pointer: coarse) { .td-pg a.td-meta-al { min-height: 24px; } }
+.td--phone > .td-rv { margin-block: var(--s-4); }
+.td--phone .td-rv .sg-panel-link { display: inline-flex; align-items: center; justify-content: center; min-width: var(--hit); min-height: var(--hit); }

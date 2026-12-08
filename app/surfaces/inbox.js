@@ -4,7 +4,9 @@
    filed, a roll call. Each alert opens the hearing, the agenda or the bill it is about in the app.
 
    Seen and done (core/alert-state.js, id "p:<alert id>", kept on the reader's account): an alert is new until it is
-   opened, then seen. All, Unread and Done filter the feed. Mark all read marks every new one seen, and also tells the platform (POST /me/alerts/seen), whose own read mark counts as seen.
+   opened, then seen. All, Unread and Done filter the feed. Mark all seen marks every new one seen, and also tells the platform (POST /me/alerts/seen), whose own read mark counts as seen.
+   The account's read mark (users.alerts_seen_at, GET /me/alerts/seen) heads the page as "Since <time>"; Today shows the same
+   line and its own Mark all seen moves the same mark, so the two pages never disagree.
    Opening the page no longer marks anything. The count of new alerts rides beside Alerts in the desktop sidebar and
    the phone Menu sheet ([data-inbox-n]).
    The last list this device loaded is kept (store key inbox), so the page still shows it offline.
@@ -102,6 +104,35 @@
   IB.state = () => loadState;
   IB.countSrc = () => countSrc();
 
+  /* the account's read mark: when this reader last marked the inbox seen, on any device (GET and POST /me/alerts/seen) */
+  const SEEN_KEY = "inbox_seen_at";
+  let seenAt = (() => { const v = SG.store.get(SEEN_KEY, null); return typeof v === "string" && Number.isFinite(Date.parse(v)) ? v : null; })();
+  const seenSrc = () => put("platform:alerts-seen", { kind: "record", title: "When you last marked your alerts seen, from the StateGov platform", tool: "platform-api /me/alerts/seen", url: `${SG.platform.base()}/me/alerts/seen`, pulled_at: new Date().toISOString() });
+  const takeSeen = (v) => {
+    if (typeof v !== "string" || !Number.isFinite(Date.parse(v)) || v === seenAt) return false;
+    seenAt = v; SG.store.set(SEEN_KEY, v); return true;
+  };
+  IB.seenAt = () => (on() ? seenAt : null);
+  IB.seenSrc = () => seenSrc();
+  /* "Since 3:40 PM" today, "Since Tue 3:40 PM" this week, "Since Nov 28" before that; on the wall clock, Central time */
+  const ymdC = (t) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(t));
+  IB.sinceLabel = () => {
+    const at = IB.seenAt(), t = at ? Date.parse(at) : NaN;
+    if (!Number.isFinite(t)) return null;
+    const now = Date.now();
+    if (ymdC(t) === ymdC(now)) return `Since ${SG.time.clock(at)}`;
+    if (now - t < 6 * 864e5) return `Since ${new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "short" }).format(new Date(t))} ${SG.time.clock(at)}`;
+    return `Since ${new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric" }).format(new Date(t))}`;
+  };
+  /* reviewers' replies not yet seen (the Team and reviews alerts), newest first, for Today's card */
+  const REPLY = { review_comment: 1, guest_review_comment: 1 };
+  IB.replies = () => (on() ? (items || []).filter((a) => REPLY[a.event_type] && visible(a) && stateOf(a) === "new")
+    .sort((a, b) => (a.created_at < b.created_at ? 1 : -1)) : []);
+  IB.replyLine = (a) => {
+    const p = a.payload || {};
+    return { who: p.reviewer_name || "Reviewer", bill: a.bill_id || "", snippet: p.snippet || "", src: `platform:alert:${a.id}` };
+  };
+
   /* the count beside Alerts in the sidebar and the Menu sheet */
   const paintCounts = () => {
     const n = IB.unread();
@@ -128,7 +159,10 @@
     if (!on()) return Promise.resolve();
     if (busy) return busy;
     loadState = items ? loadState : "loading";
-    busy = SG.platform.get(`/me/alerts?limit=${LIMIT}`).then((r) => {
+    /* the read mark rides beside the list; a server without the route keeps the last one this device saw */
+    const mark = SG.platform.get("/me/alerts/seen").then((r) => (r && r.ok && r.body ? r.body.seen_at : undefined), () => undefined);
+    busy = Promise.all([SG.platform.get(`/me/alerts?limit=${LIMIT}`), mark]).then(([r, at0]) => {
+      if (at0) takeSeen(at0);
       busy = null;
       if (r.ok && Array.isArray(r.body)) {
         const at = new Date().toISOString();
@@ -151,6 +185,7 @@
     if (!newest || !items.some((a) => !a.read)) return Promise.resolve(false);
     return SG.platform.post("/me/alerts/seen", { at: newest }).then((r) => {
       if (!r.ok) return false;
+      takeSeen((r.body && r.body.seen_at) || new Date().toISOString());
       items.forEach((a) => { if (a.created_at <= newest) a.read = true; });
       const c = cached();
       if (c) { c.items.forEach((a) => { if (a.created_at <= newest) a.read = true; }); SG.store.set(CACHE, c); }
@@ -303,11 +338,13 @@
     const k = list.filter((a) => stateOf(a) === "new").length;
     const note = NOTE[loadState] ? `<span class="ib-note" data-ui>${esc(NOTE[loadState])}</span>` : "";
     const source = demo ? list.map(a => a.src) : countSrc();
-    const badge = `<span class="ib-unread"${tag(source)}>${k} unread</span>`;
+    const since = demo ? null : IB.sinceLabel();
+    const badge = `<span class="ib-unread"${tag(source)}>${k} unread</span>` +
+      (since ? `<span class="ib-since" data-ib-since${tag(seenSrc())}>${esc(since)}</span>` : "");
     /* the sample inbox leads with Sign in, the one step that turns these into the reader's own alerts */
     const actions = (demo && signin ? ui.button("Sign in", { ...signin, size: "s" }) : "") +
-      ui.button("Mark all read", { kind: "quiet", size: "s", attrs: `data-ib-act="seen"${k ? "" : " disabled"}` }) +
-      ui.button("Notification settings", { kind: "secondary", size: "s", icon: "settings", href: "#/settings", attrs: "data-ib-settings" });
+      ui.button("Mark all seen", { kind: "quiet", size: "s", attrs: `data-ib-act="seen"${k ? "" : " disabled"}` }) +
+      ui.button("Notification settings", { kind: "secondary", size: "s", icon: "settings", href: "#/settings?section=alerts", attrs: "data-ib-settings" });
     const tabs = ui.seg([{value: "all", label: "All"}, {value: "new", label: "Unread"}, {value: "done", label: "Done"}],
       show === "open" ? "all" : show, { aria: "Alert status", name: "ib-show", style: "underline", attrs: "data-ib-show" });
     const statusRows = list.filter(a => AS().match(stateOf(a), show));
@@ -318,7 +355,7 @@
       return matches.length || id === "all" ? `<button type="button" class="ib-filter" data-ib-category="${id}" aria-pressed="${active === id}" data-ui>${esc(filter)} <span${tag(demo ? matches.map(a => a.src) : countSrc())}>${matches.length}</span></button>` : "";
     }).join("");
     const tools = `<div class="ib-toolbar">${tabs}<label class="ib-search">${ui.icon("search")}<input type="text" role="searchbox" aria-label="Search alerts" placeholder="Search alerts" data-ib-search value="${esc(query)}"></label></div>` +
-      `<div class="ib-filters" role="group" aria-label="Event type">${categories}</div>`;
+      `<div class="ib-filters sg-scroll-x" role="group" aria-label="Event type">${categories}</div>`;
     const term = query.trim().toLowerCase();
     const rows = (active === "all" ? statusRows : typed(active)).filter(a =>
       [a.bill_id, a.title, headline(a), kindOf(a), ...a.groups].join(" ").toLowerCase().includes(term));
@@ -413,7 +450,7 @@
         if (t.getAttribute("data-ib-act") === "seen") {
           if (sampleAccount()) AS().see(sampleAlerts().filter((a) => stateOf(a) === "new").map(markId));
           else IB.markSeen();
-          if (ui.toast) ui.toast("Marked all read", { from: t });
+          if (ui.toast) ui.toast("Marked all seen", { from: t });
           return;
         }
         if (t.dataset.ibMark === "read") { AS().see(t.dataset.alId); return; }

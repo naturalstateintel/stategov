@@ -93,7 +93,7 @@
 html:root :is(nav[aria-label="On this page"] > :is(a, button):not([data-act|="count"]), nav[aria-label="Sections"] > button[data-jump], a[data-ask-scope]) { font-weight: var(--w-medium); }
 .pg-tab { min-height: var(--btn-h-sm); }
 .pg-tab:hover, :root nav[aria-label]:has(> [data-td-jump], > [data-bill-jump], > [data-bills-jump], > [data-fb-jump]) > :hover { background: transparent; color: var(--ink); }
-.pg-tab[aria-selected="true"], :root nav[aria-label]:has(> [data-td-jump], > [data-bill-jump], > [data-bills-jump], > [data-fb-jump]) > :is([aria-current], [data-td-jump]:first-child) {
+.pg-tab[aria-selected="true"], .pg-tab[aria-current="page"], :root nav[aria-label]:has(> [data-td-jump], > [data-bill-jump], > [data-bills-jump], > [data-fb-jump]) > :is([aria-current], [data-td-jump]:first-child) {
   background: transparent; color: var(--ink); font-weight: var(--w-medium); box-shadow: inset 0 calc(-2 * var(--line)) 0 var(--ink);
 }
 .pg-tab:focus-visible, :root nav[aria-label]:has(> [data-td-jump], > [data-bill-jump], > [data-bills-jump], > [data-fb-jump]) > :focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); }
@@ -280,6 +280,9 @@ html:root :is(nav[aria-label="On this page"] > :is(a, button):not([data-act|="co
   body[data-pushed] .sg-view .pg-head-t:has(> .pg-title-row > h1[data-shell-dup]) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
   body[data-pushed] .sg-view .pg-title-row:has(> h1[data-shell-dup]) { display: contents; }
   body[data-pushed] .sg-view .pg-head-t:has(> .pg-title-row > h1[data-shell-dup]) > .pg-facts { flex-basis: 100%; }
+  /* W101A: when the account tile in the bar already carries Demo, that heading's own Demo mark is not drawn a second time
+     (core/shell.js marks it) */
+  body[data-pushed] .sg-view .sg-flag[data-shell-dup] { display: none; }
   body:not([data-pushed]) .sg-view [data-head="large"] {
     font-size: var(--t-30); line-height: var(--t-30-lh); font-family: var(--display-font); font-weight: var(--display-weight); letter-spacing: var(--display-track);
   }
@@ -371,7 +374,8 @@ html[data-frame="ios"] { --safe-top: var(--device-top); --safe-bottom: var(--dev
 .sg-sbar-g { padding-left: var(--s-1); }
 .sg-sbar svg { flex: none; height: var(--sbar-glyph-h); width: auto; }
 
-/* capsule: four tabs in Liquid Glass (Today, Watch, Team, and the Menu button), the search circle beside it */
+/* capsule (W102D, the Capitol hallway bar): five tabs in Liquid Glass (Today, Bills, Watch, Count or Lists, and the Menu
+   button), the search circle beside it; every tab keeps a 44px target at 360 */
 .sg-cap {
   position: absolute; z-index: var(--z-capsule);
   left: calc(var(--gutter) + var(--safe-l)); right: calc(var(--gutter) + var(--safe-r));
@@ -397,6 +401,7 @@ html[data-frame="ios"] { --safe-top: var(--device-top); --safe-bottom: var(--dev
   transition: background-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out);
 }
 .sg-tab .sg-i { width: var(--icon-lg); height: var(--icon-lg); }
+.sg-tab > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sg-tab[aria-current="page"] { background: var(--hover); color: var(--ink); }
 .sg-tab[aria-current="page"] .sg-i { color: var(--calm-today); }
 .sg-tab:active { transform: scale(var(--press-btn)); }
@@ -565,9 +570,9 @@ a[data-skip]:not(:focus):not(:focus-visible) { box-shadow: none; }
 .sg-nav { display: grid; gap: var(--s-0); }
 /* W30A: the places under three small section heads (Daily, Legislation, Team), each group a little apart from the next */
 .sg-side-group { display: grid; gap: var(--s-0); min-width: 0; }
-.sg-side-group + .sg-side-group { margin-top: var(--s-2); }
+.sg-side-group + .sg-side-group { margin-top: var(--s-1h); }
 .sg-side-group-h {
-  margin: 0; padding: var(--s-1) var(--s-3) var(--s-1);
+  margin: 0; padding: var(--s-1) var(--s-3) var(--s-0);
   font-size: var(--t-11); font-weight: var(--w-medium); line-height: var(--lh-snug); letter-spacing: var(--track-caps); text-transform: uppercase;
   color: var(--ink3); overflow-wrap: break-word;
 }
@@ -577,9 +582,9 @@ a[data-skip]:not(:focus):not(:focus-visible) { box-shadow: none; }
   color: var(--ink2); font-size: var(--t-14); font-weight: var(--w-regular);
   transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
 }
-/* W39B: the pinned places sit 2px tighter than a list row (34 high, still well over the 24px target), so the places and the
-   first client rows fit above the account card at 1440x900 */
-.sg-side-main .sg-nav-i { height: calc(var(--nav-h) - var(--s-0)); }
+/* W39B, W101A: the pinned places sit 6px tighter than a list row (30 high, still over the 24px target), their group heads
+   and the lists head closer, so at 1440x900 four or five watch lists read whole above the account card, not a keyhole */
+.sg-side-main .sg-nav-i { height: calc(var(--nav-h) - var(--s-1h)); }
 .sg-nav-i > span:not(.sg-nav-n):not(.sg-bars) { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sg-nav-i .sg-i { flex: none; width: var(--icon); height: var(--icon); color: inherit; }
 .sg-nav-i .sg-kbd { margin-left: auto; }
@@ -605,13 +610,13 @@ a[data-skip]:not(:focus):not(:focus-visible) { box-shadow: none; }
   background: var(--calm-badge); color: var(--calm-badge-ink); /* rule 65: client badges are ink, not brass */
   font-size: var(--t-13); font-weight: var(--w-semi); font-variant-numeric: tabular-nums;
 }
-/* a place a paid plan unlocks (core/shell.js gateOf): the row reads quieter and ends in a small lock and the plan's name */
+/* a place a paid plan unlocks (core/shell.js gateOf): the row reads quieter and ends in a small lock and the plan's name,
+   plain muted words with no pill (W101A: five filled lozenges read louder than the places themselves) */
 .sg-nav-i--lock { color: var(--ink3); }
 .sg-nav-lock {
   flex: none; display: inline-flex; align-items: center; gap: var(--s-0); margin-left: auto;
-  height: var(--chip-h-sm); padding: 0 var(--s-1h); border-radius: var(--r-pill);
-  background: var(--calm-badge); color: var(--calm-badge-ink);
-  font-size: var(--t-11); font-weight: var(--w-semi); letter-spacing: 0; white-space: nowrap;
+  height: var(--chip-h-sm); padding: 0; border-radius: 0; background: none; color: var(--ink3);
+  font-size: var(--t-11); font-weight: var(--w-medium); letter-spacing: 0; white-space: nowrap;
 }
 .sg-nav-i .sg-nav-lock .sg-i, .sg-menu .sg-nav-lock .sg-i { width: var(--icon-xs); height: var(--icon-xs); }
 /* the reader's plan and its way up, over the account in the sidebar and in the Menu sheet: "Free plan · Upgrade" */
@@ -629,7 +634,7 @@ a[data-skip]:not(:focus):not(:focus-visible) { box-shadow: none; }
 .sg-plan-up { font-weight: var(--w-semi); color: var(--ink); }
 .sg-plan--menu { margin: var(--s-2) 0; }
 .sg-side-h {
-  padding: var(--s-5) var(--s-3) var(--s-1h);
+  padding: var(--s-3) var(--s-3) var(--s-1h);
   font-size: var(--t-12); font-weight: var(--w-medium); color: var(--ink3);
 }
 /* Clients: the firm's client list is team data, so the block carries its own Demo mark */
@@ -888,6 +893,11 @@ body:not([data-chrome="focus"]) .sg-top[data-own-title] .sg-top-t { display: non
   font-size: var(--t-17); outline: none;
 }
 .sg-pal-in input::placeholder { color: var(--ink3); }
+/* W101A: the whole palette is the focused dialog, so its field draws no box (a 2px ring here was cut off by the palette's
+   rounded top). Focus shows on the search row instead: its bottom rule steps up from a hairline to secondary ink */
+.sg-pal-in input:focus-visible { outline: none; }
+.sg-pal-in { transition: box-shadow var(--dur-1) var(--ease-out); }
+.sg-pal-in:focus-within { box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--ink3); }
 .sg-pal-f { display: flex; align-items: center; gap: var(--s-3); flex: 1; min-width: 0; height: 100%; }
 .sg-pal-x {
   display: none; align-items: center; flex: none; min-height: var(--hit); padding: 0 var(--s-1);
@@ -941,6 +951,20 @@ body:not([data-chrome="focus"]) .sg-top[data-own-title] .sg-top-t { display: non
 .sg-drawer .sg-menu-me:hover { background: none; }
 .sg-drawer .sg-menu-me .sg-foot-name { font-size: var(--t-17); }
 .sg-drawer > .sg-nav { padding: var(--s-2) 0; box-shadow: var(--hair-t); }
+/* the Menu sheet's shortcuts (Alerts, Lists, Calendar, Reports, Team): one row of tiles under the viewer, a tap each */
+.sg-quicks { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--s-8), 1fr)); gap: var(--s-1); padding: var(--s-2) 0 var(--s-3); box-shadow: var(--hair-t); }
+.sg-quick {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-1);
+  min-height: calc(var(--hit) + var(--s-4)); padding: var(--s-2) var(--s-1); border-radius: var(--r-card);
+  color: var(--ink2); font-size: var(--t-12); font-weight: var(--w-medium); line-height: var(--lh-tight); text-align: center; text-decoration: none;
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+.sg-quick .sg-i { width: var(--icon-lg); height: var(--icon-lg); color: var(--ink); }
+.sg-quick:hover { background: var(--hover); color: var(--ink); }
+.sg-quick[aria-current="page"] { background: var(--hover); color: var(--ink); }
+.sg-quick[aria-current="page"] .sg-i { color: var(--calm-today); }
+.sg-quick:active { transform: scale(var(--press-btn)); }
+.sg-quick > .sg-nav-n { position: absolute; top: var(--s-1); right: calc(50% - var(--s-5)); }
 .sg-drawer .sg-nav-i { height: var(--hit); gap: var(--s-3); font-size: var(--t-15); }
 .sg-drawer .sg-nav-i .sg-i { width: var(--icon-lg); height: var(--icon-lg); }
 .sg-drawer .sg-nav-i[aria-current="page"] { background: var(--hover); box-shadow: none; }

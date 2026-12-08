@@ -98,8 +98,6 @@
 .dir-tag { justify-self: start; font-size: var(--t-13); font-weight: var(--w-regular); color: var(--ink3); white-space: nowrap; }
 .dir-row--c .dir-row-s { font-size: var(--t-13); }
 .dir-row-lead .dir-row-r { color: var(--ink3); }
-/* a plain space sits between the chairs and the count, so a narrow row breaks there (flush left) instead of running past the card */
-.dir-row-lead ~ .dir-row-n::before { content: "\00B7"; margin: 0 var(--s-1) 0 0; color: var(--ink3); }
 .dir-row-n { white-space: nowrap; color: var(--ink3); }
 .dir-row-m { min-width: 0; text-align: right; font-size: var(--t-13); color: var(--ink3); }
 .dir-row-when { display: inline-flex; align-items: center; gap: var(--s-1); }
@@ -159,7 +157,6 @@
 .dir-panel > .dir-panel-acts { margin-top: 0; }
 
 .dir-none { margin-top: var(--s-5); }
-.dir-none-act { display: flex; justify-content: center; margin: var(--s-3) 0 0; }
 
 /* below the desktop: rows stack, the phone folds long lists */
 @container shell (max-width: 1023px) {

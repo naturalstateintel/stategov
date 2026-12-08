@@ -1,0 +1,56 @@
+{
+  "date": "2026-12-07",
+  "title": "In-app upgrades, early hearing pages and full Letter print",
+  "kind": "Improvement",
+  "summary": "Upgrade to Pro or Enterprise inside StateGov, open recorded hearings before video finishes processing, and print more pages cleanly on US Letter paper.",
+  "hero": "upgrade",
+  "items": [
+    {
+      "lead": "Upgrade inside StateGov.",
+      "text": "Switch to Pro or Enterprise directly from Upgrade without leaving the app. Apply a partner code under Have a partner code? if you have one, and follow the Pro welcome checklist after upgrading.",
+      "shots": [
+        "upgrade"
+      ]
+    },
+    {
+      "lead": "Hearings before video finishes.",
+      "text": "Recorded hearings appear on Hearings and open their hearing page right away, showing a video-pending state while the recording finishes processing."
+    },
+    {
+      "lead": "Unified bill journey and Letter print.",
+      "text": "Bills across every session use the same bill journey on the bill page. Daily pages, Search, Watch and outside review pages now print cleanly on US Letter paper."
+    }
+  ],
+  "shots": {
+    "upgrade": {
+      "alt": "Upgrade page showing Pro and Enterprise plans with in-app checkout buttons and partner code entry",
+      "width": 1440,
+      "height": 960,
+      "route": "#/upgrade",
+      "steps": [
+        {
+          "theme": "light"
+        },
+        {
+          "waitFor": ".up-grid"
+        },
+        {
+          "click": "[data-up-partner-toggle]"
+        },
+        {
+          "wait": 300
+        },
+        {
+          "blur": true
+        }
+      ],
+      "clip": [
+        "[data-up-partner-toggle]",
+        ".up-partner-f",
+        ".up-grid"
+      ],
+      "pad": 24,
+      "maxH": 820
+    }
+  }
+}

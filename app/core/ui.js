@@ -2364,8 +2364,47 @@
   ui.landed = (n = 1, o = {}) => (o.text && +n === 1
     ? `<button class="sg-landed" type="button" data-act="landed">${ui.icon("arrow-up")}<span${tagOf(o.src)}>${esc(o.text)}</span></button>`
     : `<button class="sg-landed" type="button" data-act="landed" data-ui>${ui.icon("arrow-up")}<span>${+n} new above</span></button>`);
-  ui.empty = (o = {}) =>
-    `<div class="sg-empty" data-ui><span class="sg-empty-i">${ui.icon(o.icon || "check")}</span>${o.title ? `<p class="sg-empty-t">${esc(o.title)}</p>` : ""}${o.body ? `<p class="sg-empty-b">${esc(o.body)}</p>` : ""}${[].concat(o.action || [], o.actions || []).map((a) => ui.button(a.label, { kind: "secondary", size: "s", href: a.href, icon: a.icon, attrs: a.attrs })).join("")}</div>`;
+  /* o.compact (W101A): one hairline strip, the icon, the words and the action on a line, for an empty part of a page
+     that has rows elsewhere (an earlier-today band, a quiet 30-day window) */
+  ui.empty = (o = {}) => {
+    const t = o.title ? `<p class="sg-empty-t">${esc(o.title)}</p>` : "";
+    const b = o.body ? `<p class="sg-empty-b">${esc(o.body)}</p>` : "";
+    const acts = [].concat(o.action || [], o.actions || []).map((a) => ui.button(a.label, { kind: o.compact ? "quiet" : "secondary", size: "s", href: a.href, icon: a.icon, attrs: a.attrs })).join("");
+    const icon = `<span class="sg-empty-i">${ui.icon(o.icon || "check")}</span>`;
+    return o.compact
+      ? `<div class="sg-empty sg-empty--inline" data-ui>${icon}<div class="sg-empty-x">${t}${b}</div>${acts}</div>`
+      : `<div class="sg-empty" data-ui>${icon}${t}${b}${acts}</div>`;
+  };
+  /* SG.ui.switch(o): one on/off switch (W101A), a button with role="switch". o.label (visible words; o.aria for a switch
+     with none), o.on, o.name (data-switch), o.disabled, o.attrs. A click flips aria-checked and raises "sg:switch"
+     ({ detail: { name, on } }) on the button; o.manual leaves the flip to the caller. */
+  ui.switch = (o = {}) => {
+    const label = o.label ? `<span class="sg-switch-l" data-ui>${esc(o.label)}</span>` : "";
+    return `<button type="button" class="sg-switch${o.label ? "" : " sg-switch--bare"}" role="switch" aria-checked="${o.on ? "true" : "false"}"` +
+      `${o.aria && !o.label ? ` aria-label="${esc(o.aria)}"` : ""}${o.name ? ` data-switch="${esc(o.name)}"` : ""}${o.manual ? " data-switch-manual" : ""}` +
+      `${o.disabled ? " disabled" : ""}${o.attrs ? " " + o.attrs : ""} data-ui><span class="sg-switch-t" aria-hidden="true"></span>${label}</button>`;
+  };
+  if (typeof document !== "undefined" && !ui._switchBound) {
+    ui._switchBound = true;
+    document.addEventListener("click", (e) => {
+      const sw = e.target.closest && e.target.closest('.sg-switch[role="switch"]:not([data-switch-manual])');
+      if (!sw || sw.disabled) return;
+      const on = sw.getAttribute("aria-checked") !== "true";
+      sw.setAttribute("aria-checked", String(on));
+      sw.dispatchEvent(new CustomEvent("sg:switch", { bubbles: true, detail: { name: sw.dataset.switch || "", on } }));
+    });
+  }
+  /* SG.ui.select(options, value, o): one native select in the shared wrapper (W101A): 32 high and 13px on the desk, 16px
+     where the pointer is coarse (so iOS never zooms). options: [{ value, label }] or strings. o.label names it (a visible
+     word is the caller's; this is the accessible name), o.name (name and data-select), o.ghost (no edge until hover or
+     focus, for dense tables), o.attrs on the select, o.cls on the wrapper. */
+  ui.select = (options = [], value, o = {}) =>
+    `<span class="sg-select${o.ghost ? " sg-select--ghost" : ""}${o.cls ? " " + esc(o.cls) : ""}">` +
+    `<select${o.name ? ` name="${esc(o.name)}" data-select="${esc(o.name)}"` : ""}${o.label ? ` aria-label="${esc(o.label)}"` : ""}${o.disabled ? " disabled" : ""}${o.attrs ? " " + o.attrs : ""} data-ui>` +
+    options.map((x) => {
+      const v = typeof x === "object" ? x.value : x, l = typeof x === "object" ? x.label : x;
+      return `<option value="${esc(v)}"${String(v) === String(value) ? " selected" : ""}>${esc(l)}</option>`;
+    }).join("") + `</select>${ui.icon("chev")}</span>`;
   /* ---------- spec: one Today item as the input for card, hero and row ----------
      Takes a since() item, a next() item or a local meeting. Moment posters can be title slides
      (the Senate shows a bill card on screen), so a poster becomes the photo only with {photo: true}. */
@@ -2960,9 +2999,18 @@
         return stack(`<div style="max-width:100%">${ui.toastBox("Saved", { undo: true, icon: "save-on" })}</div>` +
           (j ? `<div style="max-width:100%">${ui.toastBox(`Following ${j.committee.short}`, { icon: "bell", src: [j.committee.id, "demo:follows"] })}</div>` : ""), "justify-items:start");
       } },
-    { id: "empty", group: "Blocks", name: "Empty states", helper: "SG.ui.empty", variants: ["nothing new", "nothing posted"],
-      demo: () => flex(narrow(ui.empty({ icon: "check", title: "Nothing new here", body: "New items land at the top." }), "var(--rail-w)") +
-        narrow(ui.empty({ icon: "calendar", title: "Nothing posted", body: "No meetings in the next two hours." }), "var(--rail-w)"), "align-items:start;gap:var(--s-5)") },
+    { id: "empty", group: "Blocks", name: "Empty states", helper: "SG.ui.empty", variants: ["nothing new", "nothing posted", "compact: one hairline strip with its action at the end"],
+      demo: () => stack(flex(narrow(ui.empty({ icon: "check", title: "Nothing new here", body: "New items land at the top." }), "var(--rail-w)") +
+        narrow(ui.empty({ icon: "calendar", title: "Nothing posted", body: "No meetings in the next two hours." }), "var(--rail-w)"), "align-items:start;gap:var(--s-5)") +
+        narrow(ui.empty({ compact: true, icon: "calendar", title: "Nothing earlier today", body: "Meetings that ended today land here.", action: { label: "Full calendar", href: "#/calendar" } }), "560px")) },
+    { id: "switch", group: "Atoms", name: "Switch", helper: "SG.ui.switch({label, on, name, aria, disabled, manual})", variants: ["off", "on", "disabled", "bare (aria-label only)", "the thumb slides with the spring easing; reduced motion moves it in one frame; 44 tall where the pointer is coarse"],
+      demo: () => stack(ui.switch({ label: "Email digest", name: "kit-a" }) + ui.switch({ label: "Quiet hours", name: "kit-b", on: true }) +
+        ui.switch({ label: "SMS alerts", disabled: true }) + ui.switch({ aria: "AI summaries", name: "kit-c", on: true })) },
+    { id: "select", group: "Atoms", name: "Select", helper: "SG.ui.select(options, value, {label, name, ghost, cls, attrs})", variants: ["default: 32 high, 13px on the desk", "ghost: no edge until hover or focus", "16px where the pointer is coarse, so iOS never zooms"],
+      demo: () => flex(ui.select([{ value: "digest", label: "Digest" }, { value: "now", label: "Now" }, { value: "off", label: "Off" }], "digest", { label: "Email cadence", name: "kit-cad" }) +
+        ui.select([{ value: "digest", label: "Digest" }, { value: "now", label: "Now" }, { value: "off", label: "Off" }], "now", { label: "SMS cadence", name: "kit-sms", ghost: true })) },
+    { id: "scroll-x", group: "Atoms", name: "Horizontal scroller", helper: ".sg-scroll-x (CSS only)", variants: ["a pill or tab row that overflows fades at the edge it can scroll toward, never a letter cut at the edge"],
+      demo: () => narrow(`<div class="sg-scroll-x" style="gap:var(--s-2)" data-ui>${["All", "Agendas", "Amendments", "Bills you follow", "Committees", "Connections", "Hearings", "Watch lists"].map((x, i) => `<button type="button" class="sg-chip${i ? "" : " sg-chip--on"}" data-ui>${esc(x)}</button>`).join("")}</div>`, "320px") },
     { id: "today-thread", group: "Blocks", name: "Thread (followed bill)", helper: "SG.ui.todayThread(SG.db.thread(ref), {paper})",
       variants: ["on a colour field (phone deck)", "on paper (desktop feed)", "last three steps, Now in brass with the live dot, Next when posted", "day bars"],
       demo: () => {

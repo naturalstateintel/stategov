@@ -278,7 +278,11 @@
 
       /* the rail: Next, then the rest of the week as posted, then Full calendar */
       const rail = (s) => {
-        const next = (db(() => SG.db.next({ hours: 24 * 7 }), []) || []).filter((x) => x.kind === "hearing" && !s.liveIds.has((x.hearing || {}).hearing_id));
+        /* W101A: by day first, so a meeting today with no posted time ("Time not posted") reads before next week's; within
+           a day the record's order holds (timed first) */
+        const dayOf = (x) => (x.at ? SG.time.ymd(x.at) : (x.hearing || {}).date) || "";
+        const next = (db(() => SG.db.next({ hours: 24 * 7 }), []) || []).filter((x) => x.kind === "hearing" && !s.liveIds.has((x.hearing || {}).hearing_id))
+          .sort((a, b) => (dayOf(a) < dayOf(b) ? -1 : dayOf(a) > dayOf(b) ? 1 : 0));
         const nx = next[0];
         let body;
         if (nx) {

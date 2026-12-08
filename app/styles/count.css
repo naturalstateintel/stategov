@@ -229,7 +229,8 @@
 .count.count-side { display: grid; gap: var(--s-4); min-width: 0; }
 .count .count-side-h + * { margin-top: calc(var(--s-3) - var(--s-4)); }
 /* the rail cards: the raised surface with its hairline, key and value rows (sg-prop-list) inside, as Bill and Feedback read */
-.count .count-card { min-width: 0; padding: var(--s-3) var(--s-4) var(--s-2); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); }
+/* W102C: the Dec 1 canon, no white cards on the ground: each rail section sits on the ground under one hairline */
+.count .count-card { min-width: 0; padding: var(--s-3) 0 var(--s-1); border-radius: 0; background: none; box-shadow: var(--hair-t); }
 .count .count-card-h { margin: 0 0 var(--s-1); font-size: var(--t-14); font-weight: var(--w-semi); line-height: var(--lh-snug); color: var(--ink); }
 .count .count-prop--num { grid-template-columns: minmax(0, 1fr) auto; }
 .count .count-prop--num > :last-child { text-align: right; font-variant-numeric: tabular-nums; }
@@ -369,7 +370,10 @@
   margin-block: calc(-1 * var(--s-2)); background: var(--ground);
 }
 @container shell (min-width: 1024px) { .count .count-jump-wrap { top: 0; } }
-.count .count-jump { display: flex; align-items: center; gap: var(--s-1); border-bottom: var(--line) solid var(--rule); }
+.count .count-jump { display: flex; align-items: center; gap: var(--s-1); }
+/* W102C: the bar holds Members and Notes and the member search on one hairline */
+.count .count-jump-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-3); border-bottom: var(--line) solid var(--rule); }
+.count .count-jump-bar { flex: 1 1 auto; min-width: 0; }
 .count .count-jump-b {
   display: inline-flex; align-items: center; gap: var(--s-1h); min-height: var(--hit); padding: 0 var(--s-3); border: 0; background: none;
   color: var(--ink3); font-size: var(--t-15); font-weight: var(--w-semi); cursor: pointer; box-shadow: inset 0 -2px 0 transparent;
@@ -440,7 +444,7 @@
 .count .count-blk-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-3); }
 .count .count-blk-t { display: flex; align-items: baseline; gap: var(--s-2); margin: 0; font-size: var(--t-22); font-weight: var(--w-semi); letter-spacing: var(--track-tight); color: var(--ink); }
 .count .count-blk-n { font-size: var(--t-15); font-weight: var(--w-regular); color: var(--ink3); font-variant-numeric: tabular-nums; }
-.count .count-blk-h .count-controls { gap: var(--s-2); justify-content: flex-end; }
+.count .count-blk-h .count-controls { gap: var(--s-3); justify-content: flex-end; }
 .count .count-row-acts { display: inline-flex; align-items: center; gap: var(--s-2); flex: 0 0 auto; }
 .count .count-row-acts > .count-mark { display: none; }
 .count .count-row-hold { display: inline-flex; }
@@ -557,23 +561,19 @@
 .count-open { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s-2); margin-top: var(--s-4); }
 .count-open .count-open-sel { min-width: 0; max-width: 100%; }
 .count .count-ar { margin: 0; }
-.count .count-rule-opt[data-recommended] { text-decoration: underline; text-underline-offset: 3px; }
+/* the rule the record recommends: a small dot after its word, never an underline inside the raised segment */
+.count .count-rule-opt[data-recommended]::after { content: ""; display: inline-block; width: var(--s-1); height: var(--s-1); margin-left: var(--s-1); border-radius: var(--r-pill); background: currentColor; vertical-align: middle; opacity: .55; }
 
 /* ---------- a catalog count's committee (ui.countComPick): the chamber's standing committees in one native select ---------- */
 .count .count-com-w { min-width: 0; }
 .count .count-com-w:empty { display: none; }
 .count .count-com { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); min-width: 0; }
 .count .count-com-k { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); }
-.count .count-com-sel {
-  appearance: none; -webkit-appearance: none; flex: 0 1 auto; min-width: 0; max-width: 100%; height: 36px;
-  padding: 0 var(--s-5h) 0 var(--s-3); border: 0; border-radius: var(--r-chip); background: var(--raised); box-shadow: var(--edge-input);
-  font: inherit; font-size: var(--t-16); font-weight: var(--w-medium); color: var(--ink); cursor: pointer; text-overflow: ellipsis;
-}
-.count .count-com-sel:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.count .count-com-sel:disabled { cursor: default; opacity: .6; }
+/* W102C: the picker is the shared W101A .sg-select (13px on the desk, 16px only where the pointer is coarse) */
+.count .count-com-s { flex: 0 1 auto; min-width: calc(var(--s-8) * 3); }
 .count .count-com-n { font-size: var(--t-13); color: var(--ink3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (max-width: 720px), (pointer: coarse) {
-  .count .count-com-sel { height: var(--hit); flex: 1 1 100%; width: 100%; }
+  .count .count-com-s { flex: 1 1 100%; width: 100%; }
 }
 
 /* ---------- the hallway whip sheet (ui.countSheet): hidden on screen, the page's one block on paper ---------- */
@@ -627,3 +627,46 @@
   .count .count-sheet-h, .count .count-sheet-fs { break-after: avoid; }
   .count .count-sheet-sum, .count .count-sheet-r { break-inside: avoid; }
 }
+
+/* ---------- W102C: the member search, Start a count and Print whip sheet ---------- */
+.count .count-q {
+  position: relative; display: flex; align-items: center; gap: var(--s-1h); min-width: 0; height: var(--btn-h-sm); padding: 0 var(--s-2h);
+  border-radius: var(--r-chip); background: var(--raised); box-shadow: var(--edge-input); color: var(--ink3);
+}
+.count .count-q:focus-within { box-shadow: var(--edge-input), inset 0 0 0 1.5px var(--focus); }
+.count .count-q > .sg-i { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
+.count .count-q > input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; font: inherit; font-size: var(--t-13); color: var(--ink); outline: none; }
+.count .count-q > input::placeholder { color: var(--ink3); opacity: 1; }
+.count .count-find { flex: 0 1 calc(var(--s-8) * 4); }
+@container shell (width < 720px) {
+  .count .count-find { flex: 1 1 100%; margin-bottom: var(--s-2); }
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .count .count-q { height: var(--hit); }
+  .count .count-q > input { font-size: var(--t-16); }
+}
+/* the bare #/count head: the title and Start a count on one line */
+.count .count-head--list { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-3); }
+.count .count-head--list .count-h { margin: 0; }
+/* the picker: a search over the bills a count can start on, each row one link */
+.count.count-newp { display: grid; gap: var(--s-2); width: min(380px, calc(100vw - var(--s-6))); padding: var(--s-2); }
+.count .count-new-l { list-style: none; margin: 0; padding: 0; max-height: calc(var(--s-8) * 5); overflow-y: auto; }
+.count .count-new-l > li[hidden] { display: none; }
+.count .count-new-a {
+  display: grid; grid-template-columns: minmax(4.2em, auto) minmax(0, 1fr) auto; align-items: baseline; gap: var(--s-2);
+  min-height: var(--btn-h-sm); padding: var(--s-2) var(--s-2); border-radius: var(--r-small); color: var(--ink); text-decoration: none;
+}
+.count .count-new-a:hover { background: var(--hover); }
+.count .count-new-id { font-family: var(--mono); font-size: var(--t-13); font-weight: var(--w-semi); white-space: nowrap; }
+.count .count-new-t { min-width: 0; font-size: var(--t-13); color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.count .count-new-ch { font-size: var(--t-12); color: var(--ink3); white-space: nowrap; }
+.count .count-new-l > li + li { box-shadow: var(--hair-t); }
+@media (pointer: coarse) { .count .count-new-a { min-height: var(--hit); } }
+@container shell (width < 720px) {
+  .count .count-head .count-print > span { display: none; }
+}
+/* the phone keeps the votes-needed chip, Start a count and the menu on one line; the whip sheet prints from a desk */
+@container shell (width < 480px) {
+  .count .count-head .count-print { display: none; }
+}
+@media print { .count .count-print, .count .count-new { display: none !important; } }

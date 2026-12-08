@@ -12,7 +12,8 @@
   /* the way back when there is no bill: Team, or Today when Team is walled off */
   const teamBack = () => (can("team") ? { label: "Back to Team", href: "#/team" } : { label: "Back to Today", href: "#/today" });
   const TABS = [{ value: "committee", label: "Committee" }, { value: "floor", label: "Floor" }];
-  const FILTERS = [{ value: "all", label: "All" }, { value: "yours", label: "Yours" }, { value: "maybe", label: "Maybes" }];
+  /* W102C: Needs ask (Maybe and unmarked together) sits with the stance filters */
+  const FILTERS = [{ value: "all", label: "All" }, { value: "ask", label: "Needs ask" }, { value: "maybe", label: "Maybes" }, { value: "yours", label: "Yours" }];
   const haptic = (k) => { try { if (SG.native && SG.native.available && typeof SG.native.haptic === "function") SG.native.haptic(k); } catch (e) { /* no native bridge */ } };
   /* the first count the data carries (HB1001 in the Senate on the day), for a bare #/count and the empty state */
   const firstCount = () => { try { const c = ((SG.data || {}).state || {}).count || {}; const x = Object.values(c).find((v) => v && typeof v === "object" && v.bill); return x ? { bill: x.bill, chamber: x.chamber || "S", name: x.chamber_name || (x.chamber === "H" ? "House" : "Senate") } : null; } catch (e) { return null; } };
@@ -43,7 +44,8 @@
       const team = can("team") && (!SG.account || !!db(() => SG.workspace.isOrg(), false));
       if (!rid && !team) {
         const draw = () => {
-          root.innerHTML = `<div class="count count-page"><header class="count-head"><div class="count-title"><h1 class="count-h" data-nav-title data-ui>Your counts</h1></div></header>` +
+          root.innerHTML = `<div class="count count-page"><header class="count-head count-head--list"><div class="count-title"><h1 class="count-h" data-nav-title data-ui>Your counts</h1></div>` +
+            ui.button("Start a count", { kind: "primary", size: "s", icon: "plus", act: "count-new", cls: "count-new", attrs: 'aria-haspopup="dialog"' }) + `</header>` +
             ui.countPersonal(SG.whip && SG.whip.active() ? SG.whip.list() : []) + `</div>`;
         };
         draw();
@@ -62,7 +64,8 @@
       if (!rid && SG.whip && SG.whip.active()) {
         const draw = () => {
           const list = ui.countWhipList(SG.whip.list());
-          root.innerHTML = `<div class="count count-page"><header class="count-head"><div class="count-title"><h1 class="count-h" data-nav-title data-ui>Counts</h1></div></header>` +
+          root.innerHTML = `<div class="count count-page"><header class="count-head count-head--list"><div class="count-title"><h1 class="count-h" data-nav-title data-ui>Counts</h1></div>` +
+            (SG.canWrite && !db(() => SG.canWrite(), true) ? "" : ui.button("Start a count", { kind: "primary", size: "s", icon: "plus", act: "count-new", cls: "count-new", attrs: 'aria-haspopup="dialog"' })) + `</header>` +
             (list || ui.empty({ icon: "count", title: "No counts yet", action: teamBack() })) + `</div>`;
         };
         draw();
@@ -89,7 +92,7 @@
         root.innerHTML = `<div class="count count-page">${ui.empty({ icon: "count", title: "No count for this bill", action: fcRoute ? { label: `Open the ${fc.bill} ${fc.name} count`, href: fcRoute } : teamBack() })}</div>`;
         return { title: "Count", tab: parentTab };
       }
-      const st = { tab: route.query && route.query.tab === "committee" && M.comRows.length ? "committee" : "floor", filter: "all", open: null, pins: null, voted: !!M.res, railDetail: false, at: "members", more: new Set() };
+      const st = { tab: route.query && route.query.tab === "committee" && M.comRows.length ? "committee" : "floor", filter: "all", q: "", open: null, pins: null, voted: !!M.res, railDetail: false, at: "members", more: new Set() };
       /* redesign B: the Committee and Floor tabs and the All and Yours filter sit in the list's first heading */
       /* a catalog bill's count is a floor count until a committee is picked (or its record names one) */
       st.head = () => `<div class="count-controls">${M.catalog && !M.comRows.length ? "" : ui.seg(TABS, st.tab, { name: "count-tab", aria: "Count in" })}${ui.seg(FILTERS, st.filter, { name: "count-filter", aria: "Show" })}</div>`;
@@ -106,7 +109,7 @@
       const railOn = () => width() >= bp.rail;
       const rowOf = (key) => (key ? M.byKey.get(key) || null : null);
       const rowsOf = () => (st.tab === "committee" ? M.comRows : M.rows);
-      const visible = (r) => L.visible(M, r, st.tab, st.filter);
+      const visible = (r) => L.visible(M, r, st.tab, st.filter) && (!L.matchQ || L.matchQ(r, st.q));
       /* after the roll call the floor list groups by the recorded vote, so the landing regroups it */
       const groupOf = (r) => (r.vacant ? "vacant"
         : st.tab === "floor" && M.res ? `v-${((M.actual && M.actual.get(r.m.legislator_id)) || {}).pos || "none"}`
@@ -140,7 +143,9 @@
         `<div data-count-delta>${slate() ? ui.countDelta(M) : ""}</div>` +
         `<div data-rail-fold></div>` +
         /* Tal (Nov 6): a sticky section bar, Members and Notes, so the notes are one tap from anywhere in the list */
-        `<div class="count-jump-wrap" data-count-jump-bar>${jumpBar()}</div>` +
+        /* W102C: the member search rides the sticky bar, so a name is one keystroke away anywhere in the list */
+        `<div class="count-jump-wrap"><div class="count-jump-bar" data-count-jump-bar>${jumpBar()}</div>` +
+        `<label class="count-q count-find">${ui.icon("search")}<input type="search" data-count-q placeholder="Find a member" aria-label="Find a member by name or district" autocomplete="off" value="${SG.esc(st.q)}"></label></div>` +
         `<div data-count-cards>${cards()}</div>` +
         /* a catalog bill: the committee it is counted in, picked from the chamber's standing committees */
         (M.catalog && M.mode !== "whip" ? `<div class="count-com-w" data-count-com-w>${ui.countComPick(M)}</div>` : "") +
@@ -174,7 +179,7 @@
           cards: [st.tab, L.earlier(M)?.vote.id, M.started, L.carryable(M), M.res ? 1 : 0].join("|"),
           side: [M.log.length, lastSig].join("|"),
           notes: L.allNotes(M).map((n) => n.id + n.text).join(","), jump: `${st.at}|${shown()}`,
-          rows, groups: `${st.filter}${st.tab}${groups.join(",")}`, detail: detailSig(),
+          rows, groups: `${st.filter}${st.tab}${st.q}${groups.join(",")}`, detail: detailSig(),
         };
       };
 
@@ -439,11 +444,16 @@
         const you = t && M.me && t.id === M.me.id;
         ui.toast(`${you ? "You hold" : `${t ? t.name : "A teammate"} holds`} ${L.nameOf(r.m)}`, { from, undo: () => { L.restoreAssign(M, r, prev); refresh({ quiet: true }); } });
       };
+      /* the summary of the tab in view: the Committee tab shares the committee's count, never the floor's (W102C) */
       const share = (from) => {
-        const t = L.tally(M, "floor");
-        const title = `${M.c.bill} in the ${M.c.chamber_name}`;
-        const text = M.res ? `${title}: ${M.res.vote.label}.`
-          : `${title}, team count at ${SG.time.clock(SG.clock.now())}: ${t.yes} yes, ${t.maybe} maybe, ${t.no} no, ${t.none} unmarked. ${M.needed} needed.`;
+        const tab = st.tab === "committee" && M.comRows.length ? "committee" : "floor";
+        const t = L.tally(M, tab);
+        const com = M.com && (M.com.short || M.com.name_plain || M.com.name);
+        const title = tab === "committee" ? `${M.c.bill} in ${com || `the ${M.c.chamber_name} committee`}` : `${M.c.bill} in the ${M.c.chamber_name}`;
+        const need = tab === "committee" ? t.needed : M.needed;
+        const text = tab === "floor" && M.res ? `${title}: ${M.res.vote.label}.`
+          : `${title}, team count at ${SG.time.clock(SG.clock.now())}: ${t.yes} yes, ${t.maybe} maybe, ${t.no} no, ${t.none} unmarked.${need != null ? ` ${need} needed.` : ""}`;
+        L.lastShare = { tab, title, text };
         try { if (SG.native && SG.native.available && typeof SG.native.share === "function") { SG.native.share({ title, text }); return; } } catch (e) { /* fall through */ }
         try { if (navigator.share) { navigator.share({ title, text }).catch(() => {}); return; } } catch (e) { /* fall through */ }
         try { navigator.clipboard.writeText(text).then(() => ui.toast("Summary copied", { from }), () => ui.toast("Copy is blocked here", { from })); } catch (e) { ui.toast("Copy is blocked here", { from }); }
@@ -460,6 +470,7 @@
         ui.popover(from, `<div class="count count-menu" role="menu">` +
           `<button type="button" role="menuitem" data-act="count-share" data-ui>${ui.icon("share")}<span>Share summary</span></button>` +
           `<button type="button" role="menuitem" data-act="count-rule" data-ui>${ui.icon("count")}<span>Votes needed</span></button>` +
+          `<button type="button" role="menuitem" data-act="count-print" data-ui>${ui.icon("report")}<span>Print whip sheet</span></button>` +
           `<button type="button" role="menuitem" data-act="sources" data-ids="${SG.esc(ids)}" data-ui>${ui.icon("sources")}<span>Sources</span></button></div>`);
       };
       const start = (from) => {
@@ -538,6 +549,7 @@
           case "count-all": { ev.preventDefault(); st.more.add(b.dataset.val); const list = $("[data-count-list]"); if (list) list.innerHTML = ui.countList(M, st); S = sigs(); syncMemberRows(); break; }
           case "count-rule-set": ev.preventDefault(); SG.emit("seg", { name: "count-rule", value: b.dataset.val, el: b.parentElement }); break;
           case "count-share": if (ui.closeLayers) ui.closeLayers(true); share(b); break;
+          case "count-print": ev.preventDefault(); if (ui.closeLayers && b.closest("[role=menu]")) ui.closeLayers(true); paintSheet(); try { window.print(); } catch (e) { /* print unavailable */ } break;
           case "count-seed": {
             void (async () => {
               b.disabled = true;
@@ -602,6 +614,42 @@
       };
       root.addEventListener("change", onChange);
       offs.push(() => root.removeEventListener("change", onChange));
+      /* the member list and the bar's count, after a filter or the search */
+      function paintList() {
+        const list = $("[data-count-list]"); if (list) list.innerHTML = ui.countList(M, st);
+        const bar = $("[data-count-jump-bar]"); if (bar) bar.innerHTML = jumpBar();
+        S = sigs(); syncMemberRows();
+      }
+      /* the member search: the list narrows as you type; Enter opens the first match, Escape clears */
+      let qT = 0;
+      const onInput = (ev) => {
+        const inp = ev.target && ev.target.matches && ev.target.matches("[data-count-q]") ? ev.target : null;
+        if (!inp || !root.contains(inp)) return;
+        clearTimeout(qT);
+        qT = setTimeout(() => {
+          if (gone) return;
+          st.q = inp.value;
+          st.pins = null;
+          paintList();
+          const list = $("[data-count-list]"), bar = $(".count-jump-wrap");
+          if (list && bar && st.q && list.getBoundingClientRect().top < bar.getBoundingClientRect().bottom) list.scrollIntoView({ block: "start" });
+        }, 60);
+      };
+      const onQKey = (ev) => {
+        const inp = ev.target && ev.target.matches && ev.target.matches("[data-count-q]") ? ev.target : null;
+        if (!inp || !root.contains(inp)) return;
+        if (ev.key === "Escape" && inp.value) { ev.preventDefault(); inp.value = ""; st.q = ""; paintList(); return; }
+        if (ev.key !== "Enter") return;
+        ev.preventDefault();
+        clearTimeout(qT);
+        st.q = inp.value;
+        paintList();
+        const first = root.querySelector(".count-list .count-row[data-key]:not(.is-vacant)");
+        if (first) openDetail(first.dataset.key, inp);
+      };
+      root.addEventListener("input", onInput);
+      root.addEventListener("keydown", onQKey);
+      offs.push(() => { clearTimeout(qT); root.removeEventListener("input", onInput); root.removeEventListener("keydown", onQKey); });
       window.addEventListener("beforeprint", paintSheet);
       offs.push(() => window.removeEventListener("beforeprint", paintSheet));
       document.addEventListener("click", onClick);
@@ -618,9 +666,7 @@
             paintAll();
           } else {
             st.filter = FILTERS.some(f => f.value === e.value) ? e.value : "all";
-            const list = $("[data-count-list]"); if (list) list.innerHTML = ui.countList(M, st);
-            $("[data-count-jump-bar]").innerHTML = jumpBar();
-            S = sigs(); syncMemberRows();
+            paintList();
           }
           if (hadFocus) root.querySelector(`[data-seg="${e.name}"] [aria-pressed="true"]`)?.focus({ preventScroll: true });
         } else if (e.name === "count-ch" && root.contains(e.el)) {

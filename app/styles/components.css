@@ -9,6 +9,10 @@
 }
 .sg-mark { flex: none; color: var(--ink); }
 .sg-field .sg-mark, .sg-hero .sg-mark { color: var(--on-field); }
+/* W101A: the phone bar over a dark field, a bleed page (#/watch) or the deck draws the house mark in cream, never ink on
+   near-black */
+.sg-phead--field .sg-mark, body[data-chrome="bleed"] .sg-phead .sg-mark,
+.sg-app:has(.sg-view .sg-deck:not([data-at-end])) .sg-phead .sg-mark { color: var(--on-field); }
 
 /* ---------- time, live dot, reason, kind ---------- */
 .sg-time {
@@ -151,8 +155,8 @@
 .sg-flag {
   display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 6px;
   border-radius: calc(var(--r-chip) - 3px); vertical-align: middle;
-  font-size: var(--t-13); font-weight: 600; letter-spacing: 0; line-height: 1; white-space: nowrap; word-spacing: normal;
-  font-family: var(--font); font-stretch: 100%; font-weight: 500; letter-spacing: 0; /* a badge reads lighter than a Geist 600 heading around it */
+  font-family: var(--font); font-size: var(--t-13); font-stretch: 100%; line-height: 1; letter-spacing: 0; white-space: nowrap; word-spacing: normal;
+  font-weight: var(--w-medium); /* a badge reads lighter than a Geist 600 heading around it */
 }
 /* Generated reads apart from brass ("changed for you"): neutral ink and a dashed edge, no hue (OWN-E58, rule 29) */
 .sg-flag--gen { color: var(--ink2); border: 1px dashed color-mix(in oklab, var(--ink2) 70%, transparent); }
@@ -763,7 +767,9 @@
 .sg-menu-i > span > .sg-flag { margin-inline-start: var(--s-1); }
 /* a Demo or Generated mark on a row stays whole; the label gives way with an ellipsis */
 .sg-menu-i > .sg-flag { flex: none; overflow: visible; }
-.sg-menu-i:hover, .sg-menu-i:focus-visible { background: var(--hover); }
+/* hover only where a pointer hovers: on a phone the last tap's row never keeps a selected-looking tint (W101A) */
+.sg-menu-i:focus-visible { background: var(--hover); }
+@media (hover: hover) { .sg-menu-i:hover { background: var(--hover); } }
 .sg-menu-i.is-on .sg-i { color: var(--ink); }
 .sg-menu-i .sg-menu-aside { flex: none; font-size: var(--t-13); color: var(--ink3); }
 .sg-menu-check { flex: none; display: grid; place-items: center; margin-left: auto; color: var(--ink); }
@@ -787,7 +793,10 @@
   border-radius: var(--r-sheet-top) var(--r-sheet-top) 0 0; color: var(--ink);
   padding: var(--s-2) 0 calc(var(--s-3) + var(--safe-b));
 }
-.sg-sheet-grab { display: block; width: var(--grip-w); height: var(--grip-h); margin: 0 auto var(--s-1h); border-radius: var(--r-pill); background: var(--rule-strong); }
+.sg-sheet-grab {
+  display: block; width: 40px; height: var(--grip-h); margin: var(--s-1) auto var(--s-1h);
+  border-radius: var(--r-pill); background: color-mix(in oklab, var(--ink) 22%, transparent);
+}
 .sg-sheet-h { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); padding: var(--s-1h) var(--s-4h) var(--s-2h); }
 /* a long phone sheet keeps its title and Close in view */
 .sg-sheet > .sg-sheet-h {
@@ -937,7 +946,6 @@ a.sg-src-i:hover { background: var(--hover); }
   background: color-mix(in oklab, var(--raised) 96%, transparent);
   -webkit-backdrop-filter: blur(24px) saturate(1.3); backdrop-filter: blur(24px) saturate(1.3);
 }
-.sg-sheet-grab { width: 40px; height: 5px; margin-top: var(--s-1); background: color-mix(in oklab, var(--ink) 22%, transparent); }
 
 /* word spaces: Instrument Sans draws a .19em space (.14em at the condensed width), so at semibold "SB1 passed",
    "HB1001 Senate count" and "Rep. Les Eaves" read as one word. Type that carries numbers and names gets its space back. */
@@ -1014,3 +1022,98 @@ a.sg-src-i:hover { background: var(--hover); }
   color: var(--ink3); background: var(--hover); box-shadow: inset 0 0 0 1px var(--rule-strong);
 }
 .sg-defer--pulled { height: auto; padding: 0; background: none; box-shadow: none; font-style: italic; }
+
+/* ---------- W101A shared primitives: switch, select, horizontal scroller, compact empty, wrapping meta part ---------- */
+/* a switch (SG.ui.switch): a 34 by 20 track, a 14 thumb that slides on the spring easing; checked is the ink track. The
+   button is the hit area: 24 tall on the desk, 44 where the pointer is coarse. Durations are tokens, so reduced motion
+   moves the thumb in one frame */
+.sg-switch {
+  display: inline-flex; align-items: center; gap: var(--s-2h); min-height: 24px; padding: 0;
+  border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--t-14); text-align: left; cursor: pointer;
+}
+.sg-switch-t {
+  position: relative; flex: none; width: 34px; height: 20px; border-radius: var(--r-pill);
+  background: var(--pressed); box-shadow: var(--edge-input);
+  transition: background-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+.sg-switch-t::before {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: var(--r-round);
+  background: var(--on-field); box-shadow: var(--shadow-object);
+  transition: transform var(--dur-2) var(--ease-spring), background-color var(--dur-1) var(--ease-out);
+}
+.sg-switch[aria-checked="true"] .sg-switch-t { background: var(--ink); box-shadow: none; }
+.sg-switch[aria-checked="true"] .sg-switch-t::before { transform: translateX(14px); background: var(--ground); }
+.sg-switch:disabled { color: var(--ink3); cursor: default; }
+.sg-switch:disabled .sg-switch-t { opacity: .45; }
+.sg-switch-l { min-width: 0; overflow-wrap: break-word; }
+@media (pointer: coarse) {
+  .sg-switch { min-height: var(--hit); }
+  .sg-switch--bare { min-width: var(--hit); justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) { .sg-switch-t, .sg-switch-t::before { transition: none; } }
+
+/* a select (SG.ui.select): the native control in one wrapper, 32 high and 13px on the desk; 16px and 44 high only where the
+   pointer is coarse, so iOS never zooms and a desk never gets the phone's type. The ghost variant (dense tables) has no edge
+   until hover or focus */
+.sg-select { position: relative; display: inline-flex; align-items: center; min-width: 0; max-width: 100%; color: var(--ink); }
+.sg-select > select {
+  -webkit-appearance: none; appearance: none; width: 100%; min-width: 0; height: var(--btn-h-sm);
+  padding: 0 calc(var(--s-2) + var(--icon-sm) + var(--s-1)) 0 var(--s-2h);
+  border: 0; border-radius: var(--r-chip); background: var(--raised); box-shadow: var(--edge-input); color: inherit;
+  font: inherit; font-size: var(--t-13); font-weight: var(--w-medium); line-height: 1; text-overflow: ellipsis; cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+.sg-select > .sg-i { position: absolute; right: var(--s-2); width: var(--icon-sm); height: var(--icon-sm); color: var(--ink3); pointer-events: none; }
+.sg-select > select:disabled { color: var(--ink3); cursor: default; }
+.sg-select--ghost > select { background: none; box-shadow: none; }
+.sg-select--ghost > select:focus-visible { background: var(--raised); box-shadow: var(--edge-input); }
+@media (hover: hover) {
+  .sg-select > select:hover { box-shadow: var(--edge-input), var(--ring-strong); }
+  .sg-select--ghost > select:hover { background: var(--hover); box-shadow: var(--edge-input); }
+}
+@media (pointer: coarse) {
+  .sg-select > select { height: auto; min-height: var(--hit); font-size: var(--t-16); }
+}
+
+/* a horizontal scroller for a pill or tab row (.sg-scroll-x): it fades at the edge it can still scroll toward, so a row
+   never ends on a cut letter. Where scroll timelines run, each fade follows the scroll (none at rest on a short row);
+   elsewhere the trailing edge always fades */
+@property --sx-l { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --sx-r { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.sg-scroll-x {
+  --sx-fade: var(--s-6);
+  display: flex; flex-wrap: nowrap; align-items: center; min-width: 0; max-width: 100%;
+  overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, var(--ink) var(--sx-l), var(--ink) calc(100% - var(--sx-r)), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, var(--ink) var(--sx-l), var(--ink) calc(100% - var(--sx-r)), transparent 100%);
+}
+.sg-scroll-x::-webkit-scrollbar { display: none; }
+.sg-scroll-x > * { flex: none; }
+@keyframes sg-scroll-x-fade {
+  0% { --sx-l: 0px; --sx-r: var(--sx-fade); }
+  10% { --sx-l: var(--sx-fade); }
+  90% { --sx-r: var(--sx-fade); }
+  100% { --sx-l: var(--sx-fade); --sx-r: 0px; }
+}
+@supports (animation-timeline: scroll()) {
+  .sg-scroll-x { animation: sg-scroll-x-fade linear both; animation-timeline: scroll(self inline); }
+}
+@supports not (animation-timeline: scroll()) {
+  .sg-scroll-x { --sx-r: var(--sx-fade); }
+}
+
+/* a compact empty state (SG.ui.empty({ compact: true })): one hairline strip, the icon, the words, the action at the end */
+.sg-empty--inline {
+  display: flex; align-items: center; justify-items: start; gap: var(--s-3); padding: var(--s-3) 0; text-align: left;
+  box-shadow: var(--hair-t), var(--hair-b);
+}
+.sg-empty--inline .sg-empty-i { width: 32px; height: 32px; border-radius: var(--r-row); box-shadow: var(--edge-object); }
+.sg-empty--inline .sg-empty-i .sg-i { width: var(--icon-sm); height: var(--icon-sm); }
+.sg-empty-x { display: grid; gap: var(--s-0); flex: 1; min-width: 0; }
+.sg-empty--inline .sg-empty-t { margin: 0; font-size: var(--t-14); }
+.sg-empty--inline .sg-empty-b { margin: 0; max-width: none; font-size: var(--t-13); line-height: var(--lh-snug); }
+.sg-empty--inline > .sg-btn { flex: none; margin-left: auto; }
+
+/* a meta row part that may wrap inside itself (a long run of names), so it never runs past its row; the dot before the
+   next part still sits in the gap and clips at a line start */
+.sg-meta-i--wrap { white-space: normal; flex: 0 1 auto; min-width: 0; }

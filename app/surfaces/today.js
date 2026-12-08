@@ -17,7 +17,18 @@
   const nextRail0 = (M) => ui.railNext((M.next || []).map((it) => (it && it.route && !allow(it.route) ? Object.assign({}, it, { route: null }) : it)), can("calendar") ? { title: "Coming up" } : { title: "Coming up", week: false });
   /* the rail's Coming up carries data-td-next-rail so a tick redraws only it; a quiet day with nothing coming draws none
      (Tal, Pixel 7, Dec 1: no empty buckets) */
-  const nextRail = (M) => (!hasNow(M) && !(M.next || []).length ? "" : String(nextRail0(M) || "").replace(/^\s*<([a-z][a-z0-9]*)/i, "<$1 data-td-next-rail"));
+  /* a quiet day leads with the Next meeting banner, so the rail leaves that one meeting out rather than show it twice */
+  const railItems = (M) => {
+    const xs = M.next || [];
+    if (hasNow(M)) return xs;
+    const up = db(() => L.nextMeeting(), null);
+    return up ? xs.filter((it) => it.ref !== up.id) : xs;
+  };
+  const nextRail = (M) => {
+    const xs = railItems(M);
+    if (!hasNow(M) && !xs.length) return "";
+    return String(nextRail0(Object.assign({}, M, { next: xs })) || "").replace(/^\s*<([a-z][a-z0-9]*)/i, "<$1 data-td-next-rail");
+  };
   SG.lane = SG.lane || {};
   const L = (SG.lane.today = SG.lane.today || {});
   const db = (fn, fb) => { try { const v = fn(); return v == null ? fb : v; } catch (e) { return fb; } };
@@ -43,6 +54,14 @@
     if (W && W.link) return W.link(m.id, { w: w || 0, t });
     return `#/watch?m=${encodeURIComponent(shortId(m.id))}${t != null ? `&t=${t}` : ""}${w != null ? `&w=${w}` : ""}`;
   };
+  /* Coming up covers the rest of the day (at least the next two hours): every meeting still to come before midnight, Central */
+  const dayHours = () => {
+    const now = SG.clock.now(), today = SG.time.ymd(now);
+    let h = 2;
+    while (h < 24 && SG.time.ymd(now + (h + 1) * 3600e3) === today) h++;
+    return h;
+  };
+  L.dayHours = dayHours;
   L.sinceLabel = () => {
     if (SG.account) return null; // The bundled last visit belongs to the sample account.
     const lc = db(() => SG.db.clock.last_checked, null);
@@ -78,7 +97,7 @@
       .map((m) => ({ m, f: L.frameOf(m) })).filter((x) => x.f && past(x.f.at))
       .sort((a, b) => ms(b.f.at) - ms(a.f.at))[0] || null : null;
     const since = db(() => SG.db.since(), []) || [];
-    const next = db(() => SG.db.next({ hours: 2 }), []) || [];
+    const next = db(() => SG.db.next({ hours: dayHours() }), []) || [];
     const follows = db(() => SG.db.follows(), []) || [];
     /* less a bill of a session Past sessions hides (core/sg.js): "bill:2026F:HB1103" names its session, a bare "bill:HB1001" is the core's */
     const sesOf = (ref) => { const p = String(ref || "").replace(/^bill:/, "").split(":"); return p.length > 1 ? p[0] : (SG.db.session || {}).code; };
@@ -1014,12 +1033,12 @@
     return sec("threads", `<h2 class="sg-sec" data-ui>Following</h2>`, `<div class="td-threads">${M.threads.map((x) => threadRow(M, x.th, { paper: true })).join("")}</div>`,
       `<a class="td-sec-aside td-sec-link" href="#/following" data-ui>${esc(n ? `All ${n}` : "All")}</a>`);
   };
-  /* the university's lead section (P0-1): what moved on its watch lists, as the Lists page draws each list (its bills, the
-     amendments in 30 days, the stage bar, what changed since you looked); lists with changes first, then the most amendments
-     in 30 days, then the latest moved */
+  /* the lead section (P0-1, W102A for every plan): what moved on your watch lists, as the Lists page draws each list (its
+     bills, the amendments in 30 days, the stage bar, what changed since you looked); lists with changes first, then the
+     most amendments in 30 days, then the latest moved. Solo and organization readers alike */
   const listsSec = (phone) => {
     const C = SG.lane && SG.lane.college;
-    if (!can("watch_lists") || !isOrg() || !C || !C.ready || !C.ready() || typeof ui.collegeListCard !== "function") return "";
+    if (!can("watch_lists") || !C || !C.ready || !C.ready() || typeof ui.collegeListCard !== "function") return "";
     const all = (db(() => C.sortedLists("moved"), []) || []).filter((l) => l && l.keys && l.keys.length);
     if (!all.length) return "";
     const ch = new Map(all.map((l) => [l.id, l.keys.filter((k) => db(() => C.changed(l.id, k), false)).length]));
@@ -1027,7 +1046,8 @@
     const amN = new Map(all.map((l) => [l.id, am30.filter((a) => l.keys.includes(a.key)).length]));
     const top = all.slice().sort((a, b) => (ch.get(b.id) > 0) - (ch.get(a.id) > 0) || amN.get(b.id) - amN.get(a.id)).slice(0, phone ? 2 : 4);
     const demo = top.some((l) => !l.mine) ? ui.flag("demo", { inline: true }) : "";
-    return `<section class="td-sec td-wl" data-sec="lists" aria-labelledby="td-wl-h" data-mark-scope><header class="td-sec-h">` +
+    const sig = top.map((l) => `${l.id}:${l.keys.length}:${ch.get(l.id)}`).join(" ");
+    return `<section class="td-sec td-wl" data-sec="lists" data-wl-sig="${esc(sig)}" aria-labelledby="td-wl-h" data-mark-scope><header class="td-sec-h">` +
       `<h2 class="sg-sec" id="td-wl-h" data-ui>What moved on your lists</h2>${demo}` +
       `<a class="td-sec-aside td-sec-link" href="#/lists" data-ui>${esc(`All ${all.length}`)}</a></header>` +
       `<div class="td-wl-grid">${top.map((l) => ui.collegeListCard(l)).join("")}</div></section>`;
@@ -1041,12 +1061,24 @@
     const nx = db(() => SG.db.session.next, null);
     const kick = `<span class="pg-kick-n"${srcA(CLOCK)}>${esc(SG.time.date(SG.clock.now()))}</span>` +
       (nx && nx.name ? `<span class="pg-kick-i"${srcA(nx.src)}>${esc(nx.name)}</span>` : "");
-    const seenAll = fresh.length ? ui.button("Mark all seen", { kind: "secondary", size: "s", icon: "check", attrs: "data-td-seen-all" }) : "";
+    const seenAll = fresh.length || alertsNew() ? ui.button("Mark all seen", { kind: "secondary", size: "s", icon: "check", attrs: "data-td-seen-all" }) : "";
     return { kick, kpis: kpiHtml(M, fresh, lbl), seenAll };
   };
   /* Tal, Pixel 7 (Dec 1): no zero tiles over the fold. The head keeps one quiet line, and only what carries news: the rows
      new since the last visit and the room on air. A quiet day with nothing new says nothing here and the page starts with
      the next meeting */
+  /* the account's alerts (surfaces/inbox.js): the same count and "Since <time>" (users.alerts_seen_at) as #/alerts */
+  const IBX = () => (SG.inbox && SG.platform && db(() => SG.platform.signedIn(), false) && can("alerts") ? SG.inbox : null);
+  const alertsNew = () => { const I = IBX(); return I ? db(() => I.unread(), 0) : 0; };
+  const alertsLine = () => {
+    const I = IBX();
+    if (!I) return "";
+    const n = alertsNew(), since = db(() => I.sinceLabel(), null);
+    if (!n && !since) return "";
+    const words = `${n ? `${n} new ${n === 1 ? "alert" : "alerts"}` : "No new alerts"}${since ? ` ${since.replace(/^Since/, "since")}` : ""}`;
+    return `<a class="td-meta-i td-meta-al" href="#/alerts" data-td-alerts${srcA([db(() => I.countSrc(), null), since ? db(() => I.seenSrc(), null) : null])}>` +
+      `${n ? `<span class="td-newdot" aria-hidden="true"></span>` : ""}${esc(words)}</a>`;
+  };
   const kpiHtml = (M, fresh, lbl) => {
     const out = [];
     if (hasNow(M)) {
@@ -1057,6 +1089,8 @@
     if (fresh.length) {
       out.push(`<span class="td-meta-i"${srcA([...fresh.map((x) => x.src), lastSrc()])}><span class="td-newdot" aria-hidden="true"></span>${esc(`${fresh.length} new${lbl ? ` ${lbl.replace(/^Since/, "since")}` : ""}`)}</span>`);
     }
+    const al = alertsLine();
+    if (al) out.push(al);
     return `<p class="td-kpis td-meta"${out.length ? "" : " hidden"}>${out.join("")}</p>`;
   };
   const stripSec = (h) => {
@@ -1086,8 +1120,26 @@
     return (db(() => C.amendments(), []) || []).filter((a) => db(() => C.inRange(a.d, "30") && C.tracked(a.key), false)).length;
   };
   const collegeCard = () => (can("amendments") && typeof ui.collegeTodayCard === "function" && amendN() > 0 ? ui.collegeTodayCard() : "");
-  const amendCard = () => floorCard() + collegeCard();
-  const phoneMore = (M) => nextRail(M) + collegeCard();
+  /* reviewers' answers waiting (an organization's review replies not yet seen, surfaces/inbox.js): up to three, newest
+     first, each with who answered and on which bill; the card goes when they are seen */
+  const RV_ROWS = 3;
+  const repliesSig = (xs) => xs.map((a) => a.id).join(" ");
+  const repliesCard = () => {
+    const I = IBX();
+    const xs = I && typeof I.replies === "function" ? db(() => I.replies(), []) || [] : [];
+    if (!xs.length) return "";
+    const href = can("feedback") && allow("#/feedback") ? "#/feedback" : "#/alerts";
+    const rows = xs.slice(0, RV_ROWS).map((a) => {
+      const r = I.replyLine(a);
+      return `<li><a class="td-rv-i" href="${esc(href)}"${srcA(r.src)}><span class="td-rv-t">${r.bill ? `<b class="td-rv-b">${esc(r.bill)}</b>` : ""}<span class="td-rv-w">${esc(r.who)}</span></span>` +
+        (r.snippet ? `<span class="td-rv-s">${esc(r.snippet)}</span>` : "") + `</a></li>`;
+    }).join("");
+    const more = xs.length > RV_ROWS ? `<a class="td-rv-more" href="#/alerts"${srcA(xs.slice(RV_ROWS).map((a) => `platform:alert:${a.id}`))}>${esc(`${xs.length - RV_ROWS} more`)}</a>` : "";
+    return ui.panel({ title: xs.length === 1 ? "1 reviewer reply" : `${xs.length} reviewer replies`, titleSrc: xs.map((a) => `platform:alert:${a.id}`), cls: "td-rv", link: { label: "Open", href },
+      body: `<ul class="td-rv-l">${rows}</ul>${more}` }).replace(/^\s*<([a-z][a-z0-9]*)/i, `<$1 data-td-replies="${esc(repliesSig(xs))}"`);
+  };
+  const amendCard = () => repliesCard() + floorCard() + collegeCard();
+  const phoneMore = (M) => nextRail(M) + repliesCard() + collegeCard();
   /* ---------- a quiet day on the phone (Tal, Nov 16: "there's nothing here") ----------
      With nothing in session the page still has somewhere to send you: the rest of the week's meetings (each opens its
      committee), the latest meeting on video (Watch), and a way into search. */
@@ -1169,7 +1221,7 @@
     const week = L.week(), wk = weekSec(week);
     return `<div class="td td--phone td--quiet" data-mark-scope>${listsSec(true)}${upSec(L.nextMeeting())}${stripSec(L.lastMet())}${jumpHtml(M, !!wk)}${floorCard()}` +
       prefileSec(true) + moSlot(M, false) + sinceSec(M, true, open, true) + guideHtml(M, true) +
-      (wk ? `<div data-td-next>${wk}</div>` : "") + threadsSec(M) + collegeCard() + endOf(M, true) + `</div>`;
+      repliesCard() + (wk ? `<div data-td-next>${wk}</div>` : "") + threadsSec(M) + collegeCard() + endOf(M, true) + `</div>`;
   };
   const desk = (M, open) => {
     M0 = M;
@@ -2058,7 +2110,15 @@
       /* the quote opens the room; rows and threads open their routes */
       const onClick = (e) => {
         /* Mark all seen: every row shown loses its new mark */
-        if (e.target.closest("[data-td-seen-all]")) { e.preventDefault(); const S = seen(); L.shown(M).forEach((x) => S.add(x.ref)); SG.store.set(SEEN, [...S]); paint(); return; }
+        /* and, signed in, the account's alerts too: the same POST /me/alerts/seen as #/alerts, so both pages agree */
+        if (e.target.closest("[data-td-seen-all]")) {
+          e.preventDefault();
+          const S = seen(); L.shown(M).forEach((x) => S.add(x.ref)); SG.store.set(SEEN, [...S]);
+          const I = IBX();
+          if (I && alertsNew()) I.markSeen();
+          paint();
+          return;
+        }
         /* the jump tabs scroll to their section (the hash is the route, so they are buttons) */
         const jump = e.target.closest("[data-td-jump]");
         if (jump) {
@@ -2179,6 +2239,28 @@
       paint();
       const offTick = SG.on("tick", onTick);
       const offFollows = SG.on("follows", onFollows);
+      /* the inbox moved (a refresh, Mark all seen here or on #/alerts): the head and the replies card follow */
+      const onInbox = () => {
+        if (!root.isConnected) return;
+        const hd = headHtml(M), act = root.querySelector("[data-td-seen-all]");
+        if (!!hd.seenAll !== !!act) { paint(); return; }
+        patchKpis();
+        const rv = document.querySelector("[data-td-replies]"), I = IBX();
+        const want = I && typeof I.replies === "function" ? repliesSig(db(() => I.replies(), []) || []) : "";
+        if ((rv ? rv.getAttribute("data-td-replies") : "") !== want) paint();
+      };
+      const offInbox = SG.on("inbox", onInbox);
+      /* the reader's own lists arrive after the first paint (core/sync.js) or change elsewhere: the lists section follows */
+      let colT = 0;
+      const onCollege = () => {
+        clearTimeout(colT);
+        colT = setTimeout(() => {
+          if (!root.isConnected) return;
+          const have = root.querySelector('[data-sec="lists"]'), want = /data-wl-sig="([^"]*)"/.exec(listsSec(!isDesk) || "");
+          if ((have ? have.getAttribute("data-wl-sig") : null) !== (want ? SG.h(`<i data-x="${want[1]}"></i>`).getAttribute("data-x") : null)) paint();
+        }, 80);
+      };
+      const offCollege = SG.on("college", onCollege);
       root.addEventListener("click", onClick);
       root.addEventListener("pointerdown", onDown);
       let ro = null;
@@ -2193,6 +2275,9 @@
           player.close();
           offTick && offTick();
           offFollows && offFollows();
+          offInbox && offInbox();
+          offCollege && offCollege();
+          clearTimeout(colT);
           if (SG.lane.dayline) SG.lane.dayline.unmount();
           offSaved && offSaved();
           document.removeEventListener("sg:rollcall", onRoll);

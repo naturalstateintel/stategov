@@ -1,0 +1,59 @@
+{
+  "date": "2026-12-07",
+  "title": "Outside comments in bill text, emailed reports and team leads",
+  "kind": "Feature",
+  "summary": "Read outside reviewer comments inside the bill reader, send shareable reports by email, and assign team leads on Team watch lists.",
+  "hero": "outside-comments",
+  "items": [
+    {
+      "lead": "Outside reviewer comments in the bill reader.",
+      "text": "When an outside reviewer comments on a bill, their note appears in the bill reader's Comments panel alongside your team's threads, labeled Outside reviewer with their name, stance and quoted lines. Click a marked line in the bill text to open its comment, or click a comment to jump to that line.",
+      "shots": [
+        "outside-comments"
+      ]
+    },
+    {
+      "lead": "Passage context on Feedback.",
+      "text": "On Feedback, Needs you quotes the exact passage a reviewer marked with a View in bill text link, and By bill adds Open in bill text on each line comment so you jump straight to that line in the reader."
+    },
+    {
+      "lead": "Send and open reports.",
+      "text": "Send a report directly from Reports with Send via email, and recipients can open the read-only report link without signing in. When your organization connects Constant Contact, StateGov hides its direct-email controls so sends stay in Constant Contact."
+    },
+    {
+      "lead": "Team leads and pending invites.",
+      "text": "Assign Team leads on a Team watch list so they are notified when a bill is added. On Team, use Resend or Revoke on pending invitations, and Share with a teammate on a bill saves shared notes to your organization."
+    }
+  ],
+  "shots": {
+    "outside-comments": {
+      "alt": "Bill text reader with Comments panel open showing an Outside reviewer note beside the highlighted line",
+      "width": 1440,
+      "height": 960,
+      "route": "#/bill/2027R:SB2?read=1&line=1-25",
+      "mock": [
+        "org",
+        "reviews"
+      ],
+      "steps": [
+        {
+          "theme": "light"
+        },
+        {
+          "waitFor": ".bill-rd .doc-lines > [data-ln]"
+        },
+        {
+          "wait": 1200
+        },
+        {
+          "blur": true
+        }
+      ],
+      "clip": [
+        ".bill-rd"
+      ],
+      "pad": 16,
+      "maxH": 820
+    }
+  }
+}

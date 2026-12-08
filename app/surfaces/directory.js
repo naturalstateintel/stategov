@@ -56,8 +56,10 @@
     `<label class="dir-q-w">${ui.icon("search", "dir-q-i")}<input class="dir-q" type="search" data-dir-q placeholder="${esc(o.placeholder)}" aria-label="${esc(o.aria)}" autocomplete="off" value="${esc(v.q)}"></label>`;
   /* the page frame: the kit's kicker (counts only) over the plain title, then the toolbar and the results */
   const frame = (title, kicker, body, cls) => ui.page({ title, kicker, cls: `dir ${cls}`, body, wide: true });
-  const none = (body, clear) => `<div class="dir-none">${ui.empty({ icon: "search", title: "Nothing matches", body })}` +
-    (clear ? `<p class="dir-none-act"><button class="sg-btn sg-btn--secondary sg-btn--s" type="button" data-dir-clear data-ui><span>Clear the filters</span></button></p>` : "") + `</div>`;
+  /* W101A: Clear the filters is the empty state's own action, centred under its words (a paragraph here took the 72ch
+     prose measure and sat 260px off centre) */
+  const none = (body, clear) => `<div class="dir-none">${ui.empty({ icon: "search", title: "Nothing matches", body,
+    action: clear ? { label: "Clear the filters", attrs: "data-dir-clear" } : [] })}</div>`;
 
   /* ---------- meetings, read fresh on each paint (hearings carry a status at the clock) ---------- */
   const DAY = 864e5;
@@ -314,8 +316,12 @@
     if (ch.length) lines.push(`<span class="dir-row-r" data-ui>${ch.length > 1 ? "Chairs" : "Chair"}</span>&nbsp;${ch.map(who).join(" and ")}`);
     if (co.length) lines.push(`<span class="dir-row-r" data-ui>${co.length > 1 ? "Co-chairs" : "Co-chair"}</span>&nbsp;${co.map(who).join(co.length > 2 ? ", " : " and ")}`);
     const n = (c.roster || []).length;
-    const sub = (lines.length ? `<span class="dir-row-lead">${lines.join(`<span class="dir-sep" aria-hidden="true">; </span>`)}</span>` : "") +
-      (n ? `${lines.length ? " " : ""}<span class="dir-row-n"${tag(c.src)}>${esc(n === 1 ? "1 member" : `${n} members`)}</span>` : "");
+    /* W101A: the leaders and the count are one meta row (SG.ui.metaRow), so a narrow row wraps the count whole and the dot
+       before it clips at the line start, never an orphan "·" leading the second line */
+    const sub = ui.metaRow([
+      lines.length && { html: lines.join(`<span class="dir-sep" aria-hidden="true">; </span>`), cls: "dir-row-lead sg-meta-i--wrap" },
+      n && { text: n === 1 ? "1 member" : `${n} members`, src: c.src, cls: "dir-row-n" },
+    ]);
     const name = o.label || c.short || c.name;
     return `<li class="${o.sub ? "dir-sub" : ""}${o.cut ? " dir-cut" : ""}${o.cutD ? " dir-cut-d" : ""}"><a class="sg-list-i dir-row dir-row--c" href="${esc(c.route)}"${tag(c.src)}>` +
       (o.sub ? "" : `<span class="dir-tag${c.chamber === "J" ? " dir-tag--j" : ""}"${tag(c.src)}>${esc(CH_NAME[c.chamber] || "Joint")}</span>`) +
