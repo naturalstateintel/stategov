@@ -123,10 +123,11 @@
   .aa-hears-b, .aa-hears-i { transition: none; }
   .aa-hears-b:hover .aa-hears-i { translate: none; }
 }
+/* below the desk's two columns the amendments come before the rail, so the first rows sit above the fold (W103A) */
 @media (max-width: 1023px) {
-  .am-grid { grid-template-areas: "lists" "rail" "all"; }
+  .am-grid { grid-template-areas: "lists" "all" "rail"; }
   .am-grid :is(.am-lists, .am-all, #am-rail) { scroll-margin-top: var(--hit); }
-  .am-grid:not(:has(.am-lists)) { grid-template-areas: "rail" "all"; }
+  .am-grid:not(:has(.am-lists)) { grid-template-areas: "all" "rail"; }
 }
 .am-grid .aa-quiet { max-width: none; }
 
@@ -191,11 +192,11 @@
 
 /* ---------- Template 3 index on the neutral light and dark system: the selects at the toolbar height on a text
    field's edge, the status dot in a row's meta, and a crisp Changed lines card (SG-79) ---------- */
-.aa-tools .bl-sel select, .aa-pv-sels .bl-sel select, .aa-sel select {
+.aa-sel select {
   height: var(--btn-h-sm); min-height: var(--btn-h-sm); border-radius: var(--r-chip); box-shadow: var(--edge-input);
 }
 @container shell (max-width: 767px) {
-  .aa-tools .bl-sel select, .aa-pv-sels .bl-sel select, .aa-sel select { height: var(--hit); min-height: var(--hit); }
+  .aa-sel select { height: var(--hit); min-height: var(--hit); }
 }
 .aa-row-m .aa-st-dot { font-size: inherit; color: var(--ink2); }
 /* Changed lines: an inset card on one hairline edge; added and struck words keep their wash across a line break */
@@ -217,10 +218,9 @@
 }
 
 @media (max-width: 767px), (pointer: coarse) {
-  .am-b .bl-sel select, .aa-pv .bl-sel select, .aa-sel select { font-size: var(--t-16); }
+  .aa-sel select { font-size: var(--t-16); }
 }
 @media (pointer: coarse) {
-  .am-b .bl-sel select, .aa-pv .bl-sel select { min-height: var(--hit); }
   .am-b .sg-seg button, .am-b .cd-am-no { min-inline-size: var(--hit); }
   .am-b :is(.aa-hears-b, .aa-row-pdf, .aa-sec-a, .cd-am-no, .cd-am-t) { min-height: var(--hit); }
   .am-b :is(.aa-quiet .cd-link, a.cd-chip) { display: inline-flex; align-items: center; min-height: var(--hit); }
@@ -230,3 +230,46 @@
 .aa-sec .aa-row { padding-block: var(--s-3); border-top: var(--line) solid var(--rule); box-shadow: none; }
 .aa-sec .aa-row--new::before { top: calc(var(--s-3) + var(--s-1h)); bottom: auto; width: var(--s-1h); height: var(--s-1h); border-radius: 50%; }
 .aa-sec .aa-row-m { font-variant-numeric: tabular-nums; }
+
+/* ---------- W103A (#101): the Session menu, a quiet window as one strip, flat rows, actions in words ---------- */
+/* the page's menus are the shared .sg-select; a long list name stops at one short line */
+.am-sel { display: inline-flex; min-width: 0; max-width: 100%; }
+.am-sel .sg-select > select { max-width: 260px; }
+@container shell (max-width: 719px) {
+  .am-b .bl-filts { width: 100%; }
+  .am-b .am-sel { flex: 1 1 100%; }
+  .am-b .am-sel .sg-select { width: 100%; }
+  .am-b .am-sel .sg-select > select { max-width: none; height: var(--hit); }
+}
+/* a quiet window: one hairline strip, the words on one line where they fit */
+.aa-none, .am-all .cd-none { margin-top: var(--s-2); }
+.am-b .sg-empty--inline { padding-block: var(--s-2h); }
+.am-b .sg-empty--inline .sg-empty-i { width: 28px; height: 28px; }
+.am-b .sg-empty--inline .sg-empty-x { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-2); }
+.am-b .sg-empty--inline .sg-empty-t + .sg-empty-b::before { content: "·" / ""; margin-right: var(--s-2); }
+.am-b .sg-empty--inline > .sg-btn + .sg-btn { margin-left: 0; }
+/* phone: the words stack in two short lines beside the action; two actions drop under the words */
+@container shell (max-width: 719px) {
+  .am-b .sg-empty--inline { gap: var(--s-2); padding-block: var(--s-2); }
+  .am-b .sg-empty--inline .sg-empty-i { display: none; }
+  .am-b .sg-empty--inline .sg-empty-x { display: grid; gap: 0; }
+  .am-b .sg-empty--inline .sg-empty-t + .sg-empty-b::before { content: none; }
+  .am-b .sg-empty--inline > .sg-btn { min-height: var(--hit); margin-right: calc(-1 * var(--s-2)); }
+  .am-b .sg-empty--inline:has(> .sg-btn + .sg-btn) { flex-wrap: wrap; row-gap: 0; }
+  .am-b .sg-empty--inline:has(> .sg-btn + .sg-btn) > .sg-empty-x { flex-basis: 100%; }
+  .am-b .sg-empty--inline:has(> .sg-btn + .sg-btn) > .sg-btn { margin: 0 0 0 calc(-1 * var(--s-2)); }
+}
+/* the rows on the page's ground between hairlines, as on Bills and Calendar (Tal, Dec 1): no raised card */
+.am-b.cd-amp .cd-ams { margin-inline: 0; border-radius: 0; background: none; box-shadow: var(--hair-t), var(--hair-b); overflow: visible; }
+.am-b.cd-amp .cd-ams--grp > .cd-amg + .cd-amg { box-shadow: var(--hair-t); }
+.am-b.cd-amp .cd-ams .cd-am { padding-inline: var(--s-3) var(--s-1); }
+@media print {
+  .am-b.cd-amp .cd-ams { box-shadow: var(--hair-t), var(--hair-b); }
+}
+/* Read opens the reader: the one outlined action in a row; the PDF and the list button stay quiet words */
+.am-b .cd-am-acts { gap: var(--s-1); }
+.am-b .cd-am-acts > .aa-act-pdf { color: var(--ink2); }
+.am-b .cd-am-acts > .aa-act-pdf:hover { color: var(--ink); }
+/* W104B: a later amendment to the same bill keeps its bill number for screen readers only; the phone hit-box rules above
+   must not pull it back on screen as a clipped "HB101" */
+.am-b .cd-am-no.cd-vh { position: absolute; width: 1px; height: 1px; min-width: 0; min-height: 0; min-inline-size: 0; margin: 0; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

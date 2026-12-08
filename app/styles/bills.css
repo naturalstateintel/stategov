@@ -1181,23 +1181,28 @@ button.bi-chip:focus-visible, .bi-add:focus-visible { outline: 2px solid var(--f
   .bl-yours { grid-area: yours; }
 }
 
-/* a row's quick actions (Support, Oppose, the watchlist): a small floating bar over the row's end, shown while the pointer
-   is on the row; the "+ List" button joins it, a list the bill is on stays in view */
+/* a row's quick actions (Support, Oppose, the watchlist): aligned with the row's top meta line on hover so it replaces
+   the status dot and chevron cleanly without slicing text or covering the bill title; the "+ List" button joins it */
 .bl-row-end { position: relative; flex: none; display: flex; align-items: center; }
 .bl-qa {
-  position: absolute; right: calc(100% + var(--s-1)); top: 50%; z-index: 1; display: none; align-items: center; gap: var(--s-0); padding: var(--s-0);
-  transform: translateY(-50%); border-radius: var(--r-chip); background: var(--raised); box-shadow: var(--shadow-object), var(--edge-object); white-space: nowrap;
+  position: absolute; right: calc(100% + var(--s-1)); top: var(--s-1h); z-index: 1; display: none; align-items: center; gap: var(--s-0); padding: var(--s-0);
+  width: max-content; border-radius: var(--r-chip); background: var(--raised); box-shadow: var(--shadow-object), var(--edge-object); white-space: nowrap;
 }
 .bl-qa-b {
-  display: inline-flex; align-items: center; gap: var(--s-1); height: calc(var(--btn-h-sm) - var(--s-1)); padding: 0 var(--s-2);
-  border: 0; border-radius: calc(var(--r-chip) - 2px); background: none; font: inherit; font-size: var(--t-12); font-weight: var(--w-medium); color: var(--ink2); cursor: pointer;
+  flex: none; display: inline-flex; align-items: center; gap: var(--s-1); height: calc(var(--btn-h-sm) - var(--s-2)); padding: 0 var(--s-2);
+  border: 0; border-radius: calc(var(--r-chip) - 2px); background: none; font: inherit; font-size: var(--t-12); font-weight: var(--w-medium); color: var(--ink2); white-space: nowrap; cursor: pointer;
 }
-.bl-qa-b .sg-i { width: 13px; height: 13px; }
+.bl-qa-b .sg-i { width: 13px; height: 13px; flex: none; }
 .bl-qa-b:hover { background: var(--hover); color: var(--ink); }
 .bl-qa-b[aria-pressed="true"] { color: var(--ink); font-weight: var(--w-semi); background: var(--calm-badge); }
 .bl-qa-b--support[aria-pressed="true"] { background: var(--yea-press); }
 .bl-qa-b--oppose[aria-pressed="true"] { background: var(--nay-press); }
 @media (hover: hover) and (pointer: fine) {
+  .bl-b .bl-row-w > .bl-row-end { align-self: flex-start; padding-top: var(--s-1h); }
+  .bl-b .bl-row-w:hover { background: var(--hover); }
+  .bl-b .bl-row-w:hover > .bl-row { background: none; }
+  .bl-b .bl-row > .bl-verb, .bl-b .bl-row > .bl-row-chev { transition: opacity var(--dur-1) var(--ease-out); }
+  .bl-row-w:hover > .bl-row > .bl-verb, .bl-row-w:hover > .bl-row > .bl-row-chev { opacity: 0; }
   .bl-row-w:hover > .bl-row-end > .bl-qa { display: inline-flex; }
   .bl-row-w:not(:hover):not(:focus-within) > .bl-row-end > .bl-row-add:not(.bl-row-add--on) { opacity: 0; }
 }

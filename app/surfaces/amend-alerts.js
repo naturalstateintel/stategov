@@ -16,8 +16,8 @@
   const C = () => SG.lane && SG.lane.college;
   const AA = () => SG.lane && SG.lane.amendAlerts;
   const n = (x, one, many) => `${Number(x).toLocaleString("en-US")} ${x === 1 ? one : many || one + "s"}`;
-  const sel = (name, opts, val, attr) => `<label class="bl-sel"><span class="bl-vh" data-ui>${esc(name)}</span><select ${attr} aria-label="${esc(name)}" data-ui>` +
-    opts.map((o) => `<option value="${esc(o.value)}"${String(o.value) === String(val) ? " selected" : ""}>${esc(o.label)}</option>`).join("") + `</select>${ui.icon("chev", "bl-sel-i")}</label>`;
+  /* a menu on the shared W101A select (.sg-select), its name for screen readers */
+  const sel = (name, opts, val, attr) => `<label class="am-sel"><span class="bl-vh" data-ui>${esc(name)}</span>${ui.select(opts, val, { label: name, attrs: attr })}</label>`;
 
   /* "You: right away. 3 people: daily digest." in one quiet line */
   const routeLine = (l) => {
@@ -30,14 +30,22 @@
   };
 
   const AS = () => SG.alertState;
+  /* the session the Amendments page shows (#101, surfaces/college.js keeps it with the page's view): "all" or a code */
+  const sessionOf = (a) => String(a.key).split(":")[0];
+  const pageSession = () => {
+    const s = (SG.store.get("amend_view", {}) || {}).session;
+    return s && s !== "all" && C().amendments().some((x) => sessionOf(x) === s) ? s : "all";
+  };
   const page = (v) => {
     const c = C(), a = AA();
+    const session = pageSession(), inS = (x) => session === "all" || sessionOf(x) === session;
+    const sWord = session === "all" ? "" : c.sessionShort(session);
     const lists = c.lists();
     const alerting = lists.filter((l) => a.amendOn(l.id));
     const silent = lists.filter((l) => !a.amendOn(l.id));
     const mutedMe = alerting.filter((l) => a.levelFor(l.id, "me") === "off");
     const one = v.list ? c.list(v.list) : null;
-    const every = a.items(one ? { list: one.id } : {});
+    const every = a.items(one ? { list: one.id } : {}).filter((it) => inS(it.a));
     const show = AS() && AS().filterOk(v.show) ? v.show : "open";
     const items = every.filter((it) => !AS() || AS().match(a.stateOf(it), show));
     const unread = new Set(a.unread());
@@ -48,7 +56,7 @@
     });
     const quiet = one ? [] : alerting.filter((l) => !items.some((it) => it.list.id === l.id) && a.levelFor(l.id, "me") !== "off");
     const total = new Set(every.map((it) => it.a.id)).size;
-    const newN = one ? new Set(items.filter((it) => unread.has(it.a.id)).map((it) => it.a.id)).size : unread.size;
+    const newN = one || session !== "all" ? new Set(items.filter((it) => unread.has(it.a.id)).map((it) => it.a.id)).size : unread.size;
     const sec = ({ l, xs }) => {
       const nNew = xs.filter((it) => a.isNew(it)).length;
       return `<section class="aa-sec cd-sec" aria-label="${esc(l.name)}"${l.mine ? "" : " data-mark-scope"}>` +
@@ -56,21 +64,26 @@
         `<span class="bl-sec-n"${tag(xs.slice(0, 40).map((it) => it.a.src))}>${xs.length ? `${n(xs.length, "amendment")}${nNew ? `, ${nNew} new` : ""}` : show === "open" || show === "all" ? "None in 30 days" : `None ${(AS().FILTERS.find((f) => f.value === show) || {}).label.toLowerCase()}`}</span>${l.mine ? "" : ui.flag("demo", { inline: true })}</div>` +
         (xs.length ? `<div class="aa-rows sg-list">${xs.map((it) => ui.amendAlertRow(it, { acts: !!AS() })).join("")}</div>` : "") + `</section>`;
     };
-    const last = c.amendments().find((x) => alerting.some((l) => l.keys.includes(x.key)));
-    const empty = !groups.some((g) => g.xs.length) && every.length
+    const last = c.amendments().find((x) => inS(x) && (one ? [one] : alerting).some((l) => l.keys.includes(x.key)));
+    const none = !groups.some((g) => g.xs.length);
+    /* W103A: a quiet window is one hairline strip, so All amendments starts above the fold on a desk and a phone */
+    const jump = { label: "All amendments", href: "#am-all", attrs: 'data-am-jump="all"' };
+    const empty = none && every.length
       ? `<p class="aa-quiet" data-ui>${esc(AS().emptyLine(show))}</p>`
-      : !groups.some((g) => g.xs.length)
-      ? `<div class="cd-none">${ui.empty({ icon: "bell", title: alerting.length ? "No new amendments in 30 days" : "Amendment alerts off",
-        body: alerting.length ? (last ? `Last filed ${c.day(last.d)}` : "")
+      : none
+      ? `<div class="aa-none">${ui.empty({ compact: true, icon: "bell", title: alerting.length ? "No new amendments in 30 days" : "Amendment alerts off",
+        body: alerting.length ? [sWord, last ? `Last filed ${c.day(last.d)}` : ""].filter(Boolean).join(" · ")
           : "Turn on Amendments in a watch list's alert settings.",
-        action: alerting.length || !can("watch_lists") ? null : { label: "Watch lists", href: "#/lists", icon: "list" } })}</div>` : "";
+        actions: !alerting.length ? (can("watch_lists") ? [{ label: "Watch lists", href: "#/lists", icon: "list" }] : [])
+          : session !== "all" ? [{ label: "Show all sessions", attrs: 'data-am="session" data-val="all"' }] : [jump] })}</div>` : "";
     const showOpts = [{ value: "", label: "All watch lists" }, ...alerting.map((l) => ({ value: l.id, label: l.name }))];
     const anyDemo = (one ? [one] : alerting).some((l) => !l.mine);
     /* B (redesign 2026-11-16): the alerts live on Amendments, one group per watch list; Email preview and Mark all seen
        are the page's head actions, Who hears is the rail */
-    const filts = alerting.length > 1 || (AS() && total) ? `<div class="bl-tools aa-tools"><div class="bl-filts">${alerting.length > 1 ? sel("Watch list", showOpts, one ? one.id : "", 'data-aa-s="list"') : ""}` +
+    /* nothing in the window on any list: the strip says so, with no menus over it */
+    const filts = (alerting.length > 1 && (total || one)) || (AS() && total) ? `<div class="bl-tools aa-tools"><div class="bl-filts">${alerting.length > 1 && (total || one) ? sel("Watch list", showOpts, one ? one.id : "", 'data-aa-s="list"') : ""}` +
       (AS() && total ? sel("Show", AS().FILTERS, show, 'data-aa-s="show"') : "") + `</div></div>` : "";
-    const lines = (quiet.length ? `<p class="aa-quiet"><span data-ui>No amendments in 30 days ·</span> ${quiet.map((l) => can("watch_lists") ? `<a class="cd-link" href="#/list/${esc(encodeURIComponent(l.id))}"${tag(l.src)}>${esc(l.name)}</a>` : `<span${tag(l.src)}>${esc(l.name)}</span>`).join(", ")}</p>` : "") +
+    const lines = (quiet.length && !none ? `<p class="aa-quiet"><span data-ui>No amendments in 30 days ·</span> ${quiet.map((l) => can("watch_lists") ? `<a class="cd-link" href="#/list/${esc(encodeURIComponent(l.id))}"${tag(l.src)}>${esc(l.name)}</a>` : `<span${tag(l.src)}>${esc(l.name)}</span>`).join(", ")}</p>` : "") +
       (!one && mutedMe.length ? `<p class="aa-quiet"><span data-ui>Your alerts off ·</span> ${mutedMe.map((l) => `<a class="cd-link" href="#" data-aa-open="${esc(l.id)}"${tag(l.src)}>${esc(l.name)}</a>`).join(", ")}</p>` : "") +
       (!one && silent.length ? `<p class="aa-quiet"><span data-ui>Amendment alerts off ·</span> ${silent.map((l) => `<a class="cd-link" href="#" data-aa-open="${esc(l.id)}"${tag(l.src)}>${esc(l.name)}</a>`).join(", ")}</p>` : "");
     return {
@@ -187,6 +200,24 @@
     b.querySelector("span").textContent = foldAll ? "Show fewer" : `Show all ${gs.length.toLocaleString("en-US")} bills`;
   };
 
+  /* W103A: a row's actions say what they do. The desk row (components/college.js) draws Read and the PDF as bare icons;
+     on this page they carry their words, so nobody has to guess which opens the reader. The accessible names stay */
+  const dress = (root) => {
+    root.querySelectorAll(".am-b .cd-am-acts > .cd-am-ic.sg-btn--icon").forEach((b) => {
+      const read = b.getAttribute("data-cd") === "am-read";
+      b.classList.remove("sg-btn--icon");
+      if (read) b.classList.replace("sg-btn--quiet", "sg-btn--secondary");
+      b.classList.add(read ? "aa-act-read" : "aa-act-pdf");
+      b.removeAttribute("title");
+      b.insertAdjacentHTML("beforeend", `<span data-ui>${read ? "Read" : "PDF"}</span>`);
+    });
+    root.querySelectorAll(".am-b .cd-am-acts > .am-text-read:not(.aa-act-read)").forEach((b) => {
+      b.classList.replace("sg-btn--quiet", "sg-btn--secondary");
+      b.classList.add("sg-btn--s", "aa-act-read");
+    });
+  };
+  const after = (root) => { dress(root); fold(root); };
+
   /* the alerts block on #/amendments (surfaces/college.js draws the page): its view, its parts and its clicks */
   const AV = { list: "", show: "open" };
   SG.amendAlertsPage = {
@@ -245,8 +276,8 @@
       root.addEventListener("click", onClick);
       root.addEventListener("change", onChange);
       /* every paint replaces root's children: fold the new All amendments list before the frame is drawn */
-      fold(root);
-      const mo = new MutationObserver(() => fold(root));
+      after(root);
+      const mo = new MutationObserver(() => after(root));
       mo.observe(root, { childList: true });
       const offs = [SG.on("amend-alerts", (p) => { if (p && p.what === "routing") paint(); }), SG.on("alert-marks", paint)];
       return () => {

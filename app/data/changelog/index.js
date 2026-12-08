@@ -42,9 +42,9 @@ window.__CHANGELOG__ = [
  {
   "id": "2026-12-07-reviews-reports-team",
   "date": "2026-12-07",
-  "title": "Outside comments in bill text, emailed reports and team leads",
+  "title": "Outside comments in bill text, emailed reports and team members",
   "kind": "Feature",
-  "summary": "Read outside reviewer comments inside the bill reader, send shareable reports by email, and assign team leads on Team watch lists.",
+  "summary": "Read outside reviewer comments inside the bill reader, send shareable reports by email, and assign team members on Team watch lists.",
   "hero": {
    "name": "outside-comments",
    "src": "data/changelog/2026-12-07-reviews-reports-team/outside-comments.png",
@@ -77,8 +77,8 @@ window.__CHANGELOG__ = [
     "shots": []
    },
    {
-    "lead": "Team leads and pending invites.",
-    "text": "Assign Team leads on a Team watch list so they are notified when a bill is added. On Team, use Resend or Revoke on pending invitations, and Share with a teammate on a bill saves shared notes to your organization.",
+    "lead": "Team members and pending invites.",
+    "text": "Assign Team members on a Team watch list so they are notified when a bill is added. On Team, use Resend or Revoke on pending invitations, and Share with a teammate on a bill saves shared notes to your organization.",
     "shots": []
    }
   ]

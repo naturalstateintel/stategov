@@ -752,6 +752,8 @@
     const named = !rows && !all.length && b.sponsor ? `<p class="bill-sp-txt"${tag(b.ref)}>${esc(b.sponsor)}</p>` : "";
     const body = (rows ? `<ul class="bill-sp-lead">${rows}</ul>` : named) +
       (all.length ? `<details class="bill-sp-all"${o.rail ? "" : ' data-k="row:sp-all"'}><summary class="bill-sp-sum"${tag(b.ref)}><span>All ${all.length} sponsors</span><span class="bill-sp-sum-r">${faces}${ui.icon("chev", "bill-chev-d")}</span></summary><div class="bill-sp-grid">${grid}</div></details>` : "");
+    /* W104B: no sponsor on the record (a pre-filed, committee or test bill): no Sponsors heading over nothing */
+    if (!body) return "";
     if (o.rail) return ui.panel({ cls: "bill-rail-own bill-rail-spons", title: "Sponsors", body });
     return `<section class="bill-sec bill-spons" aria-labelledby="bill-sp-h">` +
       `<div class="bill-sec-h"><h2 class="sg-sec" id="bill-sp-h" data-ui>Sponsors</h2></div>` + body + `</section>`;

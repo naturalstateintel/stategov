@@ -40,6 +40,14 @@
   const esc = (s) => SG.esc(s);
   /* an amendment's status as a 6px status dot in its tone: adopted yea, rejected or failed nay, withdrawn muted */
   const stDot = (st) => { const t = String(st || "").toLowerCase(); return "sg-status-dot aa-st-dot" + (/adopt/.test(t) ? " sg-status-dot--yea" : /reject|fail|tabled/.test(t) ? " sg-status-dot--nay" : /withdr/.test(t) ? " sg-status-dot--muted" : ""); };
+  /* W104B: where an amendment stands, as a pro scans for it. Filed is still pending (it can be stopped before adoption),
+     so it says so in a warm tone; Adopted is in the bill. Withdrawn and Rejected keep the record's word */
+  const STAND = { filed: "Filed (pending)" };
+  const standing = (st, base, src) => {
+    const t = String(st || "Filed"), k = t.toLowerCase();
+    const cls = (base || stDot(t)) + (k === "filed" ? " sg-status-dot--warn am-st am-st--pending" : /adopt/.test(k) ? " am-st am-st--adopted" : " am-st");
+    return `<span class="${cls}" data-am-st="${esc(k)}"${src === undefined ? "" : tag(src)}>${esc(STAND[k] || t)}</span>`;
+  };
   const db = (fn, fallback) => { try { const v = fn(); return v == null ? fallback : v; } catch (e) { console.warn("amend-alerts:", e && e.message); return fallback; } };
   const ids = (...xs) => ui.ids(...xs);
   const tag = (...xs) => { const l = ids(...xs); return l.length ? ` data-src="${esc(l.join(" "))}"` : " data-ui"; };
@@ -435,7 +443,7 @@
       `<span class="aa-row-top"><span class="aa-row-no">${esc(b ? b.id : a.key)}</span><span class="aa-row-des">${esc(amendName(a))}</span>` +
       (fresh ? `<span class="aa-row-new">New</span>` : st === "done" ? `<span class="aa-row-done">${ui.icon("check", "aa-row-done-i")}Done</span>` : "") + `</span>` +
       `<span class="aa-row-t">${esc(c.title(a.key))}</span>` +
-      `<span class="aa-row-m">${esc(when)}<span class="cd-dot" aria-hidden="true">·</span><span class="${stDot(a.status)}">${esc(a.status)}</span><span class="cd-dot" aria-hidden="true">·</span>${esc(c.sessionShort(a.key.split(":")[0]))}${ui.amendTriageSlot ? ui.amendTriageSlot(a) : ""}</span></a>` +
+      `<span class="aa-row-m">${esc(when)}<span class="cd-dot" aria-hidden="true">·</span>${standing(a.status)}<span class="cd-dot" aria-hidden="true">·</span>${esc(c.sessionShort(a.key.split(":")[0]))}${ui.amendTriageSlot ? ui.amendTriageSlot(a) : ""}</span></a>` +
       `<span class="aa-row-side">${clToggle(it, name)}${c.hasAmendText(a) ? ui.amendmentReadButton(a, { attrs: `data-al-open="${esc(id)}"` }) : `<a class="aa-row-pdf cd-pdf" href="${esc(a.pdf)}" target="_blank" rel="noopener" aria-label="${esc(`${b ? b.id : ""} ${a.des} amendment PDF`)}" data-al-open="${esc(id)}"${tag(a.src)}>Amendment PDF</a>`}${act}</span>` +
       (clOpen.has(it.id) ? ui.amendChangedLines(it) : "") + `</article>`;
   };
@@ -585,6 +593,43 @@
     AA.toggleChanges(btn.getAttribute("data-aa-cl"), btn);
     btn.focus();
   });
+
+  /* ---------- W104B: triage and standing on the desk's amendment rows ----------
+     components/college.js draws the rows on #/amendments and the bill page; these wrap its renderers so every row says
+     where the amendment stands (Filed (pending) or Adopted) and names a cosponsor-only change as one. */
+  /* a Cosmetic pill whose reasons name a cosponsor change reads "Co-sponsor / cosmetic"; the reason leaves the row since
+     the label says it, and the full summary stays in the title */
+  const CO = /\bco-?sponsor/i;
+  if (typeof ui.amendTriagePill === "function" && !ui.amendTriagePill.__w104b) {
+    const basePill = ui.amendTriagePill;
+    ui.amendTriagePill = (t, o = {}) => {
+      const rs = t && Array.isArray(t.reasons) ? t.reasons : [];
+      if (!t || String(t.level || "").toLowerCase() !== "cosmetic" || !rs.some((r) => CO.test(String(r)))) return basePill(t, o);
+      return basePill({ ...t, label: "Co-sponsor / cosmetic", reasons: rs.filter((r) => !CO.test(String(r))) }, o)
+        .replace(/^<span class="am-tri /, () => '<span data-tri-co class="am-tri ');
+    };
+    ui.amendTriagePill.__w104b = true;
+  }
+  const STATUS = "Filed|Adopted|Withdrawn|Rejected";
+  /* a desk row: its status dot span becomes the standing badge */
+  const ROW_ST = new RegExp(`<span class="(sg-status-dot cd-st-dot[^"]*)"([^>]*)>(${STATUS})</span>`, "g");
+  /* the bill page's list: "Dec 3, 2026 · Filed" in one span becomes the day, a dot and the standing badge */
+  const BILL_ST = new RegExp(`<span class="cd-ba-m"><span([^>]*)>([^<]*?) · (${STATUS})</span>`, "g");
+  const restand = (html) => String(html || "")
+    .replace(ROW_ST, (m, cls, attrs, st) => standing(st, cls).replace(/ data-am-st=/, () => `${attrs} data-am-st=`))
+    .replace(BILL_ST, (m, attrs, day, st) => `<span class="cd-ba-m"><span${attrs}>${day}</span><span class="cd-dot" aria-hidden="true">·</span>` +
+      standing(st, stDot(st).replace("aa-st-dot", "cd-st-dot")).replace(/ data-am-st=/, () => `${attrs} data-am-st=`));
+  if (typeof ui.collegeAmendRow === "function" && !ui.collegeAmendRow.__w104b) {
+    const baseRow = ui.collegeAmendRow;
+    ui.collegeAmendRow = (...args) => restand(baseRow(...args));
+    ui.collegeAmendRow.__w104b = true;
+  }
+  if (typeof ui.collegeBillBlock === "function" && !ui.collegeBillBlock.__w104b) {
+    const baseBlock = ui.collegeBillBlock;
+    ui.collegeBillBlock = (b, o = {}) => restand(baseBlock(b, o));
+    ui.collegeBillBlock.__w104b = true;
+    if (baseBlock.__fb) ui.collegeBillBlock.__fb = true;
+  }
 
   /* ---------- the kit sheet ---------- */
   const kit = SG.kit;

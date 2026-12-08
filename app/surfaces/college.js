@@ -1,5 +1,6 @@
 /* The college desk's pages (components/college.js holds the lane and blocks):
-     #/bills/amendments  every amendment filed (the Amendments tab of Bills; #/amendments opens it) on the record, today, 7 days, 30 days or all; watch-list bills first
+     #/bills/amendments  every amendment filed (the Amendments tab of Bills; #/amendments opens it) on the record, today, 7 days, 30 days or all; watch-list bills first;
+                       ?session=<code> holds it to one session (#101)
      #/progress        the progress matrix: each bill's date at each stage, sortable, by watch list, prints clean
      #/lists           the watch lists: your own (kept on this device) and the Demo lists of real bills
      #/list/<id>       one list: what changed since you last looked; tabs for its bills, their amendments and (your own
@@ -61,13 +62,31 @@
 
   /* ================= #/amendments ================= */
   /* one view control besides the range: "all" (every bill, watch lists first), "mine" (only your watch lists) or one list's id */
-  /* tri: "hide" leaves out amendments classified Cosmetic (W79C); one with no triage always shows */
-  const AM_DEF = { range: null, list: "all", tri: "all" };
+  /* tri: "hide" leaves out amendments classified Cosmetic (W79C), cosponsor-only changes included; one with no triage
+     always shows. It sticks on this device and rides in the address (?tri=hide, W104B) so a shared link keeps it */
+  /* session (#101): one session's amendments ("2026F"), or "all"; it comes from the address (?session=) on each visit */
+  const AM_DEF = { range: null, list: "all", tri: "all", session: "all" };
   const amView = () => {
     const v = { ...AM_DEF, ...(SG.store.get("amend_view", {}) || {}) };
     if (v.list === "all" && v.all === false) v.list = "mine";
-    return { range: v.range, list: v.list, tri: v.tri === "hide" ? "hide" : "all" };
+    return { range: v.range, list: v.list, tri: v.tri === "hide" ? "hide" : "all", session: v.session || "all" };
   };
+  const amSess = (a) => String(a.key).split(":")[0];
+  /* the sessions with an amendment on record, newest first (the order #/bills uses) */
+  const amSessions = (all) => [...new Set(all.map(amSess))].sort().reverse();
+  /* the chosen session (and Hide cosmetic) ride in the address, so a reload or a shared link keeps them; other parts of
+     the address stay */
+  const syncQuery = (k, s) => {
+    const m = location.hash.match(/^(#\/(?:bills\/)?amendments)(?:\?(.*))?$/);
+    if (!m) return;
+    const q = new URLSearchParams(m[2] || "");
+    if (s && s !== "all") q.set(k, s); else q.delete(k);
+    const next = q.toString() ? `${m[1]}?${q}` : m[1];
+    if (next === location.hash) return;
+    try { history.replaceState(history.state, "", next); SG._current = next; } catch (e) { /* the address stays */ }
+  };
+  /* the page's menus on the shared W101A select */
+  const amSel = (name, opts, val, attr) => `<label class="am-sel"><span class="bl-vh" data-ui>${esc(name)}</span>${ui.select(opts, val, { label: name, attrs: attr })}</label>`;
   const CAP = 150;
   /* new amendments on your watch lists (components/amend-alerts.js): the way into the alert list, with the unread count */
   const alertsBtn = () => {
@@ -87,7 +106,11 @@
     const all = c.amendments();
     const one = v.list !== "all" && v.list !== "mine" ? c.list(v.list) : null;
     const view = one ? v.list : v.list === "mine" ? "mine" : "all";
-    const scoped = one ? all.filter((a) => one.keys.includes(a.key)) : view === "mine" ? all.filter((a) => c.tracked(a.key)) : all;
+    const listed = one ? all.filter((a) => one.keys.includes(a.key)) : view === "mine" ? all.filter((a) => c.tracked(a.key)) : all;
+    const sessions = amSessions(all);
+    const session = sessions.includes(v.session) ? v.session : "all";
+    const sWord = session === "all" ? "" : c.sessionShort(session);
+    const scoped = session === "all" ? listed : listed.filter((a) => amSess(a) === session);
     const levelOf = (a) => { const t = c.triageOf ? c.triageOf(a) : null; return t ? t.level : null; };
     const nCos = scoped.filter((a) => levelOf(a) === "cosmetic").length;
     const anyTri = nCos > 0 || scoped.some((a) => levelOf(a));
@@ -99,6 +122,8 @@
     const on = view === "all" ? inR.filter((a) => c.tracked(a.key)) : inR;
     const off = view === "all" ? inR.filter((a) => !c.tracked(a.key)) : [];
     const r = c.RANGES.find((x) => x.value === range);
+    /* W104B: with Hide cosmetic on, the cosmetic amendments in this range are counted under the tools, one click from showing */
+    const hidden = hideCos ? scoped.filter((a) => levelOf(a) === "cosmetic" && c.inRange(a.d, range)) : [];
     /* the range in words (P2-6): "today", "in the last 30 days", "in all" */
     const rWord = r.days === 0 ? "today" : r.days == null ? "in all" : `in the last ${r.label.toLowerCase()}`;
     const last = base[0];
@@ -108,18 +133,22 @@
         const row = (a, i) => ui.collegeAmendRow(a, { session: true, flagged: o.flagged, noFlag: true, bell: false, except: one ? one.id : null, group: true, cont: i > 0 });
         return `<article class="cd-amg${g.length > 1 ? " cd-amg--n" : ""}" data-bill-key="${esc(g[0].key)}">${g.map(row).join("")}</article>`;
       }).join("")}</div>` +
-      (list.length > CAP ? `<p class="bl-count"${tag(list.slice(0, 60).map((a) => a.src))}>The newest ${CAP} of ${list.length.toLocaleString("en-US")} shown. Pick a shorter range or one list.</p>` : "") + `</section>` : "";
+      (list.length > CAP ? `<p class="bl-count"${tag(list.slice(0, 60).map((a) => a.src))}>The newest ${CAP} of ${list.length.toLocaleString("en-US")} shown. Pick a shorter range, one session or one list.</p>` : "") + `</section>` : "";
     let body;
     if (!inR.length) {
-      body = `<div class="cd-none">${ui.empty({ icon: view === "mine" ? "bell" : "doc", title: r.days === 0 ? "No amendments filed today" : `No amendments ${rWord}`,
-        body: last ? `The last one on this view was filed ${c.day(last.d)}.` : "None on the record for this view.",
-        action: range !== "all" ? { label: "Show all dates", href: "#/bills/amendments?range=all", icon: "list" } : null })}</div>`;
+      body = `<div class="cd-none">${ui.empty({ compact: true, icon: view === "mine" ? "bell" : "doc", title: r.days === 0 ? "No amendments filed today" : `No amendments ${rWord}`,
+        body: [sWord, last ? `Last filed ${c.day(last.d)}` : "None on the record for this view"].filter(Boolean).join(" · "),
+        actions: [range !== "all" ? { label: "Show all dates", icon: "list", attrs: 'data-am="range" data-val="all"' } : null,
+          session !== "all" ? { label: "Show all sessions", attrs: 'data-am="session" data-val="all"' } : null].filter(Boolean) })}</div>`;
     } else {
       body = sec(one ? one.name : "On your watch lists", on, { flagged: true }) + sec(on.length ? "Other amendments" : "All amendments", off, { flagged: false });
     }
     const lists = c.alphaLists ? c.alphaLists() : c.lists();
     const tracked = all.filter((a) => c.tracked(a.key)).length;
     const showOpts = [{ value: "all", label: "All bills, watch lists first" }, { value: "mine", label: "Only your watch lists" }, ...lists.map((l) => ({ value: l.id, label: l.name }))];
+    /* Session (#101): every session on record, with its count on the view the other menus pick */
+    const sessN = (s) => (s === "all" ? listed : listed.filter((a) => amSess(a) === s)).length.toLocaleString("en-US");
+    const sessOpts = [{ value: "all", label: `All sessions (${sessN("all")})` }, ...sessions.map((s) => ({ value: s, label: `${c.sessionShort(s)} (${sessN(s)})` }))];
     /* B (redesign 2026-11-16, SG-12): Amendments is its own page; the alerts on your watch lists come first, one group
        per list, then every amendment; the rail holds the record and who hears */
     const AP = SG.amendAlertsPage && SG.amendAlertsPage.ok() ? SG.amendAlertsPage.parts() : null;
@@ -137,17 +166,21 @@
       kicker: `<span class="pg-kick-n"${tag(all.slice(0, 60).map((a) => a.src))}>${esc(`${all.length.toLocaleString("en-US")} filed`)}</span>` +
         (AP && AP.newN ? `<span class="pg-kick-i" data-src="setting:college">${esc(`${AP.newN} new`)}</span>` : ""),
       actions: (AP ? AP.acts : "") + (can("watch_lists") ? ui.button("Progress", { kind: "quiet", size: "s", icon: "list", href: "#/progress", cls: "cd-head-prog" }) : ""),
-      body: `<nav class="bl-jump" aria-label="On this page">${[AP && ["lists", "Your watch lists"], ["rail", "Where they stand"], ["all", "All amendments"]].filter(Boolean).map(([k, w], i) => `<a href="#am-${k}" data-am-jump="${k}"${i ? "" : ' aria-current="true"'} data-ui>${w}</a>`).join("")}</nav>` +
+      body: `<nav class="bl-jump" aria-label="On this page">${[AP && ["lists", "Your watch lists"], ["all", "All amendments"], ["rail", "Where they stand"]].filter(Boolean).map(([k, w], i) => `<a href="#am-${k}" data-am-jump="${k}"${i ? "" : ' aria-current="true"'} data-ui>${w}</a>`).join("")}</nav>` +
         `<div class="bl-grid am-grid">` +
         (AP ? `<section class="am-lists" id="am-lists" aria-label="Your watch lists"${AP.anyDemo ? " data-mark-scope" : ""}>${head("Your watch lists", AP.newN ? `${AP.newN} new` : "Nothing new", null)}${AP.body}</section>` : "") +
         `<aside class="bl-rail" id="am-rail" aria-label="Where they stand">${ui.panel({ title: "Where they stand", cls: "am-stand", body: rec })}${hears}</aside>` +
         `<section class="am-all" id="am-all" aria-label="All amendments">${head("All amendments", inR.length ? `${inR.length.toLocaleString("en-US")} ${rWord}` : r.days == null ? "None" : `None ${rWord}`, inR.slice(0, 60).map((a) => a.src))}` +
         `<div class="bl-tools">` +
         ui.seg(c.RANGES.map((x) => ({ value: x.value, label: `${x.label} ${counts[x.value].toLocaleString("en-US")}`, aria: `${x.label} ${counts[x.value].toLocaleString("en-US")} amendments` })), range, { name: "range", aria: "When", attrs: 'data-am="range"' }) +
-        `<div class="bl-filts">` + sel("Show", showOpts, view, 'data-am-s="list"') +
+        `<div class="bl-filts">` + amSel("Show", showOpts, view, 'data-am-s="list"') +
+        (sessions.length > 1 || session !== "all" ? amSel("Session", sessOpts, session, 'data-am-s="session"') : "") +
         (anyTri || hideCos ? ui.button(nCos ? `Hide cosmetic ${nCos.toLocaleString("en-US")}` : "Hide cosmetic", { kind: hideCos ? "secondary" : "quiet", size: "s", icon: hideCos ? "check" : null, cls: "am-tri-filt",
           src: nCos ? scoped.filter((a) => levelOf(a) === "cosmetic").slice(0, 60).map((a) => a.src) : null, attrs: `data-am="tri" data-val="hide" aria-pressed="${hideCos}"` }) : "") +
-        `</div></div>` + body + `</section></div>`,
+        `</div></div>` +
+        (hidden.length ? `<p class="am-tri-hid" data-am-tri-hid><span${tag(hidden.slice(0, 60).map((a) => a.src))}>${esc(`${hidden.length.toLocaleString("en-US")} cosmetic ${hidden.length === 1 ? "amendment" : "amendments"} hidden`)}</span>` +
+          ui.button("Show them", { kind: "quiet", size: "s", attrs: 'data-am="tri" data-val="all" data-am-reveal' }) + `</p>` : "") +
+        body + `</section></div>`,
     });
   };
   SG.surface("amendments", {
@@ -159,6 +192,12 @@
       if (SG.amendAlertsPage && SG.amendAlertsPage.ok()) SG.amendAlertsPage.view(route.query || {});
       if (route.query && route.query.range) SG.store.set("amend_view", { ...amView(), range: route.query.range });
       if (route.query && route.query.list) SG.store.set("amend_view", { ...amView(), list: route.query.list });
+      /* the session is the address's: All sessions unless ?session= names one, so an alert's link always finds its row */
+      SG.store.set("amend_view", { ...amView(), session: (route.query && route.query.session) || "all" });
+      /* Hide cosmetic (W104B): ?tri=hide or ?tri=all from a link wins and sticks; otherwise the kept choice goes into the address */
+      const triQ = route.query && route.query.tri;
+      if (triQ === "hide" || triQ === "all") SG.store.set("amend_view", { ...amView(), tri: triQ });
+      else syncQuery("tri", amView().tri);
       const paint = () => keepFocus(root, () => { root.innerHTML = amPage(amView()); ui.wire && ui.wire(root); });
       paint();
       /* ?focus=<amendment id>: an alert opened this amendment; bring its row into view and mark it */
@@ -196,12 +235,16 @@
         /* Hide cosmetic is a toggle: its value stays put so focus returns to it after the repaint */
         const val = f === "tri" ? (amView().tri === "hide" ? "all" : "hide") : b.getAttribute("data-val");
         SG.store.set("amend_view", { ...amView(), [f]: val });
+        if (f === "session" || f === "tri") syncQuery(f, val);
         paint();
+        /* Show them leaves with the line it sat on: focus lands on the toggle it turned off */
+        if (b.hasAttribute("data-am-reveal")) root.querySelector(".am-tri-filt")?.focus({ preventScroll: true });
       };
       const onChange = (e) => {
         const s = e.target && e.target.getAttribute && e.target.getAttribute("data-am-s");
         if (!s) return;
         SG.store.set("amend_view", { ...amView(), [s]: e.target.value });
+        if (s === "session") syncQuery("session", e.target.value);
         paint();
       };
       root.addEventListener("click", onClick);
@@ -985,7 +1028,7 @@
       !SG.canWrite() || !can("feedback") || !l.keys.length || (SG.account && !(c.live && c.live() && c.canSend())) ? "" : ui.button("Send for review", { kind: "secondary", size: "s", icon: "share",
         attrs: `data-cd="send" data-list="${lid}" data-keys="${esc(l.keys.slice(0, 12).join(","))}"${SG.lane.feedback && typeof SG.lane.feedback.openAsk === "function" ? " data-list-ask" : ""} aria-haspopup="dialog"` }),
       l.keys.length || (mine && l.goals.length) ? ui.button("Ask your AI", { kind: "secondary", size: "s", icon: "ask", cls: "cdl-ask", attrs: `data-cd="ask-ai" data-list="${lid}" aria-haspopup="dialog" title="Ask your AI"` }) : "",
-      mine && w ? ui.button("", { kind: "secondary", size: "s", icon: "more", attrs: `data-cd="list-menu" data-list="${lid}" aria-haspopup="menu" aria-label="${c.canLead(l) ? "More: Rename, Edit goals, Team leads, Delete" : "More: Rename, Edit goals, Delete"}"` }) : "",
+      mine && w ? ui.button("", { kind: "secondary", size: "s", icon: "more", attrs: `data-cd="list-menu" data-list="${lid}" aria-haspopup="menu" aria-label="${c.canLead(l) ? "More: Rename, Edit goals, Team members, Delete" : "More: Rename, Edit goals, Delete"}"` }) : "",
     ].filter(Boolean);
     const kicker = `<span class="pg-kick-n" data-ui>${c.scoped() && mine ? (priv ? "Private list" : "Team list") : "Watch list"}</span><span class="pg-kick-i"${tag(lsrc)}>${n(l.keys.length, "bill")}</span>` +
       (sessWord ? `<span class="pg-kick-i"${tag(lsrc)}>${esc(sessWord)}</span>` : "");
@@ -995,9 +1038,9 @@
     /* W98C: a Team list's leads, the people emailed when a bill is added to it; an editor changes them in the Edit sheet */
     const leadEdit = c.canLead(l) ? `data-cd="edit-leads" data-list="${lid}" aria-haspopup="dialog"` : "";
     const leads = !(c.scoped() && mine && l.scope === "team") ? ""
-      : l.leads.length ? `<span class="cdl-leads"><span class="cdl-leads-k" data-ui>${l.leads.length === 1 ? "Team lead" : "Team leads"}</span><span class="cdl-leads-n" data-src="setting:college">${esc(c.leadNames(l))}</span>` +
-        (leadEdit ? ui.button("Edit", { kind: "quiet", size: "s", attrs: `${leadEdit} aria-label="Edit the team leads of ${esc(l.name)}"` }) : "") + `</span>`
-        : leadEdit ? `<span class="cdl-leads">${ui.button("Add team leads", { kind: "quiet", size: "s", icon: "team", attrs: leadEdit })}</span>` : "";
+      : l.leads.length ? `<span class="cdl-leads"><span class="cdl-leads-k" data-ui>${l.leads.length === 1 ? "Team member" : "Team members"}</span><span class="cdl-leads-n" data-src="setting:college">${esc(c.leadNames(l))}</span>` +
+        (leadEdit ? ui.button("Edit", { kind: "quiet", size: "s", attrs: `${leadEdit} aria-label="Edit the team members of ${esc(l.name)}"` }) : "") + `</span>`
+        : leadEdit ? `<span class="cdl-leads">${ui.button("Add team members", { kind: "quiet", size: "s", icon: "team", attrs: leadEdit })}</span>` : "";
     /* synced recovery banner: lastRemoved rides on the list document so Add back survives reload and syncs across browsers */
     const removed = l.lastRemoved && c.bill(l.lastRemoved);
     const receipt = w && removed && !l.keys.includes(removed.key) && !l.past.includes(removed.key)

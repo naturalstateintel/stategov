@@ -1514,8 +1514,13 @@ a.cdl-aside-a:hover { color: var(--ink); }
 .am-tri--cosmetic .am-tri-l { background: var(--calm-badge); color: var(--ink3); font-weight: var(--w-regular); }
 .am-tri--cosmetic .am-tri-r { color: var(--ink3); }
 .am-tri-filt[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--rule-strong); }
+/* W104B: where an amendment stands. A status stays a dot and its word; Filed (pending), the one a pro can still stop,
+   reads in ink and weight, Adopted stays quiet */
+.cd-am-meta .am-st--pending, .aa-row-m .am-st--pending, .cd-ba-m .am-st--pending { color: var(--ink); font-weight: var(--w-semi); }
+/* Hide cosmetic on: how many it hides, and Show them in one click */
+.am-tri-hid { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin: 0 0 var(--s-3); font-size: var(--t-13); color: var(--ink3); }
 @container shell (max-width: 719px) {
-  .am-tri-filt { min-height: var(--hit); }
+  .am-tri-filt, .am-tri-hid .sg-btn { min-height: var(--hit); }
 }
 
 /* ---------- print (W83A): #/amendments on white Letter paper from either theme ----------
