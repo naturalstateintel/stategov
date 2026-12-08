@@ -1,12 +1,17 @@
 <p align="center">
-  <img alt="StateGov: legislative intelligence for state capitols" src="docs/images/banner-light.webp" width="100%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.webp">
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/banner-light.webp">
+    <img alt="StateGov: legislative intelligence for state capitols" src="docs/images/banner-light.webp" width="100%">
+  </picture>
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img alt="License: AGPL v3" src="https://img.shields.io/badge/license-AGPL--3.0-D9A23C?style=flat-square"></a>
+  <a href="https://github.com/naturalstateintel/stategov/actions/workflows/oss-ci.yml"><img alt="CI" src="https://github.com/naturalstateintel/stategov/actions/workflows/oss-ci.yml/badge.svg"></a>
+  <a href="https://github.com/naturalstateintel/stategov/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/naturalstateintel/stategov?style=flat-square&color=D9A23C"></a>
+  <a href="LICENSE"><img alt="License: AGPL v3" src="https://img.shields.io/badge/license-AGPL--3.0-18181B?style=flat-square"></a>
   <a href="#quickstart"><img alt="One-command Docker" src="https://img.shields.io/badge/docker-one%20command-18181B?style=flat-square&logo=docker&logoColor=white"></a>
   <img alt="No build step" src="https://img.shields.io/badge/build%20step-none-18181B?style=flat-square">
-  <img alt="No tracking" src="https://img.shields.io/badge/tracking-none-18181B?style=flat-square">
   <a href="docs/state-adapters.md"><img alt="Bring your state" src="https://img.shields.io/badge/states-bring%20yours-D9A23C?style=flat-square"></a>
 </p>
 
@@ -15,6 +20,7 @@
   <a href="#tour"><b>Tour</b></a> ·
   <a href="#architecture"><b>Architecture</b></a> ·
   <a href="#bring-your-state"><b>Bring your state</b></a> ·
+  <a href="#ecosystem"><b>Ecosystem</b></a> ·
   <a href="https://stategov.io"><b>StateGov Cloud</b></a>
 </p>
 
@@ -147,6 +153,17 @@ StateGov does not care which capitol the data comes from. To add Texas, Missouri
    ```
 
 Open a pull request when your state validates. We will help you get it merged.
+
+## Ecosystem
+
+StateGov is part of the open-source stack published by [Natural State Intelligence](https://github.com/naturalstateintel):
+
+| Repository | Role |
+|---|---|
+| **`stategov`** *(this repo)* | Core legislative web app + Bring Your State adapters + [`deploy/self-host-stack/`](deploy/self-host-stack/) |
+| [**`stategov-mcp`**](https://github.com/naturalstateintel/stategov-mcp) | 52-tool MCP server over Streamable HTTP for Claude, ChatGPT, Grok, and Cursor |
+| [**`stategov-asr`**](https://github.com/naturalstateintel/stategov-asr) | Local legislative hearing transcription, diarization, and media API |
+| [**`stategov-platform`**](https://github.com/naturalstateintel/stategov-platform) | FastAPI + PostgreSQL/pgvector workspace backend, state scrapers, and Docket collectors |
 
 ## Open source and StateGov Cloud
 
