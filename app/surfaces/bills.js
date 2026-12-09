@@ -26,8 +26,8 @@
   /* ---------- the list's view, synced with the URL hash query and kept on this device ---------- */
   const DEF = { session: "all", view: "recent", chamber: "all", state: "all", approp: false, list: "all", priority: "all", sort: "default", agenda: false, subject: "all", q: "" };
   const getView = () => {
-    const v = { ...DEF, ...(db(() => SG.store.get("bills_view", {}), {}) || {}), q: viewQ, subject: viewSubject };
-    return SG.hidesSession(v.session) ? { ...v, session: "all" } : v;
+    /* W106A: a session the reader picked holds even when Past sessions (Settings) hides it from the default list */
+    return { ...DEF, ...(db(() => SG.store.get("bills_view", {}), {}) || {}), q: viewQ, subject: viewSubject };
   };
   let viewQ = "";
   let viewSubject = "all";
@@ -87,13 +87,15 @@
     const h = B().historical();
     return v.session === "all" ? h : h.filter((b) => b.session === v.session);
   };
-  /* the sessions a reader can pick: every session the catalog holds, less the ones Past sessions hides */
-  const pickable = () => (B().searchable ? B().searchable() : B().now());
-  /* the bills a view starts from: one watch list's bills (any session the record holds), or the catalog */
+  /* every session the catalog holds a bill for, Past sessions or not: the Session picker offers each (W106A) */
+  const catalogSessions = () => SG.sessions.order((B().catalog ? B().catalog() : B().now()).map((b) => b.session));
+  /* the bills a view starts from: one watch list's bills (any session the record holds), one session's whole record
+     once the reader picks it (W106A: a past session opens in one pick, Past sessions on or off), or the catalog */
   const baseOf = (v) => {
     const l = listOf(v);
     const t = SG.time.ymd(SG.clock.now());
     if (l) return l.keys.map((k) => B().get(k)).filter((b) => b && b.filed && b.filed <= t);
+    if (v.session && v.session !== "all" && B().catalog) return B().catalog().filter((b) => b.session === v.session);
     /* a legislator's Mine also holds the bills they sponsored in the 2025 regular session (the college desk's rows) */
     const m = v.view === "mine" && B().member ? B().member() : null;
     if (!m) { const h = histOf(v); return h.length ? B().now().concat(h) : B().now(); }
@@ -147,7 +149,6 @@
     const diff = Math.round((Date.parse(`${now}T12:00:00Z`) - Date.parse(`${d}T12:00:00Z`)) / 864e5);
     return diff === 0 ? "Today" : diff === 1 ? "Yesterday" : diff > 1 && diff < 7 ? fLong.format(new Date(noon(d))) : SG.time.date(noon(d));
   };
-  const SESSION_SHORT = { "2025R": "2025 Regular", "2026S1": "Extraordinary", "2026F": "Fiscal", "2027R": "2027 Regular" };
   /* the sessions that have a bill in the catalog, newest first: the filter offers these and no others */
   const sessionsIn = (all) => { const on = new Set(all.map((b) => b.session)); return [...on].sort().reverse(); };
   const NEXT = "2027R";
@@ -172,13 +173,14 @@
       [...list].sort(B().order).forEach((b) => {
         const t = B().tags(b);
         if (m && B().sponsors(b, m)) push("sponsor", "Your bills", b);
-        else if (t.follow) push("tagged", B().followWord() === "Following" ? "Following" : "On your watchlist", b);
+        else if (t.follow) push("tagged", "Tracked", b);
         else push("calls", "Your statuses and calls", b);
       });
     } else {
       [...list].sort(B().order).forEach((b) => {
         const kind = b.resolution ? "resolutions" : "bills";
-        push(`${b.session}:${b.chamber}:${kind}`, `${SESSION_SHORT[b.session] || b.session} · ${B().chamber(b)} ${kind}`, b);
+        const sw = SG.sessions.label(b.session);
+        push(`${b.session}:${b.chamber}:${kind}`, `${sw.charAt(0).toUpperCase()}${sw.slice(1)} · ${B().chamber(b)} ${kind}`, b);
       });
     }
     return [...out.values()];
@@ -225,7 +227,7 @@
     const r = txt.res;
     if (!r || txt.q !== textQ(v)) return [];
     const above = new Set(filtered(v, o).map((b) => b.key));
-    return r.hits.concat(r.web.hits).filter((h) => !above.has(h.b.key) && !SG.hidesSession(h.b.session) && (v.session === "all" || h.b.session === v.session) && (v.chamber === "all" || h.b.chamber === v.chamber) &&
+    return r.hits.concat(r.web.hits).filter((h) => !above.has(h.b.key) && (v.session === "all" ? !SG.hidesSession(h.b.session) : h.b.session === v.session) && (v.chamber === "all" || h.b.chamber === v.chamber) &&
       (o.anyState || v.state === "all" || B().stage(h.b).state === v.state) && keepPri(h.b, v) && matchesSubject(h.b, v));
   };
   /* every bill on screen, the matched rows and the text hits: the stage bar counts these, so its number is the list's */
@@ -272,13 +274,13 @@
      stay out of the tab order (w, r and x and the open row's pills are the keyboard's way) */
   const qaHTML = (b) => {
     if (B().canWrite && !B().canWrite()) return "";
-    const t = B().tags(b), r = B().mine(b) || {}, fw = B().followWord();
+    const t = B().tags(b), r = B().mine(b) || {};
     const btn = (k, val, label, on, icon, title) => `<button class="bl-qa-b bl-qa-b--${esc(k === "action" ? String(val).toLowerCase() : k)}" type="button" tabindex="-1" data-bills-qa="${k}" data-key="${esc(b.key)}"${val ? ` data-val="${esc(val)}"` : ""} aria-pressed="${!!on}" title="${esc(title)}" data-ui>` +
       `${icon ? ui.icon(icon) : ""}<span>${esc(label)}</span></button>`;
     return `<span class="bl-qa" role="group" aria-label="${esc(`Quick actions for ${b.id}`)}">` +
       btn("action", "Support", "Support", r.action === "Support", "", r.action === "Support" ? "Clear the Support position" : `Support ${b.id}`) +
       btn("action", "Oppose", "Oppose", r.action === "Oppose", "", r.action === "Oppose" ? "Clear the Oppose position" : `Oppose ${b.id}`) +
-      btn("follow", "", fw === "Following" ? (t.follow ? "Following" : "Follow") : "Watchlist", t.follow, t.follow ? "bell" : "plus", t.follow ? `Take ${b.id} off the ${fw.toLowerCase()}` : `Add ${b.id} to the ${fw.toLowerCase()}`) + `</span>`;
+      btn("follow", "", t.follow ? "Tracked" : "Track", t.follow, t.follow ? "check" : "plus", t.follow ? `Stop tracking ${b.id}` : `Track ${b.id}`) + `</span>`;
   };
   const rowsHTML = (v) => {
     const list = filtered(v);
@@ -353,18 +355,19 @@
     return sel("List", [{ value: "all", label: "All bills" }, ...ls.map((l) => ({ value: l.id, label: l.name })), ...(w ? [{ value: NEW_LIST, label: "New watch list" }] : [])],
       listOf(v) ? v.list : "all", "bl-fsel--list");
   };
-  /* "Both sessions" while the menu's two are all there is; "All sessions" once more show, text hits from an earlier
-     session included */
-  const allSessions = (v, sessions) => (sessions.length > 2 || textHits(v).some((h) => !sessions.includes(h.b.session)) ? "All sessions" : "Both sessions");
+  /* W106A: the Session picker sits in the bar beside the scope and Filters (SG.ui.sessionSelect, the one Amendments and
+     Hearings use): every session the catalog holds, newest first, each with the bills it would list in this view */
+  const sessCounts = (v) => Object.fromEntries(catalogSessions().map((c) => [c, filtered({ ...v, session: c }).length]));
+  const sessHTML = (v) => `<label class="bl-sess"><span class="bl-vh" data-ui>Session</span>${ui.sessionSelect(sessCounts(v), v.session, { attrs: 'id="bl-f-session" data-bills-s="Session"' })}</label>`;
   /* W102C: Appropriations and On agenda are switches in the Filters popover (the W101A .sg-switch) */
   const swHTML = (f, on, label) => `<button class="sg-switch bl-sw" type="button" role="switch" aria-checked="${!!on}" data-bills-f="${f}" data-val="${on ? "0" : "1"}" data-ui>` +
     `<span class="sg-switch-t" aria-hidden="true"></span><span class="sg-switch-l">${esc(label)}</span></button>`;
   /* the filters off their default, in the order the popover lists them: the toggle's count and the chips under the bar */
-  const CLEAR = { list: "all", session: "all", chamber: "all", subject: "all", priority: "all", sort: "default", approp: false, agenda: false };
+  /* W106A: the session is the bar's own picker, not a filter: Clear all and the chips leave it */
+  const CLEAR = { list: "all", chamber: "all", subject: "all", priority: "all", sort: "default", approp: false, agenda: false };
   const activeFilters = (v) => {
     const out = [], l = listOf(v);
     if (l) out.push({ k: "list", label: l.name });
-    if (v.session !== "all") out.push({ k: "session", label: SESSION_SHORT[v.session] || v.session });
     if (v.chamber !== "all") out.push({ k: "chamber", label: v.chamber === "H" ? "House" : "Senate" });
     if (v.subject !== "all") { const s = SG.subjects.list().find((x) => x.slug === v.subject); out.push({ k: "subject", label: s ? s.label : v.subject }); }
     if (v.priority && v.priority !== "all") out.push({ k: "priority", label: v.priority === "none" ? "No priority" : `${B().priorityLabel(v.priority)} priority` });
@@ -375,14 +378,13 @@
   };
   let filtOpen = false;
   /* Filters: one button with the number of filters on, and a popover holding every menu and switch */
-  const filtHTML = (v, sessions = sessionsIn(baseOf(v).concat(pickable()))) => {
+  const filtHTML = (v) => {
     const on = activeFilters(v), n = on.length;
     return `<div class="bl-filt" data-bills-filt>` +
       `<button class="bl-filt-b${n ? " is-on" : ""}" type="button" data-bills-filt-t aria-expanded="${filtOpen}" aria-controls="bl-filt-pop" aria-label="${esc(n ? `Filters, ${n} on` : "Filters")}" data-ui>` +
       `<span>Filters</span>${n ? `<span class="bl-filt-n" aria-hidden="true">${n}</span>` : ""}${ui.icon("chev", "bl-filt-i")}</button>` +
       `<div class="bl-filt-pop" id="bl-filt-pop" role="group" aria-label="Filters"${filtOpen ? "" : " hidden"}>` +
       `<div class="bl-filt-g">` + listMenu(v) +
-      (sessions.length > 1 ? sel("Session", [{ value: "all", label: allSessions(v, sessions) }].concat(sessions.map((c) => ({ value: c, label: SESSION_SHORT[c] || c }))), v.session) : "") +
       sel("Chamber", [{ value: "all", label: "Both chambers" }, { value: "H", label: "House" }, { value: "S", label: "Senate" }], v.chamber) +
       sel("Subject", subjectOptions(v), v.subject, "bl-fsel--subject") +
       sel("Priority", [{ value: "all", label: "Any priority" }, ...B().PRIORITIES, { value: "none", label: "No priority" }], v.priority || "all") +
@@ -404,7 +406,7 @@
     `<label class="bl-q-w">${ui.icon("search", "bl-q-i")}<input class="bl-q" type="search" data-bills-q placeholder="Search bills, sponsors or bill text" aria-label="Search bills, sponsors or bill text" autocomplete="off" value="${esc(v.q)}">${SG.singleKeys() ? ui.kbd("/") : ""}</label>` +
     `<div class="bl-tools-r">` +
     ui.seg([{ value: "recent", label: "Recent" }, { value: "all", label: "All" }, { value: "mine", label: `Mine${mineN ? ` ${mineN}` : ""}` }], v.view, { name: "view", aria: "Which bills", attrs: 'data-bills-f="view"' }) +
-    filtHTML(v) + `</div></div>` + chipsHTML(v);
+    sessHTML(v) + filtHTML(v) + `</div></div>` + chipsHTML(v);
 
   /* ---------- the Bills page (W102C): the bar and the list first; where they stand, the latest filed and yours in the rail ---------- */
   const SHOW = 3;
@@ -787,8 +789,13 @@
       if (rq && (Object.keys(rq).length || history.state?.billsView)) {
         const patch = rq.subject || history.state?.billsView ? { ...DEF } : {};
         if (SG.subjects.list().some(s => s.slug === rq.subject)) patch.subject = rq.subject;
-        if (rq.session && sessionsIn(pickable()).includes(rq.session)) patch.session = rq.session;
+        /* ?session= in any spelling ("2025R", "2025 regular"); a past session from a link opens its whole list, not Recent */
+        const sQ = rq.session ? SG.sessions.code(rq.session) : "";
+        if (sQ && catalogSessions().includes(sQ)) patch.session = sQ;
         if (rq.view && ["recent", "all", "mine"].includes(rq.view)) patch.view = rq.view;
+        else if (patch.session && SG.sessions.past(patch.session) && getView().view === "recent") patch.view = "all";
+        /* a session spelled some other way, or a view the session changed, goes back into the address as the code */
+        const reword = !!patch.session && (patch.session !== rq.session || (patch.view && patch.view !== rq.view));
         if (rq.chamber && ["all", "H", "S"].includes(rq.chamber)) patch.chamber = rq.chamber;
         if (rq.state && ["all", "open", "law", "dead"].includes(rq.state)) patch.state = rq.state;
         if (rq.approp === "1" || rq.approp === "0") patch.approp = rq.approp === "1";
@@ -797,7 +804,7 @@
         if (rq.sort && ["default", "priority"].includes(rq.sort)) patch.sort = rq.sort;
         if (rq.agenda === "1" || rq.agenda === "0") patch.agenda = rq.agenda === "1";
         if (typeof rq.q === "string") patch.q = rq.q;
-        if (Object.keys(patch).length) setView(patch, { quiet: true });
+        if (Object.keys(patch).length) setView(patch, { quiet: !reword });
       }
       if (!isReport) {
         /* the open row: its bill's controls open in place under it (B), in whichever section it was clicked */
@@ -857,8 +864,16 @@
           if (subject) subject.innerHTML = optionsHTML(subjectOptions(v), v.subject);
           const sb = root.querySelector("[data-bills-sbw]");
           if (sb) sb.innerHTML = stagesHTML(v);
-          const opt = root.querySelector('[data-bills-s="Session"] option[value="all"]');
-          if (opt) opt.textContent = allSessions(v, sessionsIn(baseOf(v).concat(pickable())));
+          /* the Session picker's counts follow the other filters; its options are rewritten in place, so focus stays */
+          const ss = root.querySelector('[data-bills-s="Session"]');
+          if (ss) {
+            const tmp = document.createElement("div");
+            tmp.innerHTML = sessHTML(v);
+            const next = tmp.querySelector("select");
+            const same = next && [...next.options].map((o) => o.value).join() === [...ss.options].map((o) => o.value).join();
+            if (same) { [...next.options].forEach((o, i) => { ss.options[i].textContent = o.textContent; }); ss.value = next.value; }
+            else if (next) { const had = document.activeElement === ss; ss.closest(".bl-sess").replaceWith(tmp.firstElementChild); if (had) root.querySelector('[data-bills-s="Session"]')?.focus({ preventScroll: true }); }
+          }
         };
         const askText = () => {
           const q = textQ(getView());
@@ -991,7 +1006,7 @@
             const key = qa.getAttribute("data-key"), b = B().get(key), k = qa.getAttribute("data-bills-qa"), val = qa.getAttribute("data-val") || "";
             if (!b) return;
             let said = "";
-            if (k === "follow") { const was = B().tags(b).follow; B().toggleFollow(b); said = was ? `${b.id} off the ${B().followWord().toLowerCase()}` : `${b.id} on the ${B().followWord().toLowerCase()}`; }
+            if (k === "follow") { const was = B().tags(b).follow; B().toggleFollow(b); said = was ? `${b.id} untracked` : `${b.id} tracked`; }
             else if (k === "action") { const r = B().mine(b) || {}; B().setMine(b, { action: r.action === val ? null : val }); said = r.action === val ? `Position cleared on ${b.id}` : `${val} on ${b.id}`; }
             paintList();
             if (said && ui.toast) ui.toast(said, { from: qa });
@@ -1005,6 +1020,7 @@
             const k = pk.getAttribute("data-peek"), val = pk.getAttribute("data-val") || "";
             if (k === "follow") B().toggleFollow(b);
             else if (k === "status") B().setStatus(b, val);
+            else if (k === "step") B().setReviewStep(b, val);
             else if (k === "action") { const r = B().mine(b) || {}; B().setMine(b, { action: r.action === val ? null : val }); }
             else if (k === "priority") B().setPriority(b, B().priority(b) === val ? "" : val);
             paintList();
@@ -1048,7 +1064,7 @@
           if (pk) {
             const b = selKey && B().get(selKey);
             if (!b) return;
-            if (pk === "follow") B().toggleFollow(b);
+            if (pk === "follow") B().setTracked(b, !!e.target.checked);
             else if (pk === "status") B().setStatus(b, e.target.value);
             else if (pk === "priority") B().setPriority(b, e.target.value);
             const id = e.target.id;
@@ -1063,6 +1079,14 @@
             const v = getView();
             e.target.value = listOf(v) ? v.list : "all";
             if (C() && C().openNewList) C().openNewList(e.target);
+            return;
+          }
+          /* W106A: a past session picked from Recent opens its whole list (All), so its bills show in one pick */
+          if (s === "Session") {
+            const code = e.target.value === "all" ? "all" : SG.sessions.code(e.target.value) || "all";
+            setView({ session: code, ...(SG.sessions.past(code) && getView().view === "recent" ? { view: "all" } : {}) });
+            syncTools();
+            paintList();
             return;
           }
           setView({ [s.toLowerCase()]: e.target.value }, { push: s === "Subject" });
@@ -1094,7 +1118,9 @@
             own();
             const b = B().get(selKey);
             if (e.key === "w") B().toggleFollow(b);
-            else B().setStatus(b, e.key === "r" ? "Reviewing" : "Not relevant");
+            /* W105B: x is Dismiss (the stored Not relevant, with the status it replaced kept for Restore) */
+            else if (e.key === "x") B().dismiss(b);
+            else B().setStatus(b, "Reviewing");
             paintList();
           }
         };

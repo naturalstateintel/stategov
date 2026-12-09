@@ -22,7 +22,8 @@
    Kept on this device (SG.store, documented in docs/DATA-CONTRACT.md), and on the reader's account when signed in
    (SG.sync family "reports": group sg1-report-brand, and one group sg1-rpt-<id> per saved report):
      report_brand    {name, logo, logoUrl, accent, header, footer, statement, at}   the organization's report branding
-     saved_reports   [{id, created, at, kind, scope, session, since, group, cols, summary, statement, notes, impact, newRel, send}]
+     saved_reports   [{id, created, at, kind, scope, scopes, session, since, group, cols, summary, statement, notes, impact, newRel, send}]
+                     scope is "all", "every" or one watch list's id; scopes, when set, is two or more list ids (scope "all")
                      every report the reader built, saved as they work; notes are {billKey: text}, one report's own.
                      impact is {billKey: text} too: the weekly report's "Impact" line under a bill. newRel: the weekly
                      report's newly filed section shows only the bills whose titles match a list's goals.
@@ -195,7 +196,7 @@
   R.current = () => R.live() || db(() => window.__DATA__.state.session.code, "") || db(() => B().CORE_SESSION, "") || "";
   const catalog = () => db(() => B().sessions().map((s) => s.code), []) || [];
   /* every session a report can name for a scope: the current one first, then newest first */
-  R.sessionOpts = (scope) => {
+  R.sessionOpts = (scope) => { /* a scope string, a list of list ids, or a report (its picked lists) */
     const cat = catalog(), cur = R.current();
     const have = {};
     R.keysOf(scope).forEach((k) => { const s = sessOf(k); have[s] = (have[s] || 0) + 1; });
@@ -206,7 +207,7 @@
   };
 
   /* ---------- scopes: what a report is about ---------- */
-  /* W57A: a report's scope is a watch list (the one kind of list) or all of them; there are no client scopes */
+  /* W57A: a report's scope is watch lists (the one kind of list), one, some (W105D) or all of them; there are no client scopes */
   R.scopes = () => {
     const c = C(), out = [];
     /* a report covers every bill on the list, the past sessions' too (core/sg.js) */
@@ -218,7 +219,55 @@
      every bill filed, so the words never call it the whole session */
   R.EVERY = "Every bill StateGov tracks";
   const every = () => db(() => Object.keys(window.__COLLEGE__.bills || {}).filter((k) => C().bill(k)), []) || [];
-  R.keysOf = (id) => (id === "every" ? every() : id && id !== "all" ? (R.scope(id) || { keys: [] }).keys : [...new Set(R.scopes().flatMap((s) => s.keys))]);
+  /* W105D (#103): a report can cover any set of watch lists. scope stays one string ("all", "every" or one list's id)
+     so a saved report from before reads as it did, and the platform's weekly mail (which reads scope) never breaks;
+     two or more lists, fewer than all, ride in scopes: [listId, ...] beside scope "all". A reader without this field
+     (an older tab, the platform) reads such a report as all watch lists: more bills, never fewer, and nothing lost. */
+  R.pick = (v) => {
+    if (!v || typeof v !== "object") return null;
+    if (v.scope === "every") return null;
+    if (Array.isArray(v.scopes) && v.scopes.length) return v.scopes.slice();
+    return v.scope && v.scope !== "all" ? [v.scope] : null;
+  };
+  /* the lists a report covers, as list records: [] for all of them or every bill */
+  R.picked = (v) => { const p = R.pick(v); if (!p) return []; const by = new Map(R.scopes().map((s) => [s.id, s])); return p.map((id) => by.get(id)).filter(Boolean); };
+  R.keysOf = (id) => {
+    if (Array.isArray(id)) { const by = new Map(R.scopes().map((s) => [s.id, s])); return [...new Set(id.flatMap((x) => (by.get(x) || { keys: [] }).keys))]; }
+    if (id && typeof id === "object") { const p = R.pick(id); return p && p.length > 1 ? R.keysOf(p) : R.keysOf(p ? p[0] : id.scope); }
+    return id === "every" ? every() : id && id !== "all" ? (R.scope(id) || { keys: [] }).keys : [...new Set(R.scopes().flatMap((s) => s.keys))];
+  };
+  /* the patch a set of picked list ids makes: one list is the old single scope, all of them is "all" */
+  R.scopePatch = (ids0) => {
+    if (ids0 === "every") return { scope: "every", scopes: [] };
+    const all = R.scopes().map((s) => s.id), want = new Set(Array.isArray(ids0) ? ids0 : []);
+    const ids = all.filter((id) => want.has(id));
+    if (!ids.length || ids.length === all.length) return { scope: "all", scopes: [] };
+    if (ids.length === 1) return { scope: ids[0], scopes: [] };
+    return { scope: "all", scopes: ids };
+  };
+  /* what a report covers, said short for the picker and the reader's own pages: "All watch lists", one list's name,
+     "3 of 5 watch lists" */
+  R.scopeSummary = (v) => {
+    if (v && v.scope === "every") return R.EVERY;
+    const p = R.picked(v), n = R.scopes().length;
+    if (!p.length || (p.length > 1 && p.length >= n)) return R.words().all;
+    return p.length === 1 ? p[0].name : `${p.length} of ${n} watch lists`;
+  };
+  /* the same on paper, for a reader who never sees the picker: the lists by name, up to three */
+  R.scopeName = (v) => {
+    if (v && v.scope === "every") return R.EVERY;
+    const p = R.picked(v), n = R.scopes().length;
+    if (!p.length || (p.length > 1 && p.length >= n)) return R.words().all;
+    if (p.length === 1) return p[0].name;
+    if (p.length > 3) return `${p.length} watch lists`;
+    return `${p.slice(0, -1).map((x) => x.name).join(", ")} and ${p[p.length - 1].name}`;
+  };
+  /* the key a brief's last-sent day is kept under: the scope as before, or the picked lists together */
+  R.sentKey = (v) => {
+    if (!v || typeof v !== "object") return v || "all";
+    const p = R.pick(v);
+    return p && p.length > 1 ? p.slice().sort().join("+") : v.scope || "all";
+  };
 
   /* ---------- the kinds, columns and grouping ---------- */
   /* weekly: the last seven days on a list, always counted back from the day it is opened, so a saved one is next week's too */
@@ -243,7 +292,9 @@
   /* the columns a reader can add. An end-of-session report's own columns come with each section */
   const PICK = { brief: ["status", "sponsor", "position", "priority", "threshold"], final: ["sponsor", "position", "priority", "threshold"], weekly: ["status", "sponsor", "position", "priority", "threshold"], snapshot: ["status", "sponsor", "position", "priority", "threshold"], list: ["status", "session", "sponsor", "position", "priority", "threshold"] };
   R.colsFor = (kind) => (PICK[kind] || PICK.list).map((id) => COL(id));
-  const DEF_COLS = { brief: ["status"], snapshot: ["status", "sponsor"], weekly: ["status", "sponsor"], final: [], list: ["status", "sponsor"] };
+  /* W105D: every kind shows the sponsor unless the reader turns it off. A brief and an end of session report had it off,
+     so a report built from those starts read as if no bill had a sponsor */
+  const DEF_COLS = { brief: ["status", "sponsor"], snapshot: ["status", "sponsor"], weekly: ["status", "sponsor"], final: ["sponsor"], list: ["status", "sponsor"] };
   R.GROUPS = (kind) => (kind === "final" || kind === "weekly" || kind === "brief" ? [{ value: "sections", label: "Sections" }]
     : [{ value: "none", label: "No groups" }, ...(kind !== "snapshot" ? [{ value: "outcome", label: "Outcome" }] : []),
       { value: "scope", label: R.words().one }, { value: "position", label: "Our position" }, { value: "priority", label: "Priority" }]);
@@ -287,8 +338,8 @@
   /* ---------- a report: a draft until the reader changes it, then saved ---------- */
   const SAVED = "saved_reports";
   const ID_RE = /^rpt-[a-z0-9]{1,40}$/;
-  const KEEP = ["id", "created", "at", "kind", "scope", "session", "since", "group", "cols", "summary", "statement", "notes", "noteScope", "impact", "newRel", "secs", "drop", "send", "look", "pri", "sort"];
-  const DEF = { kind: "final", scope: "all", session: "", since: "", group: "", cols: {}, summary: false, statement: null, notes: {}, impact: {}, newRel: false, secs: {}, drop: [], look: "", pri: "all", sort: "default" };
+  const KEEP = ["id", "created", "at", "kind", "scope", "scopes", "session", "since", "group", "cols", "summary", "statement", "notes", "noteScope", "impact", "newRel", "secs", "drop", "send", "look", "pri", "sort"];
+  const DEF = { kind: "final", scope: "all", scopes: [], session: "", since: "", group: "", cols: {}, summary: false, statement: null, notes: {}, impact: {}, newRel: false, secs: {}, drop: [], look: "", pri: "all", sort: "default" };
   const pack = (r) => KEEP.reduce((o, k) => { if (r[k] !== undefined) o[k] = r[k]; return o; }, {});
   const savedRaw = () => { const v = SG.store.get(SAVED, []); return Array.isArray(v) ? v.filter((r) => r && ID_RE.test(r.id || "")) : []; };
   /* the reader's reports, the one changed last first */
@@ -356,7 +407,18 @@
   R.norm = (raw) => {
     const v = { ...DEF, ...(raw || {}) };
     if (!R.KINDS.some((k) => k.value === v.kind)) v.kind = "final";
-    v.lost = v.scope !== "all" && v.scope !== "every" && !R.scope(v.scope);
+    if (typeof v.scope !== "string" || !v.scope) v.scope = "all";
+    /* picked lists: the ones still here, in the lists' own order; one left is the single scope, none left is lost */
+    const asked = v.scope !== "every" && Array.isArray(v.scopes) ? v.scopes.filter((x) => typeof x === "string") : [];
+    v.scopes = [];
+    let lostPick = false;
+    if (asked.length) {
+      const have = R.scopes().map((s) => s.id).filter((id) => asked.includes(id));
+      if (!have.length) lostPick = true;
+      else if (have.length === 1) v.scope = have[0];
+      else { v.scope = "all"; v.scopes = have; }
+    }
+    v.lost = lostPick || (v.scope !== "all" && v.scope !== "every" && !R.scope(v.scope));
     const specific = !v.lost && v.scope !== "all" && v.scope !== "every";
     if (v.lost || (v.noteScope && v.noteScope !== "all" && v.noteScope !== v.scope)) v.notes = {};
     v.noteScope = specific && v.noteScope !== "all" ? v.scope : "all";
@@ -364,7 +426,7 @@
     if (v.kind === "weekly" || !/^\d{4}-\d{2}-\d{2}$/.test(v.since || "")) v.since = R.weekAgo();
     if (v.kind === "brief") {
       v.look = R.LOOK.some((x) => x.value === v.look) ? v.look : "last";
-      if (v.look === "last") v.since = R.lastSent(v.scope).d;
+      if (v.look === "last") v.since = R.lastSent(R.sentKey(v)).d;
       else if (v.look === "7") v.since = R.weekAgo();
       if (v.since > today()) v.since = today();
     }
@@ -440,11 +502,10 @@
 
   /* a short name for a saved report: its kind, what it covers and when */
   R.label = (raw) => {
-    const v = R.norm(raw), sc = R.scope(v.scope);
-    const what = sc ? sc.name : R.words().all;
-    const what0 = v.scope === "every" ? R.EVERY : what;
+    const v = R.norm(raw);
+    const what0 = R.scopeSummary(v);
     const when = v.kind === "snapshot" || v.kind === "brief" ? `since ${R.date(v.since)}` : v.kind === "weekly" ? "the last seven days" : R.sessName(v.session);
-    return { kind: R.kindLabel(v.kind), what: what0, when, text: `${R.kindLabel(v.kind)}: ${what0}, ${when}` };
+    return { kind: R.kindLabel(v.kind), what: what0, name: R.scopeName(v), when, text: `${R.kindLabel(v.kind)}: ${what0}, ${when}` };
   };
 
   /* ---------- the bill's own text: emergency clause and effective date ---------- */
@@ -516,6 +577,38 @@
       out.push({ d: am.d, text: `${am.chamber} amendment ${num} filed${am.status && am.status !== "Filed" ? ` (${am.status.toLowerCase()})` : ""}`, src: ids(am.src), rank: 2, amend: true });
     });
     return out.sort((x, y) => (x.d < y.d ? 1 : x.d > y.d ? -1 : y.rank - x.rank));
+  };
+
+  /* the bill's sponsor (W105D). The lane's own answer first (C.sponsor: the bill record, its lead sponsor, the college
+     record); then whatever the record carries: a sponsor list's primary, the primary sponsor, and for a bill a committee
+     filed, filed_by. null only when the record names nobody */
+  const who = (x) => (typeof x === "string" ? x.trim() : x && typeof x === "object" ? String(x.display_name || x.full_name || x.name || "").trim() : "");
+  R.sponsor = (k) => {
+    const c = C(), sp = db(() => c.sponsor(k), null);
+    /* a member's name arrives bound with no-break spaces; a report's narrow Sponsor column wraps it between words */
+    if (sp && sp.text) return { ...sp, text: String(sp.text).replace(/\u00a0/g, " ").replace(/^(Rep\.|Sen\.) /, "$1\u00a0") };
+    const b = db(() => c.bill(k), null) || {}, info = db(() => c.info(k), null) || {};
+    const list = Array.isArray(b.sponsors) ? b.sponsors : [];
+    const lead = list.find((x) => x && typeof x === "object" && (x.sponsor_type === "primary" || x.primary)) || list[0];
+    const text = who(b.sponsor) || who(b.lead_sponsor) || who(b.primary_sponsor) || who(lead) || who(b.filed_by) || who(info.sponsor) || who(info.filed_by);
+    return text ? { text, src: ids(c.ref(k)) } : null;
+  };
+
+  /* W105D (#104): Position and Priority set from the report. The stances a report offers, then Clear; the write goes
+     through the Bills lane (B.setMine merges into the bill's review, so its note, sections and marked lines stay;
+     B.setPriority), which saves to the organization and tells every page (bills:review) */
+  R.STANCES = ["Support", "Oppose", "Neutral", "Monitor", "Amend"];
+  R.canSet = () => { const BB = B(); try { return !!(BB && BB.setMine && BB.setPriority && SG.canWrite() && BB.canWrite()); } catch (e) { return false; } };
+  R.setPosition = (k, action) => {
+    const BB = B(), b = C().bill(k);
+    if (!b || !R.canSet()) return null;
+    return BB.setMine(b, { action: action && R.STANCES.concat(BB.ACTIONS || []).includes(action) && action !== "No action" ? action : null });
+  };
+  R.setPriority = (k, v) => {
+    const BB = B(), b = C().bill(k);
+    if (!b || !R.canSet()) return false;
+    BB.setPriority(b, BB.PRI_RANK && BB.PRI_RANK[v] ? v : "");
+    return true;
   };
 
   /* our position on a bill: the reader's own review (Bills), never a teammate's */
@@ -666,22 +759,25 @@
     const v = raw && raw.colsOn ? raw : R.norm(raw);
     const c = C(), brand = R.brand(), w = R.words();
     const scopes = R.scopes();
-    const scope = v.scope === "all" || v.scope === "every" ? null : scopes.find((x) => x.id === v.scope) || null;
+    const picked = R.picked(v);
+    const scope = picked.length === 1 ? picked[0] : null;
     const isEvery = v.scope === "every";
-    const sessions = R.sessionOpts(v.scope);
+    /* two or more lists, fewer than all: the report's own set */
+    const some = picked.length > 1 && picked.length < scopes.length ? picked : null;
+    const sessions = R.sessionOpts(v);
     const session = v.kind === "final" && v.session === "all" ? R.current() : v.session;
     const sessName = R.sessName(session);
-    const all = R.keysOf(v.scope);
+    const all = R.keysOf(v);
     const keys = session === "all" ? all : all.filter((k) => sessOf(k) === session);
-    const scopeName = scope ? scope.name : isEvery ? R.EVERY : w.all;
-    const scopeOn = scope ? "on this watch list" : isEvery ? "that StateGov tracks" : "on your watch lists";
+    const scopeName = R.scopeName(v);
+    const scopeOn = scope ? "on this watch list" : isEvery ? "that StateGov tracks" : some ? "on these watch lists" : "on your watch lists";
     const moving = R.moving(v.kind);
     const dropped = new Set(v.drop);
     const billNotes = SG.store.clientNotes.forScope(v.noteScope, v.notes);
 
     const row = (k) => {
       const b = c.bill(k) || {};
-      const sp = c.sponsor(k);
+      const sp = R.sponsor(k);
       const out = R.outcome(k), eff = R.effective(k), ec = R.ec(k), act = c.stages(k).act, an = R.actNumber(act);
       const status = moving || out.group === "open" ? R.standing(k) : { text: out.text, src: out.src, tone: out.group };
       const actUrl = act ? c.actPdf(k) : null;
@@ -802,7 +898,7 @@
     } else {
       const cols = extra;
       if (v.group === "outcome") groups = OUT_GROUPS.map((g) => ({ name: g.name, tone: g.id, rows: rows.filter((r) => r.out.group === g.id) }));
-      else if (v.group === "scope") groups = (scope ? [scope] : scopes).map((s) => ({ name: s.name, src: s.src, rows: rows.filter((r) => s.keys.includes(c.key(r.k))) }));
+      else if (v.group === "scope") groups = (scope ? [scope] : some || scopes).map((s) => ({ name: s.name, src: s.src, rows: rows.filter((r) => s.keys.includes(c.key(r.k))) }));
       else if (v.group === "priority") groups = [{ v: "top", name: "Top priority" }, { v: "high", name: "High priority" }, { v: "watch", name: "Watch" }, { v: "", name: "No priority" }].map((p) => ({ name: p.name, rows: rows.filter((r) => r.cells.priority.v === p.v) }));
       else if (v.group === "position") groups = [...B().ACTIONS.filter((a) => a !== "No action"), "No position set"].map((p) => ({ name: p, rows: rows.filter((r) => r.cells.position.text === p) }));
       else groups = [{ name: "", rows }];
@@ -872,9 +968,9 @@
     // A bill can appear in several sections. Count it once, including the brief's unchanged bills.
     const displayed = new Map(groups.flatMap(g => g.rows).concat(brief?.rows || []).map(r => [r.key, r]));
     const left = [...displayed.values()].filter(r => r.left).length;
-    return { v, s: v, kind: v.kind, brief, drafts, draftsAll: draftsAll.length, lastSent: v.kind === "brief" ? R.lastSent(v.scope) : null, session, sessName, sessions, scope, scopes, scopeName, isEvery, keys, rows, inn, groups, fresh, freshAll, canRel, facts: factRows, tally, cols, kicker, title, sub, statement: stmt, brand, srcs, notes, notice, empty, priOut, words: w,
+    return { v, s: v, kind: v.kind, brief, drafts, draftsAll: draftsAll.length, lastSent: v.kind === "brief" ? R.lastSent(R.sentKey(v)) : null, session, sessName, sessions, scope, scopes, some, scopeName, scopeSummary: R.scopeSummary(v), isEvery, keys, rows, inn, groups, fresh, freshAll, canRel, facts: factRows, tally, cols, kicker, title, sub, statement: stmt, brand, srcs, notes, notice, empty, priOut, words: w,
       included: displayed.size - left, left,
-      demo: !!(brand.demo || (scope ? !scope.mine : !isEvery && scopes.some((x) => !x.mine))) };
+      demo: !!(brand.demo || (scope ? !scope.mine : some ? some.some((x) => !x.mine) : !isEvery && scopes.some((x) => !x.mine))) };
   };
 
   /* ---------- the email: the same report with inline styles, in a 640 px column ---------- */
@@ -1095,7 +1191,7 @@
     if (m.brand.footer) section(m.brand.name, m.brand.footer);
     return C().docxBlob(m.title, [m.brand.name, m.kicker, ...m.sub].filter(Boolean).join("  ·  "), blocks);
   };
-  R.fileName = (m, ext = "html") => `${[m.kind === "brief" ? "brief" : m.kind === "final" ? "end-of-session" : m.kind === "weekly" ? "weekly" : m.kind === "snapshot" ? "snapshot" : "full-list", m.scope ? m.scope.name : m.isEvery ? "every-bill" : "all",
+  R.fileName = (m, ext = "html") => `${[m.kind === "brief" ? "brief" : m.kind === "final" ? "end-of-session" : m.kind === "weekly" ? "weekly" : m.kind === "snapshot" ? "snapshot" : "full-list", m.scope ? m.scope.name : m.isEvery ? "every-bill" : m.some ? `${m.some.length} lists` : "all",
     m.kind === "weekly" || m.kind === "brief" ? today() : m.kind === "snapshot" ? m.v.since : m.session].join(" ")}`.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + `.${ext}`;
 
   /* ---------- the reader's account: branding and every saved report ride along (core/sync.js) ---------- */

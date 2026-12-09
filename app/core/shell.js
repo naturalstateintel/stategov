@@ -347,8 +347,10 @@
       : (has("button") ? ui.button("", { kind: "quiet", icon: "settings", href: "#/settings", aria: "Settings", cls: "sg-foot-set" }) : "");
     return `<div class="sg-foot${own ? "" : " sg-foot--sample"}"><button class="sg-foot-me" type="button" data-act="you" aria-haspopup="dialog">${initials()}` +
       `<span class="sg-foot-t"><span class="sg-foot-top">${meName(m)}${demoFlag()}</span>` +
-      `<span class="sg-foot-firm"><span${tag(f.src)}>${esc(f.name || (own ? m.role : "") || "")}</span></span></span></button>${end}</div>`;
+      `<span class="sg-foot-firm"><span${tag(f.src)}>${esc(f.name || (own ? m.role : "") || "")}</span></span></span></button>${deskMark()}${end}</div>`;
   };
+  /* the operator's one desk mark: drawn by the operator bundle only (app/operator/desk.js), never for anyone else */
+  const deskMark = () => (SG.desk && typeof SG.desk.footMark === "function" ? SG.desk.footMark() : "");
 
   /* every clock time the shell prints keeps "9:12 AM" on one line (ui.nbTime, kit-ui) */
   const nbT = (s) => (typeof ui.nbTime === "function" ? ui.nbTime(s) : String(s == null ? "" : s));
@@ -2135,10 +2137,11 @@
   };
   document.addEventListener("keydown", (e) => {
     if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === "k" || e.key === "K")) {
+      /* Cmd/Ctrl+Shift+K is the operator desk: bound only once the operator bundle loaded (core/auth.js loadDesk) */
       if (e.shiftKey) {
-        if (!e.defaultPrevented && SG.deskCommand?.active()) {
+        if (!e.defaultPrevented && SG.desk?.active()) {
           e.preventDefault();
-          if (!e.repeat) SG.deskCommand.open();
+          if (!e.repeat) SG.desk.toggle();
         }
         return;
       }

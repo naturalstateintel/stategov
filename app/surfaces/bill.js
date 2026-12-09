@@ -99,7 +99,7 @@
           /* a phone shows the short label, so all five tabs fit the strip instead of cutting the fourth mid-word */
           ? `<span class="bl-jump-full">${SG.esc(t.label)}</span><span class="bl-jump-short" aria-hidden="true">${SG.esc(t.short)}</span>` : SG.esc(t.label)}${t.id === "amendments" && amN.n ? ` <span class="bl-jump-n">${SG.esc(amN.n)}</span>` : ""}</a>`).join("")}</nav>`;
       const panel = (k, html) => !TABS.some((t) => t.id === k) ? "" : `<section class="bill-panel" id="bill-panel-${k}" aria-label="${SG.esc(TABS.find((t) => t.id === k).label)}">${html}</section>`;
-      root.innerHTML = `<article class="bill" data-bill="${SG.esc(label)}"${cat ? ` data-session="${SG.esc(fb.session)}"` : ""}>` +
+      root.innerHTML = `<article class="bill" data-bill="${SG.esc(label)}" data-record-ref="${SG.esc(target.ref)}"${cat ? ` data-session="${SG.esc(fb.session)}"` : ""}>` +
         /* rule 44: the page says which bill it is first ("HB1001 · Income tax cut"). B design (Nov 17): the head (what it
            does, the calendar line, Follow and Read the text) and the page's primary actions, Send for review and Share with
            a teammate (components/college.js), sit right under the headline; then the bill's path (components/journey.js
@@ -149,6 +149,12 @@
         const src = ui.ids(n.src).join(" ");
         return `<li class="sg-prop-row bill-prop bill-rail-nx"><span class="sg-prop-k" data-ui>Next</span><span class="sg-prop-v bill-rail-nx-t"${src ? ` data-src="${SG.esc(src)}"` : " data-ui"}>${SG.esc(ui.nbTime(n.text))}</span></li>`;
       };
+      /* the bill's next step for the inspector's Next zone (W105B) */
+      const nextOf = (m) => {
+        if (!L || typeof L.nextStep !== "function" || !(m.bill.live || (m.head && m.head.kind === "result"))) return null;
+        const n = db(() => L.nextStep(m), null);
+        return n && n.text ? { text: ui.nbTime(n.text), src: n.src } : null;
+      };
       let railLast = null;
       const setRail = (m) => {
         if (!SG.shell || typeof SG.shell.rail !== "function") return;
@@ -157,9 +163,9 @@
         /* round 3: the journey under the title carries "Where it stands" and the week's bars, so Sponsors lead the rail */
         /* P2-18: the next step is one line at the foot of Your status, not a card of its own holding three words */
         /* the review inspector (one node, placed by placeInsp) leads the rail; the next step is one line under it */
-        const nx = nextLine(m);
+        const nx = insp ? "" : nextLine(m);
         const own = insp ? `<div class="bill-insp-host" data-insp-host></div>` : ui.billTrack(m, { rail: true });
-        const html = own + (nx ? `<section class="bill-rail-nxs" aria-label="Next step"><ul class="sg-prop-list bill-props">${nx}</ul></section>` : ui.billNext ? ui.billNext(m) : "") +
+        const html = own + (insp ? "" : nx ? `<section class="bill-rail-nxs" aria-label="Next step"><ul class="sg-prop-list bill-props">${nx}</ul></section>` : ui.billNext ? ui.billNext(m) : "") +
           (JY && JY.paint ? "" : ui.billStage(m, { rail: true })) + ui.billSponsors(m, { rail: true });
         const k = norm(html);
         if (k === railLast) { placeInsp(); return; }
@@ -182,7 +188,7 @@
         to.appendChild(insp);
         if (had) { const x = insp.querySelector(`#${CSS.escape(had)}`); if (x) { try { x.focus({ preventScroll: true }); } catch (e) { /* gone */ } } }
       };
-      const typingIn = (el) => { const a = document.activeElement; return !!(a && el && el.contains(a) && a.tagName === "TEXTAREA"); };
+      const typingIn = (el) => { const a = document.activeElement; return !!(a && el && el.contains(a) && (a.tagName === "TEXTAREA" || a.hasAttribute("data-desk-basis"))); };
       /* pass 2 (Tal, Dec 1): Send for review is the page's primary, so Expert feedback is no block with its own heading
          and button in the inspector. Asking experts is one property row (Experts, + Ask) like Watch lists; answers that
          came in still list under the note, without the heading */
@@ -211,7 +217,7 @@
         /* the outside reviews, then the experts' answers (they gather outside positions, so they read with the review) */
         const fb = expertFeedback();
         const outside = (can("feedback") && typeof ui.collegeBillBlock === "function" ? ui.collegeBillBlock(bb, { part: "outside" }) : "") + fb.rest;
-        insp.innerHTML = ui.billsInspector(bb, { m: st.m, outside, rows: fb.row });
+        insp.innerHTML = ui.billsInspector(bb, { m: st.m, outside, rows: fb.row, next: nextOf(st.m) });
       };
 
       /* keep the reader's place: anchor on the first row in view, put it back where it was after the patch */
@@ -447,11 +453,9 @@
         if (cat) { refresh(); return; }
         const lvl = db(() => SG.db.followLevel(ref), null) || "Off";
         const on = L.followOn(lvl);
-        art.querySelectorAll('[data-bill-act="follow"]').forEach((btn) => {
-          btn.setAttribute("data-on", on ? "1" : "0");
-          const lab = btn.querySelector("span");
-          if (lab) lab.textContent = on ? "Following" : "Follow";
-        });
+        /* W105B: the head's Track button (a one-tap switch) and the rail's Track zone follow the change */
+        art.querySelectorAll('[data-bill-act="follow"]').forEach((btn) => { btn.outerHTML = L.trackBtn(st.m, on); });
+        if (insp) paintInsp();
         document.querySelectorAll(".bill-follow[data-follow]").forEach((f) => {
           if (f.getAttribute("data-follow") !== ref) return;
           const hint = f.querySelector(".bill-follow-hint");
@@ -738,6 +742,8 @@
 
       /* ---------- your status and tags ---------- */
       const repaintTrack = () => {
+        /* W105B: the head's Track button reads the same state model as the rail */
+        if (L.trackBtn) patch("acts", ui.billActs(st.m, { lean: true }));
         if (insp) paintInsp();
         else { parts.track.last = null; patch("track", ui.billTrack(st.m)); }
         setRail(st.m);
@@ -810,6 +816,17 @@
         const m = st.m;
         if (act === "follow") {
           e.preventDefault();
+          /* W105B: Track is one tap, on or off, through the Bills lane's state model */
+          const tb = L.trackBill(m);
+          if (tb && BB && BB.setTracked) {
+            BB.setTracked(tb, !BB.trackedByMe(tb));
+            if (cat) refresh();
+            else art.querySelectorAll('[data-bill-act="follow"]').forEach((x) => { x.outerHTML = L.trackBtn(m); });
+            paintInsp(true);
+            const again = art.querySelector('[data-bill-act="follow"]');
+            if (again) { try { again.focus({ preventScroll: true }); } catch (x) { /* gone */ } }
+            return;
+          }
           /* a bill from another session follows in the Bills lane's own store: one tap, on or off */
           if (cat) { BB.toggleFollow(fb); refresh(); return; }
           const lvl = db(() => SG.db.followLevel(ref), null) || "Off";

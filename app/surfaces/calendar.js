@@ -221,6 +221,11 @@
       const desk = () => !!(SG.shell && SG.shell.isDesk && SG.shell.isDesk(root));
       /* a reader who has said who they are opens on their own calendar; anyone else on everything */
       let scope = pick(SCOPE, SG.store.get("calendar_scope", SG.member && SG.member() ? "mine" : "all"), "all");
+      /* W105B: My tracked bills only: the meetings whose agenda or floor calendar carries a bill you track (one tap, kept on
+         this device; ?tracked=1 or ?tracked=0 from a link wins) */
+      if (q.tracked === "1" || q.tracked === "0") SG.store.set("calendar_tracked_only", q.tracked === "1");
+      let trackedOnly = SG.store.get("calendar_tracked_only", false) === true;
+      const hasTracked = (it) => (it.why || []).some((r) => r.kind === "bill");
       /* the day the view is anchored on; null follows the clock (Today) */
       let anchor = /^\d{4}-\d{2}-\d{2}$/.test(q.date || "") ? q.date : null;
       /* ?bills= with no date opens on the list's own day */
@@ -241,7 +246,8 @@
         if (!raw.length && d.ymd > stateLast) {
           return (localPlace && scope === "all" ? `<p class="${cls}"${tag(localPlace)}>No local meetings posted.</p>` : "") + `<p class="${cls}">${ui.unknown("State schedule unknown", { src: ids(stateHs) })}</p>`;
         }
-        const text = scope === "mine" ? "Nothing of yours posted."
+        const text = trackedOnly && raw.length ? "None with a bill you track."
+          : scope === "mine" ? "Nothing of yours posted."
           : who !== "all" ? `Nothing posted for ${who === "H" ? "the House" : who === "S" ? "the Senate" : "joint committees or local boards"}.`
           : "Nothing posted.";
         const src = raw.length ? raw.map((x) => x.src) : [localPlace, stateHs.filter((h) => h.date === d.ymd)];
@@ -309,9 +315,11 @@
         let days = range.map((d) => {
           const base = dayItems(d).map((it) => ({ ...it, why: reasonsOf(it, cx) }));
           const raw = [...base, ...(showExt ? extItems(d).map((it) => ({ ...it, why: reasonsOf(it, cx) })) : [])].sort((a, b) => a.sort - b.sort || String(a.title).localeCompare(String(b.title)));
-          const scoped = scope === "mine" ? raw.filter((it) => it.why.length) : raw;
+          const scoped0 = scope === "mine" ? raw.filter((it) => it.why.length) : raw;
+          const scoped = trackedOnly ? scoped0.filter(hasTracked) : scoped0;
+          const items0 = who === "all" ? scoped0 : scoped0.filter((it) => it.kind === "ext" || whoOf(it) === who);
           const items = who === "all" ? scoped : scoped.filter((it) => it.kind === "ext" || whoOf(it) === who);
-          return { ...d, raw, all: scoped, any: base.length > 0, items };
+          return { ...d, raw, all: scoped, any: base.length > 0, items, mineN: items0.filter(hasTracked).length };
         });
         /* Saturday and Sunday only when something is posted on them */
         if (view === "week") days = days.filter((d) => d.dow !== 0 && d.dow !== 6 || d.items.length || d.today);
@@ -320,7 +328,7 @@
         /* a floor calendar's full file loads once one of its days is in view (its sources and its sheet need it) */
         const f = FLOOR();
         if (f) for (const code of new Set(days.flatMap((d) => d.items.filter((x) => x.list).map((x) => f.session(d.ymd))))) if (code && !f.loaded(code)) f.load(code).then((ok) => { if (ok && current()) paint(build()); });
-        const key = [SG.time.clock(n), sel, who, scope, view, anchor, extState.at, cx.m ? cx.m.legislator_id : "", days.map((d) => d.items.map((x) => x.status + x.votes.length + x.why.map((r) => r.text).join()).join("")).join("|")].join("~");
+        const key = [SG.time.clock(n), sel, who, scope, trackedOnly, view, anchor, extState.at, cx.m ? cx.m.legislator_id : "", days.map((d) => d.items.map((x) => x.status + x.votes.length + x.why.map((r) => r.text).join()).join("")).join("|")].join("~");
         /* Counts and following reasons can both come from the sample account. */
         const demo = days.some((d) => d.items.some((x) => x.why.some(demoReason)));
         return { n, today, days, next, key, cx, signed, demo, roll: rollOf(days, today) };
@@ -494,7 +502,7 @@
         const tags = [
           overlaps.length ? `<span${tag(it.src, overlaps.map(x => x.src))}>Overlaps ${esc([...new Set(overlaps.map(x => x.where))].join(", "))}</span>` : "",
           live ? `<span class="cal-r-live">${ui.dot()}On now</span>` : "",
-          ...reasons.map((r) => `<span class="cal-r-why"${tag(r.src)}>${esc(r.text)}</span>`),
+          ...reasons.map((r) => `<span class="cal-r-why"${tag(r.src)}>${r.kind === "bill" ? `<i class="tk" role="img" aria-label="Tracked"></i>` : ""}${esc(r.text)}</span>`),
         ].filter(Boolean).join("");
         const c = (it.why || []).find((r) => r.count);
         const extra = ext ? "" : extraFor(it, s.next);
@@ -506,7 +514,7 @@
         ].filter(Boolean).join("");
         const votes = (it.votes || []).map((e) => linkOr(e.route || "#/today", ` class="cal-r-vote"${tag(e.src)}`, esc(e.title))).join("");
         const acts = [
-          c ? `<button class="cal-n" type="button" data-cal-bills="${esc(c.count.ref)}" aria-haspopup="dialog" aria-label="${esc(`${c.text}: show them`)}"${tag(c.src)}><span>${esc(c.text)}</span>${ui.icon("chev-r", "cal-n-i")}</button>` : "",
+          c ? `<button class="cal-n" type="button" data-cal-bills="${esc(c.count.ref)}" aria-haspopup="dialog" aria-label="${esc(`${c.text}: show them`)}"${tag(c.src)}><i class="tk" aria-hidden="true"></i><span>${esc(c.text)}</span>${ui.icon("chev-r", "cal-n-i")}</button>` : "",
           it.route && !ext && allow(it.route) && (!live || can("watch")) ? ui.button(live ? "Watch" : done && it.kind === "hearing" ? "Open hearing" : "Open the meeting", { kind: live ? "spruce" : done ? "primary" : "secondary", size: "s", href: it.route }) : "",
         ].filter(Boolean).join("");
         const isOpen = open.has(it.ref);
@@ -515,7 +523,7 @@
           `<button class="cal-r-b" type="button" data-cal-row="${esc(it.ref)}" aria-expanded="${isOpen}" aria-controls="${esc(id)}">` +
           `<span class="cal-r-t">${when}${done && met ? `<span>${met}</span>` : ""}</span>` +
           `<span class="cal-r-n"><b${tag(src)}>${esc(name)}</b>${subBits.length ? `<span>${subBits.join(" · ")}</span>` : ""}${extra ? `<span class="cal-r-up">${extra}</span>` : ""}</span>` +
-          `<span class="cal-r-tags">${tags}${c ? `<span class="cal-r-why"${tag(c.src)}>${esc(c.text)}</span>` : ""}</span>` +
+          `<span class="cal-r-tags">${tags}${c ? `<span class="cal-r-why"${tag(c.src)}><i class="tk" role="img" aria-label="Tracked"></i>${esc(c.text)}</span>` : ""}</span>` +
           `${ui.icon("chev", "cal-r-chev")}</button>` +
           (it.kind === "hearing" ? editorial.block(hearingTarget(it)) : "") +
           `<div class="cal-r-x" id="${esc(id)}"${isOpen ? "" : " hidden"}>` +
@@ -620,7 +628,8 @@
         root.innerHTML = ui.page({
           title: "Calendar", kicker: kicker(s, focused?.members), wide: true, cls: "cal-pg", attrs: `data-view="${view}" data-scope="${scope}" data-sel="${esc(sel || "")}"${s.demo ? " data-mark-scope" : ""}`,
           facts: facts(s),
-          actions: ui.button("Print", { kind: "quiet", size: "s", icon: "doc", attrs: "data-cal-print" }) +
+          actions: (ui.scanToggle ? ui.scanToggle(trackedOnly, s.days.filter((d) => view !== "month" || d.inMonth).reduce((t, d) => t + d.mineN, 0), "data-cal-tracked") : "") +
+            ui.button("Print", { kind: "quiet", size: "s", icon: "doc", attrs: "data-cal-print" }) +
             ui.button(syncOn(s) ? "Calendar sync · On" : "Calendar sync", { kind: "secondary", size: "s", icon: "calendar", cls: "cal-connect", attrs: `data-cal-connect data-on="${syncOn(s)}"` }),
           body: header(s) + mineEmpty(s) + body,
         });
@@ -906,6 +915,14 @@
           conflictFocus = conflictFocus === ref ? "" : ref;
           paint(build());
           root.querySelector(`[data-cal-conflict="${CSS.escape(ref)}"]`)?.focus();
+          return;
+        }
+        if ((b = hit("[data-cal-tracked]"))) {
+          e.preventDefault();
+          trackedOnly = !trackedOnly;
+          SG.store.set("calendar_tracked_only", trackedOnly);
+          paint(build());
+          root.querySelector("[data-cal-tracked]")?.focus({ preventScroll: true });
           return;
         }
         if ((b = hit("[data-cal-weekends]"))) {

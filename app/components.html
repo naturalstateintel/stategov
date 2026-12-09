@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="styles/today.css">
 <link rel="stylesheet" href="styles/watch.css">
 <link rel="stylesheet" href="styles/bill.css">
-<link rel="stylesheet" href="styles/desk-command-bar.css">
+<link rel="stylesheet" href="operator/desk.css">
 <link rel="stylesheet" href="styles/count.css">
 <link rel="stylesheet" href="styles/people.css">
 <link rel="stylesheet" href="styles/hearing.css">
@@ -215,7 +215,8 @@
 <!-- surface components -->
 <script src="components/watch.js"></script>
 <script src="components/bill.js"></script>
-<script src="components/desk-command-bar.js"></script>
+<script src="operator/desk-command.js"></script>
+<script src="operator/desk.js"></script>
 <script src="components/count.js"></script>
 <script src="components/people.js"></script>
 <script src="components/hearing.js"></script>
@@ -395,7 +396,7 @@
         recipients: [{ id: "kit-p1", email: "dana@example.org", status: "open" }, { id: "kit-p2", email: "lee@example.org", status: "open" }], comments };
     };
     kit.add({ id: "desk-command-bar", group: "Blocks", name: "Desk command", frame: "phone",
-      helper: "SG.deskCommand.open()", variants: ["Parsed committee vote"],
+      helper: "SG.deskCommand.parse(text) · SG.deskCommand.apply(parsed, text) · operator bundle only", variants: ["Parsed committee vote"],
       demo: () => SG.deskCommand.active() ? ui.flag("demo") + SG.deskCommand.preview("2026S1:HB1001", "manual_event",
         { event_type: "committee_vote", motion_type: "do_pass", outcome: "passed", yeas: 8, nays: 2 }) : "" });
     kit.add({ id: "editorial-badge", group: "Blocks", name: "Desk update", frame: "phone",

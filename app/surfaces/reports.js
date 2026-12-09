@@ -103,7 +103,18 @@
 
   /* a standing's trailing date never splits ("May 5" or "May 5, 2025" stays on one line under "In second committee,") */
   const nbDate = (t) => String(t).replace(/([A-Z][a-z]{2}) (\d{1,2})(?:, (\d{4}))?$/, (m, a, d, y) => `${a}\u00a0${d}${y ? `,\u00a0${y}` : ""}`);
-  const cell = (c, v) => {
+  /* W105D (#104): on screen, a writer's Position and Priority cells are buttons that open the picker at the row. Print,
+     the email, the downloads and a reader who cannot write get the plain cell */
+  const ppCell = (c, v, r) => {
+    const none = !v || v.none || !v.text;
+    const label = c.id === "position" ? (none ? "No position" : v.text) : none ? "None" : v.text;
+    const tone = c.id === "priority" && !none ? ` rp-pp-b--${esc(v.v)}` : "";
+    return `<td class="rp-c rp-c--${c.id}" data-l="${esc(c.label)}"><div class="rp-cv"><button type="button" class="rp-pp-b${none ? " rp-pp-b--none" : ""}${tone}" data-rp="pp" data-key="${esc(r.key)}" data-col="${c.id}" ` +
+      `aria-haspopup="dialog" aria-expanded="false" aria-label="${esc(`${c.id === "position" ? "Position" : "Priority"} on ${r.id}: ${label}. Change`)}"${none ? " data-ui" : tag(v.src)}>` +
+      `<span class="rp-v">${esc(label)}</span>${ui.icon("chev", "rp-pp-i")}</button></div></td>`;
+  };
+  const cell = (c, v, r, o) => {
+    if (o && o.edit && r && (c.id === "position" || c.id === "priority") && R().canSet()) return ppCell(c, v, r);
     if (!v || !v.text) return `<td class="rp-c rp-c--${c.id}" data-l="${esc(c.label)}"><span class="rp-blank" data-ui><span class="rp-vh">None</span>&nbsp;</span></td>`;
     const tone = c.id === "status" && (v.tone === "law" || v.tone === "act") ? " rp-law" : c.id === "status" && (v.tone === "died" || v.tone === "stop") ? " rp-died" : "";
     let inner = c.id === "act" && v.href && !v.unknown ? `<a class="rp-v rp-actl" href="${esc(v.href)}" target="_blank" rel="noopener" aria-label="${esc(v.full)}, the act's text"${tag(v.src)}>${esc(v.text)}</a>`
@@ -183,6 +194,8 @@
     }).join("");
     return `<section class="rp-grp rp-drs" data-sec="drafts"><h3 class="rp-gh" data-ui><span>Draft room</span><span class="rp-gn">${x.n}</span></h3><ul class="rp-dr-l">${rows}</ul></section>`;
   };
+  /* the lists a report covers, as sources */
+  const scopeTag = (m) => (m.scope ? tag(m.scope.src) : m.some ? tag(...m.some.map((s) => s.src)) : " data-ui");
   const stmtHtml = (m) => (m.statement.text.trim() ? `<div class="rp-stmt"${tag(m.statement.src)}>${paras(m.statement.text)}</div>` : "");
   const doc = (m, o = {}) => {
     const b = m.brand;
@@ -193,13 +206,13 @@
       (g.name ? `<h3 class="rp-gh"${g.src ? tag(g.src) : " data-ui"}><span>${esc(g.name)}</span><span class="rp-gn">${g.n}</span>${g.n < g.rows.length && o.edit ? `<span class="rp-gl rp-noprint">${g.rows.length - g.n} left out</span>` : ""}</h3>` : "") +
       (g.intro ? `<p class="rp-gi" data-ui>${esc(g.intro)}</p>` : "") +
       (g.none ? `<p class="rp-gi rp-gnone" data-ui>${esc(g.none)}</p>` : "") +
-      (!g.rows.length ? "" : `<table class="rp-t rp-t--${m.kind} rp-t--n${g.cols.length + g.pre.length}"><thead>${headRow(g)}</thead><tbody>${g.rows.filter((r) => o.edit || !r.left).map((r) => `<tr${r.left ? ' class="rp-left rp-noprint"' : ""}>${g.pre.map((c) => cell(c, r.cells[c.id])).join("")}${billCell(r, m, o)}${g.cols.map((c) => cell(c, r.cells[c.id])).join("")}</tr>`).join("")}</tbody></table>`) + `</section>`).join("");
+      (!g.rows.length ? "" : `<table class="rp-t rp-t--${m.kind} rp-t--n${g.cols.length + g.pre.length}"><thead>${headRow(g)}</thead><tbody>${g.rows.filter((r) => o.edit || !r.left).map((r) => `<tr${r.left ? ' class="rp-left rp-noprint"' : ""}>${g.pre.map((c) => cell(c, r.cells[c.id], r, o)).join("")}${billCell(r, m, o)}${g.cols.map((c) => cell(c, r.cells[c.id], r, o)).join("")}</tr>`).join("")}</tbody></table>`) + `</section>`).join("");
     const facts = m.facts.length ? `<section class="rp-facts" data-sec="facts"><h3 class="rp-gh" data-ui><span>Session facts</span></h3><dl>` +
       m.facts.map((f) => `<div class="rp-fact"><dt data-ui>${esc(f.label)}</dt><dd${tag(f.src)}>${esc(f.text)}</dd></div>`).join("") + `</dl></section>` : "";
     const tally = m.inn.length && m.tally.length ? `<dl class="rp-tally">${m.tally.map((t) => `<div class="rp-tl${t.tone ? " rp-tl--" + t.tone : ""}"><dt data-ui>${t.n}</dt><dd data-ui>${esc(t.label)}</dd></div>`).join("")}</dl>` : "";
     return `<article class="rp-doc" style="${accVars(b)}" aria-label="The report">` + mast(b, { edit: o.brandHref }) +
       `<p class="rp-kick" data-ui>${esc(m.kicker)}</p><h2 class="rp-title" data-ui>${esc(m.title)}</h2>` +
-      `<p class="rp-sub">${m.sub.map((x, i) => `<span${i === 0 && m.scope && m.kind !== "list" ? tag(m.scope.src) : " data-ui"}>${esc(x)}</span>`).join(`<span class="rp-dot" aria-hidden="true">·</span>`)}</p>` +
+      `<p class="rp-sub">${m.sub.map((x, i) => `<span${i === 0 && (m.scope || m.some) && m.kind !== "list" ? scopeTag(m) : " data-ui"}>${esc(x)}</span>`).join(`<span class="rp-dot" aria-hidden="true">·</span>`)}</p>` +
       stmtHtml(m) + tally + facts +
       (m.notice ? `<p class="rp-notice" data-ui>${esc(m.notice)}</p>` : "") + groups + stillHtml(m, o) + draftsHtml(m) +
       (m.empty ? `<p class="rp-none" data-ui>${esc(m.empty)}${m.priOut ? " Pick another priority." : m.kind === "snapshot" ? " Pick an earlier day." : m.kind === "final" ? " Pick another session." : ""}</p>` : "") +
@@ -210,8 +223,27 @@
   };
 
   /* ================= #/reports/<id>: one report, full screen ================= */
-  const scopeOpts = (m) => [{ value: "all", label: m.words.all }, { value: "every", label: R().EVERY },
-    ...m.scopes.map(s => ({ value: s.id, label: s.name }))];
+  /* W105D (#103): the watch lists a report covers, as checkboxes. All watch lists leads (the default); any subset of
+     the lists; Every bill StateGov tracks last. The last list ticked cannot be unticked, so a report always covers one */
+  const scopeChecks = (m) => {
+    const r = R(), v = m.v, lists = m.scopes, every = v.scope === "every";
+    const p = r.pick(v), on = new Set(every ? [] : p || lists.map((s) => s.id));
+    const allOn = !every && lists.length > 0 && lists.every((s) => on.has(s.id)), mixed = !every && !allOn && on.size > 0;
+    const only = on.size === 1 ? [...on][0] : null;
+    const ck = (attrs, checked, body, o = {}) => `<label class="rp-ck${o.cls ? " " + o.cls : ""}"${o.title ? ` title="${esc(o.title)}"` : ""}><input type="checkbox" ${attrs}${checked ? " checked" : ""}${o.disabled ? " disabled" : ""}>${body}</label>`;
+    return `<div class="rp-cks rp-scope-l">` +
+      ck(`data-rp-scope="all" data-val="all"${mixed ? ' data-mixed="1"' : ""}`, allOn, `<span data-ui>${esc(m.words.all)}</span>`, { cls: "rp-ck--all" }) +
+      lists.map((s) => ck(`data-rp-scope="list" data-val="${esc(s.id)}"`, on.has(s.id), `<span class="rp-scope-n"${tag(s.src)}>${esc(s.name)}</span><span class="rp-ckn"${tag(s.src)}>${s.keys.length}</span>`,
+        { disabled: only === s.id, title: only === s.id ? "A report covers at least one list" : "" })).join("") +
+      ck('data-rp-scope="every" data-val="every"', every, `<span data-ui>${esc(r.EVERY)}</span>`, { cls: "rp-ck--every" }) + `</div>`;
+  };
+  /* a checkbox can only be mixed from script */
+  const mixedMarks = (el) => el && el.querySelectorAll('[data-rp-scope="all"]').forEach((x) => { x.indeterminate = x.dataset.mixed === "1"; });
+  /* on a desk, one button in the bar opens the checkboxes; in the phone's Customize sheet they sit in the sheet */
+  const scopeField = (m) => (narrow()
+    ? `<fieldset class="rp-fs rp-scope-fs"><legend class="rp-lab" data-ui>Watch lists</legend>${scopeChecks(m)}</fieldset>`
+    : `<div class="rp-fl rp-fl--scope"><span class="rp-lab" data-ui>Watch lists</span><button type="button" class="sg-btn sg-btn--secondary sg-btn--s rp-scope-b" data-rp="scope" ` +
+      `aria-haspopup="dialog" aria-expanded="false" aria-label="${esc(`Watch lists: ${m.scopeSummary}`)}"${m.scope || m.some ? scopeTag(m) : " data-ui"}><span class="rp-scope-t">${esc(m.scopeSummary)}</span>${ui.icon("chev", "rp-dd-i")}</button></div>`);
   /* a brief's own controls: how far back it reaches, the day it was last sent, and Mark brief sent */
   /* the day the brief was last marked sent: a fact under the title */
   const sentFact = (m) => {
@@ -230,7 +262,7 @@
     /* one row on a desk: kind, what it covers and the session, then Needs action, the count and Page or Email */
     return `<div class="rp-bar rp-noprint" role="group" aria-label="What the report covers">` +
       sel("Kind", r.KINDS, v.kind, 'data-rp-sel="kind"', " rp-fl--kind") +
-      sel(m.words.one, scopeOpts(m), v.scope, 'data-rp-sel="scope"', " rp-fl--scope") +
+      scopeField(m) +
       sel("Session", sessOpts, m.session, 'data-rp-sel="session"', " rp-fl--sess") +
       (v.kind === "brief" ? briefBar(m) : "") +
       (v.kind === "snapshot" ? `<label class="rp-fl rp-fl--since"><span class="rp-lab" data-ui>Moved since</span><input class="sg-input rp-date" type="date" data-rp-since value="${esc(v.since)}" max="${esc(r.today())}"></label>` : "") +
@@ -352,7 +384,7 @@
       /* the kit's page head (the markup of ui.page's): the kind as the kicker (the bar above already says Reports), the
          report as the title, when it was saved as the fact, the three actions */
       `<header class="pg-head rp-noprint"><div class="pg-head-t"><p class="pg-kick"><span class="pg-kick-n" data-ui>${esc(lab.kind)}</span></p>` +
-      `<div class="pg-title-row"><h1 class="pg-title" data-nav-title${m.scope ? tag(m.scope.src) : " data-ui"}>${esc(lab.what)}</h1>${m.demo ? flag() : ""}</div>` +
+      `<div class="pg-title-row"><h1 class="pg-title" data-nav-title${m.scope || m.some ? scopeTag(m) : " data-ui"}>${esc(lab.what)}</h1>${m.demo ? flag() : ""}</div>` +
       `<div class="pg-facts"><span class="pg-fact rp-saved" data-src="setting:report">${esc([savedLine(cur), cur.lost ? `Its ${m.words.one.toLowerCase()} is gone, so it covers ${m.words.all.toLowerCase()}` : ""].filter(Boolean).join(". "))}</span>${cur.kind === "brief" ? sentFact(m) : ""}${schedule}</div></div>${acts}</header>` +
       (small ? "" : bar(m)) +
       /* the paper leads on a recessed desk mat; the rail holds the team copy card, then Shape (under a long paper Shape
@@ -536,6 +568,7 @@
         root.innerHTML = editor(model, cur, viewPref(), brandHref());
         ui.wire && ui.wire(root);
         wireCust(reopen, top);
+        mixedMarks(root);
         fillMail();
         if (Team()) Team().mount(root.querySelector("[data-rs-slot]"), { cur, model, keep: () => (persist({}, { quiet: true }) ? cur : null) });
         if (key) { const el = root.querySelector(`[${key.name}${key.value ? `="${CSS.escape(key.value)}"` : ""}]${value ? `[data-val="${CSS.escape(value)}"]` : ""}`); if (el) try { el.focus({ preventScroll: true }); } catch (e) { /* gone */ } }
@@ -547,7 +580,7 @@
         // The email worker reads the saved document, including immediately after a bill note edit.
         const notes = SG.store.clientNotes.forScope(next.noteScope, next.notes);
         next.notes = { ...next.notes };
-        for (const key of R().keysOf(next.scope)) {
+        for (const key of R().keysOf(next)) {
           const text = notes[C().ref(key)];
           if (text) next.notes[key] = text;
         }
@@ -619,7 +652,7 @@
               const to = [...new Set([...cur.send.to, ...add])];
               if (to.length > R().SEND_MAX) return { error: `Choose up to ${R().SEND_MAX} recipients.` };
               if (to.some(email => email.length > 160)) return { error: "Email addresses must be 160 characters or fewer." };
-              if (!persist({ send: { ...cur.send, on: true, to, title: R().label(cur).what } }, { quiet: true }))
+              if (!persist({ send: { ...cur.send, on: true, to, title: R().label(cur).name } }, { quiet: true }))
                 return { error: "Could not save the email schedule." };
               return;
             }
@@ -751,6 +784,87 @@
           onClick(null, { t, what: b.getAttribute("data-rp") });
         });
       };
+      /* W105D (#103): a change to the watch lists. One list is the old single scope (its own notes); two or more, or
+         all, use the general notes, and a list's notes are remembered before they leave the report */
+      const setScope = (patch) => {
+        const one = patch.scopes && patch.scopes.length ? null : R().scope(patch.scope);
+        const noteScope = one ? one.id : "all";
+        editing = null;
+        if (noteScope !== cur.noteScope) SG.store.clientNotes.remember(cur.noteScope, cur.notes);
+        if (!persist({ ...patch, noteScope, notes: noteScope === cur.noteScope ? cur.notes : {} })) paint();
+      };
+      /* the ids a ticked or unticked box leaves, or null when the box cannot change (the last list, All unticked) */
+      const scopeOf = (t) => {
+        const r = R(), all = r.scopes().map((s) => s.id), kind = t.dataset.rpScope;
+        if (kind === "all") return t.checked ? "all" : null;
+        if (kind === "every") return t.checked ? "every" : "all";
+        const set = new Set(cur.scope === "every" ? [] : r.pick(cur) || all);
+        if (t.checked) set.add(t.dataset.val); else set.delete(t.dataset.val);
+        return set.size ? [...set] : null;
+      };
+      const pickScope = (t) => {
+        const next = scopeOf(t);
+        if (next === null) { t.checked = !t.checked; mixedMarks(t.closest(".rp-scope-l")); return false; }
+        setScope(next === "all" ? { scope: "all", scopes: [] } : R().scopePatch(next));
+        return true;
+      };
+      const openScope = (t) => {
+        const body = () => `<fieldset class="rp-scope-fs rp-scope-fs--pop"><legend class="rp-lab" data-ui>Watch lists</legend>${scopeChecks(model)}</fieldset>`;
+        const pop = ui.popover(t, `<div class="rp-scope-pop">${body()}</div>`, { label: "Watch lists in the report", align: "start", focus: "input:checked:not(:disabled), input",
+          onClose: () => { const x = root.querySelector("[data-rp=scope]"); x?.setAttribute("aria-expanded", "false"); x?.focus({ preventScroll: true }); } });
+        t.setAttribute("aria-expanded", "true");
+        const box = pop.panel.querySelector(".rp-scope-pop");
+        mixedMarks(box);
+        pop.panel.addEventListener("change", (ev) => {
+          const x = ev.target.closest && ev.target.closest("[data-rp-scope]");
+          if (!x || !pickScope(x)) return;
+          /* the report behind has repainted; the boxes follow, and focus stays on the same box */
+          const kind = x.dataset.rpScope, val = x.dataset.val;
+          box.innerHTML = body();
+          mixedMarks(box);
+          pop.prev = root.querySelector("[data-rp=scope]") || pop.prev;
+          pop.prev?.setAttribute("aria-expanded", "true");
+          box.querySelector(`[data-rp-scope="${CSS.escape(kind)}"][data-val="${CSS.escape(val)}"]`)?.focus({ preventScroll: true });
+        });
+      };
+      /* W105D (#104): Position and Priority at the row. Each pick saves at once through the Bills lane; the report
+         repaints behind (a bill grouped by position moves to its group) and the picker stays open for the other one */
+      const ppHtml = (key) => {
+        const r = R(), BB = SG.lane.bills, pos = r.position(key), pri = r.priority(key), on = pos.none ? "" : pos.text;
+        const stances = !on || r.STANCES.includes(on) ? r.STANCES : [...r.STANCES, on];
+        const chip = (grp, val, label, pressed, o = {}) => `<button type="button" class="sg-chip rp-pp-c${pressed ? " sg-chip--on" : ""}${o.cls ? " " + o.cls : ""}" data-rp-pp="${grp}" data-val="${esc(val)}" ` +
+          `aria-pressed="${pressed}"${o.disabled ? " disabled" : ""} data-ui>${pressed ? ui.icon("check") : ""}${esc(label)}</button>`;
+        const id = esc(String(key).split(":")[1] || key);
+        return `<div class="rp-pp" data-rp-pp-key="${esc(key)}">` +
+          `<div class="rp-pp-g" role="group" aria-labelledby="rp-pp-pos"><p class="rp-lab rp-pp-l" id="rp-pp-pos" data-ui>Position on ${id}</p><div class="rp-pp-cs">` +
+          stances.map((x) => chip("action", x, x, x === on)).join("") + chip("action", "", "Clear", false, { cls: "rp-pp-x", disabled: !on }) + `</div></div>` +
+          `<div class="rp-pp-g" role="group" aria-labelledby="rp-pp-pri"><p class="rp-lab rp-pp-l" id="rp-pp-pri" data-ui>Priority</p><div class="rp-pp-cs">` +
+          (BB.PRIORITIES || []).map((x) => chip("priority", x.value, x.label, x.value === pri.v)).join("") + chip("priority", "", "Clear", false, { cls: "rp-pp-x", disabled: !pri.v }) + `</div></div></div>`;
+      };
+      const openPP = (t) => {
+        const key = t.dataset.key, col = t.dataset.col;
+        if (!key || !R().canSet()) return;
+        const sel = (k) => `[data-rp=pp][data-key="${CSS.escape(key)}"][data-col="${k}"]`;
+        const pop = ui.popover(t, ppHtml(key), { label: `Position and priority on ${key.split(":")[1] || key}`, align: "start",
+          focus: `[data-rp-pp="${col === "priority" ? "priority" : "action"}"][aria-pressed=true], [data-rp-pp="${col === "priority" ? "priority" : "action"}"]`,
+          onClose: () => { root.querySelectorAll("[data-rp=pp][aria-expanded=true]").forEach((x) => x.setAttribute("aria-expanded", "false")); root.querySelector(sel(col))?.focus({ preventScroll: true }); } });
+        t.setAttribute("aria-expanded", "true");
+        pop.panel.addEventListener("click", (ev) => {
+          const b = ev.target.closest && ev.target.closest("[data-rp-pp]");
+          if (!b || b.disabled) return;
+          const grp = b.dataset.rpPp, val = b.dataset.val;
+          const was = grp === "action" ? R().position(key) : R().priority(key);
+          const again = grp === "action" ? !was.none && was.text === val : was.v === val;
+          /* the pressed one again clears it, as the Bills pills do */
+          if (grp === "action") R().setPosition(key, again ? null : val || null);
+          else R().setPriority(key, again ? "" : val);
+          const inner = pop.panel.querySelector(".rp-pp");
+          if (inner) inner.outerHTML = ppHtml(key);
+          pop.prev = root.querySelector(sel(col)) || pop.prev;
+          pop.prev?.setAttribute("aria-expanded", "true");
+          (pop.panel.querySelector(`[data-rp-pp="${grp}"][data-val="${CSS.escape(again ? "" : val)}"]:not(:disabled)`) || pop.panel.querySelector(`[data-rp-pp="${grp}"]`))?.focus({ preventScroll: true });
+        });
+      };
       const onClick = async (e, over) => {
         const t = over ? over.t : e.target.closest && e.target.closest("[data-rp]");
         if (!t || (!over && !root.contains(t))) return;
@@ -760,6 +874,8 @@
         if (what === "export") { openMenu(t, "Export the report", exportItems()); return; }
         if (what === "send") { openMenu(t, "Send and share the report", sendItems(cur)); return; }
         if (what === "customize") { openCust(); return; }
+        if (what === "scope") { openScope(t); return; }
+        if (what === "pp") { openPP(t); return; }
         if (what === "cust-done") { closeCust(); return; }
         if (what === "public-link") { publicLink(t); return; }
         if (what === "cc") { ccDraft(t); return; }
@@ -845,7 +961,7 @@
         }
         if (what === "mark-sent") {
           /* the next brief starts from today; this one keeps the day it covers, so the page does not empty */
-          const ls = R().markSent(cur.scope);
+          const ls = R().markSent(R().sentKey(cur));
           persist({ look: "custom", since: cur.since });
           ui.toast(`Marked sent ${R().date(ls.d)}`, { icon: "check", from: root.querySelector("[data-rp=mark-sent]") || t, src: ["setting:brief-sent"] });
           return;
@@ -888,9 +1004,10 @@
       const onBlur = (e) => { if (e.target.matches && e.target.matches("[data-rp-stmt], [data-rp-note], [data-rp-impact]")) flush(); };
       const onChange = (e) => {
         const t = e.target;
-        if (t.matches('[data-rp-sel="scope"], [data-rp-sel="noteScope"]')) {
-          const scope = t.dataset.rpSel === "scope" ? t.value : cur.scope;
-          const noteScope = t.dataset.rpSel === "noteScope" ? t.value : R().scope(scope)?.id || "all";
+        if (t.matches("[data-rp-scope]")) pickScope(t);
+        else if (t.matches('[data-rp-sel="noteScope"]')) {
+          const scope = cur.scope;
+          const noteScope = t.value;
           editing = null;
           if (noteScope !== cur.noteScope) {
             // Preserve notes from reports saved before scoped storage existed.
@@ -910,10 +1027,10 @@
         }
         else if (t.matches("[data-rp-sec]")) persist(R().secPatch(cur, t.getAttribute("data-rp-sec")));
         else if (t.matches("[data-rp-inc]")) persist(R().dropPatch(cur, t.getAttribute("data-rp-inc"), !t.checked));
-        else if (t.matches("[data-rp-send-on]")) persist({ send: { ...cur.send, on: t.checked, title: R().label(cur).what } });
+        else if (t.matches("[data-rp-send-on]")) persist({ send: { ...cur.send, on: t.checked, title: R().label(cur).name } });
         else if (t.matches("[data-rp-send]")) {
           const k = t.getAttribute("data-rp-send");
-          persist({ send: { ...cur.send, [k]: k === "day" ? Number(t.value) : t.value, title: R().label(cur).what } });
+          persist({ send: { ...cur.send, [k]: k === "day" ? Number(t.value) : t.value, title: R().label(cur).name } });
         }
         else if (t.matches("[data-rp-since]") && /^\d{4}-\d{2}-\d{2}$/.test(t.value)) persist({ since: t.value > R().today() ? R().today() : t.value });
       };

@@ -65,15 +65,24 @@
   /* tri: "hide" leaves out amendments classified Cosmetic (W79C), cosponsor-only changes included; one with no triage
      always shows. It sticks on this device and rides in the address (?tri=hide, W104B) so a shared link keeps it */
   /* session (#101): one session's amendments ("2026F"), or "all"; it comes from the address (?session=) on each visit */
-  const AM_DEF = { range: null, list: "all", tri: "all", session: "all" };
+  const AM_DEF = { range: null, list: "all", tri: "all", session: "all", tracked: false };
   const amView = () => {
     const v = { ...AM_DEF, ...(SG.store.get("amend_view", {}) || {}) };
     if (v.list === "all" && v.all === false) v.list = "mine";
-    return { range: v.range, list: v.list, tri: v.tri === "hide" ? "hide" : "all", session: v.session || "all" };
+    return { range: v.range, list: v.list, tri: v.tri === "hide" ? "hide" : "all", session: v.session || "all", tracked: v.tracked === true };
   };
   const amSess = (a) => String(a.key).split(":")[0];
-  /* the sessions with an amendment on record, newest first (the order #/bills uses) */
-  const amSessions = (all) => [...new Set(all.map(amSess))].sort().reverse();
+  /* the sessions with an amendment on record, newest first (SG.sessions.order, the order every Session picker uses) */
+  const amSessions = (all) => SG.sessions.order(all.map(amSess));
+  /* W106A: a past session's amendments are all behind the 30-day window, so picking one opens its whole record (All);
+     the live session and All sessions keep the window the reader chose */
+  const amPickSession = (s) => {
+    const code = s === "all" ? "all" : SG.sessions.code(s) || "all";
+    SG.store.set("amend_view", { ...amView(), session: code, ...(SG.sessions.past(code) ? { range: "all" } : {}) });
+    syncQuery("session", code);
+  };
+  /* a record day with its year when it is not this year's: "Tue, Apr 15, 2025" */
+  const dayY = (c, d) => (d && String(d).slice(0, 4) !== SG.time.ymd(SG.clock.now()).slice(0, 4) ? SG.time.long(`${d}T12:00:00-05:00`) : c.day(d));
   /* the chosen session (and Hide cosmetic) ride in the address, so a reload or a shared link keeps them; other parts of
      the address stay */
   const syncQuery = (k, s) => {
@@ -101,8 +110,15 @@
     xs.forEach((a) => { if (!by.has(a.key)) by.set(a.key, []); by.get(a.key).push(a); });
     return [...by.values()];
   };
+  /* W105B: My tracked bills only, one tap. Tracked comes from the Bills lane's state model (watch lists, the bills you
+     track and the work on them), read once a paint */
+  const trackedOf = () => {
+    const BB = SG.lane && SG.lane.bills, memo = new Map();
+    return (k) => { if (!memo.has(k)) memo.set(k, !!(BB && BB.isTracked && db(() => BB.isTracked(k), false))); return memo.get(k); };
+  };
   const amPage = (v) => {
     const c = C();
+    const isT = trackedOf();
     const all = c.amendments();
     const one = v.list !== "all" && v.list !== "mine" ? c.list(v.list) : null;
     const view = one ? v.list : v.list === "mine" ? "mine" : "all";
@@ -118,63 +134,74 @@
     const base = hideCos ? scoped.filter((a) => levelOf(a) !== "cosmetic") : scoped;
     const counts = Object.fromEntries(c.RANGES.map((r) => [r.value, base.filter((a) => c.inRange(a.d, r.value)).length]));
     const range = v.range || (c.RANGES.find((r) => r.value !== "all" && counts[r.value]) || c.RANGES[3]).value;
-    const inR = base.filter((a) => c.inRange(a.d, range));
-    const on = view === "all" ? inR.filter((a) => c.tracked(a.key)) : inR;
-    const off = view === "all" ? inR.filter((a) => !c.tracked(a.key)) : [];
+    const inR0 = base.filter((a) => c.inRange(a.d, range));
+    const mineN = inR0.filter((a) => isT(a.key)).length;
+    const inR = v.tracked ? inR0.filter((a) => isT(a.key)) : inR0;
+    const on = v.tracked ? inR : view === "all" ? inR.filter((a) => c.tracked(a.key)) : inR;
+    const off = v.tracked ? [] : view === "all" ? inR.filter((a) => !c.tracked(a.key)) : [];
     const r = c.RANGES.find((x) => x.value === range);
     /* W104B: with Hide cosmetic on, the cosmetic amendments in this range are counted under the tools, one click from showing */
     const hidden = hideCos ? scoped.filter((a) => levelOf(a) === "cosmetic" && c.inRange(a.d, range)) : [];
     /* the range in words (P2-6): "today", "in the last 30 days", "in all" */
     const rWord = r.days === 0 ? "today" : r.days == null ? "in all" : `in the last ${r.label.toLowerCase()}`;
     const last = base[0];
+    const sessLast = session !== "all" && last ? dayY(c, last.d) : last ? c.day(last.d) : "";
     /* the list chips are Demo; one mark on the section head covers every row under it */
     const sec = (title, list, o = {}) => list.length ? `<section class="cd-sec" aria-label="${esc(title)}" data-mark-scope><div class="cd-sec-h cd-sec-h--start"${tag(list.slice(0, 60).map((a) => a.src))}><h2 class="sg-sec"><span>${esc(title)}</span></h2><span class="bl-sec-n">${list.length.toLocaleString("en-US")}</span>${list.slice(0, CAP).some((a) => c.listsOf(a.key).length) ? ui.flag("demo", { inline: true }) : ""}</div>` +
       `<div class="cd-ams cd-ams--grp">${groups(list.slice(0, CAP)).map((g) => {
-        const row = (a, i) => ui.collegeAmendRow(a, { session: true, flagged: o.flagged, noFlag: true, bell: false, except: one ? one.id : null, group: true, cont: i > 0 });
-        return `<article class="cd-amg${g.length > 1 ? " cd-amg--n" : ""}" data-bill-key="${esc(g[0].key)}">${g.map(row).join("")}</article>`;
+        const tk = isT(g[0].key);
+        const row = (a, i) => {
+          const h = ui.collegeAmendRow(a, { session: true, flagged: o.flagged, noFlag: true, bell: false, except: one ? one.id : null, group: true, cont: i > 0 });
+          return tk && i === 0 ? h.replace('<div class="cd-am-top">', '<div class="cd-am-top"><i class="tk" role="img" aria-label="Tracked" title="Tracked"></i>') : h;
+        };
+        return `<article class="cd-amg${g.length > 1 ? " cd-amg--n" : ""}" data-bill-key="${esc(g[0].key)}"${tk ? " data-tracked" : ""}>${g.map(row).join("")}</article>`;
       }).join("")}</div>` +
       (list.length > CAP ? `<p class="bl-count"${tag(list.slice(0, 60).map((a) => a.src))}>The newest ${CAP} of ${list.length.toLocaleString("en-US")} shown. Pick a shorter range, one session or one list.</p>` : "") + `</section>` : "";
     let body;
     if (!inR.length) {
-      body = `<div class="cd-none">${ui.empty({ compact: true, icon: view === "mine" ? "bell" : "doc", title: r.days === 0 ? "No amendments filed today" : `No amendments ${rWord}`,
-        body: [sWord, last ? `Last filed ${c.day(last.d)}` : "None on the record for this view"].filter(Boolean).join(" · "),
+      body = v.tracked && inR0.length ? `<div class="cd-none">${ui.empty({ compact: true, icon: "doc", title: `No amendments on your tracked bills ${rWord}`,
+        actions: [{ label: "Show every bill", attrs: 'data-am="tracked" data-val="0"' }] })}</div>` : `<div class="cd-none">${ui.empty({ compact: true, icon: view === "mine" ? "bell" : "doc", title: r.days === 0 ? "No amendments filed today" : `No amendments ${rWord}`,
+        body: [sWord, last ? `Last filed ${sessLast}` : "None on the record for this view"].filter(Boolean).join(" · "),
         actions: [range !== "all" ? { label: "Show all dates", icon: "list", attrs: 'data-am="range" data-val="all"' } : null,
           session !== "all" ? { label: "Show all sessions", attrs: 'data-am="session" data-val="all"' } : null].filter(Boolean) })}</div>`;
     } else {
-      body = sec(one ? one.name : "On your watch lists", on, { flagged: true }) + sec(on.length ? "Other amendments" : "All amendments", off, { flagged: false });
+      body = v.tracked ? sec("My tracked bills", on, { flagged: true })
+        : sec(one ? one.name : "On your watch lists", on, { flagged: true }) + sec(on.length ? "Other amendments" : "All amendments", off, { flagged: false });
     }
     const lists = c.alphaLists ? c.alphaLists() : c.lists();
-    const tracked = all.filter((a) => c.tracked(a.key)).length;
     const showOpts = [{ value: "all", label: "All bills, watch lists first" }, { value: "mine", label: "Only your watch lists" }, ...lists.map((l) => ({ value: l.id, label: l.name }))];
     /* Session (#101): every session on record, with its count on the view the other menus pick */
-    const sessN = (s) => (s === "all" ? listed : listed.filter((a) => amSess(a) === s)).length.toLocaleString("en-US");
-    const sessOpts = [{ value: "all", label: `All sessions (${sessN("all")})` }, ...sessions.map((s) => ({ value: s, label: `${c.sessionShort(s)} (${sessN(s)})` }))];
+    const sessCounts = Object.fromEntries(sessions.map((s) => [s, listed.filter((a) => amSess(a) === s).length]));
     /* B (redesign 2026-11-16, SG-12): Amendments is its own page; the alerts on your watch lists come first, one group
        per list, then every amendment; the rail holds the record and who hears */
     const AP = SG.amendAlertsPage && SG.amendAlertsPage.ok() ? SG.amendAlertsPage.parts() : null;
-    const adopted = all.filter((a) => /adopt/i.test(a.status || a.outcome || "")).length;
-    const rec = `<dl class="am-facts"><div><dt data-ui>Filed</dt><dd${tag(all.slice(0, 60).map((a) => a.src))}>${all.length.toLocaleString("en-US")}</dd></div>` +
-      (adopted ? `<div><dt data-ui>Adopted</dt><dd${tag(all.slice(0, 60).map((a) => a.src))}>${adopted.toLocaleString("en-US")}</dd></div>` : "") +
-      (lists.length ? `<div><dt data-ui>On your lists</dt><dd${tag(lists.map((l) => l.src))}>${tracked.toLocaleString("en-US")}</dd></div>` : "") +
-      (last ? `<div><dt data-ui>Latest</dt><dd${tag(last.src)}>${esc(c.day(last.d))}</dd></div>` : "") + `</dl>`;
+    /* W106A: the record's facts and the kicker count the session in view, so the numbers on the page agree */
+    const inSess = session === "all" ? all : all.filter((a) => amSess(a) === session);
+    const adopted = inSess.filter((a) => /adopt/i.test(a.status || a.outcome || "")).length;
+    const latest = inSess[0];
+    const rec = `<dl class="am-facts"><div><dt data-ui>Filed</dt><dd${tag(inSess.slice(0, 60).map((a) => a.src))}>${inSess.length.toLocaleString("en-US")}</dd></div>` +
+      (adopted ? `<div><dt data-ui>Adopted</dt><dd${tag(inSess.slice(0, 60).map((a) => a.src))}>${adopted.toLocaleString("en-US")}</dd></div>` : "") +
+      (lists.length ? `<div><dt data-ui>On your lists</dt><dd${tag(lists.map((l) => l.src))}>${inSess.filter((a) => c.tracked(a.key)).length.toLocaleString("en-US")}</dd></div>` : "") +
+      (latest ? `<div><dt data-ui>Latest</dt><dd${tag(latest.src)}>${esc(dayY(c, latest.d))}</dd></div>` : "") + `</dl>`;
     /* Who gets alerts: the routing the lists share said once, a list's own line only where it differs (P2-5) */
     const AAc = SG.lane.amendAlerts;
     const hears = !AP ? "" : AAc && AAc.hearsPanel && AP.alerting ? AAc.hearsPanel(AP.alerting, { demo: AP.alerting.some((l) => !l.mine) }) : AP.rail;
     const head = (t, aside, src) => `<div class="bl-sec-h2"><h2 class="sg-sec" data-ui>${esc(t)}</h2>${aside ? `<span class="bl-aside"${tag(src)}>${esc(aside)}</span>` : ""}</div>`;
     return ui.page({
       title: "Amendments", titleAttrs: "data-nav-title", wide: true, cls: "bl bl-b cd cd-amp am-b", attrs: "data-mark-scope",
-      kicker: `<span class="pg-kick-n"${tag(all.slice(0, 60).map((a) => a.src))}>${esc(`${all.length.toLocaleString("en-US")} filed`)}</span>` +
+      kicker: `<span class="pg-kick-n"${tag(inSess.slice(0, 60).map((a) => a.src))}>${esc(`${inSess.length.toLocaleString("en-US")} filed`)}</span>` +
+        (sWord ? `<span class="pg-kick-i" data-ui>${esc(sWord)}</span>` : "") +
         (AP && AP.newN ? `<span class="pg-kick-i" data-src="setting:college">${esc(`${AP.newN} new`)}</span>` : ""),
-      actions: (AP ? AP.acts : "") + (can("watch_lists") ? ui.button("Progress", { kind: "quiet", size: "s", icon: "list", href: "#/progress", cls: "cd-head-prog" }) : ""),
+      actions: ui.scanToggle(v.tracked, mineN, 'data-am="tracked" data-val="1"') + (AP ? AP.acts : "") + (can("watch_lists") ? ui.button("Progress", { kind: "quiet", size: "s", icon: "list", href: "#/progress", cls: "cd-head-prog" }) : ""),
       body: `<nav class="bl-jump" aria-label="On this page">${[AP && ["lists", "Your watch lists"], ["all", "All amendments"], ["rail", "Where they stand"]].filter(Boolean).map(([k, w], i) => `<a href="#am-${k}" data-am-jump="${k}"${i ? "" : ' aria-current="true"'} data-ui>${w}</a>`).join("")}</nav>` +
         `<div class="bl-grid am-grid">` +
         (AP ? `<section class="am-lists" id="am-lists" aria-label="Your watch lists"${AP.anyDemo ? " data-mark-scope" : ""}>${head("Your watch lists", AP.newN ? `${AP.newN} new` : "Nothing new", null)}${AP.body}</section>` : "") +
         `<aside class="bl-rail" id="am-rail" aria-label="Where they stand">${ui.panel({ title: "Where they stand", cls: "am-stand", body: rec })}${hears}</aside>` +
-        `<section class="am-all" id="am-all" aria-label="All amendments">${head("All amendments", inR.length ? `${inR.length.toLocaleString("en-US")} ${rWord}` : r.days == null ? "None" : `None ${rWord}`, inR.slice(0, 60).map((a) => a.src))}` +
+        `<section class="am-all" id="am-all" aria-label="All amendments">${head("All amendments", inR.length ? `${v.tracked ? `${inR.length.toLocaleString("en-US")} of ${inR0.length.toLocaleString("en-US")}` : inR.length.toLocaleString("en-US")} ${rWord}` : r.days == null ? "None" : `None ${rWord}`, inR.slice(0, 60).map((a) => a.src))}` +
         `<div class="bl-tools">` +
         ui.seg(c.RANGES.map((x) => ({ value: x.value, label: `${x.label} ${counts[x.value].toLocaleString("en-US")}`, aria: `${x.label} ${counts[x.value].toLocaleString("en-US")} amendments` })), range, { name: "range", aria: "When", attrs: 'data-am="range"' }) +
         `<div class="bl-filts">` + amSel("Show", showOpts, view, 'data-am-s="list"') +
-        (sessions.length > 1 || session !== "all" ? amSel("Session", sessOpts, session, 'data-am-s="session"') : "") +
+        (sessions.length ? `<label class="am-sel am-sel--session"><span class="bl-vh" data-ui>Session</span>${ui.sessionSelect(sessCounts, session, { all: listed.length, attrs: 'data-am-s="session"' })}</label>` : "") +
         (anyTri || hideCos ? ui.button(nCos ? `Hide cosmetic ${nCos.toLocaleString("en-US")}` : "Hide cosmetic", { kind: hideCos ? "secondary" : "quiet", size: "s", icon: hideCos ? "check" : null, cls: "am-tri-filt",
           src: nCos ? scoped.filter((a) => levelOf(a) === "cosmetic").slice(0, 60).map((a) => a.src) : null, attrs: `data-am="tri" data-val="hide" aria-pressed="${hideCos}"` }) : "") +
         `</div></div>` +
@@ -193,11 +220,19 @@
       if (route.query && route.query.range) SG.store.set("amend_view", { ...amView(), range: route.query.range });
       if (route.query && route.query.list) SG.store.set("amend_view", { ...amView(), list: route.query.list });
       /* the session is the address's: All sessions unless ?session= names one, so an alert's link always finds its row */
-      SG.store.set("amend_view", { ...amView(), session: (route.query && route.query.session) || "all" });
+      /* W106A: ?session= takes any spelling ("2025R", "2025r", "2025 regular"); a past session opens on its whole record
+         unless the link names a range */
+      const sQ = route.query && route.query.session ? SG.sessions.code(route.query.session) || "all" : "all";
+      SG.store.set("amend_view", { ...amView(), session: sQ, ...(SG.sessions.past(sQ) && !(route.query && route.query.range) ? { range: "all" } : {}) });
+      if (route.query && route.query.session && route.query.session !== sQ && sQ !== "all") syncQuery("session", sQ);
       /* Hide cosmetic (W104B): ?tri=hide or ?tri=all from a link wins and sticks; otherwise the kept choice goes into the address */
       const triQ = route.query && route.query.tri;
       if (triQ === "hide" || triQ === "all") SG.store.set("amend_view", { ...amView(), tri: triQ });
       else syncQuery("tri", amView().tri);
+      /* My tracked bills only (W105B): ?tracked=1 or ?tracked=0 from a link wins and sticks */
+      const trQ = route.query && route.query.tracked;
+      if (trQ === "1" || trQ === "0") SG.store.set("amend_view", { ...amView(), tracked: trQ === "1" });
+      else syncQuery("tracked", amView().tracked ? "1" : "all");
       const paint = () => keepFocus(root, () => { root.innerHTML = amPage(amView()); ui.wire && ui.wire(root); });
       paint();
       /* ?focus=<amendment id>: an alert opened this amendment; bring its row into view and mark it */
@@ -233,9 +268,11 @@
         e.preventDefault();
         const f = b.getAttribute("data-am");
         /* Hide cosmetic is a toggle: its value stays put so focus returns to it after the repaint */
-        const val = f === "tri" ? (amView().tri === "hide" ? "all" : "hide") : b.getAttribute("data-val");
-        SG.store.set("amend_view", { ...amView(), [f]: val });
-        if (f === "session" || f === "tri") syncQuery(f, val);
+        const val = f === "tri" ? (amView().tri === "hide" ? "all" : "hide") : f === "tracked" ? (b.getAttribute("data-val") === "0" ? false : !amView().tracked) : b.getAttribute("data-val");
+        if (f === "session") amPickSession(val);
+        else SG.store.set("amend_view", { ...amView(), [f]: val });
+        if (f === "tri") syncQuery(f, val);
+        if (f === "tracked") syncQuery("tracked", val ? "1" : "all");
         paint();
         /* Show them leaves with the line it sat on: focus lands on the toggle it turned off */
         if (b.hasAttribute("data-am-reveal")) root.querySelector(".am-tri-filt")?.focus({ preventScroll: true });
@@ -243,8 +280,8 @@
       const onChange = (e) => {
         const s = e.target && e.target.getAttribute && e.target.getAttribute("data-am-s");
         if (!s) return;
-        SG.store.set("amend_view", { ...amView(), [s]: e.target.value });
-        if (s === "session") syncQuery("session", e.target.value);
+        if (s === "session") amPickSession(e.target.value);
+        else SG.store.set("amend_view", { ...amView(), [s]: e.target.value });
         paint();
       };
       root.addEventListener("click", onClick);

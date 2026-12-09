@@ -94,6 +94,10 @@
       let chamber = normChamber(rq.ch);
       let query = typeof rq.q === "string" ? rq.q : "";
       let showAll = false;
+      /* W106A: the Session picker Bills and Amendments share; a meeting belongs to the session sitting on its day, else the
+         interim after it (SG.sessions.of). "all" or a code, kept in the address as ?session= */
+      let session = rq.session ? SG.sessions.code(rq.session) || "all" : "all";
+      const sessOf = (h) => SG.sessions.of(h && h.date);
       const srcA = (...xs) => { const ids = ui.ids(...xs); return ids.length ? ` data-src="${esc(ids.join(" "))}"` : " data-ui"; };
       const stillsOf = (h) => (db(() => SG.db.stills(h.hearing_id), []) || [])
         .filter((s) => s.file && !s.pre_roll && s.in_session !== false && !/slate|title|seal|exterior/i.test(String(s.kind || "")))
@@ -105,6 +109,7 @@
         const q = query.trim();
         if (q) p.set("q", q);
         if (chamber && chamber !== "All") p.set("ch", chamber);
+        if (session !== "all") p.set("session", session);
         const qs = p.toString();
         const next = qs ? `#/hearings?${qs}` : "#/hearings";
         if (location.hash === next) return;
@@ -121,11 +126,18 @@
         const live = lv.hearings || [];
         const liveIds = new Set(live.map((h) => h.hearing_id));
         const all = (db(() => SG.db.hearings({ to: new Date(n).toISOString() }), []) || []);
-        const shown = all.filter((h) => h.status === "done" || (h.status === "live" && !liveIds.has(h.hearing_id)));
+        const done = all.filter((h) => h.status === "done" || (h.status === "live" && !liveIds.has(h.hearing_id)));
+        /* the sessions on record, each with its meetings; a session named in a link with none falls back to All */
+        const counts = {};
+        done.forEach((h) => { const c = sessOf(h); if (c) counts[c] = (counts[c] || 0) + 1; });
+        if (session !== "all" && !counts[session]) session = "all";
+        const shown = session === "all" ? done : done.filter((h) => sessOf(h) === session);
+        /* a session that is not sitting today has no Today: its record is what Recorded lists */
+        const nowIn = session === "all" || sessOf({ date: today }) === session;
         const stills = shown.reduce((k, h) => k + (db(() => SG.db.stills(h.hearing_id), []) || []).length, 0);
         const moments = live.map((h) => (db(() => SG.db.moments({ hearing: h.hearing_id }), []) || []).length).join(",");
         const key = [today, live.map((h) => `${h.hearing_id}@${h.on_air && h.on_air.current ? h.on_air.current.idx : ""}`).join(","), lv.headline || "", all.map((h) => h.status).join(""), stills, moments].join("~");
-        return { n, today, live, liveIds, all, shown, key };
+        return { n, today, live: nowIn ? live : [], liveIds, all, done, shown, counts, nowIn, key: `${key}~${session}` };
       };
 
       /* one recorded meeting: thumb, time and length, name over chamber and room, chevron; the whole row opens the hearing */
@@ -186,16 +198,15 @@
         if (!ask || typeof ask.said !== "function") return { total: 0, hearings: 0, hits: [], allHits: [], capped: false };
         const r = db(() => ask.said(q, { limit: 0 }), null) || { total: 0, hearings: 0, hits: [] };
         const rawHits = r.hits || [];
-        const allHits = chamber === "All"
-          ? rawHits
-          : rawHits.filter((x) => (CH[(x.hearing || {}).chamber] || "Other") === chamber);
+        const allHits = rawHits.filter((x) => (chamber === "All" || (CH[(x.hearing || {}).chamber] || "Other") === chamber) &&
+          (session === "all" || sessOf(x.hearing) === session));
         const hs = new Set(allHits.map((x) => (x.hearing || {}).hearing_id).filter(Boolean));
         const hits = allHits.slice(0, SEARCH_LIMIT);
         return { total: allHits.length, hearings: hs.size, hits, allHits, capped: allHits.length > hits.length };
       };
 
       const searchSig = (q, res) =>
-        `${q}|${chamber}|${res.total}|${res.hearings}|${res.allHits.map((x) => (x.seg && x.seg.id) || "").join(",")}`;
+        `${q}|${chamber}|${session}|${res.total}|${res.hearings}|${res.allHits.map((x) => (x.seg && x.seg.id) || "").join(",")}`;
 
       /* verbatim transcript hit: never attributed to a speaker and never marked data-quote */
       const hitRow = (x) => {
@@ -270,10 +281,11 @@
       };
       const byline = (s) => {
         const seg = ui.seg(CHAMBERS, chamber, { aria: "Chamber", name: "hrs-ch", attrs: "data-hrs-ch" });
+        const sess = Object.keys(s.counts).length ? `<label class="hrs-sess"><span class="vh" data-ui>Session</span>${ui.sessionSelect(s.counts, session, { all: s.done.length, attrs: "data-hrs-sess" })}</label>` : "";
         const searchBar = `<div class="hrs-q-w" data-ui>${ui.icon("search", "hrs-q-i")}` +
           `<input class="hrs-q" type="search" data-hrs-q placeholder="Search what was said across hearings" aria-label="Search hearing transcripts" autocomplete="off" spellcheck="false" value="${esc(query)}">` +
           `<button class="hrs-q-clear" type="button" data-hrs-clear aria-label="Clear search" data-ui${query ? "" : " hidden"}>${ui.icon("x")}</button></div>`;
-        return `<div class="hrs-by"><div class="hrs-sum-w" data-hrs-sum-slot>${sumHtml(s)}</div><div class="hrs-tools">${searchBar}<div class="hrs-by-a">${seg}</div></div></div>`;
+        return `<div class="hrs-by"><div class="hrs-sum-w" data-hrs-sum-slot>${sumHtml(s)}</div><div class="hrs-tools">${searchBar}<div class="hrs-by-a">${seg}${sess}</div></div></div>`;
       };
 
       /* the rail: Next, then the rest of the week as posted, then Full calendar */
@@ -318,12 +330,17 @@
         const liveHtml = s.live.length ? `<div class="hrs-air">${s.live.map((h) => (h.on_air ? ui.onAirCard(h) : ui.hearingLive(h))).join("")}</div>` : "";
         const todayRows = todayDone.length ? `<div class="hrs-rows">${todayDone.map(row).join("")}</div>`
           : s.live.length ? "" : `<p class="hrs-quiet"${srcA(CLOCK, s.all.map((h) => h.src))}>No hearing has finished yet today.</p>`;
-        const todayHtml = `<section class="hrs-sec hrs-today" id="hrs-today" aria-labelledby="hrs-today-h"><div class="hrs-sec-h"><h2 id="hrs-today-h"${srcA(CLOCK)}>${s.live.length ? "Today" : "Earlier today"}</h2></div>${liveHtml}${todayRows}</section>`;
+        const todayHtml = !s.nowIn ? "" : `<section class="hrs-sec hrs-today" id="hrs-today" aria-labelledby="hrs-today-h"><div class="hrs-sec-h"><h2 id="hrs-today-h"${srcA(CLOCK)}>${s.live.length ? "Today" : "Earlier today"}</h2></div>${liveHtml}${todayRows}</section>`;
         const recHtml = days.length
           ? `<section class="hrs-sec hrs-rec" id="hrs-rec" aria-labelledby="hrs-rec-h"><div class="hrs-sec-h"><h2 id="hrs-rec-h">Recorded</h2><span class="hrs-aside"${srcA(earlier.map((h) => h.src))}>${esc(`${earlier.length} ${earlier.length === 1 ? "meeting" : "meetings"}`)}</span></div>` +
             `<div class="hrs-clip"${showAll ? " data-open" : ""}>${days.map((d, i) => `<div class="hrs-grp"${i >= PHONE_DAYS ? " data-cut" : ""}><div class="hrs-grp-h"><h3${srcA(CLOCK)}>${esc(SG.time.date(Date.parse(SG.time.at(d.ymd, "12:00:00"))))}</h3><span${srcA(d.hs.map((h) => h.src))}>${esc(`${d.hs.length} ${d.hs.length === 1 ? "meeting" : "meetings"}`)}</span></div><div class="hrs-rows">${d.hs.map(row).join("")}</div></div>`).join("")}</div>` +
             (days.length > PHONE_DAYS && !showAll ? `<div class="hrs-more">${ui.button(`Show all ${earlier.length}`, { attrs: "data-hrs-more" })}</div>` : "") + `</section>`
           : "";
+        /* a past session: its record leads, with no Today and no jump to it */
+        if (!s.nowIn) {
+          return `<nav class="hrs-jump" aria-label="On this page">${recHtml ? `<a href="#hrs-rec" data-hrs-jump="hrs-rec" aria-current="true">Recorded</a>` : ""}<a class="hrs-ph" href="#hrs-next" data-hrs-jump="hrs-next">Coming up</a></nav>` +
+            `<div class="hrs-grid hrs-grid--past">${recHtml}${rail(s)}</div>`;
+        }
         return `<nav class="hrs-jump" aria-label="On this page"><a href="#hrs-today" data-hrs-jump="hrs-today" aria-current="true">Today</a><a class="hrs-ph" href="#hrs-next" data-hrs-jump="hrs-next">Coming up</a>${recHtml ? `<a href="#hrs-rec" data-hrs-jump="hrs-rec">Recorded</a>` : ""}</nav>` +
           `<div class="hrs-grid">${todayHtml}${rail(s)}${recHtml}</div>`;
       };
@@ -424,7 +441,22 @@
         }
       };
 
+      /* W106A: the Session picker redraws the page in place (the count, the rows, the search hits) and keeps focus */
+      const onChange = (e) => {
+        const t = e.target && e.target.closest ? e.target.closest("[data-hrs-sess]") : null;
+        if (!t || !root.contains(t)) return;
+        session = t.value === "all" ? "all" : SG.sessions.code(t.value) || "all";
+        showAll = false;
+        syncUrl();
+        const s = state();
+        lastState = s;
+        last = s.key;
+        const sumEl = root.querySelector("[data-hrs-sum-slot]");
+        if (sumEl) sumEl.innerHTML = sumHtml(s);
+        paintBody(s);
+      };
       root.addEventListener("click", onClick);
+      root.addEventListener("change", onChange);
       root.addEventListener("input", onInput);
       root.addEventListener("keydown", onKeydown);
       paint(state());
@@ -447,6 +479,7 @@
           off && off();
           if (io) io.disconnect();
           root.removeEventListener("click", onClick);
+          root.removeEventListener("change", onChange);
           root.removeEventListener("input", onInput);
           root.removeEventListener("keydown", onKeydown);
         },

@@ -36,7 +36,8 @@
   B.title = (b) => { const t = (b && b.title) || ""; const C = SG.lane && SG.lane.college; return t && C && C.niceTitle ? C.niceTitle(t) : t; };
   /* the follow toggle's word: the sample firm keeps a Watchlist; an organization seat and a signed-in reader say
      Following, since their lists are Watch lists (components/college.js) */
-  B.followWord = () => { const C = SG.lane && SG.lane.college; try { return SG.account || (C && C.isOrg && C.isOrg()) ? "Following" : "Watchlist"; } catch { return "Watchlist"; } };
+  /* W105B: bills say Track (Follow stays for people and committees); the word for a bill you track */
+  B.followWord = () => "Tracked";
   /* session names in sentence case for eyebrows: "2026 fiscal session" */
   B.sessionWords = (s, code) => (s && s.name ? s.name.replace(/ (Regular|Fiscal|Extraordinary|Special|Second|First|Session)\b/g, (m) => m.toLowerCase()) : code);
   const TM = () => (SG.lane && SG.lane.team) || null;
@@ -475,6 +476,8 @@
     if (B.PRI_RANK[v]) all[ref] = v; else delete all[ref];
     SG.store.set("bill_priority", all);
     SG.emit && SG.emit("bills:review", { ref, what: "priority" });
+    /* W105B: a Top or High priority tracks the bill for you */
+    if ((v === "top" || v === "high") && typeof b === "object" && b && b.key) autoTrack(b);
   };
   (function (P) {
     if (!P["setting:bill-priority"]) P["setting:bill-priority"] = { kind: "setting", title: "Your organization's priority for this bill", note: "Not a record. The bill is real; Top, High or Watch is your organization's own ranking." };
@@ -550,7 +553,12 @@
   };
   B.setMine = (b, patch) => {
     if (!B.canWrite()) return B.mine(b);
-    if (B.onDesk(b)) return setDesk(b, patch);
+    const out = B.onDesk(b) ? setDesk(b, patch) : setLocal(b, patch);
+    /* W105B: a position or a note tracks the bill for you */
+    if (patch && (B.STANCES.includes(patch.action) || ("note" in patch && String(patch.note || "").trim()))) autoTrack(b);
+    return out;
+  };
+  const setLocal = (b, patch) => {
     const all = mineAll(), ref = B.ref(b);
     const r = { action: null, sections: [], kind: "comment", note: "", discuss: false, lines: [], ...(all[ref] || {}), ...patch };
     r.sections = [...new Set(r.sections || [])];
@@ -592,6 +600,126 @@
     return r.action;
   };
 
+
+  /* ---------- the unified state model (W105B) ----------
+     Five ideas, each set in one place, read from what the reader already keeps. Nothing here rewrites a stored follow,
+     watch list, status, position, priority, basis or note; the model's own marks live in bill_track_state, kept apart.
+       Tracked   derived: on 1 or more watch lists, or tracked by you (a follow, a Tracking or Reviewing status, a
+                 position, a Top or High priority, or work on it such as a note), unless the bill is dismissed
+       Status    derived from the work: To review, In review, Decided. A tap overrides it; Auto clears the override
+       Position  one of five stances. A stored Refer or No action reads as no stance and stays as it is
+       Priority  Top, High or Watch (bill_priority, unchanged)
+       Alerts    derived from Tracked and Priority: Right away for Top and High, else Daily digest; Muted is one tap
+     Dismiss is the stored "Not relevant" status. The status record it replaced is kept, and Restore puts it back. */
+  B.STANCES = ["Support", "Oppose", "Neutral", "Monitor", "Amend"];
+  B.REVIEW_STEPS = ["To review", "In review", "Decided"];
+  const tsKey = () => { let org = ""; try { org = (SG.account && SG.account.org) || ""; } catch (e) { org = ""; } return org ? `bill_track_state:${org}` : "bill_track_state"; };
+  const tsAll = () => { const v = db(() => SG.store.get(tsKey(), {}), {}); return v && typeof v === "object" ? v : {}; };
+  const tsGet = (b) => tsAll()[B.ref(b)] || {};
+  const tsSet = (b, patch) => {
+    const all = { ...tsAll() }, ref = B.ref(b), r = { ...(all[ref] || {}), ...patch };
+    Object.keys(r).forEach((k) => { if (r[k] == null || r[k] === false) delete r[k]; });
+    if (Object.keys(r).length) all[ref] = r; else delete all[ref];
+    SG.store.set(tsKey(), all);
+    SG.emit && SG.emit("bills:review", { ref, what: "track" });
+  };
+  const statusRec = (b) => { const v = db(() => SG.store.get("bill_status", {}), {}) || {}; return v[B.ref(b)] || null; };
+  const CL = () => { const c = SG.lane && SG.lane.college; try { return c && (!c.ready || c.ready()) ? c : null; } catch (e) { return null; } };
+  B.stanceOf = (r) => (r && B.STANCES.includes(r.action) ? r.action : "");
+  B.stance = (b) => B.stanceOf(B.mine(b));
+  /* the organization's decided position on a live desk bill, as a stance word ("" when none) */
+  B.deskStance = (b) => {
+    if (!B.onDesk(b) || !DK() || typeof DK().position !== "function") return "";
+    const p = db(() => DK().position(b.key), null);
+    return p && p.position ? ACT[p.position] || "" : "";
+  };
+  B.listsOf = (b) => { const c = CL(); return c && c.listsOf && b ? db(() => c.listsOf(b.key), []) || [] : []; };
+  B.dismissed = (b) => !!b && B.status(b) === "Not relevant";
+  /* the work done on a bill short of a position: a note, Needs discussion, marked lines, sections, a stored Refer or No action */
+  B.worked = (b) => {
+    const r = B.mine(b) || {};
+    return !!(String(r.note || "").trim() || r.discuss || (r.lines || []).length || (r.sections || []).length || r.action === "Refer" || r.action === "No action");
+  };
+  B.trackedByMe = (b) => {
+    if (!b) return false;
+    if (B.tags(b).follow) return true;
+    if (tsGet(b).untracked) return false;
+    const st = B.status(b), r = B.mine(b) || {};
+    return st === "Tracking" || st === "Reviewing" || !!B.stanceOf(r) || B.priorityRank(b) <= 2 || B.worked(b);
+  };
+  /* tracked: a bill, or a key ("2025R:SB124", "bill:HB1001"); a key with no record counts its lists and its follow */
+  B.isTracked = (x) => {
+    const b = x && typeof x === "object" ? x : B.get(x);
+    if (!b) {
+      const c = CL(), k = String(x || "").replace(/^bill:/, "");
+      if (!k) return false;
+      const lvl = db(() => SG.db.followLevel(`bill:${k}`), null);
+      return !!((c && c.listsOf && (db(() => c.listsOf(k), []) || []).length) || lvl === "All" || lvl === "Major");
+    }
+    if (B.dismissed(b)) return false;
+    return B.listsOf(b).length > 0 || B.trackedByMe(b);
+  };
+  B.reviewAuto = (b) => {
+    if (!b || B.dismissed(b)) return "";
+    if (B.stance(b) || B.deskStance(b)) return "Decided";
+    if (B.worked(b) || B.status(b) === "Reviewing") return "In review";
+    return B.isTracked(b) ? "To review" : "";
+  };
+  B.reviewOver = (b) => { const o = tsGet(b).step; return B.REVIEW_STEPS.includes(o) ? o : ""; };
+  B.reviewStep = (b) => (!b || B.dismissed(b) ? "" : B.reviewOver(b) || B.reviewAuto(b));
+  B.setReviewStep = (b, v) => {
+    if (!B.canWrite()) return;
+    tsSet(b, { step: B.REVIEW_STEPS.includes(v) && v !== B.reviewAuto(b) ? v : null });
+  };
+  B.muted = (b) => !!tsGet(b).muted;
+  B.alertMode = (b) => (!B.isTracked(b) ? "" : B.muted(b) ? "Muted" : B.priorityRank(b) <= 2 ? "Right away" : "Daily digest");
+  B.setMuted = (b, on) => { if (B.canWrite()) tsSet(b, { muted: on ? true : null }); };
+  /* the follow switch on its own, with no status write (tagging no longer moves a status) */
+  const setFollow = (b, on) => {
+    const t = B.tags(b);
+    if (t.follow === on) return;
+    if (t.own) {
+      setOwn(b, { watch: on });
+      if (!on && db(() => SG.db.followLevel(t.ref), null)) db(() => SG.db.follow(t.ref, null), null);
+    } else db(() => SG.db.follow(t.ref, on ? "All" : "Off"), null);
+  };
+  B.track = (b) => {
+    if (!b || !B.canWrite()) return;
+    if (tsGet(b).untracked) tsSet(b, { untracked: null });
+    setFollow(b, true);
+  };
+  /* Just me off: the follow goes and the other personal sources stop counting; a watch list keeps the bill tracked */
+  B.untrack = (b) => {
+    if (!b || !B.canWrite()) return;
+    setFollow(b, false);
+    tsSet(b, { untracked: true });
+  };
+  B.setTracked = (b, on) => (on ? B.track(b) : B.untrack(b));
+  const autoTrack = (b) => { if (b && b.key && B.canWrite() && (!B.tags(b).follow || tsGet(b).untracked)) B.track(b); };
+  B.dismiss = (b) => {
+    if (!b || !B.canWrite() || B.dismissed(b)) return;
+    tsSet(b, { dismissed: { prev: statusRec(b) } });
+    B.setStatus(b, "Not relevant");
+  };
+  B.restore = (b) => {
+    if (!b || !B.canWrite() || !B.dismissed(b)) return;
+    const d = tsGet(b).dismissed, ref = B.ref(b);
+    const all = { ...(db(() => SG.store.get("bill_status", {}), {}) || {}) };
+    if (d && d.prev && d.prev.status !== "Not relevant") all[ref] = d.prev;
+    else if (d) delete all[ref];
+    else all[ref] = { status: "New", at: new Date(SG.clock.now()).toISOString() };
+    SG.store.set("bill_status", all);
+    tsSet(b, { dismissed: null });
+  };
+  /* the one state, read once for a surface */
+  B.trackState = (b) => {
+    const tracked = B.isTracked(b), lists = B.listsOf(b);
+    return { tracked, me: B.trackedByMe(b), lists, dismissed: B.dismissed(b), step: B.reviewStep(b), auto: B.reviewAuto(b), over: B.reviewOver(b),
+      stance: B.stance(b), priority: B.priority(b), alerts: B.alertMode(b), muted: B.muted(b) };
+  };
+  (function (P) {
+    if (!P["setting:bill-track"]) P["setting:bill-track"] = { kind: "setting", title: "Your tracked bills", note: "Not a record. Tracked follows your watch lists, the bills you track and the work you do on them." };
+  })(SG.prov || (window.__PROV__ = window.__PROV__ || {}));
   /* a marked line of the text ("2-14": page 2, line 14), kept with your review */
   B.lineOn = (b, at) => ((B.mine(b) || {}).lines || []).includes(at);
   B.markLine = (b, at) => {
@@ -617,21 +745,36 @@
       else if (act === "action") B.setMine(b, { action: r.action === val ? null : val });
       else if (act === "priority") B.setPriority(b, B.priority(b) === val ? "" : val);
       else if (act === "section") {
+        /* W105B: Refer is routing, not a stance: sections never set the position */
         const s = new Set(r.sections || []);
         if (s.has(val)) s.delete(val); else s.add(val);
-        B.setMine(b, { sections: [...s], action: r.action || (s.size ? "Refer" : null) });
-      } else if (act === "kind") B.setMine(b, { kind: val });
+        B.setMine(b, { sections: [...s] });
+      } else if (act === "deskSection") {
+        const name = (DK() && (DK().sections().find((x) => x.id === val) || {}).name) || val;
+        const s = new Set(r.sections || []);
+        if (s.has(name)) s.delete(name); else s.add(name);
+        B.setMine(b, { sections: [...s] });
+      } else if (act === "track") B.track(b);
+      else if (act === "untrack") B.untrack(b);
+      else if (act === "dismiss") B.dismiss(b);
+      else if (act === "restore") B.restore(b);
+      else if (act === "mute") B.setMuted(b, !B.muted(b));
+      else if (act === "step") B.setReviewStep(b, val);
+      else if (act === "auto") B.setReviewStep(b, "");
+      else if (act === "orgpos" || act === "orgsec") B.deskPick(b, root, act, val).then(callDone);
+      else if (act === "kind") B.setMine(b, { kind: val });
       else if (act === "discuss") B.setMine(b, { discuss: !r.discuss });
       else if (act === "follow") B.toggleFollow(b);
       else if (act === "line") B.markLine(b, val);
       else return;
       repaint();
-      const again = root.querySelector(`[data-bills-act="${act}"][data-val="${CSS.escape(val || "")}"]`);
+      const again = root.querySelector(`[data-bills-act="${act}"][data-val="${CSS.escape(val || "")}"]`) ||
+        (act === "track" || act === "untrack" || act === "dismiss" || act === "restore" ? root.querySelector('[data-bills-act="dismiss"], [data-bills-act="restore"], [data-bills-act="track"]') : null);
       if (again) { try { again.focus({ preventScroll: true }); } catch (x) { /* gone */ } }
     };
     /* the organization's call: a basis saves after a pause in typing; the other controls on change */
     let basisT = null;
-    const typing = () => { const a = document.activeElement; return !!(a && root.contains(a) && a.tagName === "TEXTAREA"); };
+    const typing = () => { const a = document.activeElement; return !!(a && root.contains(a) && (a.tagName === "TEXTAREA" || a.hasAttribute("data-desk-basis"))); };
     const callDone = (r) => { if (r && r.ok && root.isConnected && !typing()) repaint(); };
     const onInput = (e) => {
       const t = e.target;
@@ -673,7 +816,8 @@
         B.setMine(b, { sections: [...s] });
       } else if (set === "discuss") B.setMine(b, { discuss: !!t.checked });
       else if (set === "noteVis") B.setMine(b, { noteVis: t.value === "organization" ? "organization" : "personal" });
-      else if (set === "follow") B.toggleFollow(b);
+      else if (set === "follow") B.setTracked(b, !!t.checked);
+      else if (set === "step") B.setReviewStep(b, t.value);
       else return;
       const id = t.id;
       repaint();
@@ -841,8 +985,10 @@
   const marksOf = (b) => {
     const t = B.tags(b), mine = B.status(b), pri = B.priority(b), marks = [];
     if (pri) marks.push(`<span class="bl-mk bl-mk--st bl-mk--pri bl-mk--pri-${esc(pri)}${pri === "watch" ? "" : " bl-mk--call"}" title="Priority: ${esc(B.priorityLabel(pri))}"${tag("setting:bill-priority")}>${esc(B.priorityLabel(pri))}</span>`);
-    if (t.follow) marks.push(`<span class="bl-mk bl-mk--watch" title="${B.followWord() === "Following" ? "Following" : "On your watchlist"}"${tag(t.src)}>${ui.icon("bell")}</span>`);
-    if (mine && mine !== "New") marks.push(`<span class="bl-mk bl-mk--st bl-mk--${esc(mine.toLowerCase().replace(/ /g, "-"))}"${tag("setting:bill-status")}>${esc(mine)}</span>`);
+    /* W105B: the Tracked mark is the spruce T tile; the status shows once the work starts (or Dismissed) */
+    if (B.isTracked(b)) marks.push(`<span class="bl-mk bl-mk--tk" title="Tracked"${tag(t.src, "setting:bill-track")}><i class="tk" role="img" aria-label="Tracked"></i></span>`);
+    const step = mine === "Not relevant" ? "Dismissed" : B.reviewStep(b);
+    if (step && step !== "To review") marks.push(`<span class="bl-mk bl-mk--st bl-mk--${esc(step.toLowerCase().replace(/ /g, "-"))}"${tag("setting:bill-status")}>${esc(step)}</span>`);
     return marks;
   };
 
@@ -888,19 +1034,19 @@
     return { html: PN.sponsorChips(sp, o), many: sp.lead.length + sp.co.length > 1 };
   };
   /* the open row's triage (W102C): Position, Priority and Status as one-click pills, so a bill is triaged in three clicks */
-  const peekPills = (b, status) => {
-    const desk = B.onDesk(b), org = orgSeat() && !desk, r = B.mine(b) || {}, ro = !B.canWrite();
-    const acts = B.ACTIONS.filter((x) => !(org && x === "Refer"));
+  /* W105B: five stances (no Refer, no No action), the three priorities and the status that follows the work */
+  const peekPills = (b) => {
+    const desk = B.onDesk(b), ro = !B.canWrite();
     const line = (k, body) => `<div class="bl-call-row bl-call-row--pills"><span class="bl-call-k" data-ui>${esc(k)}</span>${body}</div>`;
-    return line(desk ? "Recommend" : "Position", pills(desk ? "Recommend" : "Position", "data-peek", "action", acts, r.action || "", { disabled: ro, src: desk ? B.deskSrc() : "setting:bill-review" })) +
+    return line("Position", pills("Position", "data-peek", "action", B.STANCES, B.stance(b), { disabled: ro, src: desk ? B.deskSrc() : "setting:bill-review" })) +
       line("Priority", pills("Priority", "data-peek", "priority", B.PRIORITIES, B.priority(b), { disabled: !B.canPriority(), title: "Viewers cannot change priority", src: "setting:bill-priority" })) +
-      line("Status", pills("Status", "data-peek", "status", B.STATUSES, status, { disabled: ro, src: "setting:bill-status" }));
+      line("Status", pills("Status", "data-peek", "step", B.REVIEW_STEPS, B.reviewStep(b), { disabled: ro, src: "setting:bill-status" }));
   };
   /* SG.ui.billsPeek(bill): the preview pane beside the list on a wide screen: what it is, where it stands, the AI lead,
      what it is to you (tags and status you can change here), and the way into the full bill page. */
   ui.billsPeek = (b) => {
     if (!b) return `<div class="bl-peek-empty" data-ui>Pick a bill to see it here.</div>`;
-    const st = B.stage(b), sp = B.sponsor(b), a = B.analysis(b), t = B.tags(b), status = B.status(b), rv = B.review(b), s = B.session(b.session);
+    const st = B.stage(b), sp = B.sponsor(b), a = B.analysis(b), rv = B.review(b), s = B.session(b.session);
     const agendaFlag = SG.ui.agendaFlag ? SG.ui.agendaFlag(b.key) : "";
     const fact = (k, v, src) => `<div class="bl-fact"><dt data-ui>${esc(k)}</dt><dd${tag(src)}>${esc(v)}</dd></div>`;
     /* the lead sponsor and the first co-sponsors by portrait; the rest fold into "+N", which opens the bill page */
@@ -913,8 +1059,10 @@
       `<dl class="bl-facts bl-facts--flat">` + spFact + fact("Filed", fDay(b.filed), b.src) + `</dl>` +
       (a ? `<div class="bl-peek-ai"><p class="bl-peek-k"><span data-ui>Analysis</span>${ui.flag("generated", { text: "AI analysis", inline: true })}</p><p class="bl-peek-lead" data-mark="generated"${tag(a.src, a.doc)}>${esc(a.lead)}</p></div>` : "") +
       `<div class="bl-peek-sec"><p class="bl-peek-k"><span data-ui>Yours</span></p>` +
-      `<div class="bl-call bl-call--pills">` + peekPills(b, status) +
-      `<div class="bl-call-cks">` + checkRow(B.followWord(), `pk-follow-${b.id}`, 'data-peek-set="follow"', t.follow, t.src) +
+      `<div class="bl-call bl-call--pills">` + peekPills(b) +
+      `<div class="bl-call-cks">` + (B.dismissed(b)
+        ? `<p class="bl-call-k" data-ui>Dismissed</p>`
+        : checkRow("Tracked", `pk-follow-${b.id}`, 'data-peek-set="follow"', B.isTracked(b), "setting:bill-track", B.trackedByMe(b) || !B.isTracked(b) ? {} : { fixed: true, title: "On a watch list" })) +
       `</div>` +
       (canList() && typeof ui.collegeBillListsRow === "function" ? ui.collegeBillListsRow(b.key, { cls: "cd-bl--peek" }) : "") +
       `</div></div>` +
@@ -978,7 +1126,7 @@
   /* W102C: a property as one-click pills (Status, Position, Priority): every value is a toggle button, the current one
      pressed; attr names the click (data-bills-act on the inspector, data-peek in the Bills list's open row). A Position or
      Priority pill pressed again clears it; Status always holds one value */
-  const PILL_TONE = { New: "new", Reviewing: "reviewing", Tracking: "tracking", "Not relevant": "off", Support: "yea", Oppose: "nay", top: "top", high: "high", watch: "watch" };
+  const PILL_TONE = { New: "new", Reviewing: "reviewing", Tracking: "tracking", "Not relevant": "off", Support: "yea", Oppose: "nay", support: "yea", oppose: "nay", top: "top", high: "high", watch: "watch" };
   const pills = (label, attr, act, opts, val, o = {}) =>
     `<div class="bi-pills${o.cls ? " " + o.cls : ""}" role="group" aria-label="${esc(label)}"${tag(o.src)}>` + opts.map((x) => {
       const v = typeof x === "object" ? x.value : x, l = typeof x === "object" ? x.label : x, on = String(v) === String(val);
@@ -1023,29 +1171,31 @@
     const r = B.mine(b) || {}, org = orgSeat() && !desk, key = `${idp}-${b.id}`;
     /* a desk bill saves to the desk, any other bill in an organization to its workspace; a viewer changes neither */
     const ws = desk ? null : WS(), ro = B.canWrite() ? "" : " disabled";
-    const secs = org ? [] : B.sections();
-    const acts = [{ value: "", label: desk ? "No call yet" : "No position yet" }, ...B.ACTIONS.filter((x) => !(org && x === "Refer"))];
+    /* W105B: sections (Refer to) only on a desk that has them; the picker is the five stances */
+    const secs = desk ? B.sections() : [];
+    const acts = [{ value: "", label: desk ? "No call yet" : "No position yet" }, ...B.STANCES];
     const t = o.tags ? B.tags(b) : null;
     const sum = B.actionText(r);
     const noteLabel = o.reader
       ? `<span data-ui>Your note</span>${SG.account && SG.account.initials ? ui.initials(SG.account, { cls: "mk-face" }) : ui.icon("amend")}`
       : "Note";
     return `<div class="bl-call">` + (o.reader ? `<div class="mk-review-main"><div class="mk-review-picks">` : "") +
-      (o.status ? pickRow("Status", `${key}-status`, 'data-bills-set="status"' + ro, B.STATUSES, B.status(b), "setting:bill-status") : "") +
-      pickRow(desk ? "Recommend" : "Position", `${key}-action`, 'data-bills-set="action"' + ro, acts, r.action || "", rsrc) +
+      (o.status ? (B.dismissed(b) ? `<div class="bl-call-row"><span class="bl-call-k" data-ui>Status</span><span class="bl-call-v" data-src="setting:bill-status">Dismissed</span></div>`
+        : pickRow("Status", `${key}-status`, 'data-bills-set="step"' + ro, B.REVIEW_STEPS, B.reviewStep(b) || "To review", "setting:bill-status")) : "") +
+      pickRow("Position", `${key}-action`, 'data-bills-set="action"' + ro, acts, B.stance(b), rsrc) +
       priRow(b, `${key}-pri`, 'data-bills-set="priority"') + (o.reader ? `</div>` : "") +
-      (r.action === "Refer" && secs.length
+      ((r.action === "Refer" || (r.sections || []).length) && secs.length
         ? pickRow("Refer", `${key}-kind`, 'data-bills-set="kind"' + ro, B.KINDS, r.kind || "comment", rsrc) +
           `<fieldset class="bl-call-set"><legend class="bl-call-k" data-ui>Refer to</legend>` +
           secs.map((x, i) => checkRow(x, `${key}-sec-${i}`, `data-bills-set="section" value="${esc(x)}"${ro}`, (r.sections || []).includes(x), rsrc)).join("") + `</fieldset>`
         : "") +
-      (r.action === "Refer" && desk && !secs.length ? `<p class="bl-call-hint" data-ui>The section list is empty. ${DK().admin() ? `<a href="#/bills/desk">Add sections</a>` : "An admin adds sections on the review desk page."}</p>` : "") +
+
       `<div class="bl-call-note"><label class="bl-call-k" for="${esc(key)}-note" data-ui>${noteLabel}</label>` +
       `<textarea class="bl-call-ta" id="${esc(key)}-note" data-bills-note data-src="${esc([].concat(rsrc).join(" "))}" rows="2" maxlength="2000" placeholder="${o.reader ? "Add a note…" : desk ? "What it does and why it matters, in a line" : org ? "What this means for your campuses, in a line" : "What this bill means for your team, in a line"}"${ro}>${esc(r.note || "")}</textarea></div>` +
       (ws && !ro ? pickRow("Who sees the note", `${key}-vis`, 'data-bills-set="noteVis"', [{ value: "personal", label: "Only me" }, { value: "organization", label: `Everyone in ${ws.orgName()}` }], r.noteVis === "organization" ? "organization" : "personal", rsrc) : "") +
       (ws ? notesHTML(b) : "") + (o.reader ? `</div><div class="mk-review-filing">` : "") +
       `<div class="bl-call-cks">` + checkRow("Needs discussion", `${key}-discuss`, 'data-bills-set="discuss"' + ro, !!r.discuss, rsrc, { icon: o.reader && "comment" }) +
-      (t ? checkRow(B.followWord(), `${key}-follow`, 'data-bills-set="follow"', t.follow, t.src, { icon: o.reader && "save" }) : "") + `</div>` +
+      (t ? checkRow("Tracked", `${key}-follow`, 'data-bills-set="follow"', B.isTracked(b), "setting:bill-track", { icon: o.reader && "save", ...(B.trackedByMe(b) || !B.isTracked(b) ? {} : { fixed: true, title: "On a watch list" }) }) : "") + `</div>` +
       (o.reader ? o.lists + `</div>` : "") +
       `<p class="bl-vh" data-bills-sum data-ui>${esc(sum ? `Your call: ${sum}` : "No call yet")}</p></div>`;
   };
@@ -1100,64 +1250,101 @@
   ui.billsInspector = (b, o = {}) => {
     const desk = B.onDesk(b), rsrc = desk ? B.deskSrc() : "setting:bill-review";
     const r = B.mine(b) || {}, org = orgSeat() && !desk, key = `bi-${b.id}`;
-    const ws = desk ? null : WS(), ro = B.canWrite() ? "" : " disabled";
-    const secs = org ? [] : B.sections();
-    const acts = [{ value: "", label: desk ? "No call yet" : "No position" }, ...B.ACTIONS.filter((x) => !(org && x === "Refer"))];
+    const ws = desk ? null : WS(), w = B.canWrite(), ro = w ? "" : " disabled";
+    const admin = !!(desk && DK().admin());
+    /* W105B: Refer to and Basis belong to an organization with sections (a live desk that has them); nobody else sees them */
+    const secs = desk ? db(() => DK().sections(), []) || [] : [];
+    const s = B.trackState(b);
     const digOn = !!(SG.lane && SG.lane.desk && typeof SG.lane.desk.digitLanesEnabled === "function" && SG.lane.desk.digitLanesEnabled());
     const as = org || !digOn ? null : B.assignee(b);
     const who = as ? (B.onMine(b) ? "your list" : as.mate ? `${as.mate.name}'s list` : "") : "";
     const lane = !as ? "" : who ? `On ${who}: bills ending in ${as.digit}` : `Bills ending in ${as.digit}: no reviewer yet`;
-    const st = B.status(b), sum = B.actionText(r);
-    const row = (k, v, cls = "") => `<li class="bi-row${cls ? " " + cls : ""}">${k}${v}</li>`;
-    const pick = (label, id, attrs, opts, val, src, cls = "") => row(`<label class="bi-k" for="${esc(id)}" data-ui>${esc(label)}</label>`,
-      `<span class="bi-v bi-pick${cls}"${tag(src)}><select class="bi-sel" id="${esc(id)}" ${attrs}>` +
-      opts.map((x) => {
-        const v = typeof x === "object" ? x.value : x, l = typeof x === "object" ? x.label : x;
-        return `<option value="${esc(v)}"${String(v) === String(val) ? " selected" : ""}>${esc(l)}</option>`;
-      }).join("") + `</select>${ui.icon("chev", "bi-chev")}</span>`);
-    /* the property list: the status leads with its dot, unset values read quiet */
-    /* W102C: Status, Position and Priority are one-click pills (no native pickers), the alert state under them */
-    const prow = (label, body) => row(`<span class="bi-k" data-ui>${esc(label)}</span>`, `<div class="bi-v">${body}</div>`, "bi-row--top bi-row--pills");
-    const status = prow("Status", pills("Status", "data-bills-act", "status", B.STATUSES, st, { disabled: !!ro, src: "setting:bill-status" }));
-    const position = prow(desk ? "Recommend" : "Position", pills(desk ? "Recommend" : "Position", "data-bills-act", "action", acts.filter((x) => x.value !== ""), r.action || "", { disabled: !!ro, src: rsrc }));
-    const pri = B.priority(b);
-    const priority = prow("Priority", pills("Priority", "data-bills-act", "priority", B.PRIORITIES, pri, { disabled: !B.canPriority(), title: "Viewers cannot change priority", src: "setting:bill-priority" }));
-    const alerts = row(`<span class="bi-k" data-ui>Alerts</span>`, `<div class="bi-v">${alertHTML(b, "data-bills-act")}</div>`, "bi-row--alert");
-    const refer = r.action === "Refer" && secs.length
-      ? pick("Refer", `${key}-kind`, 'data-bills-set="kind"' + ro, B.KINDS, r.kind || "comment", rsrc) +
-        row(`<span class="bi-k" data-ui>Refer to</span>`, `<fieldset class="bi-v bi-checks"><legend class="vh" data-ui>Refer to</legend>` +
-          secs.map((x, i) => checkRow(x, `${key}-sec-${i}`, `data-bills-set="section" value="${esc(x)}"${ro}`, (r.sections || []).includes(x), rsrc)).join("") + `</fieldset>`, "bi-row--top")
+    const sum = B.actionText(r);
+    const orgName = (ws && ws.orgName()) || db(() => SG.workspace && SG.workspace.isOrg() && SG.workspace.orgName(), "") || "";
+    const zone = (name, body, cls = "") => `<section class="rz${cls ? " " + cls : ""}" data-z="${esc(name.toLowerCase())}" aria-label="${esc(name)}">${body}</section>`;
+    const btn = (act, val, label, on, o2 = {}) => `<button type="button" class="${o2.cls || "bi-pill"}" data-bills-act="${esc(act)}" data-val="${esc(val)}"${on == null ? "" : ` aria-pressed="${!!on}"`}${o2.tone ? ` data-tone="${esc(o2.tone)}"` : ""}${o2.aria ? ` aria-label="${esc(o2.aria)}"` : ""}${o2.title ? ` title="${esc(o2.title)}"` : ""}${w ? "" : " disabled"} data-ui>${o2.html || esc(label)}</button>`;
+    /* zone 4: what comes next for the bill, and who carries it */
+    const sp = db(() => B.sponsor(b), null);
+    const next = o.next && o.next.text ? `<dt data-ui>Next</dt><dd${tag(o.next.src)}>${esc(o.next.text)}</dd>` : "";
+    const nextZone = zone("Next", `<dl class="rz-dl">` + (next || `<dt data-ui>Next</dt><dd class="rz-none" data-ui>Nothing scheduled</dd>`) +
+      (sp && sp.text ? `<dt data-ui>Sponsor</dt><dd${tag(sp.src)}>${esc(sp.text)}</dd>` : "") +
+      (lane ? `<dt data-ui>Desk</dt><dd><span${tag(as.src, b.src)}>${esc(lane)}</span>${desk ? "" : ` ${ui.flag("demo", { inline: true })}`}</dd>` : "") + `</dl>`, "rz--next");
+    const head = `<h2 class="vh" id="bl-rev-h-${esc(b.id)}" tabindex="-1" data-ui>Your review</h2>`;
+    const open = `<section class="bi bl-rev rz-rail" id="bill-insp" aria-labelledby="bl-rev-h-${esc(b.id)}" data-k="bl-rev" data-mark-scope>` + head;
+    if (s.dismissed) {
+      return open + zone("Track", `<div class="rz-gone"><span class="rz-gone-t"${tag("setting:bill-status")}>Dismissed</span>` +
+        (w ? btn("restore", "", "Restore", null, { cls: "sg-btn sg-btn--secondary sg-btn--s", html: `${ui.icon("undo")}<span>Restore</span>` }) : "") + `</div>`) + nextZone + `</section>`;
+    }
+    /* zone 1: Track. The mark, where it comes from (you, your watch lists), the priority and the alerts it earns */
+    const mark = s.tracked
+      ? `<span class="tk-tag"${tag("setting:bill-track")}><i class="tk" aria-hidden="true"></i>Tracked</span>`
+      : w ? btn("track", "", "Track", null, { cls: "sg-btn sg-btn--secondary sg-btn--s trk-btn", html: `<i class="tk tk--off" aria-hidden="true"></i><span>Track</span>` })
+        : `<span class="rz-fact" data-ui>Not tracked</span>`;
+    const dismiss = w ? btn("dismiss", "", "Dismiss", null, { cls: "sg-btn sg-btn--quiet sg-btn--s rz-dismiss", aria: `Dismiss ${b.id}`, title: "Dismiss: untrack and hide from triage" }) : "";
+    const meChip = s.me ? `<span class="bi-chip"${tag("setting:bill-track")}><span>${esc(ws || desk || org ? "Just me" : "My bills")}</span>` +
+      (w ? `<button type="button" class="bi-chip-x" data-bills-act="untrack" data-val="" aria-label="Stop tracking ${esc(b.id)} for me" title="Stop tracking for me">${ui.icon("x")}</button>` : "") + `</span>` : "";
+    const listsRaw = canList() && typeof ui.collegeBillListsRow === "function" ? ui.collegeBillListsRow(b.key, { prop: true }) : "";
+    /* the chips sit beside Just me, so the row drops its label; Add reads "List" (Add to a list stays its name) */
+    const lists = listsRaw.replace(/^<span class="bi-k"[^>]*>[^<]*<\/span>/, "").replace(/(data-cd="add-list"[^>]*>[\s\S]*?)<span>Add<\/span>/, "$1<span>List</span>");
+    const src = meChip || lists ? `<div class="rz-row rz-src" role="group" aria-label="Tracked by">${meChip}${lists}</div>` : "";
+    const pri = `<div class="rz-line"><span class="rz-k" data-ui>Priority</span>` +
+      pills("Priority", "data-bills-act", "priority", B.PRIORITIES, s.priority, { disabled: !B.canPriority(), title: "Viewers cannot change priority", src: "setting:bill-priority" }) + `</div>`;
+    const alerts = s.tracked
+      ? `<div class="rz-line"><span class="rz-k" data-ui>Alerts</span><button type="button" class="al" data-bills-act="mute" data-val="" aria-pressed="${s.muted}" aria-label="${esc(`${s.alerts}, mute alerts for ${b.id}`)}" title="${s.muted ? "Turn alerts back on" : "Mute alerts for this bill"}"${tag("setting:bill-track", "setting:alert-policy")}${w ? "" : " disabled"}>${ui.icon(s.muted ? "mute" : "bell")}<span>${esc(s.alerts)}</span></button></div>`
       : "";
-    const referHint = r.action === "Refer" && desk && !secs.length
-      ? `<li class="bi-row bi-row--hint"><p class="bl-call-hint" data-ui>The section list is empty. ${DK().admin() ? `<a href="#/bills/desk">Add sections</a>` : "An admin adds sections on the review desk page."}</p></li>` : "";
-    const lists = canList() && typeof ui.collegeBillListsRow === "function" ? ui.collegeBillListsRow(b.key, { prop: true }) : "";
-    const listsRow = lists ? `<li class="bi-row bi-row--lists">${lists}</li>` : "";
-    /* pass 2 (Tal, Dec 1): the lane is a quiet suffix on the heading's line, not a line of its own; its Demo mark sits by
-       the heading */
-    const headFlag = !!lane && !desk;
-    /* who reads the note: a choice inside an organization, a plain mark everywhere else */
+    const z1 = zone("Track", `<div class="rz-row rz-row--split">${mark}${dismiss}</div>` + src + pri + alerts);
+    /* zone 2: Position. One picker: yours, your organization's, or (on a desk) your recommendation; an admin's sets the
+       organization's position with its basis */
+    const scopeWord = desk ? (admin ? orgName || "The organization" : "Your recommendation") : ws || org ? orgName || "Your organization" : "Yours";
+    const scope = `<span class="rz-scope">${ui.icon(ws || desk || org ? "team" : "lock")}<span data-ui>${esc(scopeWord)}</span></span>`;
+    const stancePills = (act, val, opts) => `<div class="bi-pills" role="group" aria-label="Position"${tag(rsrc)}>` + opts.map((x) => {
+      const v = typeof x === "object" ? x.value : x, l = typeof x === "object" ? x.label : x;
+      return btn(act, v, l, String(v) === String(val), { tone: PILL_TONE[v] || "plain" });
+    }).join("") + `</div>`;
+    const referRow = (label, act, picked) => secs.length ? `<div class="rz-line rz-line--wrap"><span class="rz-k" data-ui>${esc(label)}</span><div class="bi-pills" role="group" aria-label="${esc(label)}"${tag(rsrc)}>` +
+      secs.map((x) => { const id = typeof x === "object" ? x.id : x, name = typeof x === "object" ? x.name : x; return btn(act, id, name, picked.includes(id)); }).join("") + `</div></div>` : "";
+    let posBody;
+    if (!w) {
+      const v = desk ? B.deskStance(b) || s.stance : s.stance;
+      posBody = `<p class="rz-fact"${v ? tag(desk ? DK().CALL_SRC : rsrc) : " data-ui"}>${v ? `<b>${esc(v)}</b>` : `<span>None yet</span>`}</p>`;
+    } else if (desk && admin) {
+      const k = DK(), cur = db(() => k.position(b.key), null), d = drafts[b.key] || {};
+      const pv = "pos" in d ? d.pos : cur ? cur.position : "", basis = "basis" in d ? d.basis : cur ? cur.basis : "";
+      const recs = Object.values(db(() => k.bill(b.key).reviews, {}) || {}).map((x) => ACT[x.recommendation]).filter((x) => B.STANCES.includes(x));
+      const tally = B.STANCES.map((x) => [x, recs.filter((y) => y === x).length]).filter(([, n]) => n);
+      const rf = db(() => k.referral(b.key), null);
+      posBody = (tally.length ? `<p class="rz-fact"${tag(k.SRC)}><span>Reviewers</span> ${tally.map(([x, n]) => `<b>${esc(x)} ${n}</b>`).join(" <span>·</span> ")}</p>` : "") +
+        stancePills("orgpos", pv, B.POSITIONS) +
+        (pv ? `<input class="sg-input rz-basis" id="${esc(key)}-basis" data-desk-basis data-src="${esc(k.CALL_SRC)}" maxlength="500" placeholder="Basis" aria-label="Basis" value="${esc(basis || "")}">` : "") +
+        (pv && !String(basis || "").trim() ? `<p class="rz-hint" data-ui>A position saves with its basis.</p>` : "") +
+        referRow("Refer to", "orgsec", (rf && rf.sections) || []);
+    } else if (desk) {
+      const ds = B.deskStance(b);
+      const ids2 = (r.sections || []).map((n) => (DK().sections().find((x) => x.name === n) || {}).id).filter(Boolean);
+      posBody = (ds ? `<p class="rz-fact"${tag(DK().CALL_SRC)}><span>Decided</span> <b>${esc(ds)}</b></p>` : "") +
+        stancePills("action", s.stance, B.STANCES) + referRow("Suggest", "deskSection", ids2);
+    } else posBody = stancePills("action", s.stance, B.STANCES);
+    const saved = desk ? `<span class="bl-note bl-save" data-desk-save="${esc(b.key)}" aria-live="polite">${saveHTML(b.key)}</span>` : "";
+    const z2 = zone("Position", `<div class="rz-h"><span class="rz-k" data-ui>Position</span>${saved || scope}</div>` + posBody);
+    /* zone 3: Review. The status follows the work; a tap overrides it and Auto hands it back */
+    const cur = B.REVIEW_STEPS.indexOf(s.step);
+    const steps = `<div class="st" role="group" aria-label="Status"${tag("setting:bill-status")}>` + B.REVIEW_STEPS.map((x, i) =>
+      `<button type="button" class="st-i" data-bills-act="step" data-val="${esc(x)}" data-on="${i <= cur ? 1 : 0}" aria-pressed="${i === cur}"${w ? "" : " disabled"} data-ui>${esc(x)}</button>`).join("") + `</div>`;
     const visOrg = r.noteVis === "organization";
-    const aud = ws && !ro
+    const aud = ws && w
       ? `<div class="bi-aud" role="radiogroup" aria-label="Who sees the note">` +
         [["personal", "Private", "lock"], ["organization", ws.orgName(), "team"]].map(([v, l, ic]) =>
           `<label class="bi-aud-o"><input type="radio" class="vh" name="${esc(key)}-vis" id="${esc(key)}-vis-${v}" value="${v}" data-bills-set="noteVis"${(v === "organization") === visOrg ? " checked" : ""}>${ui.icon(ic)}<span data-ui>${esc(l)}</span></label>`).join("") + `</div>`
       : `<span class="bi-aud bi-aud--fixed"${tag(rsrc)}>${desk || (ws && visOrg) ? ui.icon("team") : ui.icon("lock")}<span>${esc(desk ? "Team" : ws && visOrg ? ws.orgName() : "Private")}</span></span>`;
     const team = can("team") || !!ws || desk;
-    const discuss = team
-      ? `<label class="bi-sw" for="${esc(key)}-discuss"><span class="bi-sw-l"${tag(rsrc)}>Needs discussion</span>` +
-        `<input type="checkbox" role="switch" class="bi-sw-i" id="${esc(key)}-discuss" data-bills-set="discuss"${r.discuss ? " checked" : ""}${ro}></label>`
-      : "";
-    const note = `<div class="bi-note"><div class="bi-note-h"><label class="bi-k" for="${esc(key)}-note" data-ui>Note</label>${aud}</div>` +
-      `<textarea class="bi-ta" id="${esc(key)}-note" data-bills-note data-src="${esc([].concat(rsrc).join(" "))}" rows="1" maxlength="2000" placeholder="${desk ? "What it does and why it matters" : org ? "What this means for your campuses" : "What this bill means for your team"}"${ro}>${esc(r.note || "")}</textarea>` +
-      discuss + `</div>`;
-    return `<section class="bi bl-rev" id="bill-insp" aria-labelledby="bl-rev-h-${esc(b.id)}" data-k="bl-rev" data-mark-scope>` +
-      `<div class="bi-head"><h2 class="bi-t" id="bl-rev-h-${esc(b.id)}" tabindex="-1" data-ui>Review</h2>` +
-      (headFlag ? ui.flag("demo", { inline: true }) : "") +
-      (lane ? `<span class="bl-rev-who bi-who" title="${esc(lane)}"><span${tag(as.src, b.src)}>${esc(lane)}</span></span>` : "") +
-      (desk ? `<span class="bl-note bl-save" data-desk-save="${esc(b.key)}" aria-live="polite">${saveHTML(b.key)}</span>` : "") + `</div>` +
-      `<ul class="bi-props">` + status + position + refer + referHint + priority + alerts + listsRow + (o.rows || "") + `</ul>` +
-      note + (ws ? notesHTML(b) : "") + ui.billsOthers(b, { inspector: true }) + linesHTML(b, null) +
-      ui.billsOrgCall(b) + (o.outside || "") +
+    const note = `<div class="rz-h"><label class="rz-k" for="${esc(key)}-note" data-ui>Note</label>${aud}</div>` +
+      `<textarea class="bi-ta" id="${esc(key)}-note" data-bills-note data-src="${esc([].concat(rsrc).join(" "))}" rows="1" maxlength="2000" placeholder="Add a note"${ro}>${esc(r.note || "")}</textarea>`;
+    const extra = (team ? btn("discuss", "", "Discuss", !!r.discuss, { title: "Needs discussion" }) : "");
+    const rows = o.rows || "";
+    const z3 = zone("Review", `<div class="rz-h"><span class="rz-k" data-ui>Review</span>${s.over && w ? `<button type="button" class="rz-auto" data-bills-act="auto" data-val="" title="Let the status follow the work" data-ui>Auto</button>` : ""}</div>` +
+      steps + note + (extra || rows ? `<div class="rz-row rz-acts">${extra}${rows ? `<ul class="rz-list">${rows}</ul>` : ""}</div>` : "") +
+      (ws ? notesHTML(b) : "") + ui.billsOthers(b, { inspector: true }) + linesHTML(b, null) + (o.outside || ""));
+    return open + z1 + z2 + z3 + nextZone +
       `<p class="bl-vh" data-bills-sum data-ui>${esc(sum ? `Your call: ${sum}` : "No call yet")}</p></section>`;
   };
 
@@ -1169,10 +1356,10 @@
       return `<div class="mk-review" data-mark-scope>` + callPanel(b, "rd", { status: true, tags: true, reader: true, lists: wlRow }) +
         linesHTML(b, o) + `</div>`;
     }
-    const t = B.tags(b), status = B.status(b), r = B.mine(b) || {};
+    const r = B.mine(b) || {};
     const C = SG.lane && SG.lane.college;
     const wls = C && typeof C.listsOf === "function" ? db(() => C.listsOf(b.key), []) : [];
-    const sum = [status, wls.length ? `${wls.length} ${wls.length === 1 ? "list" : "lists"}` : "", t.follow ? B.followWord() : "", B.actionText(r) ? `Call: ${B.actionText(r)}` : "",
+    const sum = [B.dismissed(b) ? "Dismissed" : B.reviewStep(b), wls.length ? `${wls.length} ${wls.length === 1 ? "list" : "lists"}` : "", B.isTracked(b) ? "Tracked" : "", B.stance(b) ? `Position: ${B.stance(b)}` : "",
       (r.lines || []).length ? `${r.lines.length} marked ${r.lines.length === 1 ? "line" : "lines"}` : ""].filter(Boolean).join(" · ");
     return `<div class="bl-mkp" data-open="${o.open ? "1" : "0"}" data-mark-scope>` +
       `<button class="bl-mkp-tog" type="button" data-rd-act="markup" aria-expanded="${o.open ? "true" : "false"}"><span class="bl-mkp-tog-k" data-ui>Markup</span>` +
@@ -1228,7 +1415,7 @@
           secs.map((x, i) => checkRow(x.name, `${key}-sec-${i}`, `data-desk-set="ref-section" value="${esc(x.id)}"`, picks.includes(x.id), src)).join("") + `</fieldset>` +
           (kind === "comment" ? `<div class="bl-call-row"><label class="bl-call-k" for="${esc(key)}-by" data-ui>Reply by</label><span class="bl-call-v"${tag(src)}><input class="bl-call-date" type="date" id="${esc(key)}-by" data-desk-set="respond" value="${esc((rf && rf.respondBy) || "")}"></span></div>` : "") +
           (prop.length ? `<p class="bl-call-hint"${tag(k.SRC)}>Reviewers proposed ${esc(andList(prop))}.</p>` : "")
-        : `<p class="bl-call-hint" data-ui>No sections yet. <a href="#/bills/desk">Add sections</a> to refer bills.</p>`) +
+        : "") +
       `<p class="bl-vh" data-ui>${esc([pos ? `Position: ${posWord(pos.position)}` : "No position", B.referralText(rf)].filter(Boolean).join(". "))}</p>` +
       `</div></section>`;
   };
@@ -1238,7 +1425,8 @@
     if (!k || !k.admin() || !B.onDesk(b)) return null;
     const q = (sel) => root.querySelector(sel);
     if (what === "position" || what === "basis") {
-      const pos = (q('[data-desk-set="position"]') || {}).value || "";
+      const sel = q('[data-desk-set="position"]'), dr = drafts[b.key] || {}, now = k.position(b.key);
+      const pos = sel ? sel.value || "" : "pos" in dr ? dr.pos : now ? now.position : "";
       const basis = String((q("[data-desk-basis]") || {}).value || "").trim();
       drafts[b.key] = { pos, basis };
       const cur = k.position(b.key);
@@ -1253,6 +1441,33 @@
     const kind = (q('[data-desk-set="ref-kind"]') || {}).value || "comment";
     const by = kind === "comment" ? (q('[data-desk-set="respond"]') || {}).value || null : null;
     const r = await k.setReferral(b.key, { sections: picks, kind, respondBy: by });
+    if (!r.ok && r.error !== "feature_not_entitled" && ui.toast) ui.toast("The referral did not save. Try again.");
+    return r;
+  };
+
+  /* W105B: the inspector's one position picker on a desk admin's seat: a pill sets the organization's position (it saves
+     once it has a basis); a section pill refers the bill there, keeping the referral's kind and reply day */
+  B.deskPick = async (b, root, what, val) => {
+    const k = DK();
+    if (!k || !k.admin() || !B.onDesk(b)) return null;
+    if (what === "orgpos") {
+      const cur = k.position(b.key), d = drafts[b.key] || {};
+      const was = "pos" in d ? d.pos : cur ? cur.position : "";
+      const pos = was === val ? "" : val;
+      const el = root.querySelector("[data-desk-basis]");
+      const basis = String((el ? el.value : "basis" in d ? d.basis : cur ? cur.basis : "") || "").trim();
+      drafts[b.key] = { pos, basis };
+      if (!pos && !cur) { delete drafts[b.key]; return null; }
+      if (pos && !basis) return null;
+      if (cur && pos === cur.position && basis === cur.basis) { delete drafts[b.key]; return null; }
+      const r = await k.setPosition(b.key, pos || null, basis.slice(0, 500));
+      if (r.ok) delete drafts[b.key]; else if (r.error !== "feature_not_entitled" && ui.toast) ui.toast("The position did not save. Try again.");
+      return r;
+    }
+    const rf = k.referral(b.key) || {}, set = new Set(rf.sections || []);
+    if (set.has(val)) set.delete(val); else set.add(val);
+    const kind = rf.kind || "comment";
+    const r = await k.setReferral(b.key, { sections: [...set], kind, respondBy: kind === "comment" ? rf.respondBy || null : null });
     if (!r.ok && r.error !== "feature_not_entitled" && ui.toast) ui.toast("The referral did not save. Try again.");
     return r;
   };

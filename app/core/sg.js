@@ -114,6 +114,66 @@
   SG.pastSessions = () => SG.store.get("past_sessions", !SG.account) !== false;
   SG.hidingPast = () => !!SG.liveSession() && !SG.pastSessions();
   SG.hidesSession = (code) => SG.hidingPast() && !!code && code !== SG.liveSession();
+  /* one session vocabulary for every Session picker (W106A: Bills, Amendments, Hearings; SG.ui.sessionSelect draws it).
+     code(raw): "2025R" from "2025R", "2025r", "2025 regular", "2025-regular" or "2025 Regular Session"; "2026F" from
+       "2026 fiscal"; "2026S1" from "2026 extraordinary" or "2026s1"; "2026I" from "2026 interim"; "" when it names none.
+     label(code): "2025 regular", "2026 fiscal", "2026 extraordinary", "2026 interim".
+     order(codes): newest first: by year, then by where the session falls in its year (regular, fiscal, extraordinary,
+       the interim after them).
+     past(code): a session that is not the live one.
+     of(ymd): the session a day belongs to (a meeting's day): the session sitting that day, else the interim after the
+       last one that adjourned. Days come from data/sessions.json; a session with no recorded days falls back to the
+       usual months (a regular session January to May, a fiscal session April to May). */
+  SG.sessions = (() => {
+    const KIND = { R: "regular", F: "fiscal", S: "extraordinary", I: "interim" };
+    const RANK = { R: 1, F: 2, S: 3, I: 9 };
+    const parts = (c) => { const m = /^(\d{4})(R|F|S\d*|I)$/.exec(String(c || "")); return m ? { y: Number(m[1]), k: m[2][0], n: Number(m[2].slice(1)) || 0 } : null; };
+    const code = (raw) => {
+      const s = String(raw == null ? "" : raw).trim();
+      if (!s) return "";
+      const up = s.toUpperCase().replace(/\s+/g, "");
+      if (/^\d{4}(R|F|S\d*|I)$/.test(up)) return up === `${up.slice(0, 4)}S` ? `${up.slice(0, 4)}S1` : up;
+      const m = /^(\d{4})[\s_-]*(first\s+|second\s+|third\s+)?(regular|fiscal|extraordinary|special|interim)\b/i.exec(s);
+      if (!m) return "";
+      const k = m[3].toLowerCase();
+      if (k === "regular") return `${m[1]}R`;
+      if (k === "fiscal") return `${m[1]}F`;
+      if (k === "interim") return `${m[1]}I`;
+      const nth = { first: 1, second: 2, third: 3 }[String(m[2] || "first").trim().toLowerCase()] || 1;
+      return `${m[1]}S${nth}`;
+    };
+    const label = (c) => {
+      const p = parts(c);
+      if (!p) return String(c || "");
+      return `${p.y} ${p.k === "S" && p.n > 1 ? ["", "", "second ", "third "][p.n] || "" : ""}${KIND[p.k]}`;
+    };
+    const order = (codes) => [...new Set(codes.filter(Boolean))].sort((a, b) => {
+      const x = parts(a), y = parts(b);
+      if (!x || !y) return x ? -1 : y ? 1 : 0;
+      return y.y - x.y || RANK[y.k] - RANK[x.k] || y.n - x.n;
+    });
+    const past = (c) => !!c && c !== "all" && c !== SG.liveSession();
+    const spans = () => {
+      const xs = (window.__SESSIONS__ && window.__SESSIONS__.sessions) || [];
+      return xs.map((s) => {
+        const p = parts(s.code);
+        if (!p) return null;
+        const from = s.convened || (p.k === "R" ? `${p.y}-01-01` : p.k === "F" ? `${p.y}-04-01` : null);
+        const to = s.adjourned || (s.status === "adjourned" ? (p.k === "S" ? from : `${p.y}-05-31`) : "9999-12-31");
+        return from ? { code: s.code, from, to } : null;
+      }).filter(Boolean).sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
+    };
+    const of = (ymd) => {
+      const d = String(ymd || "").slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return "";
+      const xs = spans();
+      const sitting = xs.filter((s) => s.from <= d && d <= s.to);
+      if (sitting.length) return sitting[sitting.length - 1].code;
+      const before = xs.filter((s) => s.to < d);
+      return `${before.length ? before[before.length - 1].to.slice(0, 4) : d.slice(0, 4)}I`;
+    };
+    return { code, label, order, past, of };
+  })();
   /* reload quietly when a newer live data set is published (core/live.js). false is the rollback */
   SG.LIVE_RELOAD = true;
 

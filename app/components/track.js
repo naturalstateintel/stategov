@@ -34,7 +34,8 @@
   if (!P["setting:bill-tags"]) P["setting:bill-tags"] = { kind: "setting", title: "Your follow tag for this bill" };
 
   const POSITION = { Support: "You support", Oppose: "You oppose", Monitor: "You monitor", Amend: "You want it amended", Refer: "Sent for comment" };
-  const STATUS = { Tracking: "Tracking", Reviewing: "Reviewing" };
+  /* W105B: the stored Tracking and Reviewing statuses read in the new words */
+  const STATUS = { Tracking: "Tracked", Reviewing: "In review" };
 
   T.why = (k) => {
     const K = key(k), c = C(), bb = B();
@@ -44,7 +45,7 @@
     if (bb && b) {
       const t = db(() => bb.tags(b), null);
       if (t) {
-        if (t.follow) reasons.push({ kind: "follow", label: db(() => bb.followWord(), "Following"), demo: false, src: t.own ? ["setting:bill-tags"] : t.src || [] });
+        if (t.follow) reasons.push({ kind: "follow", label: "Tracked", demo: false, src: t.own ? ["setting:bill-tags"] : t.src || [] });
       }
       const r = db(() => bb.mine(b), null);
       if (r && POSITION[r.action]) reasons.push({ kind: "position", label: POSITION[r.action], value: r.action, demo: false, src: ["setting:bill-review"] });
@@ -53,9 +54,10 @@
     } else {
       /* no record in the app: a follow kept by key still counts */
       const own = db(() => SG.store.get("bills_tags", {}), {}) || {};
-      if (own[`bill:${K}`] && own[`bill:${K}`].watch) reasons.push({ kind: "follow", label: "Following", demo: false, src: ["setting:bill-tags"] });
+      if (own[`bill:${K}`] && own[`bill:${K}`].watch) reasons.push({ kind: "follow", label: "Tracked", demo: false, src: ["setting:bill-tags"] });
     }
-    const tracked = reasons.length > 0;
+    /* W105B: the Bills lane's state model decides (a dismissed bill is not tracked; a Top or High priority is) */
+    const tracked = bb && b && bb.isTracked ? !!db(() => bb.isTracked(b), reasons.length > 0) : reasons.length > 0;
     const fl = SG.lane && SG.lane.floor;
     const ag = tracked && fl && fl.agendaOf ? db(() => fl.agendaOf(K), null) : null;
     if (ag) reasons.push({ kind: "agenda", label: ag.text, value: ag.hid, route: ag.route, demo: false, src: ag.src || [] });

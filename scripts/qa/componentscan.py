@@ -200,11 +200,11 @@ def main(argv: list[str]) -> int:
         print("componentscan: no app/ folder")
         return 1
     shared = shared_classes()
-    for p in sorted(STYLES.glob("*.css")):
+    for p in sorted(STYLES.glob("*.css")) + sorted((APP / "operator").glob("*.css")):
         scan_css(p, shared)
     for p in sorted(APP.glob("*.html")):
         scan_html(p)
-    for folder in ("core", "surfaces", "components"):
+    for folder in ("core", "surfaces", "components", "operator"):
         for p in sorted((APP / folder).glob("*.js")) if (APP / folder).exists() else []:
             scan_js(p)
     by_rule: dict[str, int] = {}

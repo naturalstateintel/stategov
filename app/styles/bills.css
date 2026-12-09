@@ -1108,6 +1108,9 @@ button.bi-chip:focus-visible, .bi-add:focus-visible { outline: 2px solid var(--f
 .bl-tools-w .bl-q { text-overflow: ellipsis; }
 .bl-tools-r { display: flex; flex: none; align-items: center; gap: var(--s-2); }
 .bl-tools-r .sg-seg { flex: none; }
+/* W106A: the Session picker in the bar, between the scope and Filters (the shared .sg-select) */
+.bl-sess { display: flex; flex: none; min-width: 0; }
+.bl-sess .sg-select > select { max-width: 13rem; }
 /* Filters: a quiet field-height button with the count of filters on; the popover hangs from its right edge */
 .bl-filt { position: relative; flex: none; }
 .bl-filt-b {
@@ -1253,16 +1256,86 @@ button.bi-chip:focus-visible, .bi-add:focus-visible { outline: 2px solid var(--f
 @container shell (max-width: 719px) {
   .bl-tools-w .bl-tools { flex-wrap: wrap; }
   .bl-tools-w .bl-q-w { flex: 1 1 100%; }
-  .bl-tools-r { flex: 1 1 100%; }
-  .bl-tools-r .sg-seg { flex: 1 1 auto; }
+  .bl-tools-r { flex: 1 1 100%; flex-wrap: wrap; }
+  .bl-tools-r .sg-seg { flex: 1 1 100%; }
   .bl-tools-r .sg-seg > button { flex: 1; }
+  .bl-sess { flex: 1 1 auto; }
+  .bl-sess .sg-select { width: 100%; }
+  .bl-sess .sg-select > select { max-width: none; }
 }
 @media (max-width: 767px), (pointer: coarse) {
   .bl-tools-w .bl-q-w, .bl-filt-b, .bl-chip, .bi-pill, .bl-mini-more, .bi-alert-b, .bl-filt-x { min-height: var(--hit); }
   .bl-tools-w .bl-q { font-size: var(--t-16); }
-  .bl-b { --bl-tools-h: calc(var(--hit) * 2 + var(--s-2) * 3); }
+  .bl-b { --bl-tools-h: calc(var(--hit) * 3 + var(--s-2) * 4); }
 }
 @media print {
   .bl-tools-w { position: static; box-shadow: none; }
   .bl-qa { display: none !important; }
 }
+
+/* ---------- W105B: the bill page's right rail as four zones (Track, Position, Review, Next), hairlines between them, no
+   card. Each idea is set once: the Tracked mark and where it comes from, the one position picker, the status that follows
+   the work, then what comes next ---------- */
+.rz-rail { gap: 0; }
+.rz { display: grid; gap: var(--s-2h); min-width: 0; padding: var(--s-4) 0; box-shadow: var(--hair-t); }
+.rz-rail > .vh + .rz { padding-top: 0; box-shadow: none; }
+.rz--next { padding-bottom: 0; }
+.rz-h { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: var(--s-5); min-width: 0; }
+.rz-k { font-size: var(--t-13); color: var(--ink3); }
+.rz-scope { display: inline-flex; align-items: center; gap: var(--s-1); min-width: 0; font-size: var(--t-12); color: var(--ink3); }
+.rz-scope > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rz-scope .sg-i { flex: none; width: 12px; height: 12px; }
+.rz-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1h); min-width: 0; }
+.rz-row--split { justify-content: space-between; }
+.rz-src .cd-bl--prop { display: contents; }
+.rz-line { display: grid; grid-template-columns: calc(var(--s-7) + var(--s-1)) minmax(0, 1fr); align-items: center; column-gap: var(--s-2); min-height: var(--s-5h); }
+.rz-line > .bi-pills { padding: 0; }
+.rz-line--wrap { align-items: start; }
+.rz-line--wrap > .rz-k { padding-top: var(--s-1h); }
+.bi-chip > .bi-chip-x {
+  display: inline-grid; place-items: center; width: var(--s-4); height: var(--s-4); margin: 0 calc(-1 * var(--s-1)) 0 var(--s-1);
+  border: 0; border-radius: var(--r-small); background: none; color: var(--ink3); cursor: pointer;
+}
+.bi-chip > .bi-chip-x .sg-i { width: 12px; height: 12px; }
+.bi-chip > .bi-chip-x:hover { background: var(--rule); color: var(--ink); }
+.bi-chip > .bi-chip-x:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.rz .al {
+  justify-self: start; display: inline-flex; align-items: center; gap: var(--s-2); width: max-content; height: calc(var(--s-5) + var(--s-1)); padding: 0 var(--s-2);
+  margin-inline-start: calc(-1 * var(--s-2)); border: 0; border-radius: var(--r-chip); background: none; font: inherit; font-size: var(--t-13);
+  font-weight: var(--w-medium); color: var(--ink); cursor: pointer;
+}
+.rz .al:hover { background: var(--hover); }
+.rz .al:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.rz .al[aria-pressed="true"] { color: var(--ink3); }
+.rz .al .sg-i { width: 15px; height: 15px; }
+.rz .al:disabled { cursor: default; }
+.rz-fact { margin: 0; font-size: var(--t-14); color: var(--ink); }
+.rz-fact > span { color: var(--ink3); }
+.rz-fact > b { font-weight: var(--w-semi); }
+.rz-hint { margin: 0; font-size: var(--t-12); color: var(--ink3); }
+.rz-basis { width: 100%; }
+.st { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-1); }
+.st-i {
+  display: grid; gap: var(--s-1h); padding: 0 0 var(--s-1); border: 0; background: none; font: inherit; font-size: var(--t-13);
+  font-weight: var(--w-medium); color: var(--ink3); text-align: start; cursor: pointer; border-radius: var(--r-small);
+}
+.st-i::before { content: ""; height: 3px; border-radius: 2px; background: var(--pressed); transition: background-color var(--dur-2) var(--ease-out); }
+.st-i[data-on="1"] { color: var(--ink2); }
+.st-i[data-on="1"]::before { background: var(--ink); }
+.st-i[aria-pressed="true"] { color: var(--ink); font-weight: var(--w-semi); }
+.st-i:hover { color: var(--ink); }
+.st-i:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.st-i:disabled { cursor: default; }
+.rz-auto { border: 0; background: none; padding: 0; font: inherit; font-size: var(--t-12); font-weight: var(--w-medium); color: var(--ink2); text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; cursor: pointer; }
+.rz-auto:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.rz-acts { align-items: start; }
+.rz-list { display: contents; margin: 0; padding: 0; list-style: none; }
+.rz-list > .bi-row { display: flex; align-items: center; gap: var(--s-1h); min-height: 0; }
+.rz-dl { display: grid; grid-template-columns: calc(var(--s-7) + var(--s-1)) minmax(0, 1fr); gap: var(--s-1h) var(--s-2); margin: 0; font-size: var(--t-13); }
+.rz-dl dt { color: var(--ink3); }
+.rz-dl dd { margin: 0; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
+.rz-dl .rz-none { color: var(--ink3); }
+.rz-gone { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); font-size: var(--t-14); color: var(--ink2); }
+.rz > .bl-onotes, .rz > .bi-team, .rz > .bl-lines, .rz > .bi-outside, .rz > .fb-bill { padding: var(--s-2) 0 0; box-shadow: var(--hair-t); }
+/* the row's Tracked mark: the tile alone, no badge behind it */
+.bl-mk--tk { padding: 0; background: none; }

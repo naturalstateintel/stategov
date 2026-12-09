@@ -267,6 +267,24 @@
       purge(SG.account.id, false, !/^org:/.test(String(owner || "")));
     }
     if (A.remember(c.user || null)) reload();
+    else if (c.user && SG.account && c.user.id === SG.account.id && profile(c.user).operator) { verified = true; A.loadDesk(); }
+  };
+  /* The editorial desk is operator only. Its bundle (app/operator/) is never named in index.html: it is requested here,
+     once Clerk confirmed this page's account carries publicMetadata.role "operator", and never for anyone else. The
+     platform service still answers 403 on every desk route for any other account. */
+  let verified = false, deskRequested = false;
+  A.isOperator = () => verified && SG.account?.operator === true && !!SG.account.id && !A.stale();
+  const DESK_BUNDLE = ["operator/desk.css", "operator/desk-command.js", "operator/desk.js"];
+  A.loadDesk = () => {
+    if (deskRequested || !A.isOperator()) return false;
+    deskRequested = true;
+    for (const href of DESK_BUNDLE) {
+      const el = document.createElement(href.endsWith(".css") ? "link" : "script");
+      if (el.tagName === "LINK") { el.rel = "stylesheet"; el.href = href; } else { el.src = href; el.async = false; }
+      el.setAttribute("data-desk-bundle", "");
+      document.head.appendChild(el);
+    }
+    return true;
   };
   A.sync();
   /* the session token, for the account and organization this page was drawn for and no other. The organization

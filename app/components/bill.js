@@ -14,7 +14,8 @@
   const esc = (s) => SG.esc(s);
   const deskFields = { disposition: "Status / Stage", is_cancelled: "Meeting cancelled", is_deferred: "Deferred flag", manual_event: "Committee vote note", editorial_note: "Desk note" };
   const motions = { do_pass: "Do pass", do_not_pass: "Do not pass", do_pass_as_amended: "Do pass as amended" };
-  const deskTime = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" });
+  /* readers see "Desk update · Dec 2, 2:10 PM": never the operator's name, which stays inside the desk */
+  const deskTime = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   const deskValue = value => {
     if (value === true) return "Yes";
     if (value === false) return "No";
@@ -53,20 +54,20 @@
   let comparisonId = 0;
   ui.editorialBadge = (overlay, opts = {}) => {
     if (overlay?.status !== "active") return "";
-    const { id, operator_name, updated_at, field, value, official_value, note } = overlay;
+    const { id, updated_at, field, value, official_value, note } = overlay;
     const labels = { ...deskFields, caption: "Caption", summary: "Summary", subjects: "Subjects", code_citations: "Code citations" };
     const label = field === "manual_event" && value?.event_type !== "committee_vote" ? "Floor event" : labels[field] || field;
     const stamp = Date.parse(updated_at);
     const time = Number.isFinite(stamp) ? `<time datetime="${esc(updated_at)}">${deskTime.format(stamp)}</time>` : "Time unavailable";
     const source = "editorial:" + encodeURIComponent(id);
-    if (SG.prov) SG.prov[source] = { kind: "editorial", title: "Desk update", at: updated_at, by: operator_name };
+    if (SG.prov) SG.prov[source] = { kind: "editorial", title: "Desk update", at: updated_at };
     const panel = "desk-comparison-" + ++comparisonId;
-    return `<div class="editorial-badge" data-src="${esc(source)}"><div class="editorial-line"><strong class="editorial-stamp">Desk update · ${esc(operator_name || "Operator")} · ${time}</strong>` +
+    return `<div class="editorial-badge" data-src="${esc(source)}"><div class="editorial-line"><strong class="editorial-stamp">Desk update · ${time}</strong>` +
       `<button type="button" class="editorial-toggle" aria-expanded="false" aria-controls="${panel}" data-ui>Official record</button></div>` +
       `<p class="editorial-value"><span>${esc([overlay.subject, label].filter(Boolean).join(" · "))}</span> ${esc(deskValue(value))}</p>` +
       `<div class="editorial-comparison" id="${panel}" hidden><dl><div><dt data-ui>Desk update</dt><dd>${esc(deskValue(value))}</dd></div>` +
       `<div><dt data-ui>Official record</dt><dd${opts.src ? ` data-src="${esc(opts.src)}"` : ""}>${esc(deskValue(official_value))}</dd></div></dl>` +
-      (note ? `<p><b data-ui>Operator note</b> ${esc(note)}</p>` : "") + "</div></div>";
+      (note ? `<p><b data-ui>Desk note</b> ${esc(note)}</p>` : "") + "</div></div>";
   };
   if (typeof document !== "undefined") document.addEventListener("click", e => {
     const toggle = e.target.closest?.(".editorial-toggle");
@@ -230,130 +231,23 @@
     m.started ? 1 : 0, m.thread.next ? m.thread.next.text : "", db(() => SG.db.followLevel(m.bill.ref), ""),
   ].join("|");
 
-  const editAction = (label, attrs) => ui.button(label, { kind: "quiet", size: "s", cls: "editorial-action", attrs });
+  /* Readers get the badges and nothing else: no Desk override or Undo in any page head. The operator bundle
+     (app/operator/desk.js, requested by core/auth.js for a verified operator only) adds its Desk mode handles to the
+     drawn page and owns every desk click, so this block carries no operator markup for anyone. */
   const deskBlock = target => {
     const rows = SG.db.editorialRows(target);
-    const operator = SG.account?.operator === true;
-    if (!rows.length && !operator) return "";
+    if (!rows.length) return "";
     return `<div class="editorial-block" data-editorial-ref="${esc(target.ref)}">` +
-      rows.map(row => ui.editorialBadge(row, { src: target.ref }) +
-        (operator ? editAction("Undo override", `data-desk-undo="${esc(row.id)}"`) : "")).join("") +
-      (operator ? editAction("Desk override", 'data-desk-edit aria-haspopup="dialog"') : "") + "</div>";
+      rows.map(row => ui.editorialBadge(row, { src: target.ref })).join("") + "</div>";
   };
-  const options = entries => entries.map(([key, name]) => `<option value="${esc(key)}">${esc(name)}</option>`).join("");
-  function deskDrawer(target, from, changed) {
-    if (SG.account?.operator !== true) return;
-    const meeting = target.type === "meeting";
-    const meetings = meeting ? [] : SG.db.editorialMeetings(target.jurisdiction);
-    const subjects = target.bills;
-    const fields = Object.entries(deskFields).filter(([key]) => {
-      if (key === "is_cancelled") return meeting;
-      if (key === "disposition") return !meeting;
-      if (key === "is_deferred") return meeting ? subjects.length : meetings.length;
-      return key !== "manual_event" || !meeting || subjects.length;
-    });
-    const formHtml = `<form class="editorial-form"><label>Field<select name="field">${options(fields)}</select></label>` +
-      `<label data-part-field="subject" hidden>Agenda bill<select name="subject">${options(subjects.map(b => [b.ref, b.label]))}</select></label>` +
-      `<label data-part-field="meeting" hidden>Meeting<select name="meeting"><option value="">Choose meeting</option>${options(meetings.map(m => [m.id, m.label]))}</select></label>` +
-      '<label data-part-field="value">Desk update<input name="value"></label>' +
-      '<label data-part-field="flag" hidden><span data-flag-label>Deferred</span><select name="flag"><option value="">Choose</option><option value="yes">Yes</option><option value="no">No</option></select></label>' +
-      `<label data-part-field="motion" hidden>Motion<select name="motion"><option value="">Choose motion</option>${options(Object.entries(motions))}</select></label>` +
-      '<label data-part-field="outcome" hidden>Outcome<select name="outcome"><option value="">Choose outcome</option><option value="passed">Passed</option><option value="failed">Failed</option></select></label>' +
-      '<label>Operator note (optional)<textarea name="note" rows="2"></textarea></label>' +
-      '<dl class="editorial-preview"><div><dt data-ui>Official record</dt><dd data-official></dd></div><div><dt data-ui>Desk update</dt><dd data-preview data-ui></dd></div></dl>' +
-      '<p class="editorial-error" role="alert" hidden></p><button type="submit" class="sg-btn sg-btn--primary">Save override</button></form>';
-    const sheet = ui.sheet(formHtml, { title: "Desk override", from, focus: '[name="field"]' });
-    const form = sheet.panel.querySelector("form");
-    const get = name => form.elements.namedItem(name).value.trim();
-    const show = (name, visible) => { form.querySelector(`[data-part-field="${name}"]`).hidden = !visible; };
-    form.querySelector("[data-official]").dataset.src = target.ref;
-    const entry = () => {
-      const field = get("field"), note = get("note");
-      const subject = meeting && ["is_deferred", "manual_event"].includes(field) ? subjects.find(b => b.ref === get("subject")) : null;
-      const selected = meetings.find(m => m.id === get("meeting"));
-      let value = get("value"), kind = "status_override", payload, official = target.status;
-      if (field === "is_deferred" || field === "is_cancelled") {
-        value = get("flag") === "yes";
-        payload = { [field]: value };
-        if (field === "is_deferred") payload.meeting_id = meeting ? target.id : selected?.id;
-        official = field === "is_cancelled" ? target.cancelled : subject?.deferred ?? selected?.bills.find(b => b.ref === target.ref)?.deferred;
-      } else if (field === "manual_event") {
-        kind = "manual_event";
-        value = payload = { event_type: "committee_vote", motion_type: get("motion"), outcome: get("outcome"), ...(meeting && target.date ? { date: target.date } : {}) };
-        official = null;
-      } else if (field === "editorial_note") {
-        kind = "editorial_note";
-        payload = { note: value };
-        official = null;
-      } else payload = { disposition: value };
-      const previous = SG.db.editorialRows(target).find(r => r.field === field && (!subject || r.bill_ref === subject.ref));
-      return { field, value, kind, payload, subject, note, official_value: previous ? previous.official_value : official };
-    };
-    const preview = () => {
-      const field = get("field"), vote = field === "manual_event", defer = field === "is_deferred", flag = defer || field === "is_cancelled";
-      show("subject", meeting && (vote || defer));
-      show("meeting", !meeting && defer);
-      show("flag", flag);
-      show("value", !flag && !vote);
-      show("motion", vote);
-      show("outcome", vote);
-      form.querySelector("[data-flag-label]").textContent = defer ? "Deferred" : "Cancelled";
-      const edit = entry();
-      const valid = vote ? !!(edit.value.motion_type && edit.value.outcome) : flag ? !!get("flag") && (!defer || !!edit.payload.meeting_id) : edit.value !== "";
-      form.querySelector("[data-official]").textContent = deskValue(edit.official_value);
-      form.querySelector("[data-preview]").textContent = valid ? deskValue(edit.value) : "";
-      form.querySelector("[type=submit]").disabled = !valid;
-    };
-    form.oninput = preview;
-    preview();
-    form.onsubmit = async e => {
-      e.preventDefault();
-      if (form.inert || SG.account?.operator !== true) return;
-      form.inert = true;
-      try {
-        const row = await SG.db.saveEditorial(target, entry());
-        changed();
-        if (sheet.layer.isConnected) ui.closeLayer(sheet, true);
-        ui.toast(row.local ? "Override saved on this device" : "Override saved");
-      } catch (error) {
-        const msg = form.querySelector('[role="alert"]');
-        msg.textContent = error.message;
-        msg.hidden = false;
-      } finally { form.inert = false; }
-    };
-  }
-  /* Surface event delegation survives calendar and catalog repaints. Restore focus to
-     the current row when an asynchronous write replaces the original control. */
-  L.editorial = { block: deskBlock, refresh(target, anchor) {
+  /* fields, motions and value are the desk's vocabulary, shared with the operator bundle's override form.
+     click stays for the surfaces that delegate to it (surfaces/bill.js, surfaces/calendar.js): readers have nothing to click */
+  L.editorial = { block: deskBlock, fields: deskFields, motions, value: deskValue, refresh(target, anchor) {
     const sibling = anchor.nextElementSibling;
     const html = deskBlock(target);
     if (sibling?.dataset.editorialRef === target.ref) sibling.outerHTML = html;
     else if (html) anchor.insertAdjacentHTML("afterend", html);
-  }, click(e, root, resolve) {
-    const button = e.target.closest?.("[data-desk-edit], [data-desk-undo]");
-    if (!button || !root.contains(button) || SG.account?.operator !== true) return false;
-    const ref = button.closest("[data-editorial-ref]").dataset.editorialRef;
-    const target = resolve(ref);
-    if (!target) return false;
-    const changed = () => {
-      const old = root.querySelector(`[data-editorial-ref="${CSS.escape(ref)}"]`);
-      if (!old) return;
-      old.outerHTML = deskBlock(target);
-      const next = root.querySelector(`[data-editorial-ref="${CSS.escape(ref)}"] [data-desk-edit]`);
-      const layer = ui.topLayer();
-      if (layer?.prev === button) layer.prev = next;
-      else if (!layer) next?.focus({ preventScroll: true });
-    };
-    if (button.hasAttribute("data-desk-edit")) deskDrawer(target, button, changed);
-    else {
-      const row = SG.db.editorialRows(target).find(r => r.id === button.dataset.deskUndo);
-      if (!row || button.disabled) return true;
-      button.disabled = true;
-      SG.db.undoEditorial(target, row).then(() => { changed(); ui.toast("Override undone"); })
-        .catch(error => { button.disabled = false; ui.toast(error.message); });
-    }
-    return true;
-  } };
+  }, click: () => false };
 
   /* a stop's day; one from another year than the clock's carries its year ("Jan 13, 2025"), so a 2025 step never reads as this year */
   const yearOf = (at) => ymd(at).slice(0, 4);
@@ -497,12 +391,22 @@
      o.bar: the bill page draws them on its one action row, beside Send for review (surfaces/bill.js); o.more adds "..." */
   /* o.lean (Tal, Dec 1, pass 2): Follow alone. The bill page's row keeps Follow, Send for review, Draft amendment and
      "...": the watch lists already sit in the review inspector and the text has its own tab, so both live in "..." */
+  /* W105B: bills say Track. The head's button is the one-tap "tracked by me" switch, marked by the spruce T tile; a bill
+     the Bills lane does not carry keeps the follow level sheet */
+  const BBL = () => (SG.lane && SG.lane.bills) || null;
+  L.trackBill = (m) => { const bb = BBL(); return bb && m ? db(() => bb.get(m.cat ? m.cat.key : m.bill.label), null) : null; };
+  L.trackBtn = (m, on0) => {
+    const bb = BBL(), bk = L.trackBill(m);
+    const on = bk ? !!db(() => bb.trackedByMe(bk), false) : on0;
+    return `<button type="button" class="sg-btn sg-btn--secondary sg-btn--s bill-follow-btn trk-btn" data-bill-act="follow" data-on="${on ? 1 : 0}" ${bk || m.cat ? `aria-pressed="${on}"` : 'aria-haspopup="dialog"'}${tag([m.bill.ref, "setting:bill-track"])}>` +
+      `<i class="tk${on ? "" : " tk--off"}" aria-hidden="true"></i><span>${on ? "Tracked" : "Track"}</span></button>`;
+  };
   ui.billActs = (m, o = {}) => {
     const b = m.bill;
     const lvl = o.level || L.followLevel(m);
     const on = L.followOn(lvl);
     return `<div class="bill-acts">` +
-      ui.button(on ? "Following" : "Follow", { kind: "secondary", size: "s", icon: "bell", cls: "bill-follow-btn", src: [b.ref, "demo:follows"], attrs: `data-bill-act="follow" data-on="${on ? 1 : 0}" ${m.cat ? `aria-pressed="${on}"` : 'aria-haspopup="dialog"'}` }) +
+      L.trackBtn(m, on) +
       (o.lean ? "" : (can("watch_lists") && canWrite() && typeof ui.collegeBillHeadBtn === "function" ? ui.collegeBillHeadBtn(b.ref) : "") +
         ui.button("Read the text", { kind: "secondary", size: "s", icon: "doc", attrs: 'data-bill-act="text" aria-haspopup="dialog"' })) +
       (o.more ? ui.moreBtn(b.ref, { size: "s" }) : "") +
@@ -1700,8 +1604,8 @@
     const s = L.status(m), t = L.tags(m);
     const row = (k, v, cls = "") => `<li class="sg-prop-row bill-prop${cls ? " " + cls : ""}"><span class="sg-prop-k" data-ui>${esc(k)}</span>${v}</li>`;
     const list = t.follow
-      ? `<span class="sg-prop-v"><span class="sg-status-dot bill-prop-dot"${tag([m.bill.ref, "demo:follows"])}>${esc(following() ? "Following" : "Your watchlist")}</span></span>`
-      : `<span class="sg-prop-v bill-tags-none" data-ui>Not followed</span>`;
+      ? `<span class="sg-prop-v"><span class="sg-status-dot bill-prop-dot"${tag([m.bill.ref, "demo:follows"])}>Tracked</span></span>`
+      : `<span class="sg-prop-v bill-tags-none" data-ui>Not tracked</span>`;
     const body = `<ul class="sg-prop-list bill-props">` +
       row("Status", `<div class="sg-prop-v bill-track-seg" data-src="setting:bill-status">${ui.seg(STATUSES, s.status, { name: "bill-status", aria: "Your status for this bill", wide: true, attrs: canWrite() ? "data-bill-status" : "data-bill-status disabled" })}</div>`, "bill-prop--stack") +
       row("Lists", list) + (o.next || "") + `</ul>`;
@@ -1714,8 +1618,8 @@
     const row = (key, label, on, src, extra = "") => `<button class="bill-tagpick-i" type="button" data-bill-tag="${esc(key)}" aria-pressed="${on ? "true" : "false"}"${tag(src)}>` +
       `<span class="bill-tagpick-box" aria-hidden="true">${on ? ui.icon("check") : ""}</span><span class="bill-tagpick-l">${esc(label)}</span>${extra}</button>`;
     return `<div class="bill-tagpick" data-tagpick data-mark-scope>` +
-      `<p class="bill-tagpick-h" data-ui>${following() ? "Follow" : "Your watchlist"}</p>` +
-      row("follow", t.follow ? `Following (${t.level === "Major" ? "major updates" : "every update"})` : "Follow this bill", t.follow, [m.bill.ref, "demo:follows"]) + `</div>`;
+      `<p class="bill-tagpick-h" data-ui>Track</p>` +
+      row("follow", t.follow ? "Tracked" : "Track this bill", t.follow, [m.bill.ref, "demo:follows"]) + `</div>`;
   };
 
   /* ---------- versions, committee, next hearing; and every hearing where the bill came up ---------- */

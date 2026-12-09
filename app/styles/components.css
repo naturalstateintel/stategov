@@ -1117,3 +1117,34 @@ a.sg-src-i:hover { background: var(--hover); }
 /* a meta row part that may wrap inside itself (a long run of names), so it never runs past its row; the dot before the
    next part still sits in the gap and clips at a line start */
 .sg-meta-i--wrap { white-space: normal; flex: 0 1 auto; min-width: 0; }
+
+/* ---------- the Tracked mark (W105B): the spruce T tile in three sizes, its tag, the Track button and the scan toggle.
+   One tile everywhere a bill is tracked: rows (16), dense tables (14), a page head (22) ---------- */
+.tk {
+  display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; border-radius: 4px;
+  background: var(--tracked); color: var(--on-tracked); font-size: 11px; font-weight: var(--w-bold); font-style: normal; line-height: 1; letter-spacing: 0;
+}
+.tk::before { content: "T"; }
+.tk--sm { width: 14px; height: 14px; border-radius: 3.5px; font-size: 10px; }
+.tk--lg { width: 22px; height: 22px; border-radius: var(--r-small); font-size: 14px; }
+.tk--off { background: none; box-shadow: inset 0 0 0 var(--line) var(--rule-strong); color: transparent; }
+.tk-tag {
+  display: inline-flex; align-items: center; gap: var(--s-1h); height: var(--s-5); padding: 0 var(--s-2) 0 var(--s-1); border-radius: var(--r-small);
+  background: var(--tracked-wash); color: var(--tracked-ink); font-size: var(--t-13); font-weight: var(--w-semi); white-space: nowrap;
+}
+.trk-btn.sg-btn { gap: var(--s-2); padding-inline-start: var(--s-2); }
+.trk-btn[aria-pressed="true"] .tk { background: var(--tracked); }
+.sg-scan {
+  display: inline-flex; align-items: center; gap: var(--s-2); height: 32px; padding: 0 var(--s-3) 0 var(--s-2); border: 0; border-radius: var(--r-pill);
+  background: var(--raised); box-shadow: inset 0 0 0 var(--line) var(--rule-strong); font: inherit; font-size: var(--t-13); font-weight: var(--w-semi);
+  color: var(--ink2); white-space: nowrap; cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-spring);
+}
+.sg-scan:hover { color: var(--ink); background: var(--raised2); }
+.sg-scan:active { transform: scale(var(--press-btn)); }
+.sg-scan:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sg-scan[aria-pressed="true"] { background: var(--tracked); color: var(--on-tracked); box-shadow: none; }
+.sg-scan[aria-pressed="true"] .tk { background: var(--on-tracked); color: var(--tracked); }
+.sg-scan-n { font-weight: var(--w-medium); color: var(--ink3); }
+.sg-scan[aria-pressed="true"] .sg-scan-n { color: var(--on-tracked); }
+@media (max-width: 599px) { .sg-scan { height: 44px; } }

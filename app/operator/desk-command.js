@@ -1,4 +1,5 @@
-/* Keyboard entry for the same overlays as the inline Desk override drawer. */
+/* Operator bundle: the desk command line. Parses "HB1001 vote pass 12-3" style commands into the same overlays the
+   desk override form writes. Loaded only for a verified operator (core/auth.js loadDesk). */
 (() => {
   const { ui, db, esc } = SG;
   const grace = 5 * 60 * 1000;
@@ -41,7 +42,7 @@
     if (!candidates.length) return { error: "No upcoming agenda lists " + bill + "." };
     const first = candidates[0];
     if (candidates.slice(1).some(c => c.at.slice(0, 10) === first.at.slice(0, 10) &&
-      (c.at === first.at || c.at.length === 10 || first.at.length === 10))) return { error: "Multiple matching agendas. Choose the meeting in Desk override." };
+      (c.at === first.at || c.at.length === 10 || first.at.length === 10))) return { error: "Multiple matching agendas. Choose the meeting in the override form." };
     return first;
   }
   function parse(text) {
@@ -98,62 +99,37 @@
     return { target, bill, edit: { field, kind, subject, payload, value, official_value: official }, html: preview(bill, kind, payload, meeting) };
   }
 
-  async function revoke(item) {
+  async function revoke(item, o = {}) {
     if (!available(item)) throw new Error("No recent desk command to undo.");
     await db.undoEditorial(item.target, item.row);
     last = null;
     undoToast?.close();
-    SG.render();
+    if (o.render !== false) SG.render();
     ui.toast("Override undone");
   }
-  function open() {
-    if (!active() || pending || ui.topLayer()?.panel.querySelector(".desk-command")) return;
-    undoToast?.close();
+  /* Apply a parsed command. The desk drawer owns the field, the preview and the error line. o.render false keeps the
+     page as drawn (the drawer repaints it when it closes). */
+  async function apply(parsed, text, o = {}) {
+    if (!active() || pending) throw new Error("Operator access required.");
+    if (parsed.error) throw new Error(parsed.error);
     const openedBy = owner();
-    let timer;
-    const sheet = ui.sheet('<form class="editorial-form desk-command"><label>Command<input name="command" autocomplete="off" spellcheck="false" placeholder="Bill and command, or undo"></label>' +
-      '<div role="status" aria-live="polite"></div><button class="sg-btn sg-btn--primary" type="submit" disabled>Apply command</button></form>',
-      { title: "Desk command", from: document.activeElement, focus: "input", onClose: () => clearTimeout(timer) });
-    const form = sheet.panel.querySelector("form"), input = form.elements.command, status = form.querySelector('[role="status"]'), submit = form.querySelector("button");
-    let shown;
-    const update = () => {
-      clearTimeout(timer);
-      const parsed = parse(input.value.trim());
-      shown = parsed.html;
-      submit.disabled = !!parsed.error;
-      if (parsed.error) status.textContent = input.value ? parsed.error : "";
-      else status.innerHTML = parsed.html;
-      if (parsed.undo) timer = setTimeout(update, Math.max(1, parsed.undo.until - Date.now()));
-      return parsed;
-    };
-    input.oninput = update;
-    form.onsubmit = async event => {
-      event.preventDefault();
-      if (pending || owner() !== openedBy) return;
-      const previous = shown;
-      const text = input.value.trim(), parsed = update();
-      if (parsed.error || parsed.html !== previous) return;
-      pending = form.inert = true;
-      try {
-        if (parsed.undo) await revoke(parsed.undo);
-        else {
-          const row = await db.saveEditorial(parsed.target, parsed.edit);
-          const item = { row, target: parsed.target, bill: parsed.bill, text, owner: openedBy, until: Date.now() + grace };
-          last = item;
-          undoToast?.close();
-          SG.render();
-          undoToast = ui.toast(row.local ? "Override saved on this device" : "Override saved", { undo: async () => {
-            if (pending) return;
-            pending = true;
-            try { await revoke(item); } catch (error) { ui.toast(error.message); } finally { pending = false; }
-          } });
-          undoToast.el.classList.add("desk-command-toast");
-        }
-      } catch (error) {
-        if (sheet.layer.isConnected) status.textContent = error.message;
-        else if (owner() === openedBy) ui.toast(error.message);
-      } finally { pending = form.inert = false; }
-    };
+    pending = true;
+    try {
+      if (parsed.undo) { await revoke(parsed.undo, o); return null; }
+      const row = await db.saveEditorial(parsed.target, parsed.edit);
+      if (owner() !== openedBy) throw new Error("Account changed.");
+      const item = { row, target: parsed.target, bill: parsed.bill, text, owner: openedBy, until: Date.now() + grace };
+      last = item;
+      undoToast?.close();
+      if (o.render !== false) SG.render();
+      undoToast = ui.toast(row.local ? "Override saved on this device" : "Override saved", { undo: async () => {
+        if (pending) return;
+        pending = true;
+        try { await revoke(item); } catch (error) { ui.toast(error.message); } finally { pending = false; }
+      } });
+      undoToast.el.classList.add("desk-command-toast");
+      return row;
+    } finally { pending = false; }
   }
-  SG.deskCommand = { active, open, preview };
+  SG.deskCommand = { active, parse, apply, preview };
 })();

@@ -36,6 +36,8 @@
     const s = (SG.store.get("amend_view", {}) || {}).session;
     return s && s !== "all" && C().amendments().some((x) => sessionOf(x) === s) ? s : "all";
   };
+  /* a past session's day carries its year: "Mon, Apr 14, 2025" (W106A) */
+  const dayY = (d) => (d && String(d).slice(0, 4) !== SG.time.ymd(SG.clock.now()).slice(0, 4) ? SG.time.long(`${d}T12:00:00-05:00`) : C().day(d));
   const page = (v) => {
     const c = C(), a = AA();
     const session = pageSession(), inS = (x) => session === "all" || sessionOf(x) === session;
@@ -72,7 +74,7 @@
       ? `<p class="aa-quiet" data-ui>${esc(AS().emptyLine(show))}</p>`
       : none
       ? `<div class="aa-none">${ui.empty({ compact: true, icon: "bell", title: alerting.length ? "No new amendments in 30 days" : "Amendment alerts off",
-        body: alerting.length ? [sWord, last ? `Last filed ${c.day(last.d)}` : ""].filter(Boolean).join(" · ")
+        body: alerting.length ? [sWord, last ? `Last filed ${dayY(last.d)}` : ""].filter(Boolean).join(" · ")
           : "Turn on Amendments in a watch list's alert settings.",
         actions: !alerting.length ? (can("watch_lists") ? [{ label: "Watch lists", href: "#/lists", icon: "list" }] : [])
           : session !== "all" ? [{ label: "Show all sessions", attrs: 'data-am="session" data-val="all"' }] : [jump] })}</div>` : "";

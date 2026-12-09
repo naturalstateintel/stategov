@@ -26,6 +26,8 @@
 .hrs-q-clear:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); }
 .hrs-q-clear .sg-i { width: 14px; height: 14px; }
 .hrs-by-a { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-left: auto; }
+/* W106A: the Session picker beside the chamber filter (the shared .sg-select Bills and Amendments use) */
+.hrs-sess { display: flex; min-width: 0; }
 
 /* the jump tabs (W31B): an underline tab bar on the rule, as Today's; the current tab is ink at medium weight on a 2px ink bar */
 .hrs-jump { position: sticky; top: 0; z-index: 3; margin: var(--s-5) 0 var(--s-6); padding: 0; background: var(--ground-88, var(--ground)); backdrop-filter: var(--blur-soft); -webkit-backdrop-filter: var(--blur-soft); box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule); display: flex; gap: var(--s-4); overflow-x: auto; scrollbar-width: none; }
@@ -40,6 +42,9 @@
 
 .hrs-grid { display: grid; grid-template-columns: minmax(0, 1fr) var(--rail-w); grid-template-areas: "today rail" "rec rail"; grid-template-rows: auto 1fr; column-gap: var(--s-7); align-items: start; }
 .hrs-grid--srch { grid-template-areas: "srch rail"; grid-template-rows: auto; margin-top: var(--s-6); }
+/* a past session: its record beside the rail, no Today */
+.hrs-grid--past { grid-template-areas: "rec rail"; grid-template-rows: auto; }
+.hrs-grid--past > .hrs-rec { margin-top: 0; }
 .hrs-today { grid-area: today; min-width: 0; }
 .hrs-rec { grid-area: rec; min-width: 0; margin-top: var(--s-7); }
 .hrs-srch { grid-area: srch; min-width: 0; }
@@ -121,6 +126,9 @@
   .hrs-ph { display: initial; }
   .hrs-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "today" "rail" "rec"; }
   .hrs-grid--srch { grid-template-columns: minmax(0, 1fr); grid-template-areas: "srch" "rail"; }
+  .hrs-grid--past { grid-template-columns: minmax(0, 1fr); grid-template-areas: "rec" "rail"; }
+  .hrs-sess { flex: 1 1 100%; }
+  .hrs-sess .sg-select { width: 100%; }
   .hrs-rail { position: static; margin-top: var(--s-7); }
   .hrs-row-b { grid-template-columns: 96px minmax(0, 1fr) var(--icon-sm, 16px); grid-template-areas: "th w chev" "th v chev" "n n n"; grid-template-rows: auto 1fr auto; row-gap: var(--s-1); padding: var(--s-3); }
   .hrs-tag { grid-area: v; align-self: start; justify-self: start; }

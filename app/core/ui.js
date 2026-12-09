@@ -1867,6 +1867,11 @@
       (o.head ? `${o.head}<div class="sg-menu-items" ${role}>${rows}</div>` : rows) + "</div>";
   };
 
+  /* W105B: the scan toggle, "My tracked bills only" with the spruce T tile and the count it would show; one tap on or off.
+     attrs carries the surface's own click hook */
+  ui.scanToggle = (on, n, attrs = "") => `<button type="button" class="sg-scan" aria-pressed="${on ? "true" : "false"}" ${attrs} data-ui>` +
+    `<i class="tk" aria-hidden="true"></i><span>My tracked bills only</span>${n ? `<span class="sg-scan-n">${esc(String(n))}</span>` : ""}</button>`;
+
   /* what "Follow" means for a ref: the bill behind a vote or an action, the speaker of a moment */
   ui.followTarget = (ref) => {
     const r = normRef(ref);
@@ -1897,10 +1902,11 @@
     const lists = !!billRef && (typeof SG.can !== "function" || SG.can("watch_lists")) && !!(SG.lane && SG.lane.college && SG.lane.college.ready() && SG.lane.college.bill(SG.lane.college.key(billRef)));
     /* the follow list is demo data, so the head carries its own Demo mark (the menu sits outside the page's mark scope) */
     const head = tgt && on && name
-      ? `<div class="sg-menu-head" data-mark-scope><div class="sg-menu-head-t"><span class="sg-menu-label"${tagOf(tgt, "demo:follows")}>Following ${esc(name)}</span>${(P()["demo:follows"] || {}).kind === "demo" ? ui.flag("demo") : ""}</div>${ui.seg(["All", "Major", "Off"], lvl, { name: "follow", aria: "Follow level", wide: true })}</div><div class="sg-menu-sep" role="separator"></div>`
+      ? `<div class="sg-menu-head" data-mark-scope><div class="sg-menu-head-t"><span class="sg-menu-label"${tagOf(tgt, "demo:follows")}>${billRef ? "Tracking" : "Following"} ${esc(name)}</span>${(P()["demo:follows"] || {}).kind === "demo" ? ui.flag("demo") : ""}</div>${ui.seg(["All", "Major", "Off"], lvl, { name: "follow", aria: "Follow level", wide: true })}</div><div class="sg-menu-sep" role="separator"></div>`
       : "";
     return ui.menu([
-      tgt && name && !on ? { icon: "bell", label: `Follow ${name}`, act: "follow", src: tgt } : null,
+      /* W105B: bills say Track; people and committees keep Follow */
+      tgt && name && !on ? { icon: "bell", label: `${billRef ? "Track" : "Follow"} ${name}`, act: "follow", src: tgt } : null,
       /* with a follow target the head's All / Major / Off sets major moves, so no "Major only" row; with nothing to follow it hides the item */
       tgt ? null : { icon: "less", label: "Less like this", act: "less" },
       { icon: saved ? "save-on" : "save", label: saved ? "Saved" : "Save", act: "save", on: saved },
@@ -2405,6 +2411,18 @@
       const v = typeof x === "object" ? x.value : x, l = typeof x === "object" ? x.label : x;
       return `<option value="${esc(v)}"${String(v) === String(value) ? " selected" : ""}>${esc(l)}</option>`;
     }).join("") + `</select>${ui.icon("chev")}</span>`;
+  /* SG.ui.sessionSelect(counts, value, o): the one Session picker on Bills, Amendments and Hearings (W106A), on the shared
+     select. counts: { "2025R": 1124, ... }, what each session holds in the view the page's other controls pick. All
+     sessions first, then every session with something in it, newest first (SG.sessions.order), each "2025 regular (1,124)".
+     The picked session stays on the menu at 0. o.all: the All sessions count (left off when null), o.attrs on the
+     select, o.cls on the wrapper. The page keeps the pick in its address as ?session=<code>. */
+  ui.sessionSelect = (counts = {}, value = "all", o = {}) => {
+    const S = SG.sessions, n = (x) => Number(x || 0).toLocaleString("en-US");
+    const codes = S.order(Object.keys(counts).filter((c) => counts[c] > 0 || c === value));
+    const opts = [{ value: "all", label: o.all == null ? "All sessions" : `All sessions (${n(o.all)})` }]
+      .concat(codes.map((c) => ({ value: c, label: `${S.label(c)} (${n(counts[c])})` })));
+    return ui.select(opts, codes.includes(value) ? value : "all", { label: "Session", cls: `sg-select--session${o.cls ? " " + o.cls : ""}`, attrs: `data-session-select${o.attrs ? " " + o.attrs : ""}` });
+  };
   /* ---------- spec: one Today item as the input for card, hero and row ----------
      Takes a since() item, a next() item or a local meeting. Moment posters can be title slides
      (the Senate shows a bill card on screen), so a poster becomes the photo only with {photo: true}. */
@@ -3009,6 +3027,8 @@
     { id: "select", group: "Atoms", name: "Select", helper: "SG.ui.select(options, value, {label, name, ghost, cls, attrs})", variants: ["default: 32 high, 13px on the desk", "ghost: no edge until hover or focus", "16px where the pointer is coarse, so iOS never zooms"],
       demo: () => flex(ui.select([{ value: "digest", label: "Digest" }, { value: "now", label: "Now" }, { value: "off", label: "Off" }], "digest", { label: "Email cadence", name: "kit-cad" }) +
         ui.select([{ value: "digest", label: "Digest" }, { value: "now", label: "Now" }, { value: "off", label: "Off" }], "now", { label: "SMS cadence", name: "kit-sms", ghost: true })) },
+    { id: "session-select", group: "Atoms", name: "Session picker", helper: "SG.ui.sessionSelect(counts, value, {all, attrs, cls}) · SG.sessions.code / label / order / of", variants: ["All sessions first, then each session with a record, newest first, with its count", "the same menu on Bills, Amendments and Hearings; the pick rides in the address as ?session="],
+      demo: () => flex(ui.sessionSelect({ "2025R": 1124, "2026F": 59, "2027R": 0 }, "all", { all: 1183, attrs: 'data-kit="sess-a"' }) + ui.sessionSelect({ "2025R": 1124, "2026F": 59 }, "2025R", { attrs: 'data-kit="sess-b"' })) },
     { id: "scroll-x", group: "Atoms", name: "Horizontal scroller", helper: ".sg-scroll-x (CSS only)", variants: ["a pill or tab row that overflows fades at the edge it can scroll toward, never a letter cut at the edge"],
       demo: () => narrow(`<div class="sg-scroll-x" style="gap:var(--s-2)" data-ui>${["All", "Agendas", "Amendments", "Bills you follow", "Committees", "Connections", "Hearings", "Watch lists"].map((x, i) => `<button type="button" class="sg-chip${i ? "" : " sg-chip--on"}" data-ui>${esc(x)}</button>`).join("")}</div>`, "320px") },
     { id: "today-thread", group: "Blocks", name: "Thread (followed bill)", helper: "SG.ui.todayThread(SG.db.thread(ref), {paper})",
