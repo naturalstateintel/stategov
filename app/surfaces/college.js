@@ -4,7 +4,7 @@
      #/progress        the progress matrix: each bill's date at each stage, sortable, by watch list, prints clean
      #/lists           the watch lists: your own (kept on this device) and the Demo lists of real bills
      #/list/<id>       one list: what changed since you last looked; tabs for its bills, their amendments and (your own
-                       list) suggested bills; Report, Send for review and Ask your AI; a rail with what it is for (read
+                       list) suggested bills; Report and Send for review; a rail with what it is for (read
                        back as the words it matches), how far its bills got and its alerts
      #/reviews         every outside review request, opened and answered; signed in, the bills you sent for review by
                        link, who has each link, and the comments that came back, each linked to its line in the bill
@@ -72,8 +72,10 @@
     return { range: v.range, list: v.list, tri: v.tri === "hide" ? "hide" : "all", session: v.session || "all", tracked: v.tracked === true };
   };
   const amSess = (a) => String(a.key).split(":")[0];
-  /* the sessions with an amendment on record, newest first (SG.sessions.order, the order every Session picker uses) */
-  const amSessions = (all) => SG.sessions.order(all.map(amSess));
+  /* the sessions with an amendment on record, newest first (SG.sessions.order, the order every Session picker uses).
+     W106F: the live session (2027 regular while it prefiles) is a session the reader can pick before its first
+     amendment is filed; ?session=2027R holds the page to it at 0 instead of falling back to All sessions */
+  const amSessions = (all) => SG.sessions.order([...all.map(amSess), SG.liveSession()]);
   /* W106A: a past session's amendments are all behind the 30-day window, so picking one opens its whole record (All);
      the live session and All sessions keep the window the reader chose */
   const amPickSession = (s) => {
@@ -81,15 +83,27 @@
     SG.store.set("amend_view", { ...amView(), session: code, ...(SG.sessions.past(code) ? { range: "all" } : {}) });
     syncQuery("session", code);
   };
+  /* W106J: with no ?session= the page holds the live session (2027 regular); All sessions rides in the address as
+     ?session=all, so a reload keeps it */
+  const amDefSession = () => SG.liveSession() || "all";
   /* a record day with its year when it is not this year's: "Tue, Apr 15, 2025" */
   const dayY = (c, d) => (d && String(d).slice(0, 4) !== SG.time.ymd(SG.clock.now()).slice(0, 4) ? SG.time.long(`${d}T12:00:00-05:00`) : c.day(d));
+  /* the rail's Last filed: "Apr 23", or "Apr 23, 2025" for another year (no weekday: a fact, not a day to plan) */
+  const fMd = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  const fMdy = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  const lastDay = (d) => {
+    const t = Date.parse(`${String(d).slice(0, 10)}T12:00:00Z`);
+    if (!Number.isFinite(t)) return String(d || "");
+    return (String(d).slice(0, 4) !== SG.time.ymd(SG.clock.now()).slice(0, 4) ? fMdy : fMd).format(new Date(t));
+  };
   /* the chosen session (and Hide cosmetic) ride in the address, so a reload or a shared link keeps them; other parts of
      the address stay */
   const syncQuery = (k, s) => {
     const m = location.hash.match(/^(#\/(?:bills\/)?amendments)(?:\?(.*))?$/);
     if (!m) return;
     const q = new URLSearchParams(m[2] || "");
-    if (s && s !== "all") q.set(k, s); else q.delete(k);
+    const dflt = k === "session" ? amDefSession() : "all";
+    if (s && s !== dflt) q.set(k, s); else q.delete(k);
     const next = q.toString() ? `${m[1]}?${q}` : m[1];
     if (next === location.hash) return;
     try { history.replaceState(history.state, "", next); SG._current = next; } catch (e) { /* the address stays */ }
@@ -146,8 +160,9 @@
     const rWord = r.days === 0 ? "today" : r.days == null ? "in all" : `in the last ${r.label.toLowerCase()}`;
     const last = base[0];
     const sessLast = session !== "all" && last ? dayY(c, last.d) : last ? c.day(last.d) : "";
-    /* the list chips are Demo; one mark on the section head covers every row under it */
-    const sec = (title, list, o = {}) => list.length ? `<section class="cd-sec" aria-label="${esc(title)}" data-mark-scope><div class="cd-sec-h cd-sec-h--start"${tag(list.slice(0, 60).map((a) => a.src))}><h2 class="sg-sec"><span>${esc(title)}</span></h2><span class="bl-sec-n">${list.length.toLocaleString("en-US")}</span>${list.slice(0, CAP).some((a) => c.listsOf(a.key).length) ? ui.flag("demo", { inline: true }) : ""}</div>` +
+    /* a sample list's chips are Demo; one mark on the section head covers every row under it. The reader's own lists
+       are their real data and carry no mark (W106F) */
+    const sec = (title, list, o = {}) => list.length ? `<section class="cd-sec" aria-label="${esc(title)}" data-mark-scope><div class="cd-sec-h cd-sec-h--start"${tag(list.slice(0, 60).map((a) => a.src))}><h2 class="sg-sec"><span>${esc(title)}</span></h2><span class="bl-sec-n">${list.length.toLocaleString("en-US")}</span>${list.slice(0, CAP).some((a) => c.anyDemo(c.listsOf(a.key))) ? ui.flag("demo", { inline: true }) : ""}</div>` +
       `<div class="cd-ams cd-ams--grp">${groups(list.slice(0, CAP)).map((g) => {
         const tk = isT(g[0].key);
         const row = (a, i) => {
@@ -158,7 +173,14 @@
       }).join("")}</div>` +
       (list.length > CAP ? `<p class="bl-count"${tag(list.slice(0, 60).map((a) => a.src))}>The newest ${CAP} of ${list.length.toLocaleString("en-US")} shown. Pick a shorter range, one session or one list.</p>` : "") + `</section>` : "";
     let body;
-    if (!inR.length) {
+    /* W106J: a session with no amendment filed yet (2027 regular while it prefiles) says so once, compact, with the
+       sessions that have amendments one click away */
+    const sessAll = session === "all" ? all : all.filter((a) => amSess(a) === session);
+    const others = SG.sessions.order(all.map(amSess)).filter((x) => x !== session).slice(0, 2);
+    if (!sessAll.length && session !== "all") {
+      body = `<div class="cd-none am-none-sess" data-am-none-session>${ui.empty({ compact: true, icon: "doc", title: `No amendments filed in the ${SG.sessions.label(session)} session yet`,
+        actions: others.map((x) => ({ label: `View ${SG.sessions.label(x)}`, attrs: `data-am="session" data-val="${esc(x)}"` })) })}</div>`;
+    } else if (!inR.length) {
       body = v.tracked && inR0.length ? `<div class="cd-none">${ui.empty({ compact: true, icon: "doc", title: `No amendments on your tracked bills ${rWord}`,
         actions: [{ label: "Show every bill", attrs: 'data-am="tracked" data-val="0"' }] })}</div>` : `<div class="cd-none">${ui.empty({ compact: true, icon: view === "mine" ? "bell" : "doc", title: r.days === 0 ? "No amendments filed today" : `No amendments ${rWord}`,
         body: [sWord, last ? `Last filed ${sessLast}` : "None on the record for this view"].filter(Boolean).join(" · "),
@@ -169,11 +191,15 @@
         : sec(one ? one.name : "On your watch lists", on, { flagged: true }) + sec(on.length ? "Other amendments" : "All amendments", off, { flagged: false });
     }
     const lists = c.alphaLists ? c.alphaLists() : c.lists();
-    const showOpts = [{ value: "all", label: "All bills, watch lists first" }, { value: "mine", label: "Only your watch lists" }, ...lists.map((l) => ({ value: l.id, label: l.name }))];
+    /* W106J: one scope control, All or Watch lists only; a list picked from a link (?list=) shows as a chip that clears */
+    const scopeSeg = ui.seg([{ value: "all", label: "All" }, { value: "mine", label: "Watch lists only" }], one ? "" : view, { name: "am-scope", aria: "Which bills", attrs: 'data-am="list"' }) +
+      (one ? ui.button(one.name, { kind: "secondary", size: "s", icon: "x", cls: "am-list-chip", attrs: `data-am="list" data-val="all" aria-label="${esc(`Clear the list filter ${one.name}`)}"` }) : "");
     /* Session (#101): every session on record, with its count on the view the other menus pick */
     const sessCounts = Object.fromEntries(sessions.map((s) => [s, listed.filter((a) => amSess(a) === s).length]));
     /* B (redesign 2026-11-16, SG-12): Amendments is its own page; the alerts on your watch lists come first, one group
-       per list, then every amendment; the rail holds the record and who hears */
+       per list, then every amendment; the rail holds the record */
+    /* W106J: one feed. The alerts' own block (Your watch lists, Email preview) left this page: new amendments count in the
+       kicker, and Mark all read stays in the head while any are new */
     const AP = SG.amendAlertsPage && SG.amendAlertsPage.ok() ? SG.amendAlertsPage.parts() : null;
     /* W106A: the record's facts and the kicker count the session in view, so the numbers on the page agree */
     const inSess = session === "all" ? all : all.filter((a) => amSess(a) === session);
@@ -182,26 +208,22 @@
     const rec = `<dl class="am-facts"><div><dt data-ui>Filed</dt><dd${tag(inSess.slice(0, 60).map((a) => a.src))}>${inSess.length.toLocaleString("en-US")}</dd></div>` +
       (adopted ? `<div><dt data-ui>Adopted</dt><dd${tag(inSess.slice(0, 60).map((a) => a.src))}>${adopted.toLocaleString("en-US")}</dd></div>` : "") +
       (lists.length ? `<div><dt data-ui>On your lists</dt><dd${tag(lists.map((l) => l.src))}>${inSess.filter((a) => c.tracked(a.key)).length.toLocaleString("en-US")}</dd></div>` : "") +
-      (latest ? `<div><dt data-ui>Latest</dt><dd${tag(latest.src)}>${esc(dayY(c, latest.d))}</dd></div>` : "") + `</dl>`;
-    /* Who gets alerts: the routing the lists share said once, a list's own line only where it differs (P2-5) */
-    const AAc = SG.lane.amendAlerts;
-    const hears = !AP ? "" : AAc && AAc.hearsPanel && AP.alerting ? AAc.hearsPanel(AP.alerting, { demo: AP.alerting.some((l) => !l.mine) }) : AP.rail;
-    const head = (t, aside, src) => `<div class="bl-sec-h2"><h2 class="sg-sec" data-ui>${esc(t)}</h2>${aside ? `<span class="bl-aside"${tag(src)}>${esc(aside)}</span>` : ""}</div>`;
+      (latest ? `<div><dt data-ui>Last filed</dt><dd${tag(latest.src)}>${esc(lastDay(latest.d))}</dd></div>` : "") + `</dl>`;
+    /* W106F: who gets alerts is set in a list's Alerts and in Settings, not on this page; the routing stays as it is */
     return ui.page({
       title: "Amendments", titleAttrs: "data-nav-title", wide: true, cls: "bl bl-b cd cd-amp am-b", attrs: "data-mark-scope",
       kicker: `<span class="pg-kick-n"${tag(inSess.slice(0, 60).map((a) => a.src))}>${esc(`${inSess.length.toLocaleString("en-US")} filed`)}</span>` +
         (sWord ? `<span class="pg-kick-i" data-ui>${esc(sWord)}</span>` : "") +
         (AP && AP.newN ? `<span class="pg-kick-i" data-src="setting:college">${esc(`${AP.newN} new`)}</span>` : ""),
-      actions: ui.scanToggle(v.tracked, mineN, 'data-am="tracked" data-val="1"') + (AP ? AP.acts : "") + (can("watch_lists") ? ui.button("Progress", { kind: "quiet", size: "s", icon: "list", href: "#/progress", cls: "cd-head-prog" }) : ""),
-      body: `<nav class="bl-jump" aria-label="On this page">${[AP && ["lists", "Your watch lists"], ["all", "All amendments"], ["rail", "Where they stand"]].filter(Boolean).map(([k, w], i) => `<a href="#am-${k}" data-am-jump="${k}"${i ? "" : ' aria-current="true"'} data-ui>${w}</a>`).join("")}</nav>` +
-        `<div class="bl-grid am-grid">` +
-        (AP ? `<section class="am-lists" id="am-lists" aria-label="Your watch lists"${AP.anyDemo ? " data-mark-scope" : ""}>${head("Your watch lists", AP.newN ? `${AP.newN} new` : "Nothing new", null)}${AP.body}</section>` : "") +
-        `<aside class="bl-rail" id="am-rail" aria-label="Where they stand">${ui.panel({ title: "Where they stand", cls: "am-stand", body: rec })}${hears}</aside>` +
-        `<section class="am-all" id="am-all" aria-label="All amendments">${head("All amendments", inR.length ? `${v.tracked ? `${inR.length.toLocaleString("en-US")} of ${inR0.length.toLocaleString("en-US")}` : inR.length.toLocaleString("en-US")} ${rWord}` : r.days == null ? "None" : `None ${rWord}`, inR.slice(0, 60).map((a) => a.src))}` +
-        `<div class="bl-tools">` +
-        ui.seg(c.RANGES.map((x) => ({ value: x.value, label: `${x.label} ${counts[x.value].toLocaleString("en-US")}`, aria: `${x.label} ${counts[x.value].toLocaleString("en-US")} amendments` })), range, { name: "range", aria: "When", attrs: 'data-am="range"' }) +
-        `<div class="bl-filts">` + amSel("Show", showOpts, view, 'data-am-s="list"') +
-        (sessions.length ? `<label class="am-sel am-sel--session"><span class="bl-vh" data-ui>Session</span>${ui.sessionSelect(sessCounts, session, { all: listed.length, attrs: 'data-am-s="session"' })}</label>` : "") +
+      actions: AP && AP.newN ? ui.button("Mark all read", { kind: "secondary", size: "s", icon: "check", cls: "aa-seen-all", attrs: 'data-aa-p="read"' }) : "",
+      body: `<div class="bl-grid am-grid">` +
+        `<aside class="bl-rail" id="am-rail" aria-label="Where they stand">${ui.panel({ title: "Where they stand", cls: "am-stand", body: rec })}</aside>` +
+        `<section class="am-all" id="am-all" aria-label="Amendments">` +
+        `<div class="bl-tools am-tools">` +
+        (!sessAll.length && session !== "all" ? "" : ui.seg(c.RANGES.map((x) => ({ value: x.value, label: `${x.label} ${counts[x.value].toLocaleString("en-US")}`, aria: `${x.label} ${counts[x.value].toLocaleString("en-US")} amendments` })), range, { name: "range", aria: "When", attrs: 'data-am="range"' })) +
+        `<div class="bl-filts">` + scopeSeg +
+        (v.tracked ? ui.scanToggle(true, mineN, 'data-am="tracked" data-val="0"') : "") +
+        (sessions.length || SG.liveSession() ? `<label class="am-sel am-sel--session"><span class="bl-vh" data-ui>Session</span>${ui.sessionSelect(sessCounts, session, { all: listed.length, alwaysIncludeLive: true, attrs: 'data-am-s="session"' })}</label>` : "") +
         (anyTri || hideCos ? ui.button(nCos ? `Hide cosmetic ${nCos.toLocaleString("en-US")}` : "Hide cosmetic", { kind: hideCos ? "secondary" : "quiet", size: "s", icon: hideCos ? "check" : null, cls: "am-tri-filt",
           src: nCos ? scoped.filter((a) => levelOf(a) === "cosmetic").slice(0, 60).map((a) => a.src) : null, attrs: `data-am="tri" data-val="hide" aria-pressed="${hideCos}"` }) : "") +
         `</div></div>` +
@@ -222,9 +244,14 @@
       /* the session is the address's: All sessions unless ?session= names one, so an alert's link always finds its row */
       /* W106A: ?session= takes any spelling ("2025R", "2025r", "2025 regular"); a past session opens on its whole record
          unless the link names a range */
-      const sQ = route.query && route.query.session ? SG.sessions.code(route.query.session) || "all" : "all";
+      const rawS = route.query && route.query.session ? String(route.query.session) : "";
+      /* an alert's link (?focus=<amendment id>) opens that amendment's own session, and the old alert addresses
+         (#/amendment-alerts: ?alist, ?show, ?preview) open All sessions, so a link always finds its row */
+      const rq0 = route.query || {};
+      const fromFocus = rq0.focus ? SG.sessions.code(String(rq0.focus).replace(/^amend:/, "").split(":")[0]) : "";
+      const sQ = !rawS ? (fromFocus || (rq0.alist || rq0.show || rq0.preview ? "all" : amDefSession())) : /^all$/i.test(rawS) ? "all" : SG.sessions.code(rawS) || "all";
       SG.store.set("amend_view", { ...amView(), session: sQ, ...(SG.sessions.past(sQ) && !(route.query && route.query.range) ? { range: "all" } : {}) });
-      if (route.query && route.query.session && route.query.session !== sQ && sQ !== "all") syncQuery("session", sQ);
+      if ((rawS && rawS !== sQ) || (!rawS && sQ !== amDefSession())) syncQuery("session", sQ);
       /* Hide cosmetic (W104B): ?tri=hide or ?tri=all from a link wins and sticks; otherwise the kept choice goes into the address */
       const triQ = route.query && route.query.tri;
       if (triQ === "hide" || triQ === "all") SG.store.set("amend_view", { ...amView(), tri: triQ });
@@ -327,7 +354,9 @@
     const demo = l ? !l.mine : c.anyDemo();
     const ksrc = keys.slice(0, 60).map(c.ref);
     const o = outcome(c, keys);
-    const notLaw = [...o.open, ...o.committee, ...o.sine, ...o.wd];
+    /* W106F: a bill of a session still sitting (or prefiling) is In progress; Did not become law is only a bill that
+       died, was withdrawn, or whose session has ended (endOf) */
+    const notLaw = [...o.committee, ...o.sine, ...o.wd];
     /* the list filter: a select in the head (each list with its count), so the jump bar is the one tab row (P1-17) */
     const pick = `<span class="cdl-pick bl-noprint">${sel("Watch list", [{ value: "all", label: `All watch lists (${allKeys.length})` }, ...(c.alphaLists ? c.alphaLists() : c.lists()).map((x) => ({ value: x.id, label: `${x.name} (${x.keys.length})` }))], list, 'data-pg-s="list"')}</span>`;
     /* how far they got: the bills that reached each stage */
@@ -338,14 +367,15 @@
         `<span class="cdl-f-bar" aria-hidden="true"><i style="width:${Math.round((cnt[i] / keys.length) * 100)}%"></i></span></div>`).join("")}</div>`;
     })() : "";
     const mx = (ks) => ui.collegeMatrix(ks, { sort: pgSort, list: l ? l.id : null });
-    const rowsN = notLaw.length + o.act.length;
+    const rowsN = o.open.length + notLaw.length + o.act.length;
     const more = rowsN > PG_KEEP ? `<button type="button" class="cdl-showall cdl-showall--mx cdl-pg-more bl-noprint" data-pg="all" aria-expanded="${pgAll}" data-ui>${pgAll ? "Show fewer" : `Show all ${rowsN.toLocaleString("en-US")} bills`}</button>` : "";
     const body = !keys.length ? ui.empty({ icon: "list", title: "No bills on this list yet", body: "Add bills from Amendments or a bill page." }) :
-      sec("cdl-far", "How far they got", "", far) +
+      (far ? `<section class="cdl-sec cdl-sec--far" id="cdl-far" aria-label="Stages reached">${far}</section>` : "") +
+      (o.open.length ? sec("cdl-open", "In progress", `<span${tag(ksrc)}>${n(o.open.length, "bill")}</span>`, mx(o.open)) : "") +
       (notLaw.length ? sec("cdl-stop", "Did not become law", `<span${tag(ksrc)}>${n(notLaw.length, "bill")}</span>`, mx(notLaw)) : "") +
       (o.act.length ? sec("cdl-law", "Became law", `<span${tag(ksrc)}>${n(o.act.length, "bill")}</span>`, mx(o.act)) : "") + more;
     const jsrc = tag(ksrc);
-    const jumps = keys.length ? [{ id: "cdl-far", label: "How far they got" }, notLaw.length && { id: "cdl-stop", label: "Did not become law", n: notLaw.length, src: jsrc },
+    const jumps = keys.length ? [o.open.length && { id: "cdl-open", label: "In progress", n: o.open.length, src: jsrc }, notLaw.length && { id: "cdl-stop", label: "Did not become law", n: notLaw.length, src: jsrc },
       o.act.length && { id: "cdl-law", label: "Became law", n: o.act.length, src: jsrc }].filter(Boolean) : [];
     /* the same strip switches watch list in one press; the select in the head keeps every list for a long roster */
     const allLs = c.alphaLists ? c.alphaLists() : c.lists();
@@ -426,11 +456,23 @@
         `<span class="cd-gone-m" data-src="setting:college">${n(r.bills, "bill")}</span></span>` +
         ui.button("Restore", { kind: "quiet", size: "s", icon: "again", attrs: `data-cd="list-restore" data-list="${esc(r.id)}" aria-label="Restore ${esc(r.name)}"` }) + `</div>`).join("")}</div>` });
   };
-  /* how a bill ended: "act", "committee" (died in committee), "sine" (died at sine die), "wd" (withdrawn) or "open" */
+  /* whether a session has ended (data/sessions.json: adjourned, or its adjourned day has passed). A session the file
+     does not name has ended when it is from a year before the live session's */
+  const sessEnded = (code) => {
+    if (!code) return false;
+    const xs = (window.__SESSIONS__ && window.__SESSIONS__.sessions) || [];
+    const s = xs.find((x) => x && x.code === code);
+    if (s) return s.status === "adjourned" || (!!s.adjourned && s.adjourned <= SG.time.ymd(SG.clock.now()));
+    const y = Number(String(code).slice(0, 4)), live = Number(String(SG.liveSession() || SG.time.ymd(SG.clock.now())).slice(0, 4));
+    return Number.isFinite(y) && y < live;
+  };
+  /* how a bill ended: "act", "committee" (died in committee), "sine" (died at sine die), "wd" (withdrawn) or "open".
+     W106F: a bill with no end in the record is open while its session sits or prefiles; once the session has ended
+     it died with it (sine) */
   const endOf = (c, k) => {
     const st = c.stages(k);
     if (st.act) return "act";
-    if (!st.end) return "open";
+    if (!st.end) { const b = c.bill(k); return b && sessEnded(b.session) ? "sine" : "open"; }
     const t = String(st.end.text || "").toLowerCase();
     return t.startsWith("withdrawn") ? "wd" : t.includes("committee") ? "committee" : "sine";
   };
@@ -518,7 +560,6 @@
   };
   const ALERT_WORD = { all: "All", stages: "Major", off: "Off" };
   let importing = false;
-  const importButton = () => ui.button("Paste spreadsheet", { kind: "quiet", size: "s", icon: "copy", attrs: 'data-import-bills aria-haspopup="dialog"' });
 
   /* a pasted sheet: each bill number on a line, then its stance and notes in whatever columns follow (tab, pipe,
      " - " or comma separated). A header row names the columns; one it cannot map rides into the notes with its name. */
@@ -701,7 +742,7 @@
         `<span class="cdl-rb-cnt"${tag(l.keys.slice(0, 30).map(c.ref), l.src)}>${esc(cntText)}</span>${l.keys.length ? obar(lo, l.keys.length) : `<span class="cdl-ob-w"></span>`}` +
         `${ui.icon("chev-r", "cdl-rb-chev")}</a>` +
         (can("reports") && l.keys.length ? ui.button("", { kind: "quiet", size: "s", icon: "report", cls: "cdl-lr-rep", href: `#/reports/new?kind=weekly&scope=${encodeURIComponent(l.id)}`, aria: `Report on ${l.name}`, attrs: 'title="Report"' }) : "") +
-        (l.mine && c.canEditList(l) ? ui.button("", { kind: "quiet", size: "s", icon: "more", cls: "cdl-lr-more", attrs: `data-cd="list-menu" data-list="${esc(l.id)}" aria-haspopup="menu" aria-label="More for ${esc(l.name)}"` }) : "") + `</div>`;
+        ((l.mine && c.canEditList(l)) || (c.canPublicTracker && c.canPublicTracker(l)) ? ui.button("", { kind: "quiet", size: "s", icon: "more", cls: "cdl-lr-more", attrs: `data-cd="list-menu" data-list="${esc(l.id)}" aria-haspopup="menu" aria-label="More for ${esc(l.name)}"` }) : "") + `</div>`;
     };
     const lbar = ls.length >= 2
       ? `<div class="cdl-lbar">${c.SORT_MODES ? ui.seg(c.SORT_MODES, sortMode, { name: "cdl-sort", aria: "Sort lists", attrs: 'data-cd="sort-mode"' }) : ""}` +
@@ -719,14 +760,18 @@
     /* the bills that did not become law, by how they ended */
     const grp = (title, keys) => keys.length ? `<div class="cdl-grp"><div class="cdl-grp-h"><h3 data-ui>${esc(title)}</h3><span${tag(keys.slice(0, 30).map(c.ref))}>${n(keys.length, "bill")}</span></div>` +
       `<div class="cdl-rows">${cut(keys.map((k) => backRow(c, k, listOf(k))), 5)}</div></div>` : "";
-    const notLaw = bills.length - o.act.length;
+    /* W106F: bills still moving are In progress, never under Did not become law */
+    const notLaw = o.committee.length + o.sine.length + o.wd.length;
+    const going = o.open.length ? `<section class="cdl-sec" id="cdl-open" aria-labelledby="cdl-open-h"><div class="cdl-sec-h"><h2 id="cdl-open-h" data-ui>In progress</h2><span class="cdl-aside"${tag(bsrc)}>${n(o.open.length, "bill")}</span></div>` +
+      `<div class="cdl-grp"><div class="cdl-rows">${cut(o.open.map((k) => backRow(c, k, listOf(k))), 5)}</div></div></section>` : "";
     const back = notLaw ? `<section class="cdl-sec" id="cdl-back" aria-labelledby="cdl-back-h"><div class="cdl-sec-h"><h2 id="cdl-back-h" data-ui>Did not become law</h2><span class="cdl-aside"${tag(bsrc)}>${n(notLaw, "bill")}</span></div>` +
-      grp("Still open", o.open) + grp("Died in committee", o.committee) + grp("Died at sine die", o.sine) + grp("Withdrawn", o.wd) + `</section>` : "";
+      grp("Died in committee", o.committee) + grp("Died at sine die", o.sine) + grp("Withdrawn", o.wd) + `</section>` : "";
     const show = am.slice(0, 5);
     const amends = show.length && can("amendments") ? `<section class="cdl-sec" id="cdl-amends" aria-labelledby="cdl-amends-h"><div class="cdl-sec-h"><h2 id="cdl-amends-h" data-ui>Latest amendments</h2>` +
       `<a class="cdl-aside cdl-aside-a" href="#/bills/amendments?range=all"${tag(show.map((a) => a.src))}>All ${am.length.toLocaleString("en-US")}</a></div>` +
       `<div class="cd-ams">${show.map((a) => ui.collegeAmendRow(a, { session: true, flagged: true, noFlag: true, bell: false })).join("")}</div></section>` : "";
     const jumps = scoped ? [{ id: "cdl-yours", label: "Team lists" }, { id: "cdl-private", label: "Private lists" }] : [{ id: "cdl-yours", label: "Your lists" }];
+    if (going) jumps.push({ id: "cdl-open", label: "In progress" });
     if (back) jumps.push({ id: "cdl-back", label: "Did not become law" });
     if (amends) jumps.push({ id: "cdl-amends", label: "Latest amendments" });
     const rail = listsRail(c, ls, bills, o, am, demo);
@@ -734,10 +779,10 @@
       html: ui.page({
         title: "Watch lists", titleAttrs: "data-nav-title", flag: demo ? "demo" : null, cls: "bl cd cd-b cd-lsp cdl", attrs: "data-mark-scope",
         kicker: `<span class="pg-kick-n"${tag(ls.map((l) => l.src))}>${esc(n(ls.length, "list"))}</span><span class="pg-kick-i"${tag(bsrc)}>${esc(n(bills.length, "bill"))}</span>`,
-        actions: (c.canMakeList() ? ui.button("New watch list", { kind: "fill", size: "s", icon: "plus", cls: "bl-rep-btn", attrs: 'data-cd="new-list" aria-haspopup="dialog"' }) + importButton() : "") + (can("reports") && bills.length ? ui.button("Report", { kind: "quiet", size: "s", icon: "report", href: "#/reports/new?kind=list&scope=all", cls: "cdl-head-rep" }) : "") +
+        actions: (c.canMakeList() ? ui.button("New watch list", { kind: "fill", size: "s", icon: "plus", cls: "bl-rep-btn", attrs: 'data-cd="new-list" aria-haspopup="dialog"' }) : "") + (can("reports") && bills.length ? ui.button("Report", { kind: "quiet", size: "s", icon: "report", href: "#/reports/new?kind=list&scope=all", cls: "cdl-head-rep" }) : "") +
           ui.button("Progress", { kind: "quiet", size: "s", icon: "list", href: "#/progress", cls: "cd-head-prog" }) +
           (can("amendments") ? ui.button("", { kind: "quiet", size: "s", icon: "bell", href: "#/amendment-alerts", attrs: 'aria-label="Alert settings" title="Alert settings"' }) : ""),
-        body: (jumps.length > 1 ? jumpBar(jumps) : "") + discovery + yours + `<div class="cd-rail-in">${rail}</div>` + back + amends + removedSec(c),
+        body: (jumps.length > 1 ? jumpBar(jumps) : "") + discovery + yours + `<div class="cd-rail-in">${rail}</div>` + going + back + amends + removedSec(c),
       }),
       rail,
     };
@@ -747,7 +792,7 @@
     const bsrc = bills.slice(0, 60).map(c.ref);
     const f = (k, v, src) => `<dt data-ui>${esc(k)}</dt><dd${tag(src)}>${v}</dd>`;
     const facts = `<dl class="cdl-facts cdl-facts--r">` + f("Lists", ls.length, ls.map((l) => l.src)) + f("Bills", bills.length, bsrc) + f("Became law", o.act.length, bsrc) +
-      f("Did not", bills.length - o.act.length - o.open.length, bsrc) + (o.open.length ? f("Still open", o.open.length, bsrc) : "") + f("Amendments", am.length, am.slice(0, 30).map((a) => a.src)) + `</dl>`;
+      f("Did not", bills.length - o.act.length - o.open.length, bsrc) + (o.open.length ? f("In progress", o.open.length, bsrc) : "") + f("Amendments", am.length, am.slice(0, 30).map((a) => a.src)) + `</dl>`;
     const linksIn = (can("feedback") && (!SG.account || (c.live && c.live() && c.canSend())) ? ui.button(SG.account ? "Reviews" : "Outside reviews", { kind: "secondary", size: "s", icon: "share", href: "#/feedback" }) : "") +
       (can("reports") ? ui.button("Report", { kind: "secondary", size: "s", icon: "report", href: "#/reports/new?kind=list&scope=all" }) : "");
     const links = linksIn ? `<div class="cdl-rail-links">${linksIn}</div>` : "";
@@ -797,10 +842,13 @@
       /* a word is a switch: off, the list stops matching it. The tooltip says so; the page carries no note about it */
       const terms = shown.map((x) => `<button type="button" class="cd-gt${x.off ? " cd-gt--off" : ""}" data-cd="mute-term" data-list="${id}" data-term="${esc(x.t)}" aria-pressed="${!x.off}" title="${x.off ? "Match this word again" : "Ignore this word on this list"}" aria-label="${esc(`${x.label}, ${x.n} ${x.n === 1 ? "bill" : "bills"}${x.off ? ", ignored" : ""}`)}"${tag(x.keys.slice(0, 30).map(c.ref), "setting:college")}>` +
         `<span class="cd-gt-t">${esc(x.label)}</span><span class="cd-gt-n">${x.n}</span></button>`).join("");
+      /* W106F: a list that already tracks bills needs no hint about its goal's words */
       const read = named || terms
         ? `<p class="cd-goal-r"><span class="cd-goal-k" data-ui>Reads as</span>${named}${terms}</p>`
+        : l.keys.length || l.past.length ? ""
         : `<p class="cd-goal-r cd-goal-r--none" data-ui>No bill title in the record uses these words yet. Try the words a bill title would use, or a bill number.</p>`;
-      return `<li class="cd-goal"><span class="cd-goal-i" aria-hidden="true">${i + 1}</span><div class="cd-goal-b"><p class="cd-goal-t" data-src="setting:college">${esc(g)}</p>${read}</div></li>`;
+      /* W106H: one goal carries no number */
+      return `<li class="cd-goal${l.goals.length === 1 ? " cd-goal--one" : ""}">${l.goals.length > 1 ? `<span class="cd-goal-i" aria-hidden="true">${i + 1}</span>` : ""}<div class="cd-goal-b"><p class="cd-goal-t" data-src="setting:college">${esc(g)}</p>${read}</div></li>`;
     }).join("");
     return panel("cd-rp-for", "What this list is for", !c.canEditList(l) ? "" : ui.button("Edit", { kind: "quiet", size: "s", icon: "settings", attrs: `data-cd="edit-list" data-list="${id}" aria-haspopup="dialog"` }), `<ol class="cd-goal-l">${rows}</ol>`);
   };
@@ -830,7 +878,7 @@
         `<span class="cd-sg-t"${tag(b && b.src)}>${esc(c.title(k))}</span>` +
         `<span class="cd-sg-why"${tag(b && b.src, "setting:college")}>${esc(x.why.join(" · "))}</span>` +
         `<span class="cd-sg-r">${ui.collegeRail(k) || `<span class="cd-rail-c" data-ui>No stage in the record yet</span>`}</span></a>` +
-        `<div class="cd-sg-acts">${ui.button("Add", { kind: "secondary", size: "s", icon: "plus", attrs: `data-cd="list-add" data-list="${id}" data-key="${esc(k)}" aria-label="Add ${esc(b ? b.id : k)} to ${esc(l.name)}"` })}` +
+        `<div class="cd-sg-acts">${ui.button("Add", { kind: "secondary", size: "s", icon: "plus", attrs: `data-cd="list-add" data-origin="suggestion" data-list="${id}" data-key="${esc(k)}" aria-label="Add ${esc(b ? b.id : k)} to ${esc(l.name)}"` })}` +
         ui.button("Not relevant", { kind: "quiet", size: "s", icon: "x", attrs: `data-cd="sug-hide" data-list="${id}" data-key="${esc(k)}" aria-label="${esc(b ? b.id : k)} is not relevant"` }) + `</div></article>`;
     };
     const body = all.length
@@ -1041,6 +1089,7 @@
       }
     });
   };
+  if (C()) C().openPublicTracker = (idOrList, from) => openPublicTracker(typeof idOrList === "string" ? C().list(idOrList) : idOrList, from);
   const listPage = (id) => {
     const c = C(), l = c.list(id);
     if (!l) return { html: `<div class="bl">${ui.empty({ icon: "list", title: "No such watch list", action: { label: "Watch lists", href: "#/lists", icon: "back" } })}</div>`, rail: "" };
@@ -1057,15 +1106,19 @@
     const so = outcome(c, fKeys);
     const sessWord = sessions.length === 1 ? `${c.sessionShort(sessions[0]) || sessions[0]} session` : sessions.length ? `${sessions.length} sessions` : "";
     const w = c.canEditList(l), priv = c.scoped() && l.scope === "private";
+    const canTrack = !!(c.canPublicTracker ? c.canPublicTracker(l) : (SG.can?.("public_tracker") && SG.canAdmin() && (!c.scoped() || l.scope === "team")));
+    const moreItems = [
+      ...(mine && w ? ["Rename", "Edit goals", ...(c.canLead(l) ? ["Team Leaders"] : [])] : []),
+      ...(canTrack ? ["Public tracker"] : []),
+      ...(mine && w ? ["Delete"] : []),
+    ];
     const acts = [
       !w ? "" : ui.button("Add bills", { kind: l.keys.length ? "secondary" : "fill", size: "s", icon: "plus", cls: l.keys.length ? "cdl-addb" : "", attrs: `data-cd="add-bills" data-list="${lid}" aria-haspopup="dialog" title="Add bills"` }),
       can("reports") && (l.keys.length || l.past.length) ? ui.button("Report", { kind: "fill", size: "s", icon: "report", href: `#/reports/new?kind=weekly&scope=${encodeURIComponent(id)}` }) : "",
       priv && SG.canWrite() ? ui.button("Promote to Team", { kind: "secondary", size: "s", icon: "share", attrs: `data-cd="promote" data-list="${lid}"` }) : "",
-      SG.can?.("public_tracker") && SG.canAdmin() && (!c.scoped() || l.scope === "team") ? ui.button(c.trackerOf(id)?.enabled ? "Public tracker: live" : "Public tracker", { kind: "quiet", size: "s", icon: "link", attrs: 'data-public-tracker aria-haspopup="dialog"' }) : "",
       !SG.canWrite() || !can("feedback") || !l.keys.length || (SG.account && !(c.live && c.live() && c.canSend())) ? "" : ui.button("Send for review", { kind: "secondary", size: "s", icon: "share",
-        attrs: `data-cd="send" data-list="${lid}" data-keys="${esc(l.keys.slice(0, 12).join(","))}"${SG.lane.feedback && typeof SG.lane.feedback.openAsk === "function" ? " data-list-ask" : ""} aria-haspopup="dialog"` }),
-      l.keys.length || (mine && l.goals.length) ? ui.button("Ask your AI", { kind: "secondary", size: "s", icon: "ask", cls: "cdl-ask", attrs: `data-cd="ask-ai" data-list="${lid}" aria-haspopup="dialog" title="Ask your AI"` }) : "",
-      mine && w ? ui.button("", { kind: "secondary", size: "s", icon: "more", attrs: `data-cd="list-menu" data-list="${lid}" aria-haspopup="menu" aria-label="${c.canLead(l) ? "More: Rename, Edit goals, Team members, Delete" : "More: Rename, Edit goals, Delete"}"` }) : "",
+        attrs: `data-cd="send" data-list="${lid}" data-keys="${esc(l.keys.slice(0, 12).join(","))}" data-list-ask aria-haspopup="dialog"` }),
+      (mine && w) || canTrack ? ui.button("", { kind: "secondary", size: "s", icon: "more", attrs: `data-cd="list-menu" data-list="${lid}" aria-haspopup="menu" aria-label="More: ${moreItems.join(", ")}"` }) : "",
     ].filter(Boolean);
     const kicker = `<span class="pg-kick-n" data-ui>${c.scoped() && mine ? (priv ? "Private list" : "Team list") : "Watch list"}</span><span class="pg-kick-i"${tag(lsrc)}>${n(l.keys.length, "bill")}</span>` +
       (sessWord ? `<span class="pg-kick-i"${tag(lsrc)}>${esc(sessWord)}</span>` : "");
@@ -1075,9 +1128,9 @@
     /* W98C: a Team list's leads, the people emailed when a bill is added to it; an editor changes them in the Edit sheet */
     const leadEdit = c.canLead(l) ? `data-cd="edit-leads" data-list="${lid}" aria-haspopup="dialog"` : "";
     const leads = !(c.scoped() && mine && l.scope === "team") ? ""
-      : l.leads.length ? `<span class="cdl-leads"><span class="cdl-leads-k" data-ui>${l.leads.length === 1 ? "Team member" : "Team members"}</span><span class="cdl-leads-n" data-src="setting:college">${esc(c.leadNames(l))}</span>` +
-        (leadEdit ? ui.button("Edit", { kind: "quiet", size: "s", attrs: `${leadEdit} aria-label="Edit the team members of ${esc(l.name)}"` }) : "") + `</span>`
-        : leadEdit ? `<span class="cdl-leads">${ui.button("Add team members", { kind: "quiet", size: "s", icon: "team", attrs: leadEdit })}</span>` : "";
+      : l.leads.length ? `<span class="cdl-leads"><span class="cdl-leads-k" data-ui>${l.leads.length === 1 ? "Team Leader" : "Team Leaders"}</span><span class="cdl-leads-n" data-src="setting:college">${esc(c.leadNames(l))}</span>` +
+        (leadEdit ? ui.button("Edit", { kind: "quiet", size: "s", attrs: `${leadEdit} aria-label="Edit the Team Leaders of ${esc(l.name)}"` }) : "") + `</span>`
+        : leadEdit ? `<span class="cdl-leads">${ui.button("Add Team Leaders", { kind: "quiet", size: "s", icon: "team", attrs: leadEdit })}</span>` : "";
     /* synced recovery banner: lastRemoved rides on the list document so Add back survives reload and syncs across browsers */
     const removed = l.lastRemoved && c.bill(l.lastRemoved);
     const receipt = w && removed && !l.keys.includes(removed.key) && !l.past.includes(removed.key)
@@ -1101,7 +1154,7 @@
     const bfNone = bfActive && !fKeys.length ? `<div class="cdl-empty-w cdl-bf-none">${ui.empty({ icon: "search", title: "No bills match these filters" })}` +
       `<div class="cdl-empty-act">${ui.button("Clear filters", { kind: "secondary", size: "s", attrs: "data-cdl-bclear" })}</div></div>` : "";
     const billsBody = (l.keys.length
-      ? receipt + sessBar + bfHtml + bfNone + grp("Still open", so.open) + grp("Became law", so.act) + grp("Died in committee", so.committee) + grp("Died at sine die", so.sine) + grp("Withdrawn", so.wd)
+      ? receipt + sessBar + bfHtml + bfNone + grp("In progress", so.open) + grp("Became law", so.act) + grp("Died in committee", so.committee) + grp("Died at sine die", so.sine) + grp("Withdrawn", so.wd)
       : receipt + `<div class="cdl-empty-w">${ui.empty({ icon: "list", title: l.past.length ? "No bills from this session yet" : "No bills on this list yet" })}` +
         (w ? `<div class="cdl-empty-act">${ui.button("Add bills", { kind: "fill", size: "s", icon: "plus", attrs: `data-cd="add-bills" data-list="${lid}" aria-haspopup="dialog"` })}</div>` : "") + `</div>`) + past;
     const allO = bfActive ? outcome(c, shownKeys) : so;
@@ -1164,8 +1217,6 @@
       const onClick = (e) => {
         const importer = e.target.closest("[data-import-bills]");
         if (importer) { if (C().capGate && C().capGate(importer)) return; ui.openBillImport(importer); return; }
-        const tracker = e.target.closest("[data-public-tracker]");
-        if (tracker && id) { openPublicTracker(C().list(id), tracker); return; }
         const ag = e.target && e.target.closest ? e.target.closest("[data-cdl-agenda], [data-cdl-bclear]") : null;
         if (ag && root.contains(ag) && id) {
           e.preventDefault();
@@ -1242,7 +1293,7 @@
       (list.length ? `<div class="cd-srs">${list.map((s) => ui.collegeSendRow(s)).join("")}</div>` : ui.empty({ icon: "share", title: "None here", body: "Send a bill for review from its page or a watch list." })) + `</div>`;
   };
   /* ---- signed in: the bills you sent for review, who has the link, and the comments that came back ---- */
-  const RSTATE = { open: "Open", revoked: "Closed", expired: "Ended" };
+  const RSTATE = { open: "Open", revoked: "Revoked", expired: "Ended" };
   /* the version a person reviews is a text, not a status: "Introduced" reads as "Introduced text" */
   const textLabel = (v) => (/\btext$/i.test(String(v).trim()) ? String(v).trim() : `${String(v).trim()} text`);
   const liveRow = (c, r) => {
@@ -1254,7 +1305,7 @@
       return `<li class="cd-rvp"><span class="cd-rvp-e"${tag(src)}>${esc(x.email).replace("@", "<wbr>@")}</span><span class="cd-st cd-st--${tone}"${tag(src)}>${esc(st)}</span>` +
         (x.status === "open" ? `<span class="cd-rvp-acts">${ui.button("Copy review link", { kind: "quiet", size: "s", icon: "copy", attrs: `data-cd="rv-copy" data-link="${esc(x.link)}"` })}` +
           (F && b ? ui.button("Preview as reviewer", { kind: "quiet", size: "s", icon: "read", href: F.previewUrl(k, { note: r.note || "" }), attrs: 'target="_blank" rel="noopener"' }) : "") +
-          (SG.canWrite() ? ui.button("Close link", { kind: "quiet", size: "s", icon: "x", attrs: `data-cd="rv-close" data-review="${esc(r.id)}" data-recipient="${esc(x.id)}"` }) : "") + `</span>` : "") + `</li>`;
+          (SG.canWrite() ? ui.button("Revoke link", { kind: "quiet", size: "s", icon: "x", attrs: `data-cd="rv-close" data-review="${esc(r.id)}" data-recipient="${esc(x.id)}"` }) : "") + `</span>` : "") + `</li>`;
     }).join("");
     const cs = r.comments || [];
     return `<article class="cd-sr cd-rv" data-mark-scope${tag(src)}><header class="cd-rv-h"><a class="cd-rv-no" href="${esc(b ? c.route(k) : "#/bills")}"${tag(b ? c.ref(k) : src)}>${esc(r.bill.bill_id)}</a>` +

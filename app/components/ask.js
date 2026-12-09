@@ -639,9 +639,8 @@
   const pin = (row) => ({ ...row, src: ids(row.src, "demo:follows") });
   const group = (id, label, rows, o = {}) => ({ id, label, rows: rows.filter(rowOk), ...o });
   const saidRows = (F, limit) => F.said.hits.slice(0, limit).map(R.said);
-  /* rule 49: the transcript end mark, quiet, at the end of the group's head line ("Moments · Uncorrected transcript") */
-  /* the dot is its own item in the head, so the head's gap sits on both sides of it (r6: a wide gap before, a hairline after) */
-  const mach = () => (typeof ui.machineLabel === "function" ? `<span class="ask-dot" aria-hidden="true">\u00b7</span>${ui.machineLabel({})}` : "");
+  /* the transcript end mark is retired (W106K-A): a group head carries no aside */
+  const mach = () => "";
   const actionsFor = (M, F, scope) => {
     const out = [];
     /* a catalog bill has no count or floor video, and its follow lives on the Bills page (B.toggleFollow): no actions */

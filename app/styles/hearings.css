@@ -1,14 +1,17 @@
-/* #/hearings on the B redesign (design/redesign-2026-11-16/hearings/hearings.html): byline with counts, inline
-   transcript search and chamber filter; a sticky jump row; Today and Recorded as rows at one weight beside a rail
-   that leads with Next. Phone: one column, the rail between Today and Recorded, Recorded cut to two days behind
-   Show all. While searching, verbatim transcript matches replace Today and Recorded beside the rail. */
+/* Watch's Hearings tab on the B redesign (design/redesign-2026-11-16/hearings/hearings.html): one row of tools (search,
+   chamber, committee, session); Today only when something is on air or finished today; then the archive as rows at one
+   weight beside a rail that leads with Next, a count head with Clear filters, a page at a time behind Load older
+   hearings. Phone: one column, the tools wrap, the rail after the archive behind the jump row. While searching, matching
+   hearings then verbatim transcript matches replace Today and the archive beside the rail. */
 .hrs-by { display: grid; gap: var(--s-3); margin-top: calc(-1 * var(--s-2)); }
+.wt-tabs + .hrs-by, .hrs-pg--embed .hrs-by { margin-top: var(--s-4); }
 .hrs-sum-w:empty { display: none; }
 .hrs-sum { font-size: var(--t-14); color: var(--ink2); }
 .hrs-sum b { color: var(--ink); font-weight: var(--w-medium); }
 .hrs-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+@media (min-width: 1280px) { .hrs-tools { flex-wrap: nowrap; } }
 .hrs-q-w {
-  position: relative; display: flex; align-items: center; flex: 1 1 280px; max-width: 440px; min-width: 0; height: 32px;
+  position: relative; display: flex; align-items: center; flex: 1 1 260px; max-width: 420px; min-width: 0; height: 32px;
   padding: 0 2px 0 32px; border-radius: var(--r-chip); background: var(--raised); box-shadow: var(--edge-input);
 }
 .hrs-q-w:focus-within { box-shadow: var(--edge-input), inset 0 0 0 1.5px var(--focus); }
@@ -25,7 +28,10 @@
 .hrs-q-clear:hover { color: var(--ink); background: var(--hover); }
 .hrs-q-clear:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); }
 .hrs-q-clear .sg-i { width: 14px; height: 14px; }
-.hrs-by-a { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-left: auto; }
+.hrs-by-a { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--s-2); margin-left: auto; min-width: 0; }
+.hrs-cmte, .hrs-sess-w { display: flex; min-width: 0; }
+.hrs-cmte-sel { width: 220px; }
+.hrs-sess-w:empty { display: none; }
 /* W106A: the Session picker beside the chamber filter (the shared .sg-select Bills and Amendments use) */
 .hrs-sess { display: flex; min-width: 0; }
 
@@ -45,6 +51,12 @@
 /* a past session: its record beside the rail, no Today */
 .hrs-grid--past { grid-template-areas: "rec rail"; grid-template-rows: auto; }
 .hrs-grid--past > .hrs-rec { margin-top: 0; }
+/* no Today: the jump row only carries Coming up on the phone */
+.hrs-jump--solo { margin-top: var(--s-5); }
+@media (min-width: 1024px) {
+  .hrs-jump--solo { display: none; }
+  .hrs-jump--solo + .hrs-grid { margin-top: var(--s-6); }
+}
 .hrs-today { grid-area: today; min-width: 0; }
 .hrs-rec { grid-area: rec; min-width: 0; margin-top: var(--s-7); }
 .hrs-srch { grid-area: srch; min-width: 0; }
@@ -77,6 +89,27 @@
 .hrs-p { font-size: var(--t-13); color: var(--ink3); }
 .hrs-chev { width: var(--icon-sm, 16px); height: var(--icon-sm, 16px); margin-top: 3px; color: var(--ink3); transform: rotate(-90deg); }
 .hrs-more { display: none; justify-content: center; margin-top: var(--s-3); }
+/* the archive's foot: how much is showing, and the next page */
+.hrs-more--arc { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s-2) var(--s-3); margin-top: var(--s-4); }
+.hrs-shown { font-size: var(--t-13); color: var(--ink3); font-variant-numeric: tabular-nums; }
+.hrs-tm .hrs-more { display: flex; }
+/* the count head: what the filters pick, and one way back to everything */
+.hrs-count h2 { font-variant-numeric: tabular-nums; text-wrap: balance; }
+.hrs-count h2:focus { outline: none; }
+.hrs-clear-f {
+  flex: none; margin-left: auto; padding: var(--s-1) var(--s-2); border: 0; border-radius: var(--r-chip); background: none;
+  font: inherit; font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink2); cursor: pointer; white-space: nowrap;
+  transition: color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
+}
+.hrs-clear-f:hover { color: var(--ink); background: var(--hover); }
+.hrs-clear-f:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: 0; }
+/* the archive's first page on its way */
+.hrs-skel-r { height: 64px; }
+.hrs-skel-r + .hrs-skel-r { box-shadow: inset 0 var(--line) 0 var(--rule); }
+/* while searching: matching hearings above the spoken words */
+.hrs-srch-w { grid-area: srch; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-7); align-content: start; }
+.hrs-srch-w > .hrs-sec { grid-area: auto; }
+.hrs-busy { color: var(--ink3); }
 
 /* verbatim transcript search results */
 .hrs-hit + .hrs-hit { box-shadow: inset 0 var(--line) 0 var(--rule); }
@@ -121,13 +154,16 @@
   .hrs-jump { top: calc(var(--phead-h, 56px) + var(--safe-t, 0px)); }
   .hrs-sec, .hrs-rail { scroll-margin-top: calc(var(--phead-h, 56px) + var(--safe-t, 0px) + 56px); }
   .hrs-q-w { flex: 1 1 100%; max-width: none; }
-  .hrs-by-a { margin-left: 0; width: 100%; }
-  .hrs-by-a .sg-seg { flex: 1; }
+  .hrs-tools { flex-wrap: wrap; }
+  .hrs-by-a { margin-left: 0; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .hrs-by-a .sg-seg { grid-column: 1 / -1; }
+  .hrs-cmte-sel, .hrs-cmte .sg-select, .hrs-sess-w .hrs-sess { width: 100%; }
+  .hrs-cmte:has(+ .hrs-sess-w:empty) { grid-column: 1 / -1; }
   .hrs-ph { display: initial; }
   .hrs-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "today" "rail" "rec"; }
   .hrs-grid--srch { grid-template-columns: minmax(0, 1fr); grid-template-areas: "srch" "rail"; }
   .hrs-grid--past { grid-template-columns: minmax(0, 1fr); grid-template-areas: "rec" "rail"; }
-  .hrs-sess { flex: 1 1 100%; }
+  .hrs-sess { flex: 1 1 100%; min-width: 0; }
   .hrs-sess .sg-select { width: 100%; }
   .hrs-rail { position: static; margin-top: var(--s-7); }
   .hrs-row-b { grid-template-columns: 96px minmax(0, 1fr) var(--icon-sm, 16px); grid-template-areas: "th w chev" "th v chev" "n n n"; grid-template-rows: auto 1fr auto; row-gap: var(--s-1); padding: var(--s-3); }
@@ -140,8 +176,6 @@
   .hrs-hit-b .hrs-chev { grid-area: auto; align-self: center; }
   .hrs-hit-top { flex-direction: column; gap: 2px; }
   .hrs-hit-meta { margin-left: 0; }
-  .hrs-clip:not([data-open]) > [data-cut] { display: none; }
-  .hrs-more { display: flex; }
 }
 .hrs-row[data-bare] .hrs-row-b { grid-template-columns: 76px minmax(0, 1fr) auto var(--icon-sm, 16px); }
 .hrs-wk a.hrs-wk-txt { grid-template-columns: minmax(0, 1fr); gap: 0; }

@@ -653,7 +653,7 @@
 /* rows: number, sponsor, verb tag, title, chevron, on one hairline list on the page's ground (Tal, Dec 1). W44C: the number column holds 4.2em (room for HJR1001)
    so SB1, SR38 and HB1001 rows start their sponsor and title on one line down the list; on auto it set 334, 342 or 358 */
 .bl-b .bl-list { display: block; border-radius: 0; background: none; box-shadow: var(--hair-t), var(--hair-b); padding: 0; gap: 0; }
-.bl-b .bl-row { position: relative; display: grid; grid-template-columns: minmax(4.2em, auto) minmax(0, 1fr) auto var(--icon-sm); grid-template-areas: "id sp verb chev" ". main main main"; align-items: baseline; gap: var(--s-1) var(--s-3); padding: var(--s-3) var(--s-4); border-radius: 0; background: none; color: inherit; text-decoration: none; min-height: 0; }
+.bl-b .bl-row { position: relative; display: grid; grid-template-columns: minmax(80px, auto) minmax(0, 1fr) auto var(--icon-sm); grid-template-areas: "id sp verb chev" ". main main main"; align-items: baseline; gap: var(--s-1) var(--s-3); padding: var(--s-3) var(--s-4); border-radius: 0; background: none; color: inherit; text-decoration: none; min-height: 0; }
 .bl-b .bl-row + .bl-row, .bl-b .bl-xp + .bl-row, .bl-b .bl-more, .bl-b .bl-row + .bl-xp { box-shadow: inset 0 var(--line) 0 var(--rule); }
 .bl-b .bl-row:hover { background: var(--hover); }
 .bl-b .bl-row.is-sel { background: var(--hover); }
@@ -723,7 +723,7 @@
   .bl-rail { position: static; display: contents; }
   .bl-stand-w { grid-area: stand; min-width: 0; }
   .bl-rail > .bl-desk { grid-area: desk; }
-  .bl-b .bl-row { grid-template-columns: 4.6em minmax(0, 1fr) auto var(--icon-sm); grid-template-areas: "id sp verb chev" "main main main main"; row-gap: var(--s-1); }
+  .bl-b .bl-row { grid-template-columns: minmax(80px, auto) minmax(0, 1fr) auto var(--icon-sm); grid-template-areas: "id sp verb chev" "main main main main"; row-gap: var(--s-1); }
   .bl-xp { padding-left: var(--s-4); }
   .bl-jump { margin-inline: calc(-1 * var(--s-4)); padding-inline: var(--s-4); }
 }
@@ -1169,6 +1169,12 @@ button.bi-chip:focus-visible, .bi-add:focus-visible { outline: 2px solid var(--f
 .bl-stand-bar { height: var(--s-2); margin: var(--s-1) 0 var(--s-3); }
 .bl-rp-sub { margin: calc(-1 * var(--s-1)) 0 var(--s-2); font-size: var(--t-12); color: var(--ink3); }
 .bl-rp-none { margin: 0; font-size: var(--t-13); color: var(--ink3); }
+/* W106F: a count held while the account settles: quiet bars where the rows will be, no numbers */
+.bl-rp-wait { display: grid; gap: var(--s-2); padding: var(--s-1) 0; }
+.bl-rp-wait > i { display: block; height: var(--s-3); border-radius: var(--r-small); background: var(--hover); }
+.bl-rp-wait > i:nth-child(2) { width: 82%; }
+.bl-rp-wait > i:nth-child(3) { width: 64%; }
+.bl-stand-bar.is-wait { border-radius: var(--r-small); background: var(--hover); }
 .bl-minis { list-style: none; margin: 0; padding: 0; box-shadow: var(--hair-t); }
 .bl-minis > li { box-shadow: var(--hair-b); }
 .bl-mini { display: grid; grid-template-columns: minmax(3.6em, auto) minmax(0, 1fr); align-items: baseline; gap: var(--s-2); padding: var(--s-2) var(--s-1); margin: 0 calc(-1 * var(--s-1)); color: inherit; text-decoration: none; border-radius: var(--r-small); }
@@ -1184,29 +1190,12 @@ button.bi-chip:focus-visible, .bi-add:focus-visible { outline: 2px solid var(--f
   .bl-yours { grid-area: yours; }
 }
 
-/* a row's quick actions (Support, Oppose, the watchlist): aligned with the row's top meta line on hover so it replaces
-   the status dot and chevron cleanly without slicing text or covering the bill title; the "+ List" button joins it */
+/* the row's end: its "+ List" button, aligned with the row's top meta line; no hover pill (W106F) */
 .bl-row-end { position: relative; flex: none; display: flex; align-items: center; }
-.bl-qa {
-  position: absolute; right: calc(100% + var(--s-1)); top: var(--s-1h); z-index: 1; display: none; align-items: center; gap: var(--s-0); padding: var(--s-0);
-  width: max-content; border-radius: var(--r-chip); background: var(--raised); box-shadow: var(--shadow-object), var(--edge-object); white-space: nowrap;
-}
-.bl-qa-b {
-  flex: none; display: inline-flex; align-items: center; gap: var(--s-1); height: calc(var(--btn-h-sm) - var(--s-2)); padding: 0 var(--s-2);
-  border: 0; border-radius: calc(var(--r-chip) - 2px); background: none; font: inherit; font-size: var(--t-12); font-weight: var(--w-medium); color: var(--ink2); white-space: nowrap; cursor: pointer;
-}
-.bl-qa-b .sg-i { width: 13px; height: 13px; flex: none; }
-.bl-qa-b:hover { background: var(--hover); color: var(--ink); }
-.bl-qa-b[aria-pressed="true"] { color: var(--ink); font-weight: var(--w-semi); background: var(--calm-badge); }
-.bl-qa-b--support[aria-pressed="true"] { background: var(--yea-press); }
-.bl-qa-b--oppose[aria-pressed="true"] { background: var(--nay-press); }
 @media (hover: hover) and (pointer: fine) {
   .bl-b .bl-row-w > .bl-row-end { align-self: flex-start; padding-top: var(--s-1h); }
   .bl-b .bl-row-w:hover { background: var(--hover); }
   .bl-b .bl-row-w:hover > .bl-row { background: none; }
-  .bl-b .bl-row > .bl-verb, .bl-b .bl-row > .bl-row-chev { transition: opacity var(--dur-1) var(--ease-out); }
-  .bl-row-w:hover > .bl-row > .bl-verb, .bl-row-w:hover > .bl-row > .bl-row-chev { opacity: 0; }
-  .bl-row-w:hover > .bl-row-end > .bl-qa { display: inline-flex; }
   .bl-row-w:not(:hover):not(:focus-within) > .bl-row-end > .bl-row-add:not(.bl-row-add--on) { opacity: 0; }
 }
 
@@ -1270,7 +1259,6 @@ button.bi-chip:focus-visible, .bi-add:focus-visible { outline: 2px solid var(--f
 }
 @media print {
   .bl-tools-w { position: static; box-shadow: none; }
-  .bl-qa { display: none !important; }
 }
 
 /* ---------- W105B: the bill page's right rail as four zones (Track, Position, Review, Next), hairlines between them, no
@@ -1339,3 +1327,13 @@ button.bi-chip:focus-visible, .bi-add:focus-visible { outline: 2px solid var(--f
 .rz > .bl-onotes, .rz > .bi-team, .rz > .bl-lines, .rz > .bi-outside, .rz > .fb-bill { padding: var(--s-2) 0 0; box-shadow: var(--hair-t); }
 /* the row's Tracked mark: the tile alone, no badge behind it */
 .bl-mk--tk { padding: 0; background: none; }
+/* W106J: the T tile rides beside the bill number, on its line */
+.bl-row-id > .bl-mk--tk { flex: none; height: auto; }
+
+/* W106H: "Done marking up" on a live desk bill; reopened by a newer amendment, it says how many came in */
+.rz-mu { margin-top: var(--s-2); }
+.rz-mu-b { gap: var(--s-1); }
+.rz-mu-s { display: none; }
+.rz-mu-b[aria-pressed="true"] { background: var(--yea-press); }
+.rz-mu-re { font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink); }
+.mk-review > .rz-mu { margin: 0 0 var(--s-3); }

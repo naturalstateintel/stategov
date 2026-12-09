@@ -6,7 +6,7 @@
    - a segment names its speaker only when a confirmed speaker-ID moment starts on it and has ended;
      every other voice stays unnamed;
    - the room video is local only: each moment clip at its offset, the hearing's stills between them;
-   - times are as posted ("Time not posted", "15 min after the House adjourns"); an end is printed only when the
+   - times are as posted ("15 min after the House adjourns", or no time when none is posted); an end is printed only when the
      record carries it (the last recorded action, never the video's end).
    SG.ui.hearing* draw the parts as HTML strings with data-src on every fact; surfaces/hearing.js,
    hearings.js and calendar.js lay them out and wire playback. */
@@ -82,13 +82,13 @@
   };
 
   /* the posted time exactly as the agenda gives it: a clock time, the agenda's own adjournment wording
-     in the data layer's plain form ("15 min after the House adjourns", FC-40) or "Time not posted" */
+     in the data layer's plain form ("15 min after the House adjourns", FC-40), or nothing */
   const CLOCK_RE = /^\d{1,2}:\d{2}\s?(AM|PM)$/i;
   L.posted = (h) => {
     const s = (h && h.scheduled) || {};
     const text = s.text ? String(s.text).trim() : "";
     const src = s.src || [];
-    if (!text) return { label: "Time not posted", full: null, at: null, unknown: true, src };
+    if (!text || /^time not posted$/i.test(text)) return { label: "TBA", full: null, at: null, unknown: true, src };
     if (CLOCK_RE.test(text)) return { label: text, full: null, at: s.at || null, src };
     if (/adjourn/i.test(text)) return { label: (h && h.posted_text) || text, full: null, at: null, src };
     return { label: text, full: null, at: s.at || null, src };
@@ -100,7 +100,7 @@
   /* when the room started and ended, as the data layer states it (rule 1: exact or absent, never "about"):
      start_basis "called" is the call to order, shown plain ("Ran 8:00 AM to 8:37 AM");
      "posted" means only the posting is known, shown as the posting, and its end as "Met until 3:09 PM";
-     no basis means no start on record ("Time not posted"). start_label, start_exact and
+     no basis means no start on record (no time shown). start_label, start_exact and
      when_label, when the data layer gives them, win. "Started" and "Ran" both read it, so this page, the list, the calendar and Today agree. */
   L.window = (h) => {
     const t0 = h && h.t0;
@@ -126,11 +126,11 @@
      words after it ("Set 15 min after the Senate adjourns") */
   const postedFor = (w) => (w.posted ? (CLOCK_RE.test(String(w.posted)) ? `Set for ${w.posted}` : /^set\b/i.test(String(w.posted)) ? upperFirst(w.posted) : `Set ${String(w.posted).charAt(0).toLowerCase()}${String(w.posted).slice(1)}`) : null);
   const upperFirst = (t) => String(t).charAt(0).toUpperCase() + String(t).slice(1);
-  /* "Started 8:57 AM" when the call to order is on record, else the posting, else "Time not posted" */
+  /* "Started 8:57 AM" when the call to order is on record, else the posting, else "TBA" */
   L.startText = (w) => {
-    if (!w) return "Time not posted";
+    if (!w) return "TBA";
     if (w.exact && w.start) return `Since ${w.label || L.clock(w.start)}`;
-    return w.label || postedFor(w) || "Time not posted";
+    return w.label || postedFor(w) || "TBA";
   };
   /* "Ran 8:00 AM to 8:37 AM" from the call to order; "Met until 3:09 PM" when only the posting is known */
   L.ranText = (w) => {
@@ -242,9 +242,60 @@
       const vid = (e.src || []).find((x) => /^vote:/.test(x));
       return { id: e.id, at: e.at, off: msOf(e.at) - t0, kind: e.kind, title: e.title, bill: e.bill, route: (vid && db(() => SG.db.route(vid), null)) || e.route || null, src: e.src };
     });
+    const agenda = h.agenda && Array.isArray(h.agenda.items) && h.agenda.items.length ? h.agenda : null;
+    /* merge explicit chapters (h.chapters) or derive agenda item jump markers against the transcript when present */
+    if (Array.isArray(h.chapters) && h.chapters.length) {
+      for (const ch of h.chapters) {
+        if (!ch) continue;
+        const off = Number(ch.start_ms ?? (ch.start_s != null ? ch.start_s * 1000 : ch.off));
+        if (!Number.isFinite(off) || off < 0) continue;
+        chapters.push({
+          id: ch.id || `ch:${id}:${Math.round(off)}`,
+          at: t0 != null ? new Date(t0 + off).toISOString() : null,
+          off,
+          kind: ch.kind || "chapter",
+          title: ch.title || ch.label || "Chapter",
+          bill: ch.bill || null,
+          route: ch.route || null,
+          src: ch.src || h.src,
+        });
+      }
+    } else if (agenda && segs.length && t0 != null) {
+      const used = new Set(chapters.map((c) => Math.floor(c.off / 15000)));
+      const skipRe = /^(call to order|adjournment|other business|consideration of minutes|approval of minutes|opening remarks)$/i;
+      for (const it of agenda.items) {
+        if (!it) continue;
+        const bill = it.bill ? String(it.bill).toUpperCase().replace(/\s+/g, "") : "";
+        const rawLabel = String(it.text || it.caption || it.subtitle || "").trim();
+        if (!bill && (!rawLabel || skipRe.test(rawLabel))) continue;
+        let hit = null;
+        if (bill) {
+          const m = /^([A-Z]+)(\d+)$/.exec(bill);
+          const re = m ? new RegExp(`\\b(?:${m[1]}\\s*${m[2]}|(?:house|senate)\\s+(?:bill|resolution|joint\\s+resolution)\\s+${m[2]})\\b`, "i") : null;
+          if (re) hit = segs.find((s) => re.test(L.segPlain(s)));
+        } else if (it.letter) {
+          const re = new RegExp(`\\bitem\\s+${String(it.letter).replace(/[^a-z0-9]/gi, "")}\\b`, "i");
+          hit = segs.find((s) => re.test(L.segPlain(s)));
+        }
+        if (hit && !used.has(Math.floor(hit.start_ms / 15000))) {
+          used.add(Math.floor(hit.start_ms / 15000));
+          const title = bill ? `${bill}${rawLabel ? ` - ${rawLabel.slice(0, 72)}` : ""}` : `${it.letter ? `Item ${it.letter}: ` : ""}${rawLabel.slice(0, 80)}`;
+          chapters.push({
+            id: `ag:${id}:${hit.idx}`,
+            at: new Date(t0 + hit.start_ms).toISOString(),
+            off: hit.start_ms,
+            kind: "chapter",
+            title,
+            bill: bill || null,
+            route: bill ? db(() => SG.db.route(`bill:${bill}`), null) : null,
+            src: ids(hit.src, agenda.src, h.src),
+          });
+        }
+      }
+    }
+    chapters.sort((a, b) => (a.off || 0) - (b.off || 0));
     /* pre-roll frames (the Capitol aerial or holding slide before the call to order) never stand in for the room */
     const stills = t0 == null ? [] : (db(() => SG.db.stills(id), []) || []).filter((s) => !s.pre_roll).sort((a, b) => a.t_ms - b.t_ms);
-    const agenda = h.agenda && Array.isArray(h.agenda.items) && h.agenda.items.length ? h.agenda : null;
     const fullUrl = /^https?:\/\//.test(h.video_url || "") ? h.video_url : null;
     const videoPending = h.status === "done" && !fullUrl && !moments.length && !stills.length;
     return {
@@ -293,7 +344,7 @@
     pos: Math.max(0, Math.min(pos, v.edge)),
     live: v.status === "live",
     clips: v.moments.map((m) => ({ s: m.start_ms, e: m.end_ms })),
-    ticks: v.chapters.map((c) => ({ off: c.off, kind: c.kind })),
+    ticks: v.chapters.map((c) => ({ off: c.off, kind: c.kind, title: c.title || "" })),
     text: v.t0 != null ? L.secClock(v.t0 + Math.max(0, Math.min(pos, v.edge))) : "",
   });
 
@@ -340,7 +391,7 @@
       const src = x.posting_unknown && x.posting_src ? ids(x.src, x.posting_src) : x.src;
       return {
         kind: "local", ref: x.ref, title: x.body, sub: L.addsTo(x.body, x.title) ? x.title : null, where: null, status: x.status === "upcoming" && !past(x.starts_at) ? "upcoming" : "done",
-        posted: { label: x.time_text || (x.starts_at ? L.clock(x.starts_at) : "Time not posted"), at: x.starts_at || null, unknown: !x.time_text && !x.starts_at, full: null, src },
+        posted: { label: x.time_text && !/^time not posted$/i.test(x.time_text) ? x.time_text : (x.starts_at ? L.clock(x.starts_at) : "TBA"), at: x.starts_at || null, unknown: (!x.time_text || /^time not posted$/i.test(x.time_text)) && !x.starts_at, full: null, src },
         sort: x.starts_at ? msOf(x.starts_at) : Infinity, route: x.route, src, votes: [],
       };
     }
@@ -479,7 +530,7 @@
   ui.hearingBar = (sp = {}) => {
     const total = Math.max(1, sp.total || 1);
     const clips = (sp.clips || []).map((c) => `<i class="hearing-bar-clip" style="--a:${pct(c.s, total)};--w:${pct(Math.max(c.e - c.s, total / 400), total)}"></i>`).join("");
-    const ticks = (sp.ticks || []).map((c) => `<i class="hearing-bar-tick" data-kind="${esc(c.kind)}" style="--a:${pct(c.off, total)}"></i>`).join("");
+    const ticks = (sp.ticks || []).map((c) => `<i class="hearing-bar-tick" data-kind="${esc(c.kind)}"${c.title ? ` title="${esc(c.title)}"` : ""} style="--a:${pct(c.off, total)}"></i>`).join("");
     const p = pct(sp.pos || 0, total);
     return `<div class="hearing-bar" role="slider" tabindex="0" aria-label="${esc(sp.label || "Position in the hearing")}" aria-valuemin="0" aria-valuemax="${Math.round(total / 1000)}" aria-valuenow="${Math.round((sp.pos || 0) / 1000)}" aria-valuetext="${esc(sp.text || "")}"${sp.live ? " data-live" : ""} style="--p:${p}">` +
       `<span class="hearing-bar-track">${clips}${ticks}<i class="hearing-bar-fill"></i></span><i class="hearing-bar-head"></i></div>`;
@@ -622,15 +673,23 @@
 
   /* chapters: votes and actions the record logs in this room (each plays from its time), then the
      agenda as posted, which carries no times */
+  const chOffLabel = (ms) => {
+    const t = Math.max(0, Math.floor((Number(ms) || 0) / 1000)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+    return `${h ? `${h}:${String(m).padStart(2, "0")}` : m}:${String(s).padStart(2, "0")}`;
+  };
   ui.hearingChapters = (v, o = {}) => {
     if (!v) return "";
-    const rows = v.chapters.map((c) => `<li class="hearing-ch" data-kind="${esc(c.kind)}"${(o.landed || []).includes(c.id) ? " data-landed" : ""}>` +
-      `<button class="hearing-ch-go" type="button" data-hearing-seek="${Math.max(0, c.off)}" aria-label="Play from ${esc(L.secClock(c.at))}"${tag(c.src, v.t0Src)}>${esc(L.clock(c.at))}</button>` +
-      `<span class="hearing-ch-t"${tag(c.src)}>${c.route ? linkOr(c.route, "", L.chTitle(c)) : L.chTitle(c)}</span></li>`).join("");
-    const emptyText = v.status === "live" ? "No votes or actions yet." : "No votes or actions on record.";
+    const rows = v.chapters.map((c) => {
+      const lbl = c.at && v.t0 != null ? L.clock(c.at) : chOffLabel(c.off);
+      const aria = c.at && v.t0 != null ? L.secClock(c.at) : chOffLabel(c.off);
+      return `<li class="hearing-ch" data-kind="${esc(c.kind)}"${(o.landed || []).includes(c.id) ? " data-landed" : ""}>` +
+        `<button class="hearing-ch-go" type="button" data-hearing-seek="${Math.max(0, c.off || 0)}" aria-label="Play from ${esc(aria)}"${tag(c.src, v.t0Src)}>${esc(lbl)}</button>` +
+        `<span class="hearing-ch-t"${tag(c.src)}>${c.route ? linkOr(c.route, "", L.chTitle(c)) : L.chTitle(c)}</span></li>`;
+    }).join("");
+    const emptyText = v.status === "live" ? "No votes or actions yet." : "No chapters or actions on record.";
     /* o.lean (the hearing page's Agenda tab): a finished room with an agenda and nothing logged shows only the agenda */
     const list = o.agendaOnly || (o.lean && !rows && v.agenda && v.status !== "live") ? ""
-      : rows ? `${o.lean && v.agenda ? `<h4 class="hearing-sub" data-ui>Votes and actions</h4>` : ""}<ol class="hearing-ch-l">${rows}</ol>`
+      : rows ? `${o.lean && v.agenda ? `<h4 class="hearing-sub" data-ui>Chapters and actions</h4>` : ""}<ol class="hearing-ch-l">${rows}</ol>`
       : `<p class="hearing-quiet"${tag(v.h.src, v.status === "live" ? "derived:clock-calibration" : null)}>${emptyText}</p>`;
     let agenda = "";
     if (v.agenda) {
@@ -708,7 +767,7 @@
   ui.hearingCalItem = (it, o = {}) => {
     if (!it) return "";
     const p = it.posted || {};
-    const when = p.unknown ? ui.unknown(p.label || "Time not posted", { src: p.src }) : `<span class="hearing-cal-time"${tag(p.src)}>${esc(p.label)}</span>`;
+    const when = p.unknown ? ui.unknown(p.label && !/^time not posted$/i.test(p.label) ? p.label : "TBA", { src: p.src }) : `<span class="hearing-cal-time"${tag(p.src)}>${esc(p.label)}</span>`;
     const bits = [];
     /* rules 57 and 62 (data's outcome-bill): a finished meeting says what it did and names the bill, with the time only,
        since every calendar row sits inside its day ("Recommended SB1 · 4:09 PM", "HB1001 sent to House Revenue &
@@ -771,7 +830,7 @@
       } });
     kit.add({ id: "hearing-cal", group: "Blocks", name: "Calendar items and the now line", frame: "phone",
       helper: "SG.ui.hearingCalItem(item, {compact, extra}) · SG.ui.hearingNowLine({text}) · SG.lane.hearing.day(day) · SG.lane.hearing.week()",
-      variants: ["time exactly as posted", "Time not posted and the agenda's adjournment wording", "ran to and from, from the video", "votes under their hearing", "the now line at the clock"],
+      variants: ["time exactly as posted", "no time when none is posted, and the agenda's adjournment wording", "ran to and from, from the video", "votes under their hearing", "the now line at the clock"],
       demo: () => {
         const d = L.week().find((x) => x.today);
         const items = d ? L.day(d) : [];

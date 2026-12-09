@@ -2,7 +2,7 @@
      ?list=<id>     one list
      ?preview=1     opens the email preview (the instant alert or the daily digest, for any person on the list)
    Each alert opens the amendment on the Amendments desk, in its list, with the row in focus; the official PDF is the
-   second link. Each list says who hears about its amendments and how, and opens the routing sheet.
+   second link. A list's name opens its page, where its Alerts say who hears about its amendments and how.
    Seen and done (core/alert-state.js): an alert is new until it is opened, from its row or its PDF. Done clears it from
    the default view; Show picks New and seen, New, Seen, Done or All. Mark all seen marks every new one seen. */
 (function () {
@@ -19,22 +19,17 @@
   /* a menu on the shared W101A select (.sg-select), its name for screen readers */
   const sel = (name, opts, val, attr) => `<label class="am-sel"><span class="bl-vh" data-ui>${esc(name)}</span>${ui.select(opts, val, { label: name, attrs: attr })}</label>`;
 
-  /* "You: right away. 3 people: daily digest." in one quiet line */
-  const routeLine = (l) => {
-    const a = AA();
-    return a.summary(l.id).map((g) => {
-      const me = g.people.find((p) => p.me), others = g.people.filter((p) => !p.me);
-      const who = [me ? "You" : null, others.length ? (others.length === 1 ? others[0].name : n(others.length, "person", "people")) : null].filter(Boolean).join(" and ");
-      return `${who}: ${g.label.toLowerCase()}`;
-    }).join(". ") + ".";
-  };
-
   const AS = () => SG.alertState;
   /* the session the Amendments page shows (#101, surfaces/college.js keeps it with the page's view): "all" or a code */
   const sessionOf = (a) => String(a.key).split(":")[0];
   const pageSession = () => {
     const s = (SG.store.get("amend_view", {}) || {}).session;
-    return s && s !== "all" && C().amendments().some((x) => sessionOf(x) === s) ? s : "all";
+    /* W106K-A: with no choice kept, the live session (2027 regular), as #/amendments holds it; "all" only when the reader
+       picked All sessions. The live session counts before its first amendment (W106F), as the page's Session picker does */
+    const live = (typeof SG.liveSession === "function" && SG.liveSession()) || "";
+    if (s === "all") return "all";
+    if (s && (s === live || C().amendments().some((x) => sessionOf(x) === s))) return s;
+    return live || "all";
   };
   /* a past session's day carries its year: "Mon, Apr 14, 2025" (W106A) */
   const dayY = (d) => (d && String(d).slice(0, 4) !== SG.time.ymd(SG.clock.now()).slice(0, 4) ? SG.time.long(`${d}T12:00:00-05:00`) : C().day(d));
@@ -68,6 +63,8 @@
     };
     const last = c.amendments().find((x) => inS(x) && (one ? [one] : alerting).some((l) => l.keys.includes(x.key)));
     const none = !groups.some((g) => g.xs.length);
+    /* W106F: a list named in a quiet line opens its own page, where its Alerts are; this page opens no routing sheet */
+    const listLink = (l) => can("watch_lists") ? `<a class="cd-link" href="#/list/${esc(encodeURIComponent(l.id))}"${tag(l.src)}>${esc(l.name)}</a>` : `<span${tag(l.src)}>${esc(l.name)}</span>`;
     /* W103A: a quiet window is one hairline strip, so All amendments starts above the fold on a desk and a phone */
     const jump = { label: "All amendments", href: "#am-all", attrs: 'data-am-jump="all"' };
     const empty = none && every.length
@@ -81,21 +78,18 @@
     const showOpts = [{ value: "", label: "All watch lists" }, ...alerting.map((l) => ({ value: l.id, label: l.name }))];
     const anyDemo = (one ? [one] : alerting).some((l) => !l.mine);
     /* B (redesign 2026-11-16): the alerts live on Amendments, one group per watch list; Email preview and Mark all seen
-       are the page's head actions, Who hears is the rail */
+       are the page's head actions. Who hears is set in a list's Alerts and in Settings (W106F) */
     /* nothing in the window on any list: the strip says so, with no menus over it */
     const filts = (alerting.length > 1 && (total || one)) || (AS() && total) ? `<div class="bl-tools aa-tools"><div class="bl-filts">${alerting.length > 1 && (total || one) ? sel("Watch list", showOpts, one ? one.id : "", 'data-aa-s="list"') : ""}` +
       (AS() && total ? sel("Show", AS().FILTERS, show, 'data-aa-s="show"') : "") + `</div></div>` : "";
-    const lines = (quiet.length && !none ? `<p class="aa-quiet"><span data-ui>No amendments in 30 days ·</span> ${quiet.map((l) => can("watch_lists") ? `<a class="cd-link" href="#/list/${esc(encodeURIComponent(l.id))}"${tag(l.src)}>${esc(l.name)}</a>` : `<span${tag(l.src)}>${esc(l.name)}</span>`).join(", ")}</p>` : "") +
-      (!one && mutedMe.length ? `<p class="aa-quiet"><span data-ui>Your alerts off ·</span> ${mutedMe.map((l) => `<a class="cd-link" href="#" data-aa-open="${esc(l.id)}"${tag(l.src)}>${esc(l.name)}</a>`).join(", ")}</p>` : "") +
-      (!one && silent.length ? `<p class="aa-quiet"><span data-ui>Amendment alerts off ·</span> ${silent.map((l) => `<a class="cd-link" href="#" data-aa-open="${esc(l.id)}"${tag(l.src)}>${esc(l.name)}</a>`).join(", ")}</p>` : "");
+    const lines = (quiet.length && !none ? `<p class="aa-quiet"><span data-ui>No amendments in 30 days ·</span> ${quiet.map(listLink).join(", ")}</p>` : "") +
+      (!one && mutedMe.length ? `<p class="aa-quiet"><span data-ui>Your alerts off ·</span> ${mutedMe.map(listLink).join(", ")}</p>` : "") +
+      (!one && silent.length ? `<p class="aa-quiet"><span data-ui>Amendment alerts off ·</span> ${silent.map(listLink).join(", ")}</p>` : "");
     return {
       newN, total, anyDemo, alerting,
       acts: ui.button("Email preview", { kind: "quiet", size: "s", icon: "doc", attrs: 'data-aa-p="preview" aria-haspopup="dialog"' }) +
         (newN ? ui.button("Mark all read", { kind: "secondary", size: "s", icon: "check", cls: "aa-seen-all", attrs: 'data-aa-p="read"' }) : ""),
       body: filts + empty + groups.filter((g) => g.xs.length || one).map(sec).join("") + lines,
-      /* Who hears: each alerting list's routing in one row, the row opens the routing sheet */
-      rail: alerting.length ? ui.panel({ title: "Who gets alerts", cls: "aa-hears", flag: anyDemo ? "demo" : null,
-        body: `<ul class="aa-hears-l">${alerting.map((l) => `<li><button class="aa-hears-b" type="button" data-aa-open="${esc(l.id)}" aria-haspopup="dialog" aria-label="${esc(`Who gets alerts for ${l.name}`)}"><span class="aa-hears-t"><b${tag(l.src)}>${esc(l.name)}</b><small data-src="setting:college">${esc(routeLine(l))}</small></span>${ui.icon("chev", "aa-hears-i")}</button></li>`).join("")}</ul>` }) : "",
     };
   };
   /* ---------- the email preview ---------- */
@@ -237,7 +231,7 @@
     /* wires the alert controls on root; paint redraws the page. Returns the cleanup */
     wire(root, paint) {
       const onClick = (e) => {
-        const t = e.target && e.target.closest ? e.target.closest("[data-aa-open], [data-aa-p], [data-aa-mark], [data-aa-fold]") : null;
+        const t = e.target && e.target.closest ? e.target.closest("[data-aa-p], [data-aa-mark], [data-aa-fold]") : null;
         if (!t || !root.contains(t)) return;
         e.preventDefault();
         if (t.hasAttribute("data-aa-fold")) {
@@ -257,7 +251,6 @@
           (marks[Math.min(index, marks.length - 1)] || root.querySelector('[data-aa-s="show"]'))?.focus({ preventScroll: true });
           return;
         }
-        if (t.hasAttribute("data-aa-open")) { AA().openRouting(t.getAttribute("data-aa-open"), t); return; }
         const k = t.getAttribute("data-aa-p");
         if (k === "read") {
           AA().markRead();

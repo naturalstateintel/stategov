@@ -108,6 +108,20 @@
     return out;
   };
   C.title = (k) => { const b = C.bill(k); return C.niceTitle((b && b.title) || ""); };
+  /* W106F: a title the record keeps in capitals ("AN ACT TO AMEND THE ARKANSAS CODE") reads in sentence case on
+     Progress. A short word with no vowel, or one of the usual acronyms, keeps its capitals; Arkansas and the names
+     niceTitle knows keep theirs. A title in mixed case is left as it is */
+  const ACRO = new Set(["USA", "AR", "ADE", "ADH", "DHS", "DFA", "DOE", "UAMS", "UALR", "UCA", "ASU", "ATU", "EMS", "EMT", "LLC", "PFAS", "HIV", "DNA", "ATV", "CPA", "FOIA", "GED", "STEM", "AI", "K", "U.S.", "PK", "TV", "CDL", "RV", "PBM", "SNAP", "TANF", "WIC", "EV", "GIS", "HVAC", "IRS", "IV", "LP", "NCAA", "NIL", "OTC", "PTSD", "RN", "LPN", "SUV", "VA", "ZIP"]);
+  const shouting = (t) => { const L = t.replace(/[^A-Za-z]/g, ""); return L.length >= 8 && L.replace(/[^A-Z]/g, "").length / L.length > 0.85; };
+  C.readableTitle = (t) => {
+    if (!t || !shouting(t)) return C.niceTitle(t || "");
+    let out = t.toLowerCase().replace(/[A-Za-z][A-Za-z'.]*/g, (w) => {
+      const up = w.toUpperCase();
+      return (ACRO.has(up) || (w.length >= 2 && w.length <= 4 && !/[aeiouy]/i.test(w))) ? up : w;
+    });
+    out = out.replace(/(^|[.!?]\s+)([a-z])/g, (m, p, x) => p + x.toUpperCase()).replace(/\barkansas\b/g, "Arkansas");
+    return C.niceTitle(out);
+  };
   C.sponsor = (k) => {
     const b = C.bill(k), BB = B();
     if (!b) return null;
@@ -129,7 +143,8 @@
   };
   C.stage = (k) => { const b = C.bill(k), BB = B(); return b && BB ? db(() => BB.stage(b), null) : null; };
   C.pdf = (k) => { const b = C.bill(k); return (b && b.pdf) || null; };
-  const visible = (k) => { const b = C.bill(k); return !!b && !!b.filed && b.filed <= today(); };
+  /* W106H: a bill the platform hid stays stored on its list and is never drawn (SG.isHiddenBill) */
+  const visible = (k) => { const b = C.bill(k); return !!b && !!b.filed && b.filed <= today() && !(SG.isHiddenBill && SG.isHiddenBill(k)); };
 
   /* ---------- amendments ---------- */
   const AM_PDF = (key, des) => { const [s, id] = key.split(":"); return `https://www.arkleg.state.ar.us/Home/FTPDocument?path=%2FAMEND%2F${s}%2FPublic%2F${id}-${des}.pdf`; };
@@ -295,6 +310,18 @@
     }
     return out.slice(0, 20);
   };
+  /* W106F: the notes left on a list's bills when they were added, by bill key: { text, at, by } */
+  const NOTE_MAX = 1000;
+  C.NOTE_MAX = NOTE_MAX;
+  const notesOf = (v) => {
+    const out = {};
+    if (!v || typeof v !== "object" || Array.isArray(v)) return out;
+    for (const [k, n] of Object.entries(v)) {
+      const text = n && typeof n.text === "string" ? n.text.trim() : "";
+      if (text) out[k] = { text, at: Number(n.at) || null, by: clean(n.by, 80) };
+    }
+    return out;
+  };
   const goalsOf = (text) => (Array.isArray(text) ? text : String(text || "").split(/\n+/)).map((g) => clean(g, 280)).filter(Boolean).slice(0, 8);
   /* a bill of a session Past sessions hides (core/sg.js) stays on its list, in the list's past and out of its keys */
   const hid = (k) => { const b = C.bill(k); return !!b && SG.hidesSession(b.session); };
@@ -308,13 +335,13 @@
       const shown = [...new Set((l.bills || []).map(C.key))].filter(visible), keys = shown.filter((k) => !hid(k));
       /* a list carried over from the earlier app (core/sync.js) also holds follows that are not bills: its keep */
       const also = l.carried && Array.isArray(l.keep) ? l.keep.filter((i) => i && i.type !== "bill") : [];
-      return { id: l.id, name: clean(l.name, 80) || "Untitled list", goals: goalsOf(l.goals), keys, past: shown.filter(hid), added: keys, dismissed: l.dismissed || [], mute: l.mute || [], keywords: keywordsOf(l.keywords || []), leads: leadsOf(l.leads), at: l.at || null, mine: true, lastRemoved: l.lastRemoved || null, carried: !!l.carried, also, scope: scoped ? (l.scope === "private" ? "private" : "team") : null, src: "setting:college" };
+      return { id: l.id, name: clean(l.name, 80) || "Untitled list", goals: goalsOf(l.goals), keys, past: shown.filter(hid), added: keys, dismissed: l.dismissed || [], mute: l.mute || [], keywords: keywordsOf(l.keywords || []), leads: leadsOf(l.leads), notes: notesOf(l.notes), at: l.at || null, mine: true, lastRemoved: l.lastRemoved || null, carried: !!l.carried, also, scope: scoped ? (l.scope === "private" ? "private" : "team") : null, src: "setting:college" };
     });
     return own.concat((C.samples() ? D().lists || [] : []).map((l) => {
       const e = ed[l.id] || {};
       const rm = new Set(e.rm || []);
       const shown = [...new Set([...(l.bills || []), ...(e.add || [])])].filter((k) => !rm.has(k) && visible(k)), keys = shown.filter((k) => !hid(k));
-      return { ...l, keys, past: shown.filter(hid), lastRemoved: e.lastRemoved || null, added: (e.add || []).filter((k) => keys.includes(k)) };
+      return { ...l, keys, past: shown.filter(hid), lastRemoved: e.lastRemoved || null, added: (e.add || []).filter((k) => keys.includes(k)), notes: notesOf(e.notes) };
     }));
   };
   /* sorting for watch lists: true A to Z (case-insensitive, natural numbers), latest movement, or active bills first */
@@ -524,6 +551,32 @@
     SG.emit("college", { what: "lists", key });
     return true;
   };
+  /* W106F: Leave a note, when a bill is added to a list. The note is kept on the list itself by bill, so it syncs with the
+     list to every teammate (core/sync.js sends the whole list) and shows on the bill's row there; the list's report
+     starts with it when that bill has no report note yet. A second note on the same bill goes under the first: nothing
+     is replaced. -> true when kept */
+  C.listNote = (id, k) => { const l = C.list(id), n = l && l.notes && l.notes[C.key(k)]; return n ? n.text : ""; };
+  C.addListNote = (id, k, text) => {
+    const key = C.key(k), t = String(text == null ? "" : text).trim().slice(0, NOTE_MAX);
+    if (!t) return false;
+    const by = clean((SG.account && (SG.account.name || SG.account.email)) || "", 80);
+    const put = (holder) => {
+      const was = holder.notes && typeof holder.notes === "object" && !Array.isArray(holder.notes) ? holder.notes : {};
+      const prev = was[key] && typeof was[key].text === "string" ? was[key].text.trim() : "";
+      holder.notes = { ...was, [key]: { text: prev && prev !== t ? `${prev}\n\n${t}` : t, at: Date.now(), by } };
+    };
+    const all = mineRaw(), m = all.find((x) => x.id === id);
+    if (m) { put(m); mineSave(all, key); }
+    else {
+      if (!(D().lists || []).some((x) => x.id === id)) return false;
+      const ed = edits(), e = ed[id] || { add: [], rm: [] };
+      put(e); ed[id] = e;
+      SG.store.set("college_lists", ed);
+      SG.emit("college", { what: "lists", key });
+    }
+    try { if (SG.store.clientNotes && SG.store.clientNotes.remember) SG.store.clientNotes.remember(id, { [key]: t }); } catch (x) { /* the list keeps it */ }
+    return true;
+  };
   C.toggleList = (id, k) => {
     const own = mineRaw().find((l) => l.id === id);
     const key = C.key(k);
@@ -563,6 +616,15 @@
   const toks = (text) => String(text || "").toLowerCase().replace(/[’']/g, "").split(/[^a-z0-9-]+/).flatMap((w) => w.split("-"))
     .filter((w) => w.length >= 3 && !/^\d+$/.test(w) && !STOP.has(w)).map((o) => ({ s: stem(o), o }));
   const NUM = /\b([HS])\.?\s*(B|JR|R|CR|MR)\.?\s*-?\s*(\d{1,4})\b/gi;
+  /* W106H: words that turn up in every policy area (the platform's watch_terms.py GENERIC_TERMS). A goal's lone generic
+     word ("exemptions") suggests a bill only beside one of the goal's specific words; a goal of generic words alone keeps
+     them as written. A phrase is never generic */
+  const GENERIC = new Set(("act acts agency agencies amendment amendments board boards code commission commissions credit credits department " +
+    "departments exempt exemption exemptions fee fees fund funds funding grant grants information law laws office offices procedure procedures " +
+    "process program programs provision provisions regulation regulations report reports requirement requirements rule rules service services " +
+    "standard standards state tax taxes use").split(" "));
+  const generic = (x) => !x.bi && (GENERIC.has(String(x.label || "").toLowerCase()) || GENERIC.has(x.t));
+  C.isGenericTerm = generic;
   let idx = null;
   const index = () => {
     const t = today(), BB = B();
@@ -636,6 +698,7 @@
       I.rows.forEach((r) => {
         let s = 0;
         const m = terms.filter((x) => (x.bi ? r.bi : r.set).has(x.t));
+        if (m.length && m.every(generic) && terms.some((x) => !generic(x))) return;
         m.forEach((x) => { s += x.wt; });
         /* a resolution (a day of recognition) rarely moves policy: it ranks below a bill with the same words */
         if (s > 0 && !rd.named.includes(r.key)) {
@@ -673,7 +736,7 @@
     const max = o.max || 60;
     const order = [...l.keys].sort((a, b) => String(C.lastMoved(b) || "").localeCompare(String(C.lastMoved(a) || "")));
     const lines = [`I follow Arkansas legislation. My watch list "${l.name}" has ${l.keys.length} ${l.keys.length === 1 ? "bill" : "bills"}.`];
-    if (l.goals && l.goals.length) { lines.push("", "What this list is for:"); l.goals.forEach((g, i) => lines.push(`${i + 1}. ${g}`)); }
+    if (l.goals && l.goals.length) { lines.push("", "What this list is for:"); l.goals.forEach((g, i) => lines.push(l.goals.length > 1 ? `${i + 1}. ${g}` : g)); }
     if (order.length) {
       lines.push("", "The bills (number, session, title, where it stands, official text):");
       order.slice(0, max).forEach((k) => {
@@ -1477,6 +1540,9 @@
       (!C.onAgenda(key) ? C.deferredFlag(key) : "") : "";
     const myLine = mine && ((!tri && mine.action) || myNote)
       ? `<p class="cd-am-mine">${!tri && mine.action ? `<span class="cd-am-st"${mtag}>${esc(mine.action)}</span>` : ""}${myNote ? `<span class="cd-am-note"${mtag}>${esc(myNote)}</span>` : ""}</p>` : "";
+    /* W106F: the note left on this list when the bill was added */
+    const ln = l && l.notes ? l.notes[key] : null;
+    const listNote = ln ? `<p class="cd-am-lnote" data-cd-list-note><span class="cd-am-lnote-k" data-ui>Note</span><span class="cd-am-lnote-t" data-src="setting:college">${esc(ln.text)}</span>${ln.by ? `<span class="cd-am-lnote-by" data-src="setting:college">${esc(ln.by)}</span>` : ""}</p>` : "";
     const meta = [
       sess ? `<span${tag(b && b.src)}>${esc(sess)}</span>` : "",
       !chips && sp && sp.text ? `<span${tag(sp.src || (b && b.src))}>${esc(sp.text)}</span>` : "",
@@ -1491,7 +1557,7 @@
       `<a class="cd-am-t" href="${esc(pageHref)}"${tag(b && b.src)}>${esc(C.title(key))}</a>` +
       /* SG-85: on a committee agenda ahead (components/floor.js) */
       (ui.agendaFlag ? db(() => ui.agendaFlag(key), "") : "") +
-      myLine + (meta.length ? `<p class="cd-am-meta">${meta.join(`<span class="cd-dot" aria-hidden="true">·</span>`)}</p>` : "") + chips + `</div>` +
+      myLine + listNote + (meta.length ? `<p class="cd-am-meta">${meta.join(`<span class="cd-dot" aria-hidden="true">·</span>`)}</p>` : "") + chips + `</div>` +
       `<div class="cd-am-rail">${rail || `<span class="cd-rail-c" data-ui>No stage in the record yet</span>`}</div>` +
       `<div class="cd-am-acts">` +
       ui.button("", { kind: "quiet", size: "s", icon: "read", href: readHref, cls: "cd-am-ic", aria: `${hasText ? "Read" : "Open"} ${bid}`, attrs: `title="${hasText ? "Read the bill" : "Open bill"}"${tag(b && b.src)}` }) +
@@ -1603,14 +1669,14 @@
   ui.amendmentReadButton = (a, o = {}) => ui.button("Read", { kind: "quiet", icon: "read", cls: "am-text-read",
     aria: `Read ${a.key.split(":")[1]} ${a.chamber} amendment ${a.des.slice(1)}`,
     attrs: `data-cd="am-read" data-amid="${esc(a.id)}" aria-haspopup="dialog"${o.attrs ? ` ${o.attrs}` : ""}${tag(a.src)}` });
-  /* SG.ui.amendTriagePill(triage, {showReason, compact, src}): Substantive, Technical or Cosmetic, with its first reason;
-     compact (a row) shows one reason, the reader shows them all with the summary as its title */
+  /* SG.ui.amendTriagePill(triage, {showReason, compact, src}): Substantive, Technical or Cosmetic, with its real reasons;
+     generic "Unrecognized edit" fallback stays silent so the badge reads cleanly without boilerplate */
   ui.amendTriagePill = (t, o = {}) => {
     const n = t && TRI[t.level] ? t : null;
     if (!n) return "";
-    const reasons = Array.isArray(n.reasons) ? n.reasons : [];
+    const reasons = (Array.isArray(n.reasons) ? n.reasons : []).filter((r) => r && !/^unrecognized edit$/i.test(String(r).trim()));
     const shown = o.showReason === false ? [] : o.compact ? reasons.slice(0, 1) : reasons;
-    const tip = n.summary_line || triLine(n.label || TRI[n.level], reasons);
+    const tip = reasons.length ? (n.summary_line || triLine(n.label || TRI[n.level], reasons)) : (n.label || TRI[n.level]);
     return `<span class="am-tri am-tri--${esc(n.level)}" data-tri="${esc(n.level)}" title="${esc(tip)}"${tag(o.src)}>` +
       `<span class="am-tri-l">${esc(n.label || TRI[n.level])}</span>` +
       (shown.length ? `<span class="am-tri-r">${esc(shown.join(", "))}</span>` : "") +
@@ -1621,52 +1687,223 @@
     const t = C.triageOf(a);
     return `<span class="am-tri-slot" data-tri-slot="${esc(a.id)}"${t ? ` data-tri-level="${esc(t.level)}"` : ""}>${t ? ui.amendTriagePill(t, { compact: true, src: a.src, ...o }) : ""}</span>`;
   };
+  /* W106I: shared Official PDF fetcher for the amendment workspace (same CORS-safe ArkLeg fetch as review-page.js) */
+  const CORS_PDF = /^(www\.)?arkleg\.state\.ar\.us$/i;
+  const PDF_MAX = 60 * 1024 * 1024;
+  const fetchPdfBuf = async (url) => {
+    let host = "";
+    try { const u = new URL(url); host = u.protocol === "https:" ? u.hostname : ""; } catch (e) { host = ""; }
+    if (!CORS_PDF.test(host)) return null;
+    try {
+      const r = await fetch(url, { mode: "cors", credentials: "omit", referrerPolicy: "no-referrer" });
+      if (!r.ok || +(r.headers.get("content-length") || 0) > PDF_MAX) return null;
+      const buf = await r.arrayBuffer();
+      if (buf.byteLength < 5 || buf.byteLength > PDF_MAX || String.fromCharCode(...new Uint8Array(buf, 0, 5)) !== "%PDF-") return null;
+      return buf;
+    } catch (e) { return null; }
+  };
+  /* W106I: only show a separate triage summary sentence when the server supplied real prose distinct from the pill */
+  const triSummaryLine = (tri) => {
+    if (!tri || !tri.summary_line) return "";
+    const s = String(tri.summary_line).trim();
+    if (!s || /unrecognized edit/i.test(s)) return "";
+    const auto = triLine(tri.label || TRI[tri.level], tri.reasons || []);
+    if (s.toLowerCase() === auto.toLowerCase()) return "";
+    return s;
+  };
   ui.amendmentReader = async (a, from) => {
     if (!C.hasAmendText(a)) return;
     const [session, billId] = a.key.split(":");
     const title = `${billId} · ${a.chamber} Amendment ${a.des.slice(1)}`;
-    const pdf = (label) => a.pdf ? ui.button(label, { href: a.pdf, kind: "secondary", icon: "doc-out",
+    const BB = B(), bill = C.bill(a.key);
+    const pdfBtn = (label) => a.pdf ? ui.button(label, { href: a.pdf, kind: "quiet", size: "s", icon: "doc-out",
       attrs: `target="_blank" rel="noopener"${tag(a.src)}` }) : "";
-    const html = `<div class="am-text"><div class="am-text-bar">` +
-      `<div class="am-text-meta"><span class="${stDot(a.status)}"${tag(a.src)}>${esc(a.status)}</span>` +
-      `<time datetime="${esc(a.d)}"${tag(a.src)}>Filed ${esc(C.day(a.d))}</time></div>` +
-      `<div class="am-text-acts">${ui.button("Copy text", { kind: "quiet", attrs: "data-am-copy disabled data-ui" })}${pdf("Official PDF")}</div></div>` +
-      `<div data-am-body aria-busy="true"><p data-ui>Loading amendment text</p></div></div>`;
+    const markupCtl = () => (BB && bill && typeof BB.markupHTML === "function" ? BB.markupHTML(bill) : "");
+    const viewSeg = a.pdf ? `<div class="sg-seg am-ws-views" role="group" aria-label="Document view" data-am-views>` +
+      `<button type="button" data-am-view="pdf" aria-pressed="false" data-ui>Official PDF</button>` +
+      `<button type="button" data-am-view="text" aria-pressed="true" data-ui>Line text</button></div>` : "";
+    const html = `<div class="am-text am-ws" data-doc-ws data-am-ws-view="text" data-mark-scope>` +
+      `<div class="am-text-bar am-ws-bar">` +
+        `<div class="am-text-meta am-ws-meta">` +
+          `<span class="${stDot(a.status)}"${tag(a.src)}>${esc(a.status)}</span>` +
+          `<span class="cd-dot" aria-hidden="true">·</span>` +
+          `<time datetime="${esc(a.d)}"${tag(a.src)}>${/^filed$/i.test(String(a.status || "").trim()) ? esc(C.day(a.d)) : `Filed ${esc(C.day(a.d))}`}</time>` +
+          `<span class="am-ws-tri-slot" data-am-tri-slot></span>` +
+        `</div>` +
+        `<div class="am-text-acts am-ws-acts">${viewSeg}${ui.button("Copy text", { kind: "quiet", size: "s", attrs: "data-am-copy disabled data-ui" })}${pdfBtn("Official PDF")}<span class="am-ws-done" data-am-done>${markupCtl()}</span></div>` +
+      `</div>` +
+      `<div class="am-ws-body" data-am-body aria-busy="true"><div class="am-ws-doc"><p class="am-ws-wait" data-ui>Loading amendment text</p></div></div>` +
+    `</div>`;
     from?.focus({ preventScroll: true });
+    let pdfView = null, unbindBill = null, offRev = null;
     const restoreFocus = () => {
+      if (pdfView) { pdfView.destroy(); pdfView = null; }
+      if (unbindBill) { unbindBill(); unbindBill = null; }
+      if (offRev) { try { offRev(); } catch (e) { /* gone */ } offRev = null; }
       if (from && from.isConnected) return;
       const escId = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(a.id) : a.id.replace(/["\\]/g, "\\$&");
       const next = document.querySelector(`[data-cd="am-read"][data-amid="${escId}"]`);
       if (next) next.focus({ preventScroll: true });
     };
     const sheet = ui.sheet(html, { title, titleSrc: a.src, from, dialog: true, onClose: restoreFocus });
+    const ws = sheet.panel.querySelector(".am-ws");
     const body = sheet.panel.querySelector("[data-am-body]");
     const button = sheet.panel.querySelector("[data-am-copy]");
+    const triSlot = sheet.panel.querySelector("[data-am-tri-slot]");
+    const doneHost = sheet.panel.querySelector("[data-am-done]");
+    const repaintDone = () => { if (doneHost) doneHost.innerHTML = markupCtl(); };
+    if (BB && bill && typeof BB.bind === "function") {
+      unbindBill = BB.bind(sheet.panel, bill, repaintDone);
+      offRev = SG.on("bills:review", repaintDone);
+    }
     let lines = amendmentLines(a), res = null;
     if (!lines.length) lines = amendmentLines(res = await SG.platform.amendmentText(session, billId, a.des[0], a.des.slice(1)));
     if (!body.isConnected) return;
     body.removeAttribute("aria-busy");
-    /* W79C: the platform's triage on the text wins; else the text it sent, else the record's own text */
+    /* W79C + W106I: platform triage wins; pill sits cleanly in the bar, never duplicating "Unrecognized edit" */
     const tri = C.triageOf(a, res && (res.triage || res.text || res.lines) ? res : null);
     if (tri && res) C.triageKeep(a, tri);
-    const triStrip = tri ? `<div class="am-tri-strip" data-am-tri>${ui.amendTriagePill(tri, { src: a.src })}` +
-      `<p class="am-tri-sum"${tag(a.src)}>${esc(tri.summary_line)}</p></div>` : "";
+    const triProse = triSummaryLine(tri);
+    if (tri && triSlot) triSlot.innerHTML = ui.amendTriagePill(tri, { compact: true, src: a.src });
+    const triBanner = tri && triProse ? `<div class="am-tri-strip" data-am-tri><p class="am-tri-sum"${tag(a.src)}>${esc(triProse)}</p></div>` : "";
     if (!lines.length) {
-      body.innerHTML = triStrip + `<p data-ui>Amendment text unavailable.</p>${pdf("Open official PDF")}`;
+      body.innerHTML = `<div class="am-ws-doc"><div class="am-ws-empty">${triBanner}<p data-ui>Amendment text unavailable.</p>${pdfBtn("Open official PDF")}</div></div>`;
       return;
     }
-    body.innerHTML = triStrip + `<input type="search" class="sg-input" aria-label="Find in amendment" placeholder="Find in amendment">` +
-      `<div class="doc-page"><div class="doc-lines" data-verbatim${tag(a.src)}></div></div>`;
-    const input = body.querySelector("input"), page = body.querySelector(".doc-lines");
+    /* W106H + W106I: amendment markup. Whoever may mark up the bill comments on any line or on the whole amendment
+       (version "amend:<des>"), syncing with the organization's marks and listing under the bill's Comments panel */
+    const MK = SG.lane && SG.lane.marks, ver = `amend:${a.des}`;
+    const W = SG.workspace, inOrg = (() => { try { return !!(W && W.isOrg() && W.canMarkup()); } catch (e) { return false; } })();
+    const canMark = !!(MK && inOrg && MK.canWrite());
+    const lineText = (n) => { const l = lines.find((x) => String(x.number) === String(n)); return l ? l.parts.map(([t]) => t).join("").replace(/\s+/g, " ").trim() : ""; };
+    const threads = () => (MK ? MK.threads(a.key).filter((t) => (t.ver || "latest") === ver) : []);
+    body.innerHTML = `<div class="am-ws-grid">` +
+      `<div class="am-ws-doc">` +
+        `<div class="am-ws-text-pane" data-am-pane="text">` +
+          triBanner +
+          `<div class="am-ws-find"><input type="search" class="sg-input" aria-label="Find in amendment" placeholder="Find in amendment"></div>` +
+          `<div class="doc-page am-ws-paper"><div class="doc-lines${canMark ? " am-mk-on" : ""}" data-verbatim${tag(a.src)}></div></div>` +
+        `</div>` +
+        (a.pdf ? `<div class="am-ws-pdf-pane" data-am-pane="pdf" hidden><div class="am-ws-pdf-box sg-pdf" data-am-pdf-box role="region" aria-label="${esc(`Official PDF of ${title}`)}"></div></div>` : "") +
+      `</div>` +
+      `<aside class="am-ws-rail" aria-label="Markup and comments">` +
+        `<div class="am-ws-rail-h"><h3 class="am-ws-rail-t" data-ui>Markup</h3><span class="am-ws-rail-n" data-am-mk-count hidden></span>` +
+        (canMark ? ui.button("Add comment", { kind: "secondary", size: "s", icon: "plus", attrs: 'data-am-mk="doc"' }) : "") + `</div>` +
+        `<section class="am-mk" data-am-marks aria-label="Comments on this amendment"></section>` +
+      `</aside>` +
+    `</div>`;
+    const input = body.querySelector("input"), page = body.querySelector(".doc-lines"), marksBox = body.querySelector("[data-am-marks]");
+    const countEl = body.querySelector("[data-am-mk-count]");
+    const textPane = body.querySelector('[data-am-pane="text"]'), pdfPane = body.querySelector('[data-am-pane="pdf"]'), pdfBox = body.querySelector("[data-am-pdf-box]");
+    let composing = null, pdfState = "idle";
+    const loadInlinePdf = () => {
+      if (!pdfBox || !a.pdf || pdfState === "loading" || pdfState === "ok") return;
+      pdfState = "loading";
+      pdfBox.setAttribute("aria-busy", "true");
+      pdfBox.innerHTML = `<div class="sg-pdf-pg sg-pdf-pg--wait" aria-hidden="true"></div>`;
+      const failPdf = () => {
+        if (!pdfBox.isConnected) return;
+        pdfState = "error";
+        pdfBox.removeAttribute("aria-busy");
+        pdfBox.innerHTML = `<div class="cd-rd-fail">${ui.icon("doc", "cd-rd-fail-i")}<p class="cd-rd-fail-t" data-ui>Official PDF did not load inline</p>` +
+          ui.button("Open official PDF", { kind: "secondary", icon: "doc-out", href: a.pdf, attrs: 'target="_blank" rel="noopener"' }) + `</div>`;
+      };
+      fetchPdfBuf(a.pdf).then((buf) => {
+        if (!pdfBox.isConnected) return;
+        if (!buf || !SG.pdfPages) { failPdf(); return; }
+        if (pdfView) pdfView.destroy();
+        pdfView = SG.pdfPages(pdfBox, { data: buf.slice(0) }, { label: title, max: 1.6 });
+        pdfView.ready.then(() => {
+          if (!pdfBox.isConnected) return;
+          pdfState = "ok";
+          pdfBox.removeAttribute("aria-busy");
+        }, () => failPdf());
+      });
+    };
+    const setWsView = (v) => {
+      if (!a.pdf || (v !== "pdf" && v !== "text")) return;
+      ws.setAttribute("data-am-ws-view", v);
+      ws.querySelectorAll("[data-am-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-am-view") === v)));
+      if (textPane) textPane.hidden = v !== "text";
+      if (pdfPane) pdfPane.hidden = v !== "pdf";
+      if (v === "pdf") loadInlinePdf();
+    };
+    ws.addEventListener("click", (e) => {
+      const vw = e.target && e.target.closest ? e.target.closest("[data-am-view]") : null;
+      if (vw) setWsView(vw.getAttribute("data-am-view"));
+    });
+    const drawMarks = () => {
+      if (!marksBox) return;
+      const ts = threads();
+      if (countEl) { countEl.textContent = String(ts.length); countEl.hidden = !ts.length; }
+      const on = new Set(ts.filter((t) => !t.done && t.a && t.a[0] !== "doc").map((t) => String(t.a[0])));
+      page.querySelectorAll(".doc-ln").forEach((l) => l.classList.toggle("mk-cm", on.has(l.getAttribute("data-n"))));
+      const isDoc = composing === "doc";
+      const quotePreview = !isDoc && composing != null ? lineText(composing) : "";
+      const form = composing == null ? "" : `<form class="am-mk-new" data-am-mk-new>` +
+        `<label class="am-mk-k" for="am-mk-ta" data-ui>${isDoc ? "Document comment" : `Line ${esc(composing)}`}</label>` +
+        (quotePreview ? `<blockquote class="am-mk-q" data-verbatim>${esc(quotePreview.slice(0, 180))}</blockquote>` : "") +
+        `<textarea class="mk-ta" id="am-mk-ta" rows="3" maxlength="2000" placeholder="Add a comment" aria-label="${isDoc ? "Comment on this amendment" : `Comment on line ${esc(composing)}`}"></textarea>` +
+        `<div class="mk-form-b">${ui.button("Cancel", { kind: "quiet", size: "s", attrs: "data-am-mk-cancel" })}${ui.button("Comment", { kind: "primary", size: "s", type: "submit" })}</div></form>`;
+      const list = ts.map((t) => {
+        const at = t.a && t.a[0];
+        const isDocAt = !at || at === "doc";
+        const where = isDocAt ? `<span class="am-mk-tag" data-ui>Document</span>`
+          : `<button type="button" class="am-mk-go" data-am-mk-go="${esc(at)}" data-ui>Line ${esc(at)}</button>`;
+        return `<li class="am-mk-i" data-am-mk-at="${esc(at || "doc")}"><p class="am-mk-m">${where}` +
+          `<span class="am-mk-w" data-src="setting:bill-review">${esc(t.mine ? "You" : (t.by && t.by.name) || "A member")}${t.at ? ` · ${esc(MK.when(t.at))}` : ""}</span>` +
+          (t.mine ? `<button type="button" class="mk-ib" data-am-mk-x="${esc(t.id)}" aria-label="Remove comment" title="Remove">${ui.icon("x")}</button>` : "") + `</p>` +
+          (t.q && !isDocAt ? `<blockquote class="am-mk-q am-mk-q--saved" data-verbatim>${esc(String(t.q).slice(0, 140))}</blockquote>` : "") +
+          `<p class="am-mk-b" data-src="setting:bill-review">${esc(t.text || "")}</p></li>`;
+      }).join("");
+      const empty = !form && !list ? `<p class="am-mk-empty" data-ui>${canMark ? "Click any line number or Add comment." : "No comments yet."}</p>` : "";
+      marksBox.innerHTML = form + (list ? `<ol class="am-mk-l">${list}</ol>` : "") + empty;
+      const ta = marksBox.querySelector("#am-mk-ta");
+      if (ta) ta.focus({ preventScroll: false });
+    };
     const draw = () => {
       const query = input.value.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const queryRe = query ? new RegExp(query, "ig") : null;
       page.innerHTML = lines.map(({ number, parts }) =>
-        `<div class="doc-ln" data-n="${esc(number ?? "")}">${renderLineParts(parts, queryRe)}</div>`
+        `<div class="doc-ln" data-n="${esc(number ?? "")}">` +
+        (canMark && number != null && number !== "" ? `<button type="button" class="am-mk-n" data-am-mk="${esc(number)}" aria-label="Comment on line ${esc(number)}" title="Comment on line ${esc(number)}"></button>` : "") +
+        `${renderLineParts(parts, queryRe)}</div>`
       ).join("");
+      drawMarks();
     };
     draw();
     input.addEventListener("input", draw);
+    if (marksBox) {
+      body.addEventListener("click", (e) => {
+        const t = e.target && e.target.closest ? e.target : null;
+        if (!t) return;
+        const n = t.closest("[data-am-mk]");
+        if (n && canMark) { composing = n.getAttribute("data-am-mk"); drawMarks(); return; }
+        if (t.closest("[data-am-mk-cancel]")) { e.preventDefault(); composing = null; drawMarks(); return; }
+        const go = t.closest("[data-am-mk-go]");
+        if (go) {
+          setWsView("text");
+          const l = page.querySelector(`.doc-ln[data-n="${CSS.escape(go.getAttribute("data-am-mk-go"))}"]`);
+          if (l) l.scrollIntoView({ block: "center" });
+          return;
+        }
+        const x = t.closest("[data-am-mk-x]");
+        if (x) { MK.remove(x.getAttribute("data-am-mk-x")); drawMarks(); }
+      });
+      body.addEventListener("submit", (e) => {
+        const f = e.target && e.target.closest ? e.target.closest("[data-am-mk-new]") : null;
+        if (!f || composing == null) return;
+        e.preventDefault();
+        const text = String(f.querySelector("textarea").value || "").trim();
+        if (!text) return;
+        const isDoc = composing === "doc";
+        const q = isDoc ? "" : lineText(composing).slice(0, 1000);
+        MK.add({ kind: "cm", bill: a.key, ver, a: [String(composing), 0], b: [String(composing), q.length], q, text });
+        composing = null;
+        drawMarks();
+        ui.toast("Comment added", { icon: "check", from: marksBox });
+      });
+    }
     button.disabled = false;
     const text = lines.map(line => line.parts.map(([part]) => part).join("")).join("\n");
     button.addEventListener("click", async () => {
@@ -1686,20 +1923,85 @@
         return null;
       }
     }
-    const b = C.bill(a.key);
-    const name = `${b ? b.id + " " : ""}${a.chamber} amendment ${a.des.replace(/^[HS]/, "")}`;
-    const html = `<div class="cd-rd" data-rd-state="load" aria-busy="true" data-mark-scope>` +
-      `<div class="cd-rd-bar"><p class="cd-rd-meta"><span${tag(a.src)}>${esc(C.day(a.d))}</span><span class="cd-dot" aria-hidden="true">·</span><span${tag(a.src)}>${esc(a.status)}</span>` +
+    const b = C.bill(a.key), BB = B();
+    const name = `${b ? b.id + " · " : ""}${a.chamber} Amendment ${a.des.replace(/^[HS]/, "")}`;
+    const markupCtl = () => (BB && b && typeof BB.markupHTML === "function" ? BB.markupHTML(b) : "");
+    const MK = SG.lane && SG.lane.marks, ver = `amend:${a.des}`;
+    const W = SG.workspace, inOrg = (() => { try { return !!(W && W.isOrg() && W.canMarkup()); } catch (e) { return false; } })();
+    const canMark = !!(MK && inOrg && MK.canWrite());
+    const html = `<div class="cd-rd am-ws" data-doc-ws data-rd-state="load" aria-busy="true" data-mark-scope>` +
+      `<div class="cd-rd-bar am-ws-bar"><p class="cd-rd-meta am-ws-meta"><span${tag(a.src)}>${esc(C.day(a.d))}</span><span class="cd-dot" aria-hidden="true">·</span><span${tag(a.src)}>${esc(a.status)}</span>` +
       `<span class="cd-dot" aria-hidden="true">·</span><a class="cd-rd-bill" href="${esc(C.readRoute(a.key))}"${tag(a.src)}>${esc(C.title(a.key))}</a></p>` +
-      `<span class="cd-rd-tools">${ui.button("Zoom", { kind: "quiet", size: "s", attrs: 'data-rd-zoom aria-pressed="false" disabled' })}` +
-      ui.button("PDF", { kind: "quiet", size: "s", icon: "doc-out", href: a.pdf, aria: `${name} PDF on arkleg.state.ar.us, opens in a new tab`, attrs: `title="Amendment PDF on arkleg.state.ar.us" target="_blank" rel="noopener"${tag(a.src)}` }) + `</span></div>` +
-      `<div class="cd-rd-pages" data-rd-pages><div class="cd-rd-pg cd-rd-pg--wait" aria-hidden="true"></div></div></div>`;
-    let alive = true, doc = null, io = null;
+      `<span class="cd-rd-tools am-ws-acts">${ui.button("Zoom", { kind: "quiet", size: "s", attrs: 'data-rd-zoom aria-pressed="false" disabled' })}` +
+      ui.button("Official PDF", { kind: "quiet", size: "s", icon: "doc-out", href: a.pdf, aria: `${name} PDF on arkleg.state.ar.us, opens in a new tab`, attrs: `title="Amendment PDF on arkleg.state.ar.us" target="_blank" rel="noopener"${tag(a.src)}` }) +
+      `<span class="am-ws-done" data-am-done>${markupCtl()}</span></span></div>` +
+      `<div class="am-ws-body"><div class="am-ws-grid">` +
+        `<div class="am-ws-doc"><div class="cd-rd-pages sg-pdf-tl" data-rd-pages><div class="cd-rd-pg cd-rd-pg--wait" aria-hidden="true"></div></div></div>` +
+        `<aside class="am-ws-rail" aria-label="Markup and comments">` +
+          `<div class="am-ws-rail-h"><h3 class="am-ws-rail-t" data-ui>Markup</h3><span class="am-ws-rail-n" data-am-mk-count hidden></span>` +
+          (canMark ? ui.button("Add comment", { kind: "secondary", size: "s", icon: "plus", attrs: 'data-am-mk="doc"' }) : "") + `</div>` +
+          `<section class="am-mk" data-am-marks aria-label="Comments on this amendment"></section>` +
+        `</aside>` +
+      `</div></div></div>`;
+    let alive = true, doc = null, io = null, unbindBill = null, offRev = null;
     /* Safari and a tap leave focus where it was; Close hands focus back to whatever had it, so give it to the Read button */
     try { if (from && from.focus) from.focus({ preventScroll: true }); } catch (e) { /* gone */ }
-    const rec = ui.sheet(html, { title: name, titleSrc: a.src, label: name, from, dialog: true, onClose: () => { alive = false; if (io) io.disconnect(); if (doc) doc.destroy(); } });
+    const rec = ui.sheet(html, { title: name, titleSrc: a.src, label: name, from, dialog: true, onClose: () => {
+      alive = false; if (io) io.disconnect(); if (doc) doc.destroy();
+      if (unbindBill) { unbindBill(); unbindBill = null; }
+      if (offRev) { try { offRev(); } catch (e) { /* gone */ } offRev = null; }
+    } });
     const root = rec && rec.panel && rec.panel.querySelector(".cd-rd");
     if (!root) return rec;
+    const doneHost = root.querySelector("[data-am-done]");
+    const repaintDone = () => { if (doneHost) doneHost.innerHTML = markupCtl(); };
+    if (BB && b && typeof BB.bind === "function") {
+      unbindBill = BB.bind(rec.panel, b, repaintDone);
+      offRev = SG.on("bills:review", repaintDone);
+    }
+    const marksBox = root.querySelector("[data-am-marks]"), countEl = root.querySelector("[data-am-mk-count]");
+    if (marksBox && MK) {
+      let composing = false;
+      const threads = () => MK.threads(a.key).filter((t) => (t.ver || "latest") === ver);
+      const drawMarks = () => {
+        const ts = threads();
+        if (countEl) { countEl.textContent = String(ts.length); countEl.hidden = !ts.length; }
+        const form = !composing ? "" : `<form class="am-mk-new" data-am-mk-new><label class="am-mk-k" for="am-mk-ta" data-ui>Document comment</label>` +
+          `<textarea class="mk-ta" id="am-mk-ta" rows="3" maxlength="2000" placeholder="Add a comment" aria-label="Comment on this amendment"></textarea>` +
+          `<div class="mk-form-b">${ui.button("Cancel", { kind: "quiet", size: "s", attrs: "data-am-mk-cancel" })}${ui.button("Comment", { kind: "primary", size: "s", type: "submit" })}</div></form>`;
+        const list = ts.map((t) => {
+          const at = t.a && t.a[0];
+          const where = !at || at === "doc" ? `<span class="am-mk-tag" data-ui>Document</span>` : `<span class="am-mk-tag" data-ui>Line ${esc(at)}</span>`;
+          return `<li class="am-mk-i"><p class="am-mk-m">${where}` +
+            `<span class="am-mk-w" data-src="setting:bill-review">${esc(t.mine ? "You" : (t.by && t.by.name) || "A member")}${t.at ? ` · ${esc(MK.when(t.at))}` : ""}</span>` +
+            (t.mine ? `<button type="button" class="mk-ib" data-am-mk-x="${esc(t.id)}" aria-label="Remove comment" title="Remove">${ui.icon("x")}</button>` : "") + `</p>` +
+            `<p class="am-mk-b" data-src="setting:bill-review">${esc(t.text || "")}</p></li>`;
+        }).join("");
+        marksBox.innerHTML = form + (list ? `<ol class="am-mk-l">${list}</ol>` : "") + (!form && !list ? `<p class="am-mk-empty" data-ui>${canMark ? "Add a comment on this amendment." : "No comments yet."}</p>` : "");
+        const ta = marksBox.querySelector("#am-mk-ta");
+        if (ta) ta.focus({ preventScroll: false });
+      };
+      drawMarks();
+      root.addEventListener("click", (e) => {
+        const t = e.target && e.target.closest ? e.target : null;
+        if (!t) return;
+        if (t.closest('[data-am-mk="doc"]') && canMark) { composing = true; drawMarks(); return; }
+        if (t.closest("[data-am-mk-cancel]")) { e.preventDefault(); composing = false; drawMarks(); return; }
+        const x = t.closest("[data-am-mk-x]");
+        if (x) { MK.remove(x.getAttribute("data-am-mk-x")); drawMarks(); }
+      });
+      root.addEventListener("submit", (e) => {
+        const f = e.target && e.target.closest ? e.target.closest("[data-am-mk-new]") : null;
+        if (!f || !composing) return;
+        e.preventDefault();
+        const text = String(f.querySelector("textarea").value || "").trim();
+        if (!text) return;
+        MK.add({ kind: "cm", bill: a.key, ver, a: ["doc", 0], b: ["doc", 0], q: "", text });
+        composing = false;
+        drawMarks();
+        ui.toast("Comment added", { icon: "check", from: marksBox });
+      });
+    }
     const box = root.querySelector("[data-rd-pages]"), zoomBtn = root.querySelector("[data-rd-zoom]");
     const fail = () => {
       if (!alive) return;
@@ -1881,10 +2183,10 @@
       return `<tr${ch ? ' class="cd-mx-ch"' : ""}><th scope="row" class="cd-mx-id"><a href="${esc(C.readRoute(r.k))}"${tag(r.b.src)}>${ch ? `<i class="cd-chg" aria-hidden="true"></i>` : ""}${esc(r.b.id)}</a>` +
         `<span class="cd-mx-sub"${tag(r.b.src)}>${esc(C.sessionShort(r.b.session))}</span>${ch ? `<span class="cd-vh" data-ui>Changed since you last looked</span>` : ""}` +
         /* the phone hides the stage columns: the title and where the bill stands, in words, sit under the number */
-        `<span class="cd-mx-ph-t"${tag(r.b.src)}>${esc(C.niceTitle(r.b.title || ""))}</span>` +
+        `<span class="cd-mx-ph-t"${tag(r.b.src)}>${esc(C.readableTitle(r.b.title || ""))}</span>` +
         `<span class="cd-mx-ph-r">${ui.collegeRail(r.k) || ""}</span></th>` +
         `<td class="cd-mx-sp">${r.sp ? `<span${tag(r.sp.src)}>${esc(r.sp.text)}</span>` : `<span data-ui>Not in the record</span>`}</td>` +
-        `<td class="cd-mx-t"><span${tag(r.b.src)} title="${esc(C.niceTitle(r.b.title || ""))}">${esc(C.niceTitle(r.b.title || ""))}</span></td>` +
+        `<td class="cd-mx-t"><span${tag(r.b.src)} title="${esc(C.readableTitle(r.b.title || ""))}">${esc(C.readableTitle(r.b.title || ""))}</span></td>` +
         rail.stops.map((x) => cell(r, x)).join("") + `</tr>`;
     }).join("");
     return `<p class="cd-mx-key" data-ui>${C.COLS.filter((c) => c.key !== "act").map((c) => `<span><span class="cd-mx-kn">${esc(c.short)}</span> ${esc(c.word)}</span>`).join(`<span class="cd-dot" aria-hidden="true">·</span>`)}</p>` +
@@ -2118,8 +2420,13 @@
   const sheet = (html, title, from, o = {}) => ui.sheet(`<div class="cd-sheet" data-mark-scope>${html}</div>`, { title, from, dialog: true, ...o });
   const toast = (t, from) => { if (ui.toast) ui.toast(t, { from }); };
 
+  /* W106F: Leave a note, in the sheets that add a bill to a list; empty adds the bill with no note (C.addListNote) */
+  const noteField = () => `<label class="cd-fl cd-add-note"><span class="cd-h3" data-ui>Leave a note <span class="cd-add-note-o">Optional</span></span>` +
+    `<textarea class="sg-textarea cd-add-note-in" rows="2" maxlength="${NOTE_MAX}" data-cd-add-note data-ui></textarea></label>`;
   /* Watch lists picker: true A-to-Z order, quick filter for long rosters, toggle on or off with Undo on removal. */
   /* o.team: only the Team lists, to copy one bill from a private list into one (W78D) */
+  /* o.track (W106M): the bill page's Tracked button on a bill a watch list keeps tracked. The sheet leads with Just me
+     (the reader's own tracking) and lists every watch list it is on, so taking it off a list is one tap here */
   C.openAddToList = (key, from, o = {}) => {
     const k = C.key(key);
     const b = C.bill(k);
@@ -2128,7 +2435,16 @@
     const sess = b.session ? C.sessionShort(b.session) : "";
     const fromIsRow = !!(from && from.classList && from.classList.contains("bl-row-add"));
     let q = "";
-    const pool = () => C.alphaLists().filter((l) => (o.team ? l.scope === "team" : C.canEditList(l)));
+    const onIt = (l) => l.keys.includes(k) || l.past.includes(k);
+    const pool = () => C.alphaLists().filter((l) => (o.team ? l.scope === "team" : C.canEditList(l) || (o.track && onIt(l))));
+    const BB = () => { const x = B(); return x && typeof x.get === "function" ? x : null; };
+    const meRow = () => {
+      const bl = BB(), bb = bl ? db(() => bl.get(k), null) : null;
+      if (!o.track || !bb) return "";
+      const on = !!db(() => bl.trackedByMe(bb), false), ro = !db(() => bl.canWrite(), true);
+      return `<div class="cd-pick cd-pick--me" role="group" aria-label="Your tracking"><button type="button" class="cd-pick-i" data-cd-track-me aria-pressed="${on}"${ro ? ' aria-disabled="true"' : ""} data-src="setting:bill-track">` +
+        `<span class="cd-pick-box">${on ? ui.icon("check") : ""}</span><span class="cd-pick-t" data-ui>Just me</span><span class="cd-pick-n" data-ui>${on ? "Tracking" : "Track"}</span></button></div>`;
+    };
     const match = (l, query) => {
       if (!query) return true;
       const hay = `${l.name} ${(l.goals || []).join(" ")} ${l.rule_text || ""}`.toLowerCase();
@@ -2140,9 +2456,9 @@
       const query = q.trim().toLowerCase();
       const vis = all.filter((l) => match(l, query));
       if (!vis.length) return `<p class="cd-sh-p" data-ui>No watch lists match "${esc(q.trim())}".</p>`;
-      return `<div class="cd-pick" role="group" aria-label="Watch lists">${vis.map((l) => {
-        const on = l.keys.includes(k) || l.past.includes(k);
-        return `<button type="button" class="cd-pick-i" data-cd="list-add" data-list="${esc(l.id)}" data-key="${esc(k)}" aria-pressed="${on}"${tag(l.src)}>` +
+      return `${o.track ? `<h3 class="cd-h3 cd-pick-h" data-ui>Watch lists</h3>` : ""}<div class="cd-pick" role="group" aria-label="Watch lists">${vis.map((l) => {
+        const on = onIt(l), ro = !o.team && !C.canEditList(l);
+        return `<button type="button" class="cd-pick-i" data-cd="list-add" data-list="${esc(l.id)}" data-key="${esc(k)}" aria-pressed="${on}"${ro ? ' aria-disabled="true"' : ""}${tag(l.src)}>` +
           `<span class="cd-pick-box">${on ? ui.icon("check") : ""}</span>` +
           `<span class="cd-pick-t">${esc(l.name)}</span>` +
           `<span class="cd-pick-n" data-ui>${on ? "On list" : "Add"}</span></button>`;
@@ -2162,9 +2478,11 @@
       ? `<label class="cd-sh-search">${ui.icon("search", "cd-sh-search-i")}<input type="search" class="cd-sh-search-in" data-cd-list-filter placeholder="Filter watch lists" aria-label="Filter watch lists" autocomplete="off"></label>`
       : "";
     const html = `<p class="cd-sh-lede"${tag(C.ref(k))}>${esc(bid)}${sess ? ` (${esc(sess)})` : ""}: ${esc(C.title(k))}</p>` +
+      (o.track ? `<div data-cd-pick-me>${meRow()}</div>` : "") +
+      (all0.length && !o.track ? noteField() : "") +
       filterBox + `<div class="cd-pick-wrap" data-cd-pick-body>${bodyHtml()}</div>` +
       `<div class="cd-sh-acts cd-sh-acts--foot" data-cd-pick-foot>${footHtml()}</div>`;
-    const rec = sheet(html, o.team ? "Copy to Team list" : "Add to a list", from, all0.length >= 6 ? { focus: "[data-cd-list-filter]" } : {});
+    const rec = sheet(html, o.team ? "Copy to Team list" : o.track ? "Tracked" : "Add to a list", from, all0.length >= 6 ? { focus: "[data-cd-list-filter]" } : {});
     addOpen = true;
     const sh = rec && rec.panel && rec.panel.querySelector(".cd-sheet");
     const repaint = (focusId) => {
@@ -2174,6 +2492,8 @@
       const keepId = focusId || (body && body.contains(document.activeElement) && document.activeElement.getAttribute("data-list"));
       if (body) body.innerHTML = bodyHtml();
       if (foot) foot.innerHTML = footHtml();
+      const meBox = sh.querySelector("[data-cd-pick-me]");
+      if (meBox) meBox.innerHTML = meRow();
       if (keepId) {
         const btn = sh.querySelector(`[data-cd="list-add"][data-list="${CSS.escape(keepId)}"]`);
         if (btn) { try { btn.focus({ preventScroll: true }); } catch (e) { /* gone */ } }
@@ -2183,12 +2503,27 @@
       if (e.target && e.target.hasAttribute("data-cd-list-filter")) { q = e.target.value; repaint(); }
     };
     if (sh) sh.addEventListener("input", onInput);
+    /* Just me: the reader's own tracking, on or off; a watch list keeps the bill tracked either way */
+    const onMe = (e) => {
+      const t = e.target && e.target.closest ? e.target.closest("[data-cd-track-me]") : null;
+      if (!t || t.getAttribute("aria-disabled") === "true") return;
+      e.preventDefault();
+      const bl = BB(), bb = bl ? db(() => bl.get(k), null) : null;
+      if (!bb) return;
+      bl.setTracked(bb, !bl.trackedByMe(bb));
+      repaint();
+      const again = sh.querySelector("[data-cd-track-me]");
+      if (again) { try { again.focus({ preventScroll: true }); } catch (x) { /* gone */ } }
+    };
+    if (sh && o.track) sh.addEventListener("click", onMe);
+    const offs = o.track ? [SG.on("follows", () => repaint()), SG.on("bills:review", () => repaint())] : [];
     const off = SG.on("college", () => repaint());
     const prev = rec.onClose;
     rec.onClose = () => {
       const restore = from && (document.activeElement === from || !document.activeElement || document.activeElement === document.body);
       off();
-      if (sh) sh.removeEventListener("input", onInput);
+      offs.forEach((f) => { try { f(); } catch (x) { /* gone */ } });
+      if (sh) { sh.removeEventListener("input", onInput); sh.removeEventListener("click", onMe); }
       addOpen = false;
       if (prev) prev();
       if (landed && landed.key === k) { landed.at = Date.now(); SG.emit("college", { what: "landed", key: landed.key }); }
@@ -2260,7 +2595,7 @@
     const footHtml = () => `<div class="cd-sh-bar"><span></span>${ui.button("Done", { kind: "fill", size: "s", attrs: 'data-cd="sheet-close"' })}</div>`;
     const html = `<p class="cd-sh-lede"${tag(l0.src)}>${esc(l0.name)}</p>` +
       `<label class="cd-sh-search">${ui.icon("search", "cd-sh-search-i")}<input type="search" class="cd-sh-search-in" data-cd-bill-filter placeholder="Search by bill number, title or sponsor" aria-label="Search bills to add" autocomplete="off"></label>` +
-      `<div data-cd-ab-sess-wrap>${sessHtml()}</div>` +
+      `<div data-cd-ab-sess-wrap>${sessHtml()}</div>` + noteField() +
       `<div class="cd-pick-wrap" data-cd-ab-body>${bodyHtml()}</div>` +
       `<div class="cd-sh-acts cd-sh-acts--foot" data-cd-ab-foot>${footHtml()}</div>`;
     const rec = sheet(html, "Add bills", from, { focus: "[data-cd-bill-filter]" });
@@ -2308,10 +2643,11 @@
     const paint = () => {
       const a = C.alerts(id);
       const hits = C.campusHits(id, a.campuses);
-      /* amendments on: who hears about them, and how (components/amend-alerts.js) */
+      /* amendments on: who hears about them, and how (components/amend-alerts.js). W106F: the line counts the people the
+         routing sheet lists (AA.people: you, the organization's members, the people added), with you said once as You */
       const AA = SG.lane.amendAlerts;
       const amOn = a.mode === "all" || (a.mode === "stages" && a.stages.includes("amend"));
-      const route = AA && amOn ? `<h3 class="cd-h3" data-ui>Who gets amendment alerts</h3><p class="cd-al-hit" data-src="setting:college">${esc(AA.summary(id).map((g) => `${g.people.length === 1 && g.people[0].me ? "You" : `${g.people.length} ${g.people.length === 1 ? "person" : "people"}`}: ${g.label.toLowerCase()}`).join(". "))}.</p>` +
+      const route = AA && amOn ? `<h3 class="cd-h3" data-ui>Who gets amendment alerts</h3><p class="cd-al-hit" data-cd-al-route data-src="setting:college">${esc(AA.routeLine(id))}</p>` +
         ui.button("Who gets alerts", { kind: "secondary", size: "s", icon: "team", attrs: `data-aa-route="${esc(id)}" aria-haspopup="dialog"` }) : "";
       const stages = a.mode === "stages" ? `<div class="cd-al-st" role="group" aria-label="Stages">${C.ALERT_STAGES.map((s) => {
         const on = a.stages.includes(s.value);
@@ -2334,14 +2670,19 @@
     const onKwChange = (e) => saveKw(e.target);
     const onKwKey = (e) => { if (e.key === "Enter" && e.target && e.target.matches && e.target.matches("[data-cd-keywords]")) { e.preventDefault(); saveKw(e.target); } };
     if (rec && rec.panel) { rec.panel.addEventListener("change", onKwChange); rec.panel.addEventListener("keydown", onKwKey); }
-    const off = SG.on("college", (p) => {
-      if (!p || p.what !== "alerts") return;
+    const repaint = () => {
       const body = rec && rec.panel && rec.panel.querySelector(".cd-sheet");
       if (!body) return;
       const kw = body.querySelector("[data-cd-keywords]");
       if (kw) saveKw(kw);
       body.innerHTML = paint();
-    });
+    };
+    /* the who-hears line follows the routing and the organization's members, which answer after the sheet opens */
+    const offs = [SG.on("college", (p) => { if (p && p.what === "alerts") repaint(); }),
+      SG.on("amend-alerts", (p) => { if (p && p.what === "routing") repaint(); }),
+      SG.on("workspace", (p) => { if (p && p.what === "members") repaint(); })];
+    if (C.scoped() && SG.workspace && SG.workspace.loadMembers) Promise.resolve(SG.workspace.loadMembers()).catch(() => null);
+    const off = () => offs.forEach((o) => { try { o(); } catch (x) { /* gone */ } });
     const prev = rec.onClose; rec.onClose = () => { const kw = rec.panel && rec.panel.querySelector("[data-cd-keywords]"); if (kw) saveKw(kw); off(); if (prev) prev(); };
     return rec;
   };
@@ -2457,13 +2798,13 @@
     }
     return share;
   };
-  /* close one person's review link (the row menu's Revoke, and Close link on #/reviews) */
+  /* revoke one person's review link (the row menu's Revoke, and Revoke link on #/reviews); it cannot be undone */
   C.closeLink = (id, rid, from) => PF().del(`/me/reviews/${encodeURIComponent(id)}${rid ? `?recipient_id=${encodeURIComponent(rid)}` : ""}`).then((r) => {
     if (r.error === "feature_not_entitled") return r;
-    if (!r.ok) { toast(r.code === "offline" ? "No connection. Try again." : "That link did not close. Try again.", from); return r; }
+    if (!r.ok) { toast(r.code === "offline" ? "No connection. Try again." : "That link was not revoked. Try again.", from); return r; }
     if (r.body) { register(r.body); RV.items = RV.items.map((x) => (x.id === id ? r.body : x)); }
     SG.emit("college", { what: "reviews" });
-    toast("Link closed", from);
+    toast("Link revoked", from);
     return r;
   });
 
@@ -2574,18 +2915,26 @@
       `<div class="cd-sh-acts cd-sh-acts--foot">${ui.button("Make the list", { kind: "fill", icon: "plus", attrs: `data-cd="new-list-go"${key ? ` data-key="${esc(key)}"` : ""}` })}</div>`;
     return sheet(html, "New watch list", from, { focus: "[data-cd-name]" });
   };
-  /* a list's menu (right-click, long press, the context-menu key, or More on its page): Open, Rename, goals, Delete.
+  C.canPublicTracker = (l) => !!(l && SG.can?.("public_tracker") && SG.canAdmin() && (!C.scoped() || l.scope === "team"));
+  /* a list's menu (right-click, long press, the context-menu key, or More on its page): Open, Rename, goals, Public tracker, Delete.
      Delete never acts from the menu; it asks first */
   C.openListMenu = (id, from) => {
     const l = C.list(id);
-    if (!l || !l.mine) return null;
-    const it = (cd, icon, label) => `<button class="sg-menu-i" role="menuitem" type="button" data-cd="${cd}" data-list="${esc(id)}" data-ui>${ui.icon(icon)}<span>${esc(label)}</span></button>`;
+    const canEdit = !!(l && l.mine && C.canEditList(l));
+    const canTrack = C.canPublicTracker(l);
+    if (!l || (!canEdit && !canTrack)) return null;
+    const it = (cd, icon, label, extra = "") => `<button class="sg-menu-i" role="menuitem" type="button" data-cd="${cd}" data-list="${esc(id)}"${extra} data-ui>${ui.icon(icon)}<span>${esc(label)}</span></button>`;
     const desk = window.innerWidth >= 1024;
-    const html = `<div class="sg-menu${desk ? "" : " sg-menu--sheet"} cd-lmenu" role="menu" aria-label="${esc(l.name)}">` +
-      it("menu-open", "list", "Open") + it("menu-rename", "doc", "Rename") + it("edit-list", "amend", l.goals.length ? "Edit goals" : "Add goals") +
-      (C.canLead(l) ? it("edit-leads", "team", "Team leads") : "") +
-      (l.scope === "private" && SG.canWrite() ? it("promote", "share", "Promote to Team") : "") +
-      `<div class="sg-menu-sep" role="separator"></div>` + it("list-del", "x", "Delete") + `</div>`;
+    const trLabel = C.trackerOf(id)?.enabled ? "Public tracker: live" : "Public tracker";
+    const trackerItem = canTrack ? it("public-tracker", "link", trLabel, ' data-public-tracker aria-haspopup="dialog"') : "";
+    const items = canEdit
+      ? it("menu-open", "list", "Open") + it("menu-rename", "doc", "Rename") + it("edit-list", "amend", l.goals.length ? "Edit goals" : "Add goals") +
+        (C.canLead(l) ? it("edit-leads", "team", "Team Leaders") : "") +
+        trackerItem +
+        (l.scope === "private" && SG.canWrite() ? it("promote", "share", "Promote to Team") : "") +
+        `<div class="sg-menu-sep" role="separator"></div>` + it("list-del", "x", "Delete")
+      : trackerItem;
+    const html = `<div class="sg-menu${desk ? "" : " sg-menu--sheet"} cd-lmenu" role="menu" aria-label="${esc(l.name)}">${items}</div>`;
     if (desk && from && ui.popover) return ui.popover(from, html, { label: l.name });
     return ui.sheet(html, { title: l.name, titleSrc: l.src, label: l.name, from, as: "sheet" });
   };
@@ -2619,9 +2968,9 @@
       (m.name && m.name !== m.email ? `<span class="cd-lead-e" data-src="setting:college">${esc(m.email)}</span>` : "") + `</span></label>`;
     return known.concat(outside).map(row).join("");
   };
-  const leadsField = (l) => (!C.canLead(l) ? "" : `<fieldset class="cd-fl cd-leads" data-cd-leads><legend class="cd-h3" title="Emailed when a bill is added to this list" data-ui>Team leads</legend>` +
+  const leadsField = (l) => (!C.canLead(l) ? "" : `<fieldset class="cd-fl cd-leads" data-cd-leads><legend class="cd-h3" title="Emailed when a bill is added to this list" data-ui>Team Leaders</legend>` +
     `<div class="cd-leads-l" data-cd-leads-l>${leadRows(l)}</div>` +
-    `<label class="cd-leads-add"><span class="cd-vh" data-ui>Add a team lead by email</span><input class="sg-input" type="text" inputmode="email" autocomplete="off" spellcheck="false" data-cd-lead-add placeholder="Add a lead by email" aria-describedby="cd-leads-err"></label>` +
+    `<label class="cd-leads-add"><span class="cd-vh" data-ui>Add a Team Leader by email</span><input class="sg-input" type="text" inputmode="email" autocomplete="off" spellcheck="false" data-cd-lead-add placeholder="Add a Team Leader by email" aria-describedby="cd-leads-err"></label>` +
     `<p class="cd-leads-err" id="cd-leads-err" role="alert" data-cd-leads-err data-ui hidden></p></fieldset>`);
   /* the leads the sheet holds: the ticked rows and any address typed. -> { people } or { error } */
   C.pickedLeads = (sheetEl) => {
@@ -2630,7 +2979,7 @@
     const bad = typed.find((x) => !LEAD_EMAIL.test(x));
     if (bad) return { error: `${bad} is not an email address.` };
     typed.forEach((email) => { if (!people.some((x) => x.email === email)) { const m = orgMates().find((x) => x.email === email); people.push({ email, name: m ? m.name : "", uid: m ? m.uid : "" }); } });
-    if (people.length > 20) return { error: "Choose up to 20 team leads." };
+    if (people.length > 20) return { error: "Choose up to 20 Team Leaders." };
     return { people };
   };
   /* "Pat Reader and Sam Field", "Pat Reader and 2 more" */
@@ -2660,16 +3009,21 @@
      list's alerts already email (/org/alert-routing), which is who hears when no lead is set. It never tells the person
      who added the bill. Fired after the add and never waited on: the add stands whatever the mail does.
      o.toast: the "Added" toast, which gains "notified 2 leads" while it is still up. -> a promise of the outcome, or null */
+  const ORIGINS = ["manual", "suggestion", "ai", "system", "import"];
   C.notifyAdded = (l, k, o = {}) => {
     if (!l || !l.mine || !C.scoped() || l.scope !== "team" || !SG.canWrite() || !SG.platform || !SG.platform.signedIn()) return null;
     const key = C.key(k), b = C.bill(key);
     if (!b) return null;
     const leads = l.leads || [];
+    /* o.note: the note left with the add (W106F), for the email once the service reads it */
     return SG.platform.post(`/org/lists/${encodeURIComponent(l.id)}/notify-added`, { list_name: l.name, bill_ref: C.ref(key), bill_id: b.id, bill_title: C.title(key) || null,
-      recipients: leads.map((x) => ({ email: x.email, name: x.name || null, user_id: x.uid || null })) }).then((r) => {
+      recipients: leads.map((x) => ({ email: x.email, name: x.name || null, user_id: x.uid || null })), ...(o.note ? { note: String(o.note).slice(0, NOTE_MAX) } : {}),
+      /* W106H: who put the bill on the list (W106E): a person ("manual") or a person taking a suggestion ("suggestion");
+         an add the app makes by itself ("ai", "system", "import") emails nobody */
+      origin: ORIGINS.includes(o.origin) ? o.origin : "manual" }).then((r) => {
       const out = r && r.ok ? C.mailOutcome(r.body) : { sent: 0, not: [] };
       if (out.sent > 0) {
-        const word = leads.length && out.sent <= leads.length ? (out.sent === 1 ? "lead" : "leads") : out.sent === 1 ? "person" : "people";
+        const word = leads.length && out.sent <= leads.length ? (out.sent === 1 ? "Team Leader" : "Team Leaders") : out.sent === 1 ? "person" : "people";
         const el = o.toast && o.toast.el && o.toast.el.isConnected ? o.toast.el.querySelector("span") : null;
         if (el) el.textContent = `${el.textContent} · notified ${out.sent} ${word}`;
         else if (ui.toast) ui.toast(`Notified ${out.sent} ${word} of ${l.name}`, { icon: "bell" });
@@ -2764,13 +3118,19 @@
         const lid = t.getAttribute("data-list"), key = t.getAttribute("data-key"), l = C.list(lid), b = C.bill(key);
         if (!l || t.getAttribute("aria-disabled") === "true") break;
         const on = l.keys.includes(C.key(key)) || l.past.includes(C.key(key));
+        /* Leave a note (W106F): the sheet's note goes with an add, never with a removal */
+        const box = t.closest(".cd-sheet"), nf = box && box.querySelector("[data-cd-add-note]");
+        const note = !on && nf ? nf.value.trim().slice(0, NOTE_MAX) : "";
         if (C.setMembership(lid, key, !on)) {
           const bid = b ? b.id : key;
           if (on) {
             if (ui.toast) ui.toast(`Removed ${bid} from ${l.name}`, { from: t, undo: () => { if (C.setMembership(lid, key, true)) toast(`Added ${bid} back to ${l.name}`, t); } });
           } else {
-            const tb = ui.toast ? ui.toast(`Added ${bid} to ${l.name}`, { from: t }) : null;
-            if (!(l.lastRemoved && C.key(l.lastRemoved) === C.key(key))) C.notifyAdded(l, key, { toast: tb });
+            const noted = !!note && C.addListNote(lid, key, note);
+            const tb = ui.toast ? ui.toast(`Added ${bid} to ${l.name}${noted ? " with a note" : ""}`, { from: t }) : null;
+            if (!(l.lastRemoved && C.key(l.lastRemoved) === C.key(key))) C.notifyAdded(l, key, { toast: tb, note: noted ? note : "", origin: t.getAttribute("data-origin") === "suggestion" ? "suggestion" : "manual" });
+            /* Add bills adds many bills to one list: each note is for one bill, so the field empties after it is used */
+            if (noted && box.querySelector("[data-cd-ab-body]")) nf.value = "";
           }
         }
         break;
@@ -2830,11 +3190,18 @@
         if (picked) C.setLeads(lid, picked.people);
         if (top) ui.closeLayer(top);
         const now = picked ? C.list(lid) : null;
-        toast(now && JSON.stringify(now.leads.map((x) => x.email)) !== was ? (now.leads.length ? `Saved · ${now.leads.length} team ${now.leads.length === 1 ? "lead" : "leads"}` : "Saved · no team leads") : "Saved", t);
+        toast(now && JSON.stringify(now.leads.map((x) => x.email)) !== was ? (now.leads.length ? `Saved · ${now.leads.length} ${now.leads.length === 1 ? "Team Leader" : "Team Leaders"}` : "Saved · no Team Leaders") : "Saved", t);
         break;
       }
       /* a list's menu and what it opens; Delete asks first, then offers Undo */
       case "list-menu": e.preventDefault(); C.openListMenu(t.getAttribute("data-list"), t); break;
+      case "public-tracker": {
+        e.preventDefault();
+        const id = t.getAttribute("data-list"), opener = (top && top.prev) || t;
+        if (top) ui.closeLayer(top, true);
+        if (typeof C.openPublicTracker === "function") C.openPublicTracker(id, opener);
+        break;
+      }
       case "menu-open": { const id = t.getAttribute("data-list"); if (top) ui.closeLayer(top, true); SG.go(`#/list/${encodeURIComponent(id)}`); break; }
       case "menu-rename": { const id = t.getAttribute("data-list"); if (top) ui.closeLayer(top, true); C.openRename(id, t); break; }
       case "rename-go": {
@@ -2869,20 +3236,24 @@
       case "al-camp": { const id = t.getAttribute("data-list"), v = t.getAttribute("data-val"), a = C.alerts(id); C.setAlerts(id, { campuses: a.campuses.includes(v) ? a.campuses.filter((x) => x !== v) : [...a.campuses, v] }); break; }
       case "send": {
         e.preventDefault();
-        /* a list's Send for review picks one bill for the review composer (feedback.js); the picker's own Send sends them together */
-        if (t.hasAttribute("data-list-ask") && C.openListAsk(t.getAttribute("data-list"), t)) break;
+        /* a list's Send for review always goes through the one review composer (feedback.js, F.openAsk: one dialog, one
+           store), picking the bill first; only the picker's own "Send together" footer sends the bills as one pack */
+        const foot = !!t.closest(".cd-sh-acts--foot"), FB = SG.lane && SG.lane.feedback;
+        if (!foot && t.getAttribute("data-list") && C.openListAsk(t.getAttribute("data-list"), t)) break;
+        const one = String(t.getAttribute("data-keys") || "").split(",").filter(Boolean);
+        if (!foot && !t.getAttribute("data-list") && one.length === 1 && FB && typeof FB.openAsk === "function") { FB.openAsk(one[0], t); break; }
         if (top && t.closest(".cd-sh-acts--foot")) ui.closeLayer(top, true);
         const ks = String(t.getAttribute("data-keys") || "").split(",").filter(Boolean);
         if (C.live()) C.openLiveSend(ks, t); else C.openSend(ks, t, t.getAttribute("data-list"));
         break;
       }
       case "rv-copy": { copy(t.getAttribute("data-link") || "").then((ok) => toast(ok ? "Review link copied" : "Could not copy. Press and hold the link to copy it.", t)); break; }
-      /* close a link: the first tap asks, the second closes it. The person sees one plain line after that */
+      /* revoke a link: the first press asks, the second revokes it for good. The person sees one plain line after that */
       case "rv-close": {
         if (t.getAttribute("data-armed") !== "1") {
           t.setAttribute("data-armed", "1");
-          const l = t.querySelector("span"); if (l) l.textContent = "Tap again to close";
-          setTimeout(() => { if (t.isConnected && t.getAttribute("data-armed") === "1") { t.removeAttribute("data-armed"); if (l) l.textContent = "Close link"; } }, 4000);
+          const l = t.querySelector("span"); if (l) l.textContent = "Revoke? This can't be undone";
+          setTimeout(() => { if (t.isConnected && t.getAttribute("data-armed") === "1") { t.removeAttribute("data-armed"); if (l) l.textContent = "Revoke link"; } }, 4000);
           break;
         }
         t.removeAttribute("data-armed"); t.disabled = true;

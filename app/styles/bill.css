@@ -100,6 +100,27 @@
   .bill-bar > .sg-more { order: 2; flex: none; width: var(--hit); margin-left: 0; }
 }
 @container bill (width < 340px) { .bill-bar { column-gap: var(--s-1); } }
+/* W106F: Open PDF, the official text one click from the head, beside Track on every width */
+.bill-bar .bill-pdf-btn { flex: none; }
+
+/* ---------- W106F: outside reviewers' comments beside the text (ui.billOutside) ----------
+   Bill-level comments (the whole bill, the PDF view) lead; a comment on a line or a section opens the reader there */
+.bill-oc-n { font-size: var(--t-13); color: var(--ink3); font-variant-numeric: tabular-nums; }
+.bill-oc-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; box-shadow: var(--hair-t); }
+.bill-oc-i { display: flex; flex-direction: column; gap: var(--s-1h); padding: var(--s-3) 0; box-shadow: var(--hair-b); min-width: 0; }
+.bill-oc-k { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin: 0; min-width: 0; }
+.bill-oc-who { font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); overflow-wrap: anywhere; }
+.bill-oc-st { color: var(--ink); font-weight: var(--w-semi); }
+.bill-oc-t { margin-left: auto; font-size: var(--t-12); color: var(--ink3); white-space: nowrap; }
+.bill-oc-where {
+  align-self: flex-start; margin: 0; padding: var(--s-0) var(--s-2); border-radius: var(--r-small);
+  box-shadow: inset 3px 0 0 var(--calm-bar); font-size: var(--t-12); font-weight: var(--w-semi); color: var(--ink2);
+}
+a.bill-oc-where { display: inline-flex; align-items: center; min-height: var(--s-5); text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+a.bill-oc-where:hover { color: var(--ink); text-decoration-color: currentColor; }
+.bill-oc-q { font-size: var(--t-14); color: var(--ink2); overflow-wrap: anywhere; }
+.bill-oc-b { margin: 0; font-size: var(--t-15); line-height: var(--lh-body); color: var(--ink); overflow-wrap: anywhere; white-space: pre-line; }
+@container shell (width < 720px) { a.bill-oc-where { min-height: var(--hit); } }
 
 /* ---------- now card ---------- */
 .bill-now {
@@ -853,6 +874,13 @@ button.bill-ln-n {
    Room for the piece, and what it replaces: wherever the path names its stations, the column's "Where it stands" list
    is retired (the rail's copy is no longer drawn). On a phone the path is compressed, so the list stays down the page. */
 .bill-part[data-part="path"] { margin: 0 0 var(--s-3); }
+/* W106F: the path stays in its column. A station's words that outgrow the room (a long last stop, a face that loaded
+   after the path was laid out) scroll inside the path instead of running across the rail to the window's edge */
+.bill-part[data-part="path"] { max-width: 100%; }
+.bill-part[data-part="path"]:not(:has([data-jy="compact"])) {
+  overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: thin;
+  padding-block: var(--s-1); margin-top: calc(-1 * var(--s-1));
+}
 .bill:has([data-jy="full"]) .bill-part[data-part="stage"] { display: none; }
 
 /* ---------- the bill page's tabs in the B design (Nov 17): what the text does reads as hairline rows, as who it
@@ -882,6 +910,13 @@ button.bill-ln-n {
 }
 .bill-panel { scroll-margin-top: var(--s-8); }
 @media (max-width: 1023.98px) { .bill-panel { scroll-margin-top: calc(var(--phead-h) + var(--safe-t) + var(--s-8)); } }
+/* W106F: every place a jump or a deep link lands in the page (a tab's section, its heading, the roll calls, one roll
+   call, the comments) clears the sticky stack: the jump bar on a desk, the phone head and the bar on a phone. The bar
+   paints over anything in the panels that lifts itself to the raise layer (a selection bubble, a tip) */
+.bill { --bill-stick: var(--s-8); }
+@media (max-width: 1023.98px) { .bill { --bill-stick: calc(var(--phead-h) + var(--safe-t) + var(--s-8)); } }
+.bill :is(.bill-panel, .bill-sec, .bill-sec-h > h2, .bill-rcs, .bill-rc, .bill-rc-note, .bill-sp-all, .bill-oc-i) { scroll-margin-top: var(--bill-stick); }
+.bill > .bl-jump { z-index: calc(var(--z-raise) + var(--z-base)); background: var(--ground); }
 .bill-panel + .bill-panel { margin-top: var(--s-6); }
 .bl-jump-n { margin-left: var(--s-1); color: var(--ink3); font-variant-numeric: tabular-nums; }
 
@@ -988,15 +1023,49 @@ button.bill-ln-n {
   .editorial-comparison dl { grid-template-columns: minmax(0, 1fr); }
 }
 
-.am-text, .am-text [data-am-body] { display: grid; gap: var(--s-4); min-width: 0; }
+.am-text:not(.am-ws), .am-text:not(.am-ws) [data-am-body] { display: grid; gap: var(--s-4); min-width: 0; }
 .am-text-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-3); color: var(--ink2); }
 .am-text-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--t-14); }
 .am-text-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
-.am-text input { width: 100%; min-height: var(--hit); font-size: var(--t-16); }
-.am-text .doc-page { width: 100%; min-width: 0; padding: var(--s-4) var(--s-4) var(--s-4) var(--s-3); }
-.am-text .doc-lines { --doc-g: 2.5rem; padding-inline-start: var(--doc-g); }
-.am-text mark { background: var(--calm-badge); color: var(--ink); }
-.am-text .sg-btn, .am-text-read, [role="dialog"]:has(.am-text) [data-close] { min-width: var(--hit); min-height: var(--hit); }
+.am-text:not(.am-ws) input { width: 100%; min-height: var(--hit); font-size: var(--t-16); }
+.am-text:not(.am-ws) .doc-page { width: 100%; min-width: 0; padding: var(--s-4) var(--s-4) var(--s-4) var(--s-3); }
+.am-text:not(.am-ws) .doc-lines { --doc-g: 2.5rem; padding-inline-start: var(--doc-g); }
+.am-text mark { background: var(--mk-yellow); color: var(--ink); border-radius: var(--r-tick); }
+.am-text-read, [role="dialog"]:has(.am-text) [data-close] { min-width: var(--hit); min-height: var(--hit); }
+
+/* W106I: Bill Official Document & Markup Workspace polish (full-canvas 68/32 split, Official PDF | Line text, top-bar Done marking up) */
+.bill-rd-host .doc-bar { gap: var(--s-1h); }
+.bill-rd-host .doc-bar-id { flex: 0 0 auto; }
+.bill-rd-host .doc-bar-name { flex: 0 0 auto; }
+.bill-rd-host .doc-title { white-space: nowrap; }
+.bill-rd-host .doc-bar-tools { flex: 0 0 auto; gap: var(--s-1h); }
+.bill-rd-host [data-doc-tool="changes"]:disabled { display: none; }
+.bill-rd-views { flex: none; }
+.bill-rd-views > button { min-width: 64px; padding-inline: var(--s-1h); }
+.bill-rd-done { display: inline-flex; align-items: center; margin-right: var(--s-1); }
+.bill-rd-done:empty { display: none; }
+.bill-rd-done .rz-mu { margin: 0; gap: var(--s-1h); }
+.bill-rd-done .rz-mu-n { font-size: var(--t-12); white-space: nowrap; }
+.bill-rd-host .doc-bar-end { gap: var(--s-0); }
+.bill-rd-host .doc-bar-end .sg-btn:not(.sg-btn--icon) { padding-inline: var(--s-2); }
+.bill-rd-host:has(.bill-rd-done:not(:empty)) .mk-review > .rz-mu { display: none; }
+.bill-rd-pdf { max-width: var(--doc-page); margin: 0 auto; }
+.bill-rd-pdf[hidden] { display: none; }
+.bill-rd-host[data-full="1"] > .doc > .doc-bar { min-height: calc(var(--doc-bar-h) + var(--s-2)); padding: 0 var(--s-4); background: var(--raised); }
+.bill-rd-host[data-full="1"] [data-doc-tool="full"] { display: none; }
+.bill-rd-host[data-full="1"] > .doc > .doc-body > .doc-main { background: var(--side); padding: var(--s-6) var(--s-7) var(--s-8); }
+.bill-rd-host[data-full="1"] > .doc > .doc-body > .doc-main > .doc-page { padding: var(--s-7) var(--s-6); box-shadow: var(--ring), var(--shadow-lift); }
+@container doc (width >= 1176px) {
+  .bill-rd-host[data-full="1"] > .doc[data-panel] > .doc-body { grid-template-columns: minmax(0, 68fr) minmax(360px, 32fr); }
+  .bill-rd-host[data-full="1"] > .doc[data-panel] > .doc-body > .doc-panel { max-width: none; }
+  .bill-rd-host[data-full="1"] > .doc[data-panel] > .doc-body > .doc-panel > .doc-panel-h { padding: var(--s-4) var(--s-5) var(--s-2); }
+  .bill-rd-host[data-full="1"] > .doc[data-panel] > .doc-body > .doc-panel > .doc-panel-b { padding: var(--s-2) var(--s-5) var(--s-6); }
+}
+@container doc (width < 700px) {
+  .bill-rd-done { display: none; }
+  .bill-rd-host:has(.bill-rd-done:not(:empty)) .mk-review > .rz-mu { display: flex; }
+  .bill-rd-host[data-full="1"] > .doc > .doc-body > .doc-main { padding: var(--s-3) var(--s-2) var(--s-6); }
+}
 
 /* W79C: the amendment's triage under the reader's bar, above the find box */
 .am-tri-strip { display: grid; gap: var(--s-1); min-width: 0; }
@@ -1107,9 +1176,42 @@ button.bill-ln-n {
 .mk-q-t::after { content: "\201D"; }
 .mk-card--ext .mk-x-whole {
   align-self: flex-start; margin: 0; padding: var(--s-1) var(--s-2); border-radius: var(--r-small);
-  box-shadow: inset 3px 0 0 var(--calm-bar); background: var(--ground); font-size: var(--t-12); font-weight: var(--w-semi); color: var(--ink2);
+  box-shadow: var(--edge-object); background: var(--ground); font-size: var(--t-12); font-weight: var(--w-semi); color: var(--ink2);
 }
 .mk-card--ext .mk-c-b { margin-top: 0; }
 @media print {
   .doc-ln[data-ext] { background: none; box-shadow: none; text-decoration: underline; text-decoration-color: var(--rp-rule); }
+}
+
+/* W106J: no Sources icon buttons on the bill page (Tal and ASU, Dec 8: clutter beside every row). Each line keeps its
+   citation (data-src), and the page's "..." menu still opens Sources */
+article.bill .bill-src { display: none; }
+
+/* W106M: the head of the reader's Comments: Line text one click away on the Official PDF, and your position as one row
+   that opens Review */
+.bill-rd-mktop { display: flex; flex-direction: column; gap: var(--s-2); margin: 0 0 var(--s-3); position: relative; z-index: var(--z-base); background: var(--raised); }
+.bill-rd-mkbar { display: flex; }
+.bill-rd-totext { width: 100%; justify-content: center; }
+.bill-rd-pos {
+  display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: var(--hit); padding: 0 var(--s-2) 0 var(--s-3);
+  border: 0; border-radius: var(--r-card); background: var(--ground); box-shadow: var(--edge-object);
+  font: inherit; font-size: var(--t-14); color: var(--ink); text-align: left; cursor: pointer;
+}
+.bill-rd-pos:hover { background: var(--hover); }
+.bill-rd-pos:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.bill-rd-pos-k { flex: none; font-size: var(--t-12); font-weight: var(--w-semi); color: var(--ink3); }
+.bill-rd-pos-v { flex: 1 1 auto; min-width: 0; font-weight: var(--w-semi); overflow-wrap: anywhere; }
+.bill-rd-pos-go { flex: none; font-size: var(--t-13); color: var(--ink2); }
+.bill-rd-pos-i { flex: none; width: 16px; height: 16px; color: var(--ink3); }
+/* W106M: a reader pane (not full screen) is too narrow for every label in its bar: Show changes and the watch list button
+   keep their icons and their names for assistive tech, so Share and More never fall past the edge */
+@container doc (width < 1100px) {
+  .bill-rd-host [data-doc-tool="changes"] > span,
+  .bill-rd-host .bill-rd-wl > span {
+    position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  .bill-rd-host .doc-bar-tools [data-doc-tool="changes"], .bill-rd-host .doc-bar-end .bill-rd-wl { padding-inline: var(--s-1h); gap: 0; }
+  /* Done marking up says Done in the bar (its name stays Done marking up) */
+  .bill-rd-done .rz-mu-l { display: none; }
+  .bill-rd-done .rz-mu-s { display: inline; }
 }

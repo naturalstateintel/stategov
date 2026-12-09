@@ -46,6 +46,106 @@
     const hit = fl.find((h) => h.status === "live") || met[met.length - 1] || fl.find((h) => h.status === "upcoming");
     return hit ? hit.hearing_id : null;
   };
+  /* W106J: a meeting's exhibits (DOCS), the one reader the hearing, committee and calendar pages share. Every attachment
+     field the record or a live payload may carry (on the agenda or on the meeting), one row per document URL, each label
+     split into its key and its name: "Exhibit B - Draft Minutes" reads B over "Draft Minutes", "C. ARPA" reads C over "ARPA",
+     a label with no key keeps its whole name. */
+  const exKey = (label) => {
+    const t = String(label || "").replace(/\s+/g, " ").trim();
+    let m = /^exhibit\s+(.+)$/i.exec(t);
+    if (m) {
+      const k = /^([A-Z]{1,2}\d{0,2}(?:\.\d{1,2})?)(?=$|[\s\-:.,_])[\s\-:.,_]*(.*)$/.exec(m[1]);
+      return k ? { key: k[1], name: k[2].trim() } : { key: "", name: t };
+    }
+    m = /^([A-Z]\d{0,2})[.)]\s+(.+)$/.exec(t);
+    if (m) return { key: m[1], name: m[2].trim() };
+    m = /^(handout|attachment|appendix)\s+([A-Z0-9]{1,3})\b[\s\-:.,]*(.*)$/i.exec(t);
+    if (m) return { key: m[2].toUpperCase(), name: m[3].trim() || `${m[1].replace(/^\w/, (c) => c.toUpperCase())} ${m[2]}`, kind: m[1].replace(/^\w/, (c) => c.toUpperCase()) };
+    return { key: "", name: t };
+  };
+  const exOf = (...xs) => {
+    const raw = [];
+    for (const o of xs) {
+      if (!o || typeof o !== "object") continue;
+      for (const k of ["documents", "attachments", "exhibits"]) if (Array.isArray(o[k])) raw.push(...o[k].map((d) => ({ d, o })));
+      if (o.agenda && typeof o.agenda === "object") for (const k of ["documents", "attachments", "exhibits"]) if (Array.isArray(o.agenda[k])) raw.push(...o.agenda[k].map((d) => ({ d, o: o.agenda })));
+    }
+    const seen = new Set(), out = [];
+    for (const { d, o } of raw) {
+      if (!d) continue;
+      if (typeof d === "object" && d.archived === true) continue;
+      const url = String(typeof d === "string" ? d : d.url || d.pdf_url || d.href || d.file_url || "").trim();
+      if (!/^https?:\/\//.test(url) || seen.has(url)) continue;
+      seen.add(url);
+      const label = String((typeof d === "object" && (d.label || d.title || d.name)) || decodeURIComponent(url.split(/[/=]/).pop() || "").replace(/\+/g, " ").replace(/\.pdf$/i, "") || "Exhibit").trim();
+      const p = exKey(label);
+      const pdf = /\.pdf(?:$|[?#])/i.test(url) || /\.pdf$/i.test(decodeURIComponent(url)) || /pdf/i.test(String((typeof d === "object" && (d.type || d.mime || d.file_type)) || ""));
+      out.push({ url, label, key: p.key, name: p.name || label, kind: p.kind || "Exhibit", pdf, src: ids(typeof d === "object" ? d.src : null, o && o.id, o && o.src) });
+    }
+    return out;
+  };
+  /* W106K-A: fresh exhibits from the platform. When the platform API is configured, the hearing, committee and calendar
+     pages ask it for the meetings' documents (GET /hearings/{id}, /committees/{id}, /calendar/meetings, all public) and
+     merge them over the bundled copy, keyed by the bundle's hearing id (a platform meeting is matched by its
+     platform_meeting_id or its ArkLeg meeting id). A 404 (the route not deployed yet), an error or no API leaves the
+     bundled exhibits exactly as they were. Each request is asked once per five minutes; SG.emit("exhibits") on news. */
+  const LIVE = new Map(), ASKED = new Map();
+  const LIVE_TTL = 5 * 60 * 1000;
+  const rawHearings = () => (((window.__DATA__ || {}).state || {}).hearings) || [];
+  const urlOf = (d) => String(d.url || d.file_url || "");
+  const liveDocs = (body) => {
+    if (!body || typeof body !== "object") return [];
+    const out = [];
+    for (const k of ["documents", "exhibits", "attachments"]) if (Array.isArray(body[k])) out.push(...body[k]);
+    if (body.agenda && typeof body.agenda === "object") for (const k of ["documents", "exhibits"]) if (Array.isArray(body.agenda[k])) out.push(...body.agenda[k]);
+    return out.filter((d) => d && typeof d === "object" && /^https?:\/\//.test(urlOf(d)));
+  };
+  const hidOfMeeting = (m) => {
+    const pid = String((m && m.id) || ""), aid = String((m && m.arkleg_meeting_id) || "");
+    const h = rawHearings().find((x) => (pid && (String(x.platform_meeting_id || "") === pid || x.hearing_id === pid)) || (aid && String(x.arkleg_meeting_id || "") === aid));
+    return h ? h.hearing_id : pid || null;
+  };
+  const platformIdOf = (hid) => { const h = rawHearings().find((x) => x.hearing_id === hid); return (h && h.platform_meeting_id) || hid; };
+  const put = (hid, docs) => {
+    if (!hid || !docs.length) return false;
+    const old = LIVE.get(hid);
+    if (old && old.map(urlOf).join(" ") === docs.map(urlOf).join(" ")) return false;
+    LIVE.set(hid, docs);
+    return true;
+  };
+  const liveOf = (kind, hid) => {
+    const docs = kind === "hearing" ? LIVE.get(hid) : null;
+    return docs && docs.length ? { documents: docs, src: [`hearing:${hid}`] } : null;
+  };
+  /* one GET per key per LIVE_TTL; read(body) files the answer and says whether anything changed */
+  const ask = (key, path, read, ev) => {
+    const P = SG.platform;
+    if (!P || typeof P.get !== "function" || !P.base || !P.base()) return Promise.resolve(false);
+    const had = ASKED.get(key);
+    if (had && (had.busy || Date.now() - had.at < LIVE_TTL)) return had.busy || Promise.resolve(false);
+    const entry = { at: Date.now(), busy: null };
+    entry.busy = P.get(path, { anonymous: true, timeout: 8000 }).then((r) => {
+      entry.busy = null; entry.at = Date.now();
+      if (!r || !r.ok || !r.body) return false;  /* 404 or offline: keep the bundled exhibits */
+      const news = !!db(() => read(r.body), false);
+      if (news) SG.emit("exhibits", ev);
+      return news;
+    }, () => { entry.busy = null; entry.at = Date.now(); return false; });
+    ASKED.set(key, entry);
+    return entry.busy;
+  };
+  const putMeetings = (list) => (Array.isArray(list) ? list : []).reduce((n, m) => put(hidOfMeeting(m), liveDocs(m)) || n, false);
+  SG.exhibits = {
+    of: exOf, key: exKey, live: liveOf,
+    /* the meeting's own fresh documents (GET /hearings/{platform meeting id}) */
+    loadHearing: (hid) => (hid ? ask(`hearing:${hid}`, `/hearings/${encodeURIComponent(platformIdOf(hid))}`, (b) => put(hid, liveDocs(b)), { kind: "hearing", key: hid }) : Promise.resolve(false)),
+    /* a committee's upcoming and recent meetings with their documents (GET /committees/{id}) */
+    loadCommittee: (cid) => (cid ? ask(`committee:${cid}`, `/committees/${encodeURIComponent(cid)}`,
+      (b) => putMeetings([].concat(b.upcoming_meetings || [], b.recent_meetings || [], b.meetings || [])), { kind: "committee", key: cid }) : Promise.resolve(false)),
+    /* the meetings in [from, to] (YYYY-MM-DD) with their documents (GET /calendar/meetings) */
+    loadCalendar: (from, to) => (from && to ? ask(`calendar:${from}:${to}`, `/calendar/meetings?${new URLSearchParams({ from, to })}`,
+      (b) => putMeetings(Array.isArray(b) ? b : b.meetings || b.items), { kind: "calendar", key: `${from}:${to}` }) : Promise.resolve(false)),
+  };
   const TABS = [{ value: "transcript", label: "Transcript" }, { value: "chapters", label: "Agenda" }, { value: "speakers", label: "Speakers" }, { value: "exhibits", label: "Exhibits" }];
   /* the first passages paint with the page; the rest follow a batch a frame */
   const FIRST = 60, BATCH = 150;
@@ -98,79 +198,132 @@
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const MEDIA = (window.SG_CONFIG && typeof window.SG_CONFIG.mediaApi === "string" ? window.SG_CONFIG.mediaApi : "").replace(/\/+$/, "");
   const arcCache = new Map();
+  const chCache = new Map();
   const offset = (ms) => {
     const t = Math.max(0, Math.floor((Number(ms) || 0) / 1000)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60;
     return `${h ? `${h}:${String(m).padStart(2, "0")}` : m}:${String(x).padStart(2, "0")}`;
   };
+  const fetchChapters = (id) => {
+    if (!MEDIA || !id) return Promise.resolve([]);
+    if (!chCache.has(id)) {
+      chCache.set(id, fetch(`${MEDIA}/hearings/${encodeURIComponent(id)}/chapters`, { credentials: "omit" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          const list = Array.isArray(d) ? d : (d && Array.isArray(d.chapters) ? d.chapters : []);
+          return list.filter((c) => c && (c.title || c.label));
+        }).catch(() => []));
+    }
+    return chCache.get(id);
+  };
+  const normChapters = (list, id, t0, src) => (list || []).map((c, i) => {
+    const off = Number(c.start_ms ?? (c.start_s != null ? c.start_s * 1000 : c.off));
+    if (!Number.isFinite(off) || off < 0) return null;
+    return {
+      id: c.id || `mch:${id}:${i}:${Math.round(off)}`,
+      at: t0 != null ? new Date(t0 + off).toISOString() : null,
+      off,
+      kind: c.kind || "chapter",
+      title: String(c.title || c.label || "Chapter").trim(),
+      bill: c.bill || null,
+      route: c.route || (c.bill ? db(() => SG.db.route(`bill:${c.bill}`), null) : null),
+      src: ids(c.src, src),
+    };
+  }).filter(Boolean);
+  const icsEsc = (s) => String(s || "").replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
+  const icsUtc = (ms) => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+  const downloadHearingIcs = (h, posted) => {
+    const uid = `hearing-${String(h.hearing_id || h.id || "meeting").replace(/[^a-zA-Z0-9._-]/g, "-")}@stategov.io`;
+    const stamp = icsUtc(Date.now());
+    const ymd = String(h.date || SG.time.ymd(SG.clock.now())).slice(0, 10);
+    let dtLines;
+    if (posted && posted.at && !posted.unknown) {
+      const sMs = SG.time.ms(posted.at);
+      dtLines = [`DTSTART:${icsUtc(sMs)}`, `DTEND:${icsUtc(sMs + 60 * 60 * 1000)}`];
+    } else {
+      const L0 = SG.lane && SG.lane.hearing;
+      const nextYmd = L0 && L0.addDays ? L0.addDays(ymd, 1).replace(/-/g, "") : ymd.replace(/-/g, "");
+      dtLines = [`DTSTART;VALUE=DATE:${ymd.replace(/-/g, "")}`, `DTEND;VALUE=DATE:${nextYmd}`];
+    }
+    const route = `https://app.stategov.io/#/hearing/${encodeURIComponent(h.hearing_id || h.id || "")}`;
+    const where = roomOf(h);
+    const lines = [
+      "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//StateGov//Calendar//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+      "BEGIN:VEVENT", `UID:${uid}`, `DTSTAMP:${stamp}`, ...dtLines,
+      `SUMMARY:${icsEsc(h.short || h.title || "Hearing")}`,
+      where ? `LOCATION:${icsEsc(where)}` : "",
+      `DESCRIPTION:${icsEsc(route)}`,
+      `URL:${route}`,
+      "END:VEVENT", "END:VCALENDAR",
+    ].filter(Boolean);
+    try {
+      const blob = new Blob([lines.join("\r\n") + "\r\n"], { type: "text/calendar;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${ymd}-${String(h.short || h.title || "hearing").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 48)}.ics`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) { /* blocked */ }
+  };
+  /* Unified archive loader: builds the exact same 2-column player + searchable transcript + chapters view as mount() */
   function archivePage(root, id, query) {
+    const L = SG.lane && SG.lane.hearing;
     const missing = () => {
       root.innerHTML = `<div class="hearing-page" data-status="missing">` +
         ui.empty({ icon: "record", title: "Hearing not found", body: "No hearing with that link.", action: { label: "All hearings", href: "#/hearings" } }) + `</div>`;
     };
     if (SG.shell && SG.shell.back) SG.shell.back("#/hearings");
-    root.innerHTML = `<div class="hearing-page hearing-arc" data-status="loading" aria-busy="true"></div>`;
+    root.innerHTML = `<div class="hearing-page" data-status="loading" aria-busy="true"></div>`;
     const at = location.hash;
-    let gone = false, offs = [];
-    const t = query.t != null && query.t !== "" && isFinite(+query.t) ? Math.max(0, Math.floor(+query.t)) : null;
-    if (!MEDIA) { missing(); return { title: "Hearing", tab: "hearings" }; }
+    let gone = false, mountedPage = null;
+    if (!MEDIA || !L) { missing(); return { title: "Hearing", tab: "hearings" }; }
     const got = arcCache.get(id) || fetch(`${MEDIA}/hearings/${encodeURIComponent(id)}/transcript`, { credentials: "omit" })
       .then((r) => (r.ok ? r.json() : null)).catch(() => null);
     arcCache.set(id, got);
-    got.then((tx) => {
+    Promise.all([got, fetchChapters(id)]).then(([tx, rawCh]) => {
       if (gone || location.hash !== at) return;
       const day = String((tx && tx.date) || "").slice(0, 10);
-      const segs = tx && Array.isArray(tx.segments) ? tx.segments.filter((x) => x && x.text) : [];
-      if (!segs.length || !/^\d{4}-\d{2}-\d{2}$/.test(day) || day > SG.time.ymd(SG.clock.now())) { arcCache.delete(id); missing(); return; }
-      draw(tx, day, segs);
-    });
-    function draw(tx, day, segs) {
+      const rawSegs = tx && Array.isArray(tx.segments) ? tx.segments.filter((x) => x && x.text) : [];
+      if (!rawSegs.length || !/^\d{4}-\d{2}-\d{2}$/.test(day) || day > SG.time.ymd(SG.clock.now())) { arcCache.delete(id); missing(); return; }
       const name = SG.lane && SG.lane.ask && SG.lane.ask.tidy ? SG.lane.ask.tidy(tx.title) : tx.title || "Hearing";
       const P = (window.__PROV__ = window.__PROV__ || {});
       const pid = `media-hearing:${id}`;
-      if (!P[pid]) P[pid] = { kind: "record", title: `${name}, ${day}: recording and automatic transcript`, tool: "media-api GET /api/modules/media/hearings/{id}/transcript",
+      if (!P[pid]) P[pid] = { kind: "record", title: `${name}, ${day}: recording and transcript`, tool: "media-api GET /api/modules/media/hearings/{id}/transcript",
         url: `${MEDIA}/hearings/${id}/transcript`, pulled_at: new Date().toISOString().replace(/\.\d+Z$/, "Z") };
-      const src = ` data-src="${esc(pid)}"`;
-      /* the cited passage: ?seg names it exactly (several short passages can share one second), else the last to start by ?t */
-      const seg = query.seg != null && /^\d+$/.test(String(query.seg)) ? +query.seg : null;
-      let cite = seg != null ? segs.findIndex((x) => x.idx === seg) : -1;
-      if (cite < 0 && t != null) segs.forEach((x, i) => { if (Math.floor((Number(x.start_ms) || 0) / 1000) <= t) cite = i; });
-      const video = /^https:\/\//.test(String(tx.video_url || "")) ? tx.video_url : null;
-      const rows = segs.map((x, i) =>
-        `<li class="hearing-arc-p${i === cite ? " is-cite" : ""}" data-ms="${Number(x.start_ms) || 0}"${i === cite ? ' aria-current="true"' : ""}>` +
-        `<button type="button" class="hearing-arc-at"${video ? "" : " disabled"}>${esc(offset(x.start_ms))}</button><p data-verbatim>${esc(x.text)}</p></li>`).join("");
-      const mach = typeof ui.machineLabel === "function" ? ui.machineLabel({}) : "";
-      root.innerHTML = `<div class="hearing-page hearing-arc" data-status="archive">` +
-        `<header class="hearing-arc-h"${src}><p class="pg-kick hearing-kick"><span class="hearing-kick-i">${sep}<span>${esc(SG.time.date(`${day}T12:00:00-05:00`))}</span></span></p>` +
-        `<h1 class="hearing-title hearing-arc-t" data-nav-title>${esc(name)}</h1></header>` +
-        (video ? `<video class="hearing-arc-v" controls playsinline preload="metadata" src="${esc(video)}"${src}></video>` : "") +
-        `<div class="hearing-arc-sh"><h2 class="sg-sec" data-ui>Transcript</h2>${mach}</div>` +
-        `<ol class="hearing-arc-tx"${src}>${rows}</ol></div>`;
-      if (SG.shell && SG.shell.title) SG.shell.title(name, pid);
-      const v = root.querySelector("video");
-      if (v && cite >= 0) offs.push(on(v, "loadedmetadata", () => { try { v.currentTime = t; } catch (e) { /* not seekable yet */ } }, { once: true }));
-      const list = root.querySelector(".hearing-arc-tx");
-      if (v) {
-        const syncSeek = () => {
-          for (const button of list.querySelectorAll(".hearing-arc-at")) button.disabled = !!v.error;
-        };
-        offs.push(on(v, "error", syncSeek), on(v, "loadedmetadata", syncSeek));
-        syncSeek();
-      }
-      offs.push(on(list, "click", (e) => {
-        const b = e.target.closest && e.target.closest(".hearing-arc-at");
-        if (!b || !v) return;
-        const li = b.closest("li");
-        try { v.currentTime = (Number(li.dataset.ms) || 0) / 1000; v.play().catch(() => {}); } catch (x) { /* not ready */ }
+      const video = /^https?:\/\//.test(String(tx.video_url || "")) ? tx.video_url : null;
+      const segs = rawSegs.map((x, i) => ({
+        idx: x.idx != null ? Number(x.idx) : i,
+        id: `seg:${id}:${x.idx != null ? x.idx : i}`,
+        start_ms: Number(x.start_ms) || 0,
+        end_ms: Number(x.end_ms) || (Number(x.start_ms) || 0) + 4000,
+        text: String(x.text || ""),
+        src: [pid],
       }));
-      const mark = list.querySelector(".is-cite");
-      /* the cited passage lands just under the pinned player; the shell's column already pads its scroll by the page head */
-      if (mark) requestAnimationFrame(() => {
-        const col = mark.closest(".sg-col"), pad = col ? parseFloat(getComputedStyle(col).scrollPaddingTop) || 0 : 0;
-        if (v) mark.style.scrollMarginTop = `${Math.max(0, (parseFloat(getComputedStyle(v).top) || 0) + v.getBoundingClientRect().height + 8 - pad)}px`;
-        mark.scrollIntoView({ block: "start", behavior: reduced() ? "auto" : "smooth" });
-      });
-    }
-    return { title: "Hearing", tab: "hearings", cleanup() { gone = true; offs.forEach((f) => f()); offs = []; } };
+      const lastEnd = segs.reduce((m, s) => Math.max(m, s.end_ms || s.start_ms || 0), 0);
+      const durationMs = Number(tx.duration_ms) || lastEnd;
+      const agendaDocs = [].concat(tx.documents || [], tx.attachments || [], tx.exhibits || [], (tx.agenda && tx.agenda.documents) || []);
+      const hObj = {
+        id: `hearing:${id}`, hearing_id: id, title: name, short: name, date: day, status: "done",
+        chamber: tx.chamber || null, chamber_name: tx.chamber_name || (tx.chamber === "H" ? "House" : tx.chamber === "S" ? "Senate" : tx.chamber === "J" ? "Joint" : ""),
+        location: tx.location || "", video_url: video, duration_ms: durationMs,
+        committees: Array.isArray(tx.committees) ? tx.committees : [],
+        agenda: tx.agenda || (agendaDocs.length ? { id: pid, documents: agendaDocs, items: [] } : null),
+        documents: agendaDocs,
+        src: [pid],
+      };
+      const chapters = normChapters(rawCh.length ? rawCh : tx.chapters, id, null, [pid]).sort((a, b) => a.off - b.off);
+      const synthView = {
+        h: hObj, id, status: "done", fullUrl: video, videoPending: !video,
+        t0: null, endAt: null, edge: Math.max(1000, durationMs),
+        segs, pending: null, moments: [], named: new Map(), speakers: [], voices: [],
+        chapters, stills: [], agenda: hObj.agenda && Array.isArray(hObj.agenda.items) && hObj.agenda.items.length ? hObj.agenda : null,
+        posted: { label: "TBA", full: null, at: null, unknown: true, src: [pid] },
+        win: null, t0Src: [pid], crop: "var(--crop-room)", isArchive: true,
+      };
+      if (SG.shell && SG.shell.title) SG.shell.title(name, pid);
+      mountedPage = mount(root, L, id, synthView, query);
+    });
+    return { title: "Hearing", tab: "hearings", cleanup() { gone = true; if (mountedPage && mountedPage.cleanup) mountedPage.cleanup(); } };
   }
 
   function mount(root, L, id, first, query) {
@@ -178,12 +331,15 @@
     const offs = [];
     const st = {
       pos: 0, playing: false, clip: null, follow: false, tab: TABS.some((x) => x.value === query.tab) ? query.tab : "transcript", q: "", hits: [], hit: -1,
-      room: query.room === "1", track: true, cite: null, citeT: null, citeW: null, word: null, timer: 0, last: 0, active: -1, landed: new Set(), stick: 0, tools: 0, loaded: null, early: false, full: false, rest: false, fullWait: false, noFull: false,
-      info: null, cut: 0, upto: 0, wide: null,
+      room: query.room === "1", track: true, cite: null, citeT: null, citeSeg: null, citeW: null, word: null, timer: 0, last: 0, active: -1, landed: new Set(), stick: 0, tools: 0, loaded: null, early: false, full: false, rest: false, fullWait: false, noFull: false,
+      info: null, cut: 0, upto: 0, wide: null, deepLink: false,
     };
     if (st.tab !== "transcript") st.info = st.tab;
     const t = query.t != null && query.t !== "" && isFinite(+query.t) ? Math.max(0, Math.floor(+query.t)) : null;
     if (t != null) st.citeT = t;
+    const segQ = query.seg != null && /^\d+$/.test(String(query.seg)) ? +query.seg : null;
+    if (segQ != null) st.citeSeg = segQ;
+    st.deepLink = t != null || segQ != null;
     /* &w=<word index> (the Watch link's word, the same count): the cited word inside the passage at ?t=, set by a tapped word */
     if (t != null && query.w != null && query.w !== "" && isFinite(+query.w)) st.citeW = Math.max(0, Math.floor(+query.w));
     const desk = () => SG.shell.isDesk(root);
@@ -191,19 +347,24 @@
     const wide = () => { const h = root.closest(".sg-shell, [data-kit-stage]") || document.querySelector(".sg-shell[data-shell]"); return (h ? h.clientWidth : window.innerWidth) >= 720; };
     const pageSc = () => root.closest("[data-scroll-root], .sg-col") || document.scrollingElement;
     const timeLabel = (off, o = {}) => {
-      if (v.t0 == null) return "";
+      if (v.t0 == null) return offset(off);
       return o.min ? L.clock(v.t0 + off) : L.secClock(v.t0 + off);
     };
 
     /* ---------- default position ---------- */
     const citeSeg = () => {
-      if (st.citeT == null || !v.segs.length) return null;
+      if (!v.segs.length) return null;
+      if (st.citeSeg != null) {
+        const exact = v.segs.find((s) => s.idx === st.citeSeg);
+        if (exact) return exact;
+      }
+      if (st.citeT == null) return null;
       let hit = null;
       for (const s of v.segs) { if (Math.floor(s.start_ms / 1000) <= st.citeT) hit = s; else break; }
       if (!hit && st.citeT * 1000 > v.edge) return null;
       return hit || v.segs[0];
     };
-    const ahead = () => st.citeT != null && v.status !== "upcoming" && st.citeT * 1000 > v.edge;
+    const ahead = () => st.citeT != null && st.citeSeg == null && v.status !== "upcoming" && st.citeT * 1000 > v.edge;
     /* a tapped word, kept as its passage, its index and the characters it marks */
     const wordRec = (s, w) => { const r = L.segWords(s)[w]; if (!r) return null; const c = L.wordCore(s, r); return { idx: s.idx, w, a: c.a, b: c.b, ms: L.wordMs(s, r.a) }; };
     /* ?t=&w=: the finished passage whose word w falls in second t (only finished passages are in v.segs, so a live
@@ -222,7 +383,12 @@
       const cw = citeWord();
       if (cw && !ahead()) { st.cite = cw.idx; st.word = cw; st.pos = cw.ms; st.follow = false; return; }
       const c = citeSeg();
-      if (c && !ahead()) { st.cite = c.idx; st.pos = c.start_ms; st.follow = false; return; }
+      if (c && !ahead()) {
+        st.cite = c.idx;
+        st.pos = st.citeT != null && st.citeT * 1000 >= c.start_ms && st.citeT * 1000 <= (c.end_ms || c.start_ms) ? st.citeT * 1000 : c.start_ms;
+        st.follow = false;
+        return;
+      }
       if (v.status === "live") { st.pos = v.edge; st.follow = true; return; }
       st.pos = v.moments.length ? v.moments[0].start_ms : 0;
     };
@@ -264,8 +430,9 @@
          transcript; the desk keeps their labels */
       /* W32B: one primary closes the row: In the room on the page, Copy summary on the room sheet. Sources is quiet, Share
          and the pressed In the room toggle are secondary peers */
-      const acts = `<span class="hearing-head-acts hearing-acts-d">${sourcesBtn("quiet")}${shareBtn("secondary")}</span>` +
-        `<span class="hearing-head-acts hearing-acts-p">${sourcesBtn("quiet", true)}${shareBtn("secondary", true)}</span>`;
+      /* W106J: no Sources button on a meeting's page, upcoming or recorded; every claim keeps its own source mark */
+      const acts = `<span class="hearing-head-acts hearing-acts-d">${shareBtn("secondary")}</span>` +
+        `<span class="hearing-head-acts hearing-acts-p">${shareBtn("secondary", true)}</span>`;
       const room = SG.say("room", h);
       /* one title (rule 39): the room's name from the phrasebook; no kicker repeating it, no in-page Back. Rule 56:
          it is the page's content title (data-nav-title), so the phone bar names the room only once it scrolls under */
@@ -283,7 +450,6 @@
       return s ? s.id : v.h.id;
     };
     const shareBtn = (kind, iconOnly) => ui.button("Share", { kind, size: "s", icon: "share", iconOnly, act: "share", attrs: `data-hearing-share data-ref="${esc(shareRef())}"`, aria: "Share a link to this point in the hearing" });
-    const sourcesBtn = (kind, iconOnly) => ui.button("Sources", { kind, size: "s", icon: "sources", iconOnly, act: "sources", attrs: `data-ids="${esc(ids(v.h.src, v.t0Src, v.agenda && v.agenda.src).join(" "))}"` });
     /* the room's name as the page prints it, so the stage caption does not say it again (rule 56) */
     const roomName = () => (SG.say && SG.say.text && SG.say.text("room", v.h)) || v.h.title || "";
 
@@ -313,12 +479,11 @@
     const segRow = (s) => ui.hearingSeg(s, { videoPending: v.videoPending, cont: contOf(s), voice: voiceOf(s), moment: v.named.get(s.idx), t0Src: v.t0Src, cite: st.cite === s.idx, active: !v.videoPending && st.active === s.idx, label: timeLabel(s.start_ms), word: wordOf(s.idx), html: marked.has(s.idx) ? L.segHtml(s, marked.get(s.idx), wordOf(s.idx)) : undefined });
     const tailHtml = () => {
       const last = v.segs[v.segs.length - 1];
-      /* rule 49: the panel foot says it once, pinned under the scroll: "Uncorrected transcript through 9:11:57 AM" */
       if (!v.segs.length) return "";
       if (v.status === "live") {
-        return `<p class="hearing-tail" data-live><span class="hearing-tail-t">${ui.machineLabel({ through: timeLabel(last.end_ms), src: [last.src, v.t0Src, CLOCK] })}</span></p>`;
+        return `<p class="hearing-tail" data-live><span class="hearing-tail-t"${tag(last.src, v.t0Src, CLOCK)}>Through ${esc(timeLabel(last.end_ms))}</span></p>`;
       }
-      return `<p class="hearing-tail"><span class="hearing-tail-t">${ui.machineLabel()} <span class="hearing-tail-n"${tag(v.t0Src)}>·\u00a0${v.segs.length}\u00a0passages</span></span></p>`;
+      return `<p class="hearing-tail"><span class="hearing-tail-t"><span class="hearing-tail-n"${tag(v.t0Src)}>${v.segs.length}\u00a0${v.segs.length === 1 ? "passage" : "passages"}</span></span></p>`;
     };
     const aheadHtml = () => ahead()
       /* OWN-O40: under the player at every width (in view at 360 and above the 390 fade), in the page flow so it covers no line */
@@ -415,53 +580,234 @@
       const nx = cmx && cmx.state && cmx.state.next && cmx.state.next.date > h.date ? cmx.state.next : null;
       return nx ? `<a class="hearing-rec-next" href="${esc(nx.route || `#/hearing/${nx.hearing_id}`)}"${tag(nx.src || nx.id)}><span class="hearing-rec-next-b"><span class="hearing-rec-next-t">Meets next ${esc(SG.time.date(`${nx.date}T12:00:00-06:00`))}${nx.posted_text ? ` \u00b7 ${esc(nx.posted_text)}` : ""}</span>${roomOf(nx) ? `<span class="hearing-rec-next-s"${tag(nx.src || nx.id)}>${esc(roomOf(nx))}</span>` : ""}</span>${ui.icon("chev-r", "hearing-rec-next-i")}</a>` : "";
     };
-    /* the agenda's exhibits, each its PDF */
-    const docs = () => (v.h.agenda && v.h.agenda.documents) || [];
+    /* the meeting's exhibits (W106J): every attachment field on the hearing or its agenda, one row per PDF */
+    const docs = () => exOf(v.h, v.h && v.h.agenda ? null : v.agenda, SG.exhibits.live("hearing", id));
+    /* one exhibit row: the file tile, its key ("Exhibit B") over its name, and the official PDF one click away */
+    const exRow = (d, cls) => {
+      const k = d.key ? `${d.kind} ${d.key}` : "";
+      return `<li><a class="${cls}" href="${esc(d.url)}" target="_blank" rel="noopener noreferrer"${tag(d.src)}>` +
+        `<span class="hearing-ex-ic" aria-hidden="true">${ui.icon("doc")}<b data-ui>${d.pdf ? "PDF" : "DOC"}</b></span>` +
+        `<span class="hearing-ex-b">${k ? `<span class="hearing-ex-k"${tag(d.src)}>${esc(k)}<span class="vh">,</span></span>` : ""}<span class="hearing-ex-t"${tag(d.src)}>${esc(d.name)}</span></span>` +
+        `<span class="vh" data-ui>${d.pdf ? "PDF, " : ""}opens in a new tab</span>${ui.icon("link", "hearing-ex-go")}</a></li>`;
+    };
     const exhibitsHtml = () => {
-      const h = v.h;
-      return `<ol class="hearing-exs">${docs().map((d) => {
-        const m = /^Exhibit\s+([A-Z]\d*)\s*-\s*(.*)$/i.exec(String(d.label || ""));
-        return `<li><a class="hearing-ex" href="${esc(d.url)}" target="_blank" rel="noopener"${tag(h.agenda.id)}>${m ? `<b class="hearing-ex-k">${esc(m[1])}</b>` : ""}<span class="hearing-ex-t">${esc(m ? m[2] : d.label)}</span><span class="hearing-ex-f" data-ui>PDF</span></a></li>`;
-      }).join("")}</ol>`;
+      const list = docs();
+      if (!list.length) return "";
+      return `<ol class="hearing-exs">${list.map((d) => exRow(d, "hearing-ex")).join("")}</ol>`;
     };
     const agendaPdf = () => { const a = v.h.agenda || v.agenda; return a && /^https?:\/\//.test(String(a.pdf_url || "")) ? a.pdf_url : null; };
+    const chapterStripHtml = () => {
+      if (!v.chapters.length) return "";
+      const activeIdx0 = v.chapters.reduce((acc, c, i) => ((c.off || 0) <= st.pos + 500 ? i : acc), -1);
+      return `<div class="hearing-ch-strip sg-scroll-x" role="navigation" aria-label="Video chapters" data-hearing-ch-strip>` +
+        v.chapters.map((c, i) => {
+          const atLbl = c.at && v.t0 != null ? L.clock(c.at) : offset(c.off || 0);
+          return `<button type="button" class="hearing-ch-chip" data-hearing-seek="${Math.max(0, c.off || 0)}" data-ch-idx="${i}"${i === activeIdx0 ? " data-ch-on" : ""}${tag(c.src, v.t0Src)}>` +
+            `<span class="hearing-ch-chip-t">${esc(atLbl)}</span><span class="hearing-ch-chip-l">${esc(c.title || "Chapter")}</span></button>`;
+        }).join("") + `</div>`;
+    };
 
-    const upcomingHtml = () => {
-      const p = v.posted;
-      const next = (db(() => SG.db.next({ hours: 24 }), []) || []).find((x) => x.ref === v.h.id);
-      const aw = next && next.awaiting && next.awaiting.length ? `<ul class="hearing-await">${next.awaiting.map((a) => `<li${tag(a.src)}>${esc(a.text)}</li>`).join("")}</ul>` : "";
-      const when = p.unknown ? `<p class="hearing-up-t"${tag(p.src)}>Time not posted</p>` : `<p class="hearing-up-t"${tag(p.src)}>${esc(p.label)}</p>${p.full ? `<p class="hearing-up-s"${tag(p.src)}>${esc(p.full)}</p>` : ""}`;
-      const ag = v.agenda ? ui.panel({ title: "Agenda as posted", cls: "hearing-panel", body: ui.hearingChapters({ ...v, chapters: [], status: "upcoming" }, { agendaOnly: true }) }) : "";
-      return `<section class="hearing-up"><p class="hearing-up-k" data-ui>Not on air yet</p>${when}` +
-        `${aw ? `<p class="hearing-up-k" data-ui>Expected business</p>${aw}` : ""}</section>${ag}`;
+    /* ---------- W106I: a meeting that has not met yet ----------
+       One editorial head (the chamber, day, time and room over the room's name, who chairs it, and one row of actions),
+       then two columns: the agenda as posted (or one quiet line when it is not), its exhibits (W106J) and one dated card for
+       the committee's previous meeting, beside the roster and the committee's other dates. Every line is the record's. */
+    const upWhen = () => { const p = v.posted || {}; return p.unknown || !p.label || /^time not posted$/i.test(p.label) ? null : p; };
+    const roleWord = (r) => (/vice/i.test(r || "") ? "Vice Chair" : /co_?chair/i.test(r || "") ? "Co-Chair" : /chair/i.test(r || "") ? "Chair"
+      : r && r !== "member" ? String(r).replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : "");
+    const face = (p, cls) => (p.portrait && (p.portrait.thumb || p.portrait.file) ? ui.portrait(p, { size: "s", alt: "", square: true, cls })
+      : `<span class="${cls} hearing-upx-ini" aria-hidden="true">${esc(initials(p.display_name || p.name))}</span>`);
+    const upFollowBtn = () => {
+      const cmx = committeeOf(), c = cmx && cmx.c;
+      if (!c || !c.id) return "";
+      const on = cmFollowed(c);
+      return ui.button(on ? "Following" : "Follow", { kind: "secondary", size: "s", icon: on ? "check" : "plus", cls: "hearing-upx-fol",
+        attrs: `data-hearing-act="cm-follow" data-ref="${esc(c.id)}" aria-pressed="${on}"`, aria: `${on ? "Following" : "Follow"} ${c.short || c.name}` });
     };
-    /* the committee this room belongs to: a way to its page (when it meets next, when it last met), and its last meeting
-       on record, so a meeting that has not started is never a dead end (Tal, Nov 16) */
-    const upCommittee = () => {
-      const P = SG.lane && SG.lane.people, cms = v.h.committees || [];
-      if (!can("committees") || !P || !cms.length || !ui.peopleCommitteeNow) return "";
-      const rows = cms.map((cm) => {
-        const x = db(() => P.committee(cm.slug || cm.id), null);
-        const last = x && x.state && x.state.last ? ui.peopleCommitteeNow({ ...x, state: { last: x.state.last } }) : "";
-        return `<a class="hearing-cm" href="${esc(cm.route)}"${tag(cm.src || v.h.src)}><span class="hearing-cm-n">${esc(cm.name || cm.short)}</span>${ui.icon("chev-r", "hearing-cm-i")}</a>${last}`;
-      }).join("");
-      return `<section class="hearing-sec" data-up="cm" aria-label="Committee"><h2 class="sg-sec" data-ui>${cms.length > 1 ? "Committees" : "Committee"}</h2><div class="hearing-cms">${rows}</div></section>`;
+    const upHeadHtml = () => {
+      const h = v.h, p = upWhen(), room = roomOf(h), phone = !wide();
+      const ki = (txt, t) => `<span class="hearing-kick-i">${sep}<span${t}>${esc(txt)}</span></span>`;
+      const kick = [h.chamber_name ? ki(h.chamber_name, tag(h.src)) : "", h.date ? ki(SG.time.date(`${h.date}T12:00:00-05:00`), tag(CLOCK, h.src)) : "",
+        p ? ki(p.label, tag(p.src, h.src)) : "", room ? ki(room, tag(h.src)) : ""].filter(Boolean).join("");
+      const cmx = committeeOf();
+      const chairs = cmx ? (cmx.leaders || []).filter((x) => /chair/i.test(x.role || "") && !/vice/i.test(x.role || "")).slice(0, 2) : [];
+      const by = chairs.length
+        ? `<p class="hearing-upx-by"><span class="hearing-by-f" aria-hidden="true">${chairs.map((x) => ui.portrait(x, { size: "s", alt: "" })).join("")}</span>` +
+          `<span class="hearing-by-t"${tag(chairs.map((x) => x.src))}>${chairs.some((x) => /co_?chair/i.test(x.role)) ? "Co-chaired" : "Chaired"} by ${chairs.map((x) => linkOr(x.route, "", esc(x.display_name || x.name))).join(" and ")}</span></p>`
+        : "";
+      const name = SG.say("room", h);
+      const acts = `<div class="hearing-upx-acts" role="group" aria-label="Meeting actions">` +
+        ui.button("Add to calendar", { kind: "primary", size: "s", icon: "calendar", attrs: `data-hearing-act="ics"` }) + upFollowBtn() +
+        ui.button("Share", { kind: "quiet", size: "s", icon: "share", iconOnly: phone, act: "share", attrs: `data-hearing-share data-ref="${esc(h.id)}"`, aria: "Share a link to this meeting" }) +
+        ui.button("In the room", { kind: "quiet", size: "s", icon: "rooms", iconOnly: phone, cls: "hearing-room-tg", attrs: `data-hearing-act="room" aria-pressed="false"` }) + `</div>`;
+      return `<header class="hearing-upx-head"><p class="pg-kick hearing-kick hearing-upx-kick">${kick}</p>` +
+        `<h1 class="hearing-title hearing-upx-title" data-nav-title>${name || `<span${tag(h.src)}>${esc(L.nbLast(h.title))}</span>`}</h1>` +
+        (p && p.full ? `<p class="hearing-upx-posted"${tag(p.src, h.src)}>${esc(p.full)}</p>` : "") +
+        `<div class="hearing-upx-row">${by}${acts}</div></header>`;
     };
-    /* while this room waits: what is on air now, and the last time this room met this week */
-    const upOnAir = () => {
-      const lv = db(() => SG.db.live(), null);
-      const on = ((lv && lv.hearings) || []).filter((x) => x.hearing_id !== v.id);
-      if (!on.length) return "";
-      return `<section class="hearing-sec" data-up="air" aria-label="Live now"><h2 class="sg-sec" data-ui>Live now</h2><div class="hearing-lives">${on.map((x) => ui.hearingLive(x)).join("")}</div></section>`;
-    };
-    const upLast = () => {
-      const days = L.week().filter((d) => d.ymd < v.h.date).reverse();
-      for (const d of days) {
-        const hs = db(() => SG.db.hearings({ date: d.ymd }), []) || [];
-        const prev = hs.find((x) => x.status === "done" && x.chamber === v.h.chamber && x.title === v.h.title);
-        if (prev) return `<section class="hearing-sec" data-up="last" aria-label="Last time in this room"><h2 class="sg-sec" data-ui>Last time in this room</h2>${ui.hearingCard(prev)}</section>`;
+    /* the agenda as posted: its rows in order (a bill row opens the bill), the agenda PDF and its exhibits; one quiet line
+       while nothing is posted */
+    const upAgendaHtml = () => {
+      const h = v.h, a = h.agenda || v.agenda || {}, items = (v.agenda && v.agenda.items) || [];
+      const pdf = agendaPdf(), ex = docs(), bills = roomBills();
+      const next = (db(() => SG.db.next({ hours: 24 }), []) || []).find((x) => x.ref === h.id);
+      const aw = next && next.awaiting && next.awaiting.length ? next.awaiting : [];
+      const asrc = ids(a.src, a.id, h.src);
+      if (!items.length && !bills.length && !ex.length && !pdf && !aw.length) {
+        return `<section class="hearing-upx-none" aria-labelledby="hup-ag"><h2 class="hearing-upx-nk" id="hup-ag" data-ui>Agenda</h2><span class="hearing-upx-nv"${tag(asrc)}>Not posted yet</span></section>`;
       }
-      return "";
+      const sess = (((window.__DATA__ || {}).state || {}).session || {}).code || "";
+      const listed = new Set();
+      const Cl = SG.lane && SG.lane.college;
+      for (const l of db(() => (Cl && Cl.lists ? Cl.lists() : []), []) || []) for (const k of l.keys || []) listed.add(k);
+      const isTrk = (b) => followed(b) || listed.has(billKey(b.ref)) || (sess && listed.has(`${sess}:${b.label}`));
+      const billRow = (b, it, n) => {
+        const title = b.title_plain || b.title || (it && (it.caption || it.subtitle || it.text)) || "";
+        const stTxt = SG.say("status", b.ref) || "";
+        const def = it && it.is_deferred === true ? `<span class="sg-defer" data-ui>Deferred</span>` : "";
+        const inner = `<span class="hearing-upx-n"${tag(asrc)}>${esc(n)}</span>` +
+          `<span class="hearing-upx-bid">${isTrk(b) ? `<i class="tk tk--sm" role="img" aria-label="Tracked"></i>` : ""}<b${tag(b.ref)}>${esc(b.label)}</b>${def}</span>` +
+          `<span class="hearing-upx-bt"><span${tag(b.subtitle_src || b.src || b.ref)}>${esc(title || b.label)}</span>${stTxt ? `<small>${stTxt}</small>` : ""}</span>` + ui.icon("chev-r", "hearing-upx-chev");
+        return `<li>${b.route && allow(b.route) ? `<a class="hearing-upx-ar hearing-upx-ar--bill" href="${esc(b.route)}">${inner}</a>` : `<div class="hearing-upx-ar hearing-upx-ar--bill">${inner}</div>`}</li>`;
+      };
+      const rows = [], seen = new Set();
+      items.forEach((it, i) => {
+        const n = it.letter || it.order || String(i + 1);
+        const hit = it.bill ? bills.find((x) => x.it === it) || bills.find((x) => x.b.label === it.bill) : null;
+        if (hit) { seen.add(hit.b.ref); rows.push(billRow(hit.b, it, n)); return; }
+        const text = it.text || [it.bill, String(it.caption || it.subtitle || "").toLowerCase().replace(/^\s*\w/, (c) => c.toUpperCase())].filter(Boolean).join(" ");
+        rows.push(`<li><div class="hearing-upx-ar"><span class="hearing-upx-n"${tag(asrc)}>${esc(n)}</span><span class="hearing-upx-at"${tag(asrc)}>${esc(text)}` +
+          `${(it.sub_items || []).length ? `<ol class="hearing-ag-sub">${it.sub_items.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>` : ""}</span></div></li>`);
+      });
+      bills.filter((x) => !seen.has(x.b.ref)).forEach((x) => rows.push(billRow(x.b, x.it, String(rows.length + 1))));
+      const nb = bills.length;
+      const head = `<div class="hearing-upx-sh"><h2 class="hearing-upx-h" id="hup-ag" data-ui>Agenda</h2>` +
+        (nb ? `<span class="hearing-upx-cnt"${tag(asrc)}>${nb} ${nb === 1 ? "bill" : "bills"}</span>` : "") +
+        (pdf ? `<a class="hearing-upx-more" href="${esc(pdf)}" target="_blank" rel="noopener"${tag(asrc)}>${ui.icon("doc")}<span>Agenda PDF</span></a>` : "") + `</div>`;
+      const awHtml = aw.length ? `<h3 class="hearing-upx-sub" data-ui>Expected business</h3><ul class="hearing-upx-aw">${aw.map((x) => `<li${tag(x.src)}>${esc(x.text)}</li>`).join("")}</ul>` : "";
+      /* an agenda posted only as its PDF: the head's Agenda PDF is the way in, so no line under it says so again */
+      const body = rows.length ? `<ol class="hearing-upx-ag">${rows.join("")}</ol>` : "";
+      const agenda = rows.length || pdf || aw.length
+        ? `<section class="hearing-upx-sec" aria-labelledby="hup-ag">${head}${body}${awHtml}</section>`
+        : `<section class="hearing-upx-none" aria-labelledby="hup-ag"><h2 class="hearing-upx-nk" id="hup-ag" data-ui>Agenda</h2><span class="hearing-upx-nv"${tag(asrc)}>Not posted yet</span></section>`;
+      return agenda + upExhibitsHtml(ex);
+    };
+    /* the exhibits posted for the meeting, in the order the committee posted them, each one click from its official PDF */
+    const upExhibitsHtml = (ex) => (ex.length
+      ? `<section class="hearing-upx-sec hearing-upx-exw" aria-labelledby="hup-ex"><div class="hearing-upx-sh"><h2 class="hearing-upx-h" id="hup-ex" data-ui>Exhibits</h2>` +
+        `<span class="hearing-upx-cnt"${tag(ex[0].src)}>${ex.length} posted</span></div><ol class="hearing-upx-exs">${ex.map((d) => exRow(d, "hearing-ex hearing-upx-ex")).join("")}</ol></section>`
+      : "");
+    /* the committee's last recorded meeting; with none on record, the latest recorded meeting most of its members sat in */
+    const hasRec = (x) => { const f = L.full(x.hearing_id); return !!(f && !f.future && /^https?:\/\//.test(String(f.video_url || ""))); };
+    const metMs = (x) => SG.time.ms(x.started_at || `${x.date}T12:00:00-06:00`);
+    const upPast = () => {
+      const cmx = committeeOf(), c = cmx && cmx.c;
+      if (!c) return null;
+      const all = (db(() => SG.db.hearings({}), []) || []).filter((x) => x && x.status === "done" && x.hearing_id !== v.id).sort((a, b) => metMs(b) - metMs(a));
+      const own = all.filter((x) => (x.committees || []).some((k) => k.slug === c.slug || (c.committee_id && k.committee_id === c.committee_id)));
+      const mine = own.find(hasRec) || own[0];
+      if (mine) return { h: mine, own: true };
+      const people = new Set([...(cmx.leaders || []), ...(cmx.members || [])].map((p) => p.legislator_id).filter(Boolean));
+      if (people.size < 2) return null;
+      const need = Math.max(2, Math.ceil(people.size * 0.4));
+      for (const x of all) {
+        const k = (x.committees || [])[0];
+        if (!k || !hasRec(x)) continue;
+        const rec = db(() => SG.db.committee(k.slug || k.committee_id), null);
+        const n = ((rec && rec.roster) || []).filter((r) => people.has(r.legislator_id)).length;
+        if (n >= need) return { h: x, own: false, n, of: people.size, cm: rec, src: ids(c.src, rec.src) };
+      }
+      return null;
+    };
+    const upMoments = (hid) => {
+      const W = SG.lane && SG.lane.watch;
+      if (!W || !W.list) return [];
+      return (db(() => W.list({ scope: "all", filters: {} }), []) || []).filter((x) => x && x.m && x.m.hearing_id === hid).slice(0, 3)
+        .sort((a, b) => (a.m.start_ms == null || b.m.start_ms == null ? 0 : a.m.start_ms - b.m.start_ms));
+    };
+    const upPic = (hid, rows) => {
+      const W = SG.lane && SG.lane.watch;
+      for (const r of rows) { const kf = W && W.keyframe ? W.keyframe(r.m) : ""; if (kf) return { file: kf, src: ids(r.m.poster_src, r.m.id) }; }
+      for (const r of rows) { const t = W && W.thumb ? db(() => W.thumb(r), null) : null; if (t && t.still && t.still.file) return { file: t.still.file, src: ids(t.still.src) }; }
+      const sts = (db(() => SG.db.stills(hid), []) || []).filter((s) => s && s.file && !s.pre_roll && s.in_session !== false);
+      const s = sts[sts.length - 1];
+      return s ? { file: s.file, src: ids(s.src) } : null;
+    };
+    /* W106J: the committee's previous meeting as one compact, dated card: its frame and length, its name and the way into
+       its recording. A meeting still to come has no moments of its own, so none are listed here. */
+    const upPastHtml = () => {
+      const got = upPast();
+      if (!got) return upBillsHtml();
+      const x = got.h, hid = x.hearing_id, full = L.full(hid) || {}, rows = upMoments(hid), pic = upPic(hid, rows);
+      const rec = hasRec(x), top = rows[0] && rows[0].m;
+      const vid = !pic && rec ? `<video class="hearing-upx-vid" src="${esc(`${full.video_url}#t=${Math.max(1, Math.floor(((top && top.start_ms) || 60000) / 1000) + 2)}`)}" muted playsinline preload="metadata" tabindex="-1" aria-hidden="true" data-upx-vid></video>` : "";
+      const img = pic ? `<img class="hearing-upx-img" src="${esc(pic.file)}" alt="" loading="lazy" decoding="async"${tag(pic.src)}>` : "";
+      const dur = full.duration_ms ? `<span class="hearing-upx-dur"${tag(full.src || x.src)}>${esc(offset(full.duration_ms))}</span>` : "";
+      const room = SG.say("room", hid) || `<span${tag(x.src)}>${esc(x.short || x.title)}</span>`;
+      const nex = exOf(L.full(hid) || x, SG.exhibits.live("hearing", hid)).length;
+      const meta = [SG.say("met", x, { short: true }) || "", roomOf(x) ? `<span${tag(x.src)}>${esc(roomOf(x))}</span>` : "",
+        nex ? `<span${tag(x.src)}>${nex} ${nex === 1 ? "exhibit" : "exhibits"}</span>` : ""]
+        .filter(Boolean).map((b) => `<span class="hearing-mb">${sep}${b}</span>`).join("");
+      const route = x.route || `#/hearing/${hid}`;
+      const card = `<span class="hearing-upx-th" aria-hidden="true">${img}${vid}<span class="hearing-upx-play">${ui.icon("play")}</span>${dur}</span>` +
+        `<span class="hearing-upx-rb"><span class="hearing-upx-rt">${room}</span>${meta ? `<span class="hearing-meta hearing-meta--dots hearing-upx-rm">${meta}</span>` : ""}` +
+        `<span class="hearing-upx-go" data-ui>${rec ? "Open recording" : "Open meeting"}${ui.icon("chev-r")}</span></span>`;
+      /* another committee's meeting: the head says how many of these members sat in it; the card names the committee */
+      const why = got.own ? "" : `<span class="hearing-upx-cnt"${tag(got.src)}>${got.n === got.of ? `All ${got.of}` : `${got.n} of ${got.of}`} members</span>`;
+      const day = `<span class="hearing-upx-hd"${tag(CLOCK, x.src)}><i aria-hidden="true"> \u00b7 </i>${esc(SG.time.date(`${x.date}T12:00:00-06:00`))}</span>`;
+      return `<section class="hearing-upx-sec hearing-upx-prev" aria-labelledby="hup-last"><div class="hearing-upx-sh"><h2 class="hearing-upx-h" id="hup-last">` +
+        `<span data-ui>${got.own ? "Previous meeting" : "Members' previous meeting"}</span>${day}</h2>${why}</div>` + linkOr(route, ` class="hearing-upx-rec"`, card) + `</section>`;
+    };
+    /* no recorded meeting to show: the bills before the committee, where each stands */
+    const upBillsHtml = () => {
+      const cmx = committeeOf(), bs = ((cmx && cmx.bills) || []).slice(0, 6);
+      if (!bs.length) return "";
+      return `<section class="hearing-upx-sec" aria-labelledby="hup-cb"><div class="hearing-upx-sh"><h2 class="hearing-upx-h" id="hup-cb" data-ui>Bills in committee</h2></div><ol class="hearing-upx-ag">${bs.map((b) =>
+        `<li>${linkOr(b.route, " class=\"hearing-upx-ar hearing-upx-ar--bill hearing-upx-ar--plain\"", `<span class="hearing-upx-bid"><b${tag(b.ref)}>${esc(String(b.bill || "").split(":").pop())}</b></span>` +
+          `<span class="hearing-upx-bt"><span${tag(b.src)}>${esc(b.title || "")}</span>${b.status ? `<small${tag(b.status_src)}>${esc(b.status)}</small>` : ""}</span>${ui.icon("chev-r", "hearing-upx-chev")}`)}</li>`).join("")}</ol></section>`;
+    };
+    /* the rail: who sits on the committee (chairs first, every face a way to the member) and its other dates */
+    const MAXM = 12;
+    const upRosterHtml = () => {
+      const cmx = committeeOf(), c = cmx && cmx.c;
+      if (!c) return "";
+      const lead = cmx.leaders || [], mem = cmx.members || [], n = lead.length + mem.length;
+      if (!n) return "";
+      const person = (p, cls) => `<li>${linkOr(p.route, ` class="${cls}"${tag(p.src, p.id)}`, `${face(p, "hearing-upx-face")}<span class="hearing-upx-pn">${esc(p.display_name || p.name)}</span>` +
+        (cls === "hearing-upx-lead" && roleWord(p.role) ? `<span class="hearing-upx-pr">${esc(roleWord(p.role))}</span>` : ""))}</li>`;
+      const shown = mem.slice(0, MAXM), more = mem.length - shown.length;
+      const cmLink = can("committees") && c.route ? linkOr(c.route, ` class="hearing-upx-foot"`, `<span data-ui>${more > 0 ? `All ${n} members` : "Committee page"}</span>${ui.icon("chev-r")}`) : "";
+      return `<section class="hearing-upx-card" aria-labelledby="hup-ros"><div class="hearing-upx-sh"><h2 class="hearing-upx-h" id="hup-ros" data-ui>Members</h2><span class="hearing-upx-cnt"${tag(c.src)}>${n}</span></div>` +
+        (lead.length ? `<ul class="hearing-upx-leads">${lead.map((p) => person(p, "hearing-upx-lead")).join("")}</ul>` : "") +
+        (shown.length ? `<ul class="hearing-upx-mems" aria-label="Members">${shown.map((p) => person(p, "hearing-upx-mem")).join("")}</ul>` : "") + cmLink + `</section>`;
+    };
+    const upScheduleHtml = () => {
+      const cmx = committeeOf(), c = cmx && cmx.c;
+      if (!c) return "";
+      const xs = (db(() => SG.db.hearings({}), []) || []).filter((x) => x && x.status === "upcoming" && x.hearing_id !== v.id &&
+        (x.committees || []).some((k) => k.slug === c.slug) && x.date !== v.h.date).sort((a, b) => String(a.date).localeCompare(String(b.date)) || metMs(a) - metMs(b))
+        /* one row a day: the record sometimes carries the same meeting twice */
+        .filter((x, i, a) => !i || a[i - 1].date !== x.date).slice(0, 4);
+      if (!xs.length) return "";
+      return `<section class="hearing-upx-card" aria-labelledby="hup-next"><div class="hearing-upx-sh"><h2 class="hearing-upx-h" id="hup-next" data-ui>Upcoming schedule</h2></div><ol class="hearing-upx-cal">${xs.map((x) => {
+        const d = new Date(SG.time.ms(`${x.date}T12:00:00-06:00`));
+        const mo = d.toLocaleString("en-US", { month: "short", timeZone: "America/Chicago" }), day = d.toLocaleString("en-US", { day: "numeric", timeZone: "America/Chicago" });
+        const wd = d.toLocaleString("en-US", { weekday: "long", timeZone: "America/Chicago" });
+        const p = L.posted ? db(() => L.posted(x), null) : null, t = p && !p.unknown && p.label && !/^time not posted$/i.test(p.label) ? p.label : "";
+        return `<li>${linkOr(x.route || `#/hearing/${x.hearing_id}`, " class=\"hearing-upx-day\"", `<span class="hearing-upx-tile"${tag(CLOCK, x.src)}><span class="hearing-upx-mo">${esc(mo)}</span><span class="hearing-upx-dn">${esc(day)}</span></span>` +
+          `<span class="hearing-upx-db"><span class="hearing-upx-dt"><span${tag(CLOCK, x.src)}>${esc(wd)}</span>${t ? `<span class="hearing-upx-dtm"${tag(p.src, x.src)}>${esc(t)}</span>` : ""}</span>` +
+          `${roomOf(x) ? `<span class="hearing-upx-dr"${tag(x.src)}>${esc(roomOf(x))}</span>` : ""}</span>${ui.icon("chev-r", "hearing-upx-chev")}`)}</li>`;
+      }).join("")}</ol></section>`;
+    };
+    const upcomingPage = () => `<div class="hearing-page hearing-upx" data-status="upcoming">${upHeadHtml()}` +
+      `<div class="hearing-upx-grid"><div class="hearing-upx-main">${upAgendaHtml()}${upPastHtml()}</div>` +
+      `<aside class="hearing-upx-side" aria-label="Committee">${upScheduleHtml()}${upRosterHtml()}</aside></div></div>`;
+    /* the recording's frame shows once it has one; until then (or when it never loads) the dark field and the play mark */
+    const bindUp = () => {
+      root.querySelectorAll("video[data-upx-vid]").forEach((x) => {
+        const ok = () => { const th = x.closest(".hearing-upx-th"); if (th) th.setAttribute("data-frame", ""); };
+        if (x.readyState >= 2) ok(); else x.addEventListener("loadeddata", ok, { once: true });
+        x.addEventListener("error", () => x.remove(), { once: true });
+      });
     };
 
     /* ---------- the page head: the title, one line of facts, one row of actions, the tabs ---------- */
@@ -521,8 +867,7 @@
       const pdf = agendaPdf();
       if (pdf) out.push(pill("doc", "Agenda PDF", ` target="_blank" rel="noopener"${tag((v.h.agenda && v.h.agenda.id) || (v.agenda && v.agenda.src))}`, { href: pdf }));
       const n = docs().length;
-      if (n) out.push(pill("list", "Exhibits", ` data-hearing-goto="exhibits"`, { extra: `<span class="hearing-pill-n"${tag(v.h.agenda.id)}>${n}</span>` }));
-      out.push(pill("sources", "Sources", ` data-act="sources" data-ids="${esc(ids(v.h.src, v.t0Src, v.agenda && v.agenda.src).join(" "))}"`));
+      if (n) out.push(pill("list", "Exhibits", ` data-hearing-goto="exhibits"`, { extra: `<span class="hearing-pill-n"${tag(docs()[0].src)}>${n}</span>` }));
       return `<div class="hearing-acts" aria-label="Hearing actions" role="group">${out.filter(Boolean).join("")}</div>`;
     };
     /* the tabs the record can fill: Transcript always, Agenda, Speakers and Exhibits when there is something in them */
@@ -538,7 +883,7 @@
       const on = tabsOn(), cur = curTab();
       return `<div class="hearing-ytabs" role="tablist" aria-label="Hearing sections" data-n="${on.length - 1}">${on.map((t) =>
         `<button class="hearing-ytab" type="button" role="tab" id="hearing-t-${t.value}" aria-controls="hearing-p-${t.value}" aria-selected="${t.value === cur}" tabindex="${t.value === cur ? 0 : -1}" data-hearing-goto="${t.value}"><span data-ui>${esc(t.label)}</span>` +
-        (t.value === "exhibits" ? `<span class="hearing-ytab-n"${tag(v.h.agenda.id)}>${docs().length}</span>` : "") + `</button>`).join("")}</div>`;
+        (t.value === "exhibits" ? `<span class="hearing-ytab-n"${tag(docs()[0] && docs()[0].src)}>${docs().length}</span>` : "") + `</button>`).join("")}</div>`;
     };
     const paneHtml = (val, body) => `<section class="hearing-pane" id="hearing-p-${val}" role="tabpanel" aria-labelledby="hearing-t-${val}" data-pane="${val}" data-hearing-sec="${val}">${body}</section>`;
     const panesHtml = () => tabsOn().filter((t) => t.value !== "transcript").map((t) =>
@@ -817,11 +1162,20 @@
 
     /* the first paint uses the view the route just built */
     const paint = (fresh) => {
-      if (!fresh) v = db(() => L.view(id), v) || v;
+      if (!fresh && !v.isArchive) v = db(() => L.view(id), v) || v;
       if (st.room) { paintRoom(); return; }
       if (v.status === "upcoming") {
-        root.innerHTML = `<div class="hearing-page" data-status="upcoming"><div class="hearing-upg"><div class="hearing-main">${headHtml()}${upcomingHtml()}${upCommittee()}</div><div class="hearing-up-side">${upOnAir()}${upLast()}</div></div></div>`;
+        st.wide = wide();
+        root.innerHTML = upcomingPage();
         SG.shell.chrome(null);
+        bindUp();
+        /* a link to the meeting's exhibits (?tab=exhibits, the calendar's Exhibits mark) lands on them, once */
+        if (query.tab === "exhibits" && !st.upJumped) {
+          st.upJumped = true;
+          const ex = root.querySelector(".hearing-upx-exw");
+          /* after the shell's own scroll reset for the new route */
+          if (ex) setTimeout(() => { if (ex.isConnected) ex.scrollIntoView({ block: "start", behavior: "instant" }); }, 120);
+        }
         return;
       }
       stopPump();
@@ -833,6 +1187,7 @@
       root.innerHTML = `<div class="hearing-page" data-y data-status="${esc(v.status)}" data-tab="${esc(st.tab)}" data-info="${esc(st.info || "")}"${st.q ? " data-find-open" : ""}>` +
         `<div class="hearing-y"><div class="hearing-y-main">` +
         `<div class="hearing-stick">${ui.hearingStage(v, { pos: st.pos, still: stillAt(st.pos), label: timeLabel(st.pos), time: (off) => timeLabel(off, { min: true }), room: roomName() })}</div>` +
+        chapterStripHtml() +
         `<div class="hearing-y-info">${ytHeadHtml()}${actsHtml()}${aheadHtml()}<div class="hearing-now-w">${ui.hearingNow(L.nowOf(v))}</div>${alsoHtml()}</div>` +
         tabsHtml() + `<div class="hearing-y-panes">${panesHtml()}</div></div>` +
         `<div class="hearing-y-side">${txHtml()}</div></div></div>`;
@@ -1048,8 +1403,13 @@
     /* everything that follows the playhead, cheap enough to run four times a second */
     const syncStage = () => {
       const page = el(".hearing-page");
-      if (!page || v.t0 == null || v.videoPending) return;
+      if (!page || v.videoPending) return;
       page.toggleAttribute("data-playing", st.playing);
+      const chStrip = el("[data-hearing-ch-strip]");
+      if (chStrip && v.chapters.length) {
+        const ci = v.chapters.reduce((acc, c, i) => ((c.off || 0) <= st.pos + 500 ? i : acc), -1);
+        chStrip.querySelectorAll(".hearing-ch-chip").forEach((b) => b.toggleAttribute("data-ch-on", +b.getAttribute("data-ch-idx") === ci));
+      }
       const stage = el(".hearing-stage");
       if (stage) stage.setAttribute("data-mode", (st.clip || st.full) && !video.hidden ? "clip" : v.stills.length ? "still" : "empty");
       /* one clock on the player: at rest the caption's time (the still's or the clip's own minute); while it
@@ -1395,6 +1755,12 @@
       }
       e.preventDefault();
       const act = a.getAttribute("data-hearing-act");
+      if (act === "ics") {
+        buzz("selection");
+        downloadHearingIcs(v.h, v.posted);
+        if (ui.toast) ui.toast("Added to calendar", { icon: "calendar", from: a });
+        return;
+      }
       if (act === "room") { buzz("selection"); setRoom(!st.room); return; }
       if (act === "cm-follow") {
         const ref = a.getAttribute("data-ref"), was = db(() => SG.db.followLevel(ref), null);
@@ -1442,16 +1808,75 @@
     }));
     offs.push(SG.on("seg", (e) => { if (e && e.name === "hearing-tab") setTab(e.value); }));
     /* the room sheet follows the reader's own follows and count marks, made here or anywhere else */
-    offs.push(SG.on("follows", () => { roomRepaint(); const b = el('[data-hearing-act="cm-follow"]'); if (b) b.outerHTML = cmPill(); }));
+    offs.push(SG.on("follows", () => {
+      roomRepaint();
+      const b = el('[data-hearing-act="cm-follow"]');
+      if (!b || st.room) return;
+      const had = document.activeElement === b;
+      b.outerHTML = v.status === "upcoming" ? upFollowBtn() : cmPill();
+      if (had) { const f = el('[data-hearing-act="cm-follow"]'); if (f) f.focus({ preventScroll: true }); }
+    }));
     offs.push(SG.on("count:change", () => roomRepaint()));
-    /* Escape leaves the room sheet for the full page, unless a field, sheet or dialog has it */
+    /* W106K-A: fresh exhibits from the platform join the page in place (the tabs, the Exhibits pill and pane, the upcoming
+       page's Exhibits); the video and the transcript are left alone */
+    offs.push(SG.on("exhibits", (e) => {
+      if (!e || (e.kind === "hearing" && e.key !== id) || !SG.exhibits.live("hearing", id) || st.room || !root.isConnected) return;
+      if (v.status === "upcoming") { paint(); return; }
+      const have = [...root.querySelectorAll(".hearing-ytab")].map((b) => b.getAttribute("data-hearing-goto")).join(" ");
+      if (tabsOn().map((x) => x.value).join(" ") !== have) {
+        fixTabs();
+        const pg = el(".hearing-page");
+        if (pg) { pg.setAttribute("data-tab", st.tab); pg.setAttribute("data-info", st.info || ""); }
+        swap(".hearing-ytabs", tabsHtml());
+        refill(el(".hearing-y-panes"), panesHtml());
+        observe(); measure();
+      } else {
+        const pane = el('[data-pane="exhibits"]');
+        if (pane) refill(pane, exhibitsHtml());
+      }
+      swap(".hearing-acts", actsHtml());
+    }));
+    if (SG.exhibits && SG.exhibits.loadHearing) SG.exhibits.loadHearing(id);
+    /* Escape leaves the room sheet for the full page, and standard video shortcuts (Space, J/K/L, Left/Right, M) drive playback */
     offs.push(on(document, "keydown", (e) => {
-      if (!st.room || e.key !== "Escape" || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
       const t = e.target;
       if (t && t.closest && t.closest("input, textarea, select, [contenteditable], dialog, [role='dialog']")) return;
       if (document.querySelector("dialog[open], [aria-modal='true']")) return;
+      if (st.room && e.key === "Escape") {
+        e.preventDefault();
+        setRoom(false);
+        return;
+      }
+      if (st.room || v.status === "upcoming" || v.videoPending) return;
+      const k = e.key;
+      if (k === " " || k === "k" || k === "K") {
+        if (k === " " && t && t.closest && t.closest("button, a, [role='tab'], [role='slider']")) return;
+        e.preventDefault();
+        if (st.playing) pause(); else play();
+      } else if (k === "j" || k === "J") {
+        e.preventDefault();
+        seek(st.pos - 10000);
+      } else if (k === "l" || k === "L") {
+        e.preventDefault();
+        seek(st.pos + 10000);
+      } else if (k === "ArrowLeft" || k === "ArrowRight") {
+        if (t && t.closest && t.closest(".hearing-ytab, .hearing-bar, [role='tablist'], [role='slider']")) return;
+        e.preventDefault();
+        seek(st.pos + (k === "ArrowRight" ? 5000 : -5000));
+      } else if (k === "m" || k === "M") {
+        if (!video) return;
+        e.preventDefault();
+        video.muted = !video.muted;
+        if (ui.toast) ui.toast(video.muted ? "Muted" : "Sound on", { icon: video.muted ? "mute" : "sound" });
+      }
+    }));
+    offs.push(on(root, "click", (e) => {
+      const scBtn = e.target && e.target.closest && e.target.closest("[data-hearing-scroll]");
+      if (!scBtn) return;
       e.preventDefault();
-      setRoom(false);
+      const targetEl = document.getElementById(scBtn.getAttribute("data-hearing-scroll"));
+      if (targetEl) targetEl.scrollIntoView({ behavior: reduced() ? "auto" : "smooth", block: "start" });
     }));
     /* the tabs and the Exhibits pill: each opens its tab and rides in the link as ?tab= */
     offs.push(on(root, "click", (e) => {
@@ -1656,11 +2081,42 @@
     /* ---------- first paint ---------- */
     paint(true);
     observe();
-    /* the router restores the scroll on the next frame; the citation and the live tail come after it */
+    /* load remote chapters from media-api /chapters when available and merge them into the scrubber & chapter strip */
+    if (!v.isArchive && v.status !== "upcoming" && MEDIA && UUID.test(id)) {
+      fetchChapters(id).then((rawCh) => {
+        if (!rawCh.length || !root.isConnected) return;
+        const have = new Set(v.chapters.map((c) => Math.floor((c.off || 0) / 10000)));
+        const add = normChapters(rawCh, id, v.t0, v.h && v.h.src).filter((c) => !have.has(Math.floor(c.off / 10000)));
+        if (!add.length) return;
+        v.chapters = v.chapters.concat(add).sort((a, b) => (a.off || 0) - (b.off || 0));
+        const bar = el(".hearing-bar");
+        if (bar) {
+          const box = document.createElement("div");
+          box.innerHTML = ui.hearingBar(L.bar(v, st.pos));
+          const tr = bar.querySelector(".hearing-bar-track"), ntr = box.querySelector(".hearing-bar-track");
+          if (tr && ntr) tr.innerHTML = ntr.innerHTML;
+        }
+        const existingStrip = el("[data-hearing-ch-strip]");
+        const stick = el(".hearing-stick");
+        if (existingStrip) existingStrip.outerHTML = chapterStripHtml();
+        else if (stick) stick.insertAdjacentHTML("afterend", chapterStripHtml());
+        const chPane = el('[data-pane="chapters"]');
+        if (chPane) chPane.innerHTML = chaptersHtml();
+      });
+    }
+    /* the router restores the scroll on the next frame; deep-links (&t=&seg=) jump, highlight, seek and attempt autoplay */
     requestAnimationFrame(() => setTimeout(() => {
       measure();
-      if (st.cite != null) { const row = rowOf(st.cite); if (row) reveal(row, { smooth: false }); }
-      else if (st.citeT != null && !wide()) tabTop(true);
+      if (st.cite != null) {
+        const row = rowOf(st.cite);
+        if (row) {
+          row.setAttribute("data-cite", "");
+          reveal(row, { smooth: false });
+        }
+        if (st.deepLink && !v.videoPending && v.status !== "upcoming" && (fullUrl() || clipAt(st.pos))) {
+          seek(st.pos, { play: true, reveal: false });
+        }
+      } else if (st.citeT != null && !wide()) tabTop(true);
       else if (v.status === "live" && wide()) { stopPump(); paintMore(Infinity); afterAll(); const sc = el(".hearing-tx-scroll"); if (sc) sc.scrollTop = sc.scrollHeight; }
       tailState();
     }, 40));
@@ -1671,7 +2127,7 @@
       if (!tailRaf) tailRaf = requestAnimationFrame(() => { tailRaf = 0; tailState(); });
     }, { capture: true, passive: true }));
     /* crossing 720 swaps the layout (and the header between see-through and plain) */
-    offs.push(on(window, "resize", () => { if (st.wide != null && !st.room && v.status !== "upcoming" && wide() !== st.wide) { paint(); observe(); } }, { passive: true }));
+    offs.push(on(window, "resize", () => { if (st.wide != null && !st.room && wide() !== st.wide) { paint(); if (v.status !== "upcoming") observe(); } }, { passive: true }));
 
     return {
       cleanup() {

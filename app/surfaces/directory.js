@@ -2,14 +2,15 @@
    legislator page?"). Both are places in the sidebar and the phone Menu, and both open the record pages that already
    exist (#/legislator/:slug, #/committee/:slug).
 
-   People: every seated member from the record, Senate then House, each by last name. Search by name or district, and
-   narrow by chamber or by one committee (the row then says the member's role on it). The record's one vacant seat is
-   listed as vacant. There is no party filter: StateGov carries no party labels (DATA-CONTRACT, build_bundle.py).
+   People (W106D): every seated member from the record in one roster, newest activity first. Search by name or district;
+   narrow by chamber, party (an ink letter, shown only when the record carries one), any committee (the row then says
+   the member's role on it) or the members you follow; sort by recent activity, bills sponsored, last name or district.
+   Each row follows the member in one click. The record's vacant seat is listed as vacant.
    Committees: every committee the record lists, by chamber. Search by name or by a leader's name, narrow by chamber.
    Each row names its chair (or co-chairs) from the roster and its next posted meeting when one is on the record; with
    no meeting posted the row says nothing about meetings.
-   Rows sit in one raised list per chamber (the kit's .sg-list), hairlines between. The view (chamber, committee, words)
-   is kept for the visit; a link may set it once (#/people?committee=<slug>, #/committees?chamber=J). */
+   Rows sit in raised lists (the kit's .sg-list), hairlines between. The view is kept for the visit and rides in the
+   People address (#/people?committee=<slug>&sort=name&following=1); a link may set it (#/committees?chamber=J). */
 (function () {
   "use strict";
   const SG = window.SG;
@@ -88,18 +89,21 @@
   const whenSrc = (n) => ids(n.scheduled && n.scheduled.src, n.src);
   const soon = (n, days) => { const t = msOf(hAt(n)), now = SG.clock.now(); return Number.isFinite(t) && t - now < days * DAY; };
   const shortName = (r) => nb(r.display_name || r.name).replace(/^(Sen|Rep)\. \S+ /, (m) => m.split(" ")[0] + " ");
-  const leadersAll = (c) => (c.roster || []).filter((r) => r.role === "chair" || r.role === "co_chair");
   const jump = (items) => `<nav class="dir-jump" aria-label="On this page">` + items.filter(Boolean).map((it, i) =>
     `<button type="button" class="dir-jump-i" data-dir-jump="${esc(it.id)}"${i === 0 ? ' aria-current="true"' : ""} data-ui>${esc(it.label)}${it.n != null ? `<span class="dir-jump-n">${esc(it.n)}</span>` : ""}</button>`).join("") + `</nav>`;
   const sec = (id, label, n, body, o = {}) => `<section class="dir-sec${o.cls ? " " + o.cls : ""}" id="dir-${esc(id)}" aria-label="${esc(label)}"><h2 class="sg-sec dir-sec-h"><span data-ui>${esc(label)}</span>` +
     (n != null ? `<span class="dir-sec-n"${tag(o.src)}>${esc(n)}</span>` : "") + `</h2>${body}</section>`;
-  const more = (key, label) => `<li class="dir-more"><button type="button" class="dir-more-b" data-dir-more="${esc(key)}" data-ui>${esc(label)}</button></li>`;
   const grid = (cols, rail, after) => `<div class="dir-grid"><div class="dir-col">${cols}</div>${rail ? `<aside class="dir-rail" id="dir-next" aria-label="Rail">${rail}</aside>` : ""}<div class="dir-col">${after}</div></div>`;
   let opened = new Set();
 
-  /* ---------- People ---------- */
-  const PDEF = { view: "list", chamber: "all", committee: "all", q: "" };
+  /* ---------- People (W106D) ----------
+     One roster of every seated member, newest activity first. Sort: recent activity, bills sponsored, last name,
+     district. One tight filter bar: search, chamber, party (when the record carries one), every committee, Following.
+     Each row follows or unfollows the member in one click; the row itself opens the profile. */
+  const PDEF = { view: "list", chamber: "all", party: "all", committee: "all", following: false, sort: "activity", q: "" };
+  const SORTS = [["activity", "Recent activity"], ["bills", "Bills sponsored"], ["name", "Last name"], ["district", "District"]];
   let pView = { ...PDEF };
+  const PL = () => (SG.lane && SG.lane.people) || {};
   const people = () => db(() => SG.db.people(), []) || [];
   const vacancies = () => db(() => ((window.__DATA__ || {}).people || {}).vacancies, []) || [];
   /* "12", "district 12", "sd 12" and "Senate District 12" all find the seat; words find a name */
@@ -115,108 +119,88 @@
     return w.split(" ").every((t) => hay.split(" ").some((h) => h.startsWith(t)) || (t.length > 2 && hay.includes(t)));
   };
   const GAVEL = { chair: "Chairs", co_chair: "Co-chairs", vice_chair: "Vice chair," };
-  /* the member's top gavel (chair, then co-chair, then vice chair; standing committees first), how many more they hold,
-     and the next meeting they lead */
   const standing = (c) => /^(Senate|House) /.test(c.short || "") ? 0 : /^Joint Budget$|Legislative Council$/.test(c.short || "") ? 1 : 2;
-  const personRow = (p, v, i) => {
-    const seats = records().seats.get(p.legislator_id) || [];
-    const on = v.committee !== "all" ? seats.find((s) => s.c.slug === v.committee) : null;
-    const lead = seats.filter((s) => s.role !== "member").sort((a, b) => (ROLE_RANK[a.role] ?? 9) - (ROLE_RANK[b.role] ?? 9) || standing(a.c) - standing(b.c) || String(a.c.short).localeCompare(String(b.c.short)));
-    const gavels = lead.filter((s) => s.role !== "vice_chair");
-    let gav = "";
-    if (on) gav = `<span class="dir-row-r"${tag(on.src)}>${esc(ROLE[on.role] || "Member")}</span>`;
-    else if (lead.length) {
-      const top = lead[0], n = gavels.length - (top.role !== "vice_chair" ? 1 : 0);
-      gav = `<span class="dir-row-r dir-row-top"${tag(top.src)}>${esc(`${GAVEL[top.role]} ${top.c.short}`)}</span>` +
-        (n > 0 ? ` <span class="dir-plus"${tag(gavels.slice(1).map((s) => s.src))}>+${n}</span>` : "");
-    }
-    /* the next meeting they lead, from their chair and co-chair seats */
-    const st = states();
-    const nowP = SG.clock.now();
-    const nx = gavels.map((s) => ({ s, n: (st.get(s.c.committee_id) || {}).next })).filter((x) => x.n && whenText(x.n) && ahead(x.n, nowP))
-      .sort((a, b) => (msOf(hAt(a.n)) || 0) - (msOf(hAt(b.n)) || 0))[0];
-    if (nx && !on) gav += `<small class="dir-row-next"${tag(whenSrc(nx.n), nx.s.src)}>${esc(lead[0] && nx.s.c === lead[0].c ? `Meets ${whenText(nx.n)}` : `Leads ${nx.s.c.short} · ${whenText(nx.n)}`)}</small>`;
-    const end = seats.length ? `<span class="dir-row-more"${tag(seats.map((s) => s.src))}>${seats.length === 1 ? "1 committee" : `${seats.length} committees`}</span>` : "";
-    return `<li class="${i >= 8 ? "dir-cut" : ""}"><a class="sg-list-i dir-row dir-row--p" href="${esc(p.route)}"${tag(p.src)}>` +
+  const followed = (ref) => { const l = db(() => SG.db.followLevel(ref), null); return l === "All" || l === "Major"; };
+  /* every member with what the row and the sort read: party, seats, sponsored bills, latest activity. Read once a minute */
+  let rosterMemo = null;
+  const roster = () => {
+    const L = PL(), k = Math.floor(SG.clock.now() / 60000);
+    if (rosterMemo && rosterMemo.k === k) return rosterMemo.v;
+    const v = people().map((p) => {
+      const rec = db(() => SG.db.person(p.legislator_id), null) || p;
+      const sp = L.sponsorship ? db(() => L.sponsorship(rec), null) : null;
+      return {
+        p, rec, sp, party: L.partyOf ? L.partyOf(rec) : null, act: L.activityOf ? db(() => L.activityOf(rec, sp), null) : null,
+        bills: sp ? sp.total : 0, seats: records().seats.get(p.legislator_id) || [],
+      };
+    });
+    rosterMemo = { k, v };
+    return v;
+  };
+  const hasParty = () => roster().some((r) => r.party);
+  const lastName = (p) => String(p.last_name || p.name || "");
+  const SORT_BY = {
+    activity: (a, b) => (b.act ? msOf(b.act.at) : 0) - (a.act ? msOf(a.act.at) : 0) || lastName(a.p).localeCompare(lastName(b.p)),
+    bills: (a, b) => b.bills - a.bills || lastName(a.p).localeCompare(lastName(b.p)),
+    name: (a, b) => lastName(a.p).localeCompare(lastName(b.p)) || String(a.p.name).localeCompare(String(b.p.name)),
+    district: (a, b) => (a.p.chamber === b.p.chamber ? 0 : a.p.chamber === "S" ? -1 : 1) || +a.p.district - +b.p.district,
+  };
+  const actDay = (at) => String(SG.time.date(at) || "").replace(/^[A-Z][a-z]{2}, /, "");
+  const personRow = (r, v) => {
+    const p = r.p, on = followed(p.id), name = p.display_name || p.name;
+    const seat = v.committee !== "all" ? r.seats.find((s) => s.c.slug === v.committee) : null;
+    const lead = r.seats.filter((s) => s.role !== "member").sort((a, b) => (ROLE_RANK[a.role] ?? 9) - (ROLE_RANK[b.role] ?? 9) || standing(a.c) - standing(b.c) || String(a.c.short).localeCompare(String(b.c.short)));
+    const n = r.seats.length;
+    const seats = n ? `<small${tag(r.seats.map((s) => s.src))}>${n === 1 ? "1 committee" : `${n} committees`}</small>` : "";
+    let role = "";
+    if (seat) role = `<span class="dir-ro-r is-lead"${tag(seat.src)}>${esc(ROLE[seat.role] || "Member")}</span>`;
+    else if (lead.length) role = `<span class="dir-ro-r is-lead"${tag(lead[0].src)}>${esc(`${GAVEL[lead[0].role]} ${lead[0].c.short}`)}</span>`;
+    else if (n) role = `<span class="dir-ro-r"${tag(r.seats[0].src)}>${esc(r.seats[0].c.short)}</span>`;
+    const party = r.party ? `<abbr class="people-party" title="${esc(r.party.name)}"${tag(r.party.src)}>${r.party.letter}</abbr>` : "";
+    const a = r.act;
+    const fresh = a && PL().isNew ? PL().isNew(p.id, a.at) : false;
+    const act = a
+      ? `<span class="dir-ro-act-t">${fresh ? `<i class="dir-new" role="img" aria-label="New"></i>` : ""}<span${tag(a.src)}>${esc(a.text)}${a.what ? ` · ${esc(a.what)}` : ""}</span></span><small${tag(a.src)}>${esc(actDay(a.at))}</small>`
+      : "";
+    return `<li class="dir-ro${on ? " is-fol" : ""}" data-ref="${esc(p.id)}">` +
+      `<button type="button" class="dir-fol" data-dir-follow="${esc(p.id)}" aria-pressed="${on}" aria-label="${esc(`${on ? "Following" : "Follow"} ${name}`)}" title="${on ? "Following" : "Follow"}">${ui.icon(on ? "save-on" : "save")}</button>` +
+      `<a class="dir-ro-a" href="${esc(p.route)}"${tag(p.src)}>` +
       ui.portrait(p, { size: "m", square: true, alt: "", cls: "dir-face" }) +
-      `<span class="dir-row-main"><span class="dir-row-t"${tag(p.src)}>${esc(p.display_name || p.name)}</span>` +
-      `<span class="dir-row-s"><span${tag(p.src)}>${esc(p.district_label || "")}</span></span></span>` +
-      `<span class="dir-row-g">${gav}</span><span class="dir-row-e">${end}</span></a></li>`;
+      `<span class="dir-ro-who"><span class="dir-ro-n"${tag(p.src)}>${esc(name)}</span><span class="dir-ro-s"><span${tag(p.src)}>${esc(p.district_label || "")}</span>${party}</span></span>` +
+      `<span class="dir-ro-role">${role}${seats}</span>` +
+      `<span class="dir-ro-bills"${tag(r.sp ? Object.values(r.sp.by).flat().map((x) => x.src) : p.src)}>${r.bills}</span>` +
+      `<span class="dir-ro-act">${act}</span>${ui.icon("chev-r", "dir-ro-chev")}</a></li>`;
   };
-  const vacantRow = (x) => `<li><div class="sg-list-i dir-row dir-row--p dir-row--vac"${tag(x.src)}><span class="sg-portrait sg-portrait--m sg-portrait--sq dir-face" aria-hidden="true"></span>` +
-    `<span class="dir-row-main"><span class="dir-row-t"${tag(x.src)}>Vacant seat</span><span class="dir-row-s"><span${tag(x.src)}>${esc(x.district_label || "")}</span></span></span><span class="dir-row-g"></span><span class="dir-row-e"></span></div></li>`;
-  const followedPeople = () => {
-    const by = new Map(people().map((p) => [p.legislator_id, p]));
-    return (db(() => SG.db.follows(), []) || []).filter((f) => /^leg:/.test(f.ref)).map((f) => by.get(f.ref.slice(4))).filter(Boolean);
-  };
-  /* who leads a meeting in the next seven days: each posted meeting with the faces of its chairs */
-  const chairWeek = () => {
-    const now = SG.clock.now(), seen = new Set(), out = [];
-    const st = states();
-    for (const c of records().list) {
-      const s = st.get(c.committee_id) || {};
-      for (const h of [s.live, s.next].filter(Boolean)) {
-        const t = msOf(hAt(h));
-        /* upcoming only: a timed meeting from its start on, an untimed one through the end of its day */
-        const still = h && h.scheduled && h.scheduled.at ? t >= now : ahead(h, now);
-        if (seen.has(h.hearing_id) || !(h === s.live || (Number.isFinite(t) && still && t - now < 7 * DAY))) continue;
-        seen.add(h.hearing_id);
-        out.push({ c, h, t: h === s.live ? now : t, live: h === s.live });
-      }
-    }
-    return out.sort((a, b) => a.t - b.t);
-  };
-  const weekCard = () => {
-    const wk = chairWeek();
-    if (!wk.length) return "";
-    const rows = wk.map((x, i) => {
-      const ls = leadersAll(x.c);
-      const faces = ls.map((r) => ui.portrait(r, { size: "s", square: true, alt: "", cls: "dir-wk-face" })).join("");
-      const at = x.h.scheduled && x.h.scheduled.at;
-      const day = at ? SG.time.date(at).replace(/^\w+, /, "") : x.h.date ? SG.time.date(`${x.h.date}T12:00:00-06:00`).replace(/^\w+, /, "") : "";
-      const time = x.live ? "Now" : at ? SG.time.clock(at) : "";
-      return `<li class="dir-path-i${i === 0 ? " is-here" : ""}"${x.live ? "" : ` data-at="${esc(at || x.h.date || "")}"`}${tag(x.h.src, x.c.src)}>${ui.icon("committee", "dir-pip")}` +
-        `<span class="dir-path-t">${can("committees") ? `<a href="${esc(x.c.route)}"${tag(x.c.src)}>${esc(x.c.short)}</a>` : `<span${tag(x.c.src)}>${esc(x.c.short)}</span>`}` +
-        (ls.length ? `<span class="dir-wk-who"><span class="dir-wk-faces">${faces}</span><small>${ls.map((r) => `<span${tag(r.src)}>${esc(shortName(r))}</span>`).join(", ")}</small></span>` : "") +
-        `</span><span class="dir-path-when"${tag(whenSrc(x.h))}>${esc(day)}${time ? `<br>${esc(time)}` : ""}</span></li>`;
-    }).join("");
-    return ui.panel({ title: "Chairing this week", cls: "dir-panel", body: `<ol class="dir-path">${rows}</ol>` });
-  };
+  const vacantRow = (x) => `<li class="dir-ro dir-ro--vac"${tag(x.src)}><span class="dir-fol" aria-hidden="true"></span><div class="dir-ro-a"><span class="sg-portrait sg-portrait--m sg-portrait--sq dir-face" aria-hidden="true"></span>` +
+    `<span class="dir-ro-who"><span class="dir-ro-n"${tag(x.src)}>Vacant seat</span><span class="dir-ro-s"><span${tag(x.src)}>${esc(x.district_label || "")}</span></span></span></div></li>`;
   const peopleList = (v) => {
-    const all = people();
+    const all = roster();
     const on = v.committee !== "all" ? committeeOf(v.committee) : null;
     const onIds = on ? new Set((on.roster || []).map((r) => r.legislator_id)) : null;
-    const ok = (p) => (v.chamber === "all" || p.chamber === v.chamber) && (!onIds || onIds.has(p.legislator_id)) && personHit(p, v.q);
+    const ok = (r) => (v.chamber === "all" || r.p.chamber === v.chamber) && (v.party === "all" || (r.party && r.party.letter === v.party)) &&
+      (!onIds || onIds.has(r.p.legislator_id)) && (!v.following || followed(r.p.id)) && personHit(r.p, v.q);
     const hit = all.filter(ok);
     if (v.view === "map") return ui.peopleCapitolMap({
-      people: all, vacancies: vacancies(), committees: records().list, matches: hit,
+      people: all.map((r) => r.p), vacancies: vacancies(), committees: records().list, matches: hit.map((r) => r.p),
       committee: on, selected: v.selected, nearby: v.selected ? v.nearby : [],
     });
-    const filt = v.chamber !== "all" || v.committee !== "all" || !!v.q;
+    const filt = v.chamber !== "all" || v.party !== "all" || v.committee !== "all" || v.following || !!v.q;
+    hit.sort(SORT_BY[v.sort] || SORT_BY.activity);
     /* on a committee, its leaders come first, as the committee page lists them */
-    if (on) {
+    if (on && v.sort === "activity") {
       const rank = new Map((on.roster || []).map((r) => [r.legislator_id, ROLE_RANK[r.role] ?? 9]));
-      hit.sort((a, b) => (rank.get(a.legislator_id) ?? 9) - (rank.get(b.legislator_id) ?? 9) || String(a.last_name).localeCompare(String(b.last_name)));
+      hit.sort((a, b) => (rank.get(a.p.legislator_id) ?? 9) - (rank.get(b.p.legislator_id) ?? 9));
     }
-    const vac = !on ? vacancies().filter((x) => (v.chamber === "all" || x.chamber === v.chamber) && personHit({ name: "vacant", display_name: "Vacant seat", district: x.district, district_label: x.district_label, chamber: x.chamber }, v.q)) : [];
-    if (!hit.length && !vac.length) return none(v.q ? `No member matches “${v.q}”${filt && (v.chamber !== "all" || v.committee !== "all") ? " with these filters" : ""}.` : "No member matches these filters.", filt);
-    const fol = followedPeople().filter(ok);
-    const parts = [];
-    for (const ch of ["S", "H"]) {
-      const rows = hit.filter((p) => p.chamber === ch);
-      const vs = vac.filter((x) => x.chamber === ch);
-      if (!rows.length && !vs.length) continue;
-      const all8 = filt || opened.has(`p${ch}`);
-      const body = `<ul class="sg-list dir-list"${all8 ? " data-dir-all" : ""}>${rows.map((p, i) => personRow(p, v, i)).concat(vs.map(vacantRow)).join("")}` +
-        (rows.length + vs.length > 8 && !all8 ? more(`p${ch}`, `Show all ${rows.length}`) : "") + `</ul>`;
-      parts.push(sec(ch === "S" ? "senate" : "house", CH_NAME[ch], rows.length, body, { src: rows.map((p) => p.src) }));
+    const vac = !on && !v.following && v.party === "all" ? vacancies().filter((x) => (v.chamber === "all" || x.chamber === v.chamber) && personHit({ name: "vacant", display_name: "Vacant seat", district: x.district, district_label: x.district_label, chamber: x.chamber }, v.q)) : [];
+    if (!hit.length && !vac.length) {
+      if (v.following && !all.some((r) => followed(r.p.id))) return `<div class="dir-none">${ui.empty({ icon: "save", title: "No one followed yet", action: { label: "Show everyone", attrs: "data-dir-clear" } })}</div>`;
+      return none(v.q ? `No member matches “${v.q}”${filt && (v.chamber !== "all" || v.committee !== "all" || v.party !== "all" || v.following) ? " with these filters" : ""}.` : "No member matches these filters.", filt);
     }
-    const folSec = fol.length ? sec("following", "Following", null, `<ul class="sg-list dir-list" data-dir-all>${fol.map((p, i) => personRow(p, v, i)).join("")}</ul>`) : "";
-    const card = weekCard();
-    /* the chamber is filtered once, by the Both, Senate, House control; the jump bar only reaches what sits off the list */
-    const nav = fol.length && card ? jump([{ id: "following", label: "Following", n: fol.length }, { id: "next", label: "Chairing this week" }]) : "";
-    return nav + grid(folSec, card, parts.join(""));
+    const head = `<div class="dir-ro-head" aria-hidden="true"><span data-ui>Member</span><span data-ui>Leadership and seats</span><span data-ui>Bills</span><span data-ui>Latest activity</span></div>`;
+    return `<p class="dir-count" data-ui>${hit.length === all.length ? `${all.length} members` : `${hit.length} of ${all.length}`}</p>` +
+      `<div class="dir-roster">${head}<ul class="sg-list dir-list dir-ro-list" aria-label="Members">${hit.map((r) => personRow(r, v)).concat(vac.map(vacantRow)).join("")}</ul></div>`;
   };
+  const folTog = (v) => `<button type="button" class="dir-tog" data-dir-tog="following" aria-pressed="${!!v.following}" data-ui>${ui.icon(v.following ? "save-on" : "save")}<span>Following</span></button>`;
   const peoplePage = (v) => {
     const all = people();
     const nS = all.filter((p) => p.chamber === "S").length, nH = all.filter((p) => p.chamber === "H").length;
@@ -225,10 +209,14 @@
       `<span class="pg-kick-i"${tag(all.filter((p) => p.chamber === "H").map((p) => p.src))}>${esc(`${nH} representatives`)}</span>` +
       (vac.length ? `<span class="pg-kick-i"${tag(vac.map((x) => x.src))}>${esc(vac.length === 1 ? "1 seat vacant" : `${vac.length} seats vacant`)}</span>` : "");
     const cms = records().list;
-    const tools = `<div class="dir-tools">` + search(v, { placeholder: "Search by name or district", aria: "Search people" }) +
-      `<div class="dir-filts">` + ui.seg([{ value: "all", label: "Both" }, { value: "S", label: "Senate" }, { value: "H", label: "House" }], v.chamber, { name: "chamber", aria: "Chamber", fill: true, attrs: 'data-dir-f="chamber"' }) +
-      (cms.length ? sel("Committee", "committee", [{ value: "all", label: "Any committee" }].concat(cms.map((c) => ({ value: c.slug, label: c.short }))), v.committee) : "") +
-      `</div>` + ui.seg([{ value: "list", label: "List" }, { value: "map", label: "Map" }], v.view, { name: "people-view", aria: "Directory view", attrs: "data-dir-view" }) + `</div>`;
+    const tools = `<div class="dir-tools dir-tools--p">` + search(v, { placeholder: "Search by name or district", aria: "Search people" }) +
+      ui.seg([{ value: "all", label: "Both" }, { value: "S", label: "Senate" }, { value: "H", label: "House" }], v.chamber, { name: "chamber", aria: "Chamber", attrs: 'data-dir-f="chamber"' }) +
+      (hasParty() ? ui.seg([{ value: "all", label: "All" }, { value: "R", label: "R", aria: "Republican" }, { value: "D", label: "D", aria: "Democrat" }], v.party, { name: "party", aria: "Party", attrs: 'data-dir-f="party"' }) : "") +
+      (cms.length ? sel("Committee", "committee", [{ value: "all", label: "Every committee" }].concat(cms.map((c) => ({ value: c.slug, label: c.short }))), v.committee) : "") +
+      folTog(v) +
+      `<span class="dir-tools-sp"></span>` +
+      sel("Sort", "sort", SORTS.map(([value, label]) => ({ value, label })), v.sort) +
+      ui.seg([{ value: "list", label: "List" }, { value: "map", label: "Map" }], v.view, { name: "people-view", aria: "Directory view", attrs: "data-dir-view" }) + `</div>`;
     return frame("People", kicker, `${tools}<div class="dir-results" data-dir-list aria-live="${v.view === "map" ? "off" : "polite"}">${peopleList(v)}</div>`, "dir--people");
   };
 
@@ -416,12 +404,20 @@
     const on = isPeople && q.committee && committeeOf(q.committee);
     if (on) want.committee = on.slug;
     if (q.q) want.q = String(q.q);
+    if (isPeople) {
+      if (/^(R|D|I)$/.test(q.party || "")) want.party = q.party;
+      if (SORTS.some(([k]) => k === q.sort)) want.sort = q.sort;
+      if (q.following === "1") want.following = true;
+    }
     const peopleHash = (v) => {
       const params = new URLSearchParams();
       if (v.view === "map") params.set("view", "map");
       if (v.q) params.set("q", v.q);
       if (v.chamber !== "all") params.set("chamber", v.chamber);
+      if (v.party && v.party !== "all") params.set("party", v.party);
       if (v.committee !== "all") params.set("committee", v.committee);
+      if (v.following) params.set("following", "1");
+      if (v.sort && v.sort !== PDEF.sort) params.set("sort", v.sort);
       return "#/people" + (params.size ? "?" + params : "");
     };
     if (isPeople) {
@@ -469,6 +465,28 @@
           root.querySelector(`[data-dir-view][data-val="${view}"]`)?.focus({ preventScroll: true });
         }, { once: true });
         SG.go(peopleHash({ ...o.get(), view }));
+        return;
+      }
+      /* one click follows or unfollows the member in that row; the row keeps its place and the button keeps focus */
+      const fb = t0.closest("[data-dir-follow]");
+      if (fb && root.contains(fb)) {
+        e.preventDefault();
+        const ref = fb.getAttribute("data-dir-follow"), on = fb.getAttribute("aria-pressed") === "true";
+        if (SG.actions && typeof SG.actions.follow === "function") SG.actions.follow(ref, on ? "Off" : "All", { target: ref });
+        else db(() => SG.db.follow(ref, on ? "Off" : "All"), null);
+        paintList();
+        root.querySelector(`[data-dir-follow="${CSS.escape(ref)}"]`)?.focus({ preventScroll: true });
+        return;
+      }
+      const tg = t0.closest("[data-dir-tog]");
+      if (tg && root.contains(tg)) {
+        e.preventDefault();
+        const k = tg.getAttribute("data-dir-tog"), val = !o.get()[k];
+        setView({ ...o.get(), selected: null, [k]: val });
+        tg.setAttribute("aria-pressed", String(val));
+        const use = tg.querySelector("use");
+        if (use) use.setAttribute("href", val ? "#i-save-on" : "#i-save");
+        paintList();
         return;
       }
       if (t0.closest("[data-dir-clear]")) {
@@ -531,6 +549,8 @@
     root.addEventListener("change", onChange);
     root.addEventListener("keydown", onKey);
     const offs = [() => { root.removeEventListener("input", onInput); root.removeEventListener("click", onClick); root.removeEventListener("change", onChange); root.removeEventListener("keydown", onKey); clearTimeout(t); }];
+    /* a follow set anywhere (Undo on the toast, the profile, the sidebar) shows on its row */
+    if (isPeople) offs.push(SG.on("follows", () => paintList()));
     if (isPeople) offs.push(SG.lane.people.bindCapitolMap(root, (selected, filter, nearby) => {
       const view = { ...o.get(), selected, nearby };
       if (filter) {

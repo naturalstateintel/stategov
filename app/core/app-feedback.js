@@ -9,7 +9,13 @@
    SG.appFeedback.open(o)     the note, o.el the picked element or none
 
    Loaded right after core/sg.js so its error ring hears the app's first errors. Tokens, keys and cookies are scrubbed
-   from everything it sends; the server scrubs again. The screenshot library loads the first time Feedback opens. */
+   from everything it sends; the server scrubs again.
+
+   Opening is instant: the note opens first, and nothing heavy runs before it paints. The screenshot library starts
+   loading when Feedback starts (select mode), and the capture itself (a copy of the whole page drawn to a canvas, about
+   two seconds of main-thread work on a full page) waits until the note has painted and the reader has paused typing,
+   or until Send if they never pause. Remove screenshot before it runs and it never runs; Send then waits on nothing
+   but the post. The picked element's details and the page context are read once the note has painted. */
 (function () {
   "use strict";
   const SG = window.SG;
@@ -441,27 +447,42 @@
       `</form>`;
   };
 
+  /* resolves once the browser has painted what is on screen now: a frame, then a task after it */
+  const painted = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  const whenIdle = (fn) => (typeof requestIdleCallback === "function" ? requestIdleCallback(fn, { timeout: 400 }) : setTimeout(fn, 0));
+  const QUIET = 1200;
+
   /* o.el: the picked element, or none for the whole page; o.from: where the dialog grows from */
   F.open = (o = {}) => {
     const ui = SG.ui;
     const el = o.el && o.el.isConnected ? o.el : null;
+    /* one layout read, before the dialog opens, so the outline matches what the reader picked */
     const rect = el ? el.getBoundingClientRect() : null;
-    const element = el ? describe(el) : null;
     const desk = fine();
-    let shots = null, shotErr = "", attach = true, rid = "", ridFor = "", busy = false;
-    const rec = ui.sheet(form(el, desk), { title: "Feedback", dialog: true, from: o.from, focus: "[data-fbx-m]", onClose: () => { draft.message = (m && m.value) || ""; } });
+    let element = null, shots = null, shotErr = "", attach = true, rid = "", ridFor = "", busy = false, shooting = null, quiet = 0, gone = false;
+    lib().catch(() => {});
+    const rec = ui.sheet(form(el, desk), { title: "Feedback", dialog: true, from: o.from, focus: "[data-fbx-m]", onClose: () => { gone = true; clearTimeout(quiet); draft.message = (m && m.value) || ""; } });
     rec.layer.setAttribute("data-fbx-ui", "");
     const panel = rec.panel;
     const m = panel.querySelector("[data-fbx-m]"), err = panel.querySelector("[data-fbx-err]"), fig = panel.querySelector("[data-fbx-shot]");
     const tell = (k) => { err.textContent = k ? ERR[k] : ""; err.hidden = !k; };
-    const ctx = context();
+    const first = painted();
+    const ready = first.then(() => { element = el && el.isConnected ? describe(el) : null; });
+    const ctx = first.then(context);
     /* the dialog is left out of the picture (data-fbx-ui), so the screenshot shows the page as the reader saw it */
-    const shooting = new Promise((r) => requestAnimationFrame(() => r())).then(() => capture(rect)).then((s) => { shots = s; }, (e) => { shotErr = (e && e.message) || "the screenshot failed"; note("feedback", `screenshot: ${shotErr}`); })
+    const shoot = () => shooting || (shooting = (clearTimeout(quiet), capture(rect)).then((s) => { shots = s; }, (e) => { shotErr = (e && e.message) || "the screenshot failed"; note("feedback", `screenshot: ${shotErr}`); })
       .then(() => {
         fig.removeAttribute("aria-busy");
         if (shots && shots.viewport) fig.querySelector(".fbx-shot-ph").replaceWith(SG.h(`<img class="fbx-shot-i" src="${shots.viewport}" alt="Screenshot of this page">`));
         else fig.hidden = true;
-      });
+      }));
+    /* the capture waits for a pause in the typing, so it never holds a keystroke */
+    const later = () => {
+      clearTimeout(quiet);
+      if (shooting || !attach || gone) return;
+      quiet = setTimeout(() => whenIdle(() => { if (!gone && attach && !busy) shoot(); }), QUIET);
+    };
+    first.then(later);
     panel.addEventListener("click", (e) => {
       const again = e.target.closest("[data-fbx-again]");
       if (again) {
@@ -475,12 +496,13 @@
       if (t) {
         e.preventDefault();
         attach = !attach;
+        if (attach) later(); else clearTimeout(quiet);
         fig.toggleAttribute("data-off", !attach);
         t.setAttribute("aria-pressed", String(!attach));
         t.querySelector("span").textContent = attach ? "Remove screenshot" : "Attach screenshot";
       }
     });
-    panel.addEventListener("input", () => { draft.message = m.value; });
+    panel.addEventListener("input", () => { draft.message = m.value; later(); });
     panel.addEventListener("click", (e) => { const s = e.target.closest('[data-seg="fbx-kind"] > button'); if (s) draft.kind = s.getAttribute("data-val"); });
     panel.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -491,7 +513,9 @@
       const f = panel.querySelector("[data-fbx-form]"), btn = panel.querySelector("[data-fbx-send]");
       f.setAttribute("aria-busy", "true");
       f.querySelectorAll("textarea, button").forEach((x) => { x.disabled = true; });
-      await shooting;
+      /* only an attached screenshot is waited on; a removed one is never taken */
+      if (attach) await shoot();
+      await ready;
       const c = await ctx;
       if (shotErr) c.shotError = shotErr;
       const acct = SG.account || {};
@@ -525,12 +549,16 @@
   F.start = (from) => {
     if (starting || !state) return;
     starting = true;
+    lib().catch(() => {});
     const open = SG.ui.topLayer && SG.ui.topLayer();
     if (open) SG.ui.closeLayers();
+    /* the note opens at once: its screenshot waits for a pause in typing, long after the layer has gone. Pointing at
+       something still waits for the layer to leave, so the pick lands on the page */
+    const point = fine();
     setTimeout(() => {
       starting = false;
-      if (!fine()) { F.open({ from }); return; }
+      if (!point) { F.open({ from }); return; }
       pick().then((v) => { if (v !== false) F.open({ el: v, from: v ? null : from }); });
-    }, open ? 350 : 0);
+    }, open && point ? 350 : 0);
   };
 })();

@@ -77,9 +77,8 @@
   ui.onAirTranscript = (tx) => {
     const lines = (tx && tx.lines) || [];
     if (!lines.length) return `<div class="onair-tx-empty">${ui.empty({ icon: "sound", title: "Listening" })}</div>`;
-    const last = lines[lines.length - 1];
     const body = lines.map((l) => `<p class="onair-tx-l"${l.final ? "" : " data-partial"}${tag(l.src)}>${esc(l.text)}</p>`).join("");
-    return `<div class="onair-tx-lines" aria-live="off">${body}</div><p class="onair-tx-foot">${ui.machineLabel({ at: last.at, src: tx.src })}</p>`;
+    return `<div class="onair-tx-lines" aria-live="off">${body}</div>`;
   };
 
   /* ---------- the stream ---------- */
@@ -189,7 +188,7 @@
     const page = (html) => `<div class="hearing-kit">${html}</div>`;
     kit.add({ id: "onair", group: "Blocks", name: "On air: card, agenda and live transcript", frame: "phone",
       helper: "SG.ui.onAirCard(hearing) · SG.ui.onAirAgenda(hearing.on_air) · SG.ui.onAirTranscript(SG.onair.transcript(sliq)) · SG.ui.onAirPage(root, id) · SG.onair.poll() · SG.db.setOnAir(feed)",
-      variants: ["Live now card: called to order, the item the room is on, agenda progress, Watch", "agenda: reached items with the clerk's time, the current item marked, items ahead", "live transcript: final lines, the line still being heard, the uncorrected mark"],
+      variants: ["Live now card: called to order, the item the room is on, agenda progress, Watch", "agenda: reached items with the clerk's time, the current item marked, items ahead", "live transcript: final lines, the line still being heard"],
       demo: () => {
         const x = sample();
         if (!x) return page("");

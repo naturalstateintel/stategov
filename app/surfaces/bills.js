@@ -1,12 +1,9 @@
 /* #/bills: the Bills place (Tal, Nov 6, in Local's slot in the sidebar and the phone Menu). Every bill filed in the 2026
    extraordinary and fiscal sessions up to the clock, from the record: recently filed by day, all bills by number,
-   or yours (your review list, your calls and your statuses). Search by number, title or sponsor; filter by session,
-   chamber and where it stands. Each row opens the bill page, where the AI analysis and your review sit.
+   or the ones you track. Search by number, title or sponsor; filter by session, chamber and where it stands. Each row
+   opens the bill page, where the AI analysis and your review sit.
 
-   #/bills/report: the weekly bill report (earlier bill desk's Monday report): the bills filed in one week, one table per
-   reviewer (by the bill number's last digit), each bill with its description, category and action; resolutions apart;
-   appropriations set aside. Copy puts it on the clipboard as tab-separated rows; Print opens the print dialog. The desk
-   and the reviews are Demo; the bills are real records. */
+   #/bills/report: W106F, the weekly bill report lives in Reports now; the old address goes to #/reports. */
 (function () {
   "use strict";
   const SG = window.SG;
@@ -21,13 +18,18 @@
   const can = (k) => (SG.can ? SG.can(k) : true);
   const noon = (d) => `${d}T12:00:00-05:00`;
   const fLong = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "long" });
-  const fMonthDay = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric" });
 
   /* ---------- the list's view, synced with the URL hash query and kept on this device ---------- */
   const DEF = { session: "all", view: "recent", chamber: "all", state: "all", approp: false, list: "all", priority: "all", sort: "default", agenda: false, subject: "all", q: "" };
+  /* W106J: #/bills opens on the live session (2027 regular) when the address names none; All sessions and the past
+     sessions stay one pick away in the Session picker, and a pick goes into the address (?session=all) */
+  const liveDefault = () => {
+    const live = db(() => SG.liveSession(), "");
+    return live && db(() => catalogSessions().includes(live), false) ? live : "all";
+  };
   const getView = () => {
     /* W106A: a session the reader picked holds even when Past sessions (Settings) hides it from the default list */
-    return { ...DEF, ...(db(() => SG.store.get("bills_view", {}), {}) || {}), q: viewQ, subject: viewSubject };
+    return { ...DEF, session: liveDefault(), ...(db(() => SG.store.get("bills_view", {}), {}) || {}), q: viewQ, subject: viewSubject };
   };
   let viewQ = "";
   let viewSubject = "all";
@@ -37,7 +39,7 @@
     if (v.subject !== "all") p.set("subject", v.subject);
     if (v.q && v.q.trim()) p.set("q", v.q.trim());
     if (v.view && v.view !== DEF.view) p.set("view", v.view);
-    if (v.session && v.session !== DEF.session) p.set("session", v.session);
+    if (v.session && v.session !== liveDefault()) p.set("session", v.session);
     if (v.chamber && v.chamber !== DEF.chamber) p.set("chamber", v.chamber);
     if (v.state && v.state !== DEF.state) p.set("state", v.state);
     if (v.approp) p.set("approp", "1");
@@ -68,11 +70,41 @@
     const sp = B().sponsor(b);
     return `${b.id} ${b.id.replace(/^([A-Z]+)/, "$1 ")} ${b.title || ""} ${sp ? sp.text : ""}`.toLowerCase();
   };
-  /* Mine: the firm's own bills (watchlist, a status or a call), and a legislator's own bills, never the
-     review desk's number range */
-  const isMine = (b) => B().isMine(b);
+  /* W106F: Tracked is what the row's spruce T marks (B.isTracked: on one of your watch lists, or tracked by you, unless
+     dismissed), and a legislator's own bills. On your lists is the part of it that sits on a watch list */
+  const isMine = (b) => B().isTracked(b) || (B().sponsors ? B().sponsors(b) : false);
+  const onLists = (b) => (B().listsOf ? B().listsOf(b).length > 0 : false);
+  /* one count per paint: the scope, the head, the rail and the stage bar read the same snapshot, dropped once the paint's
+     task is done, so no two of them can say different numbers */
+  let snapMemo = null;
+  const snap = () => {
+    if (snapMemo) return snapMemo;
+    const list = baseOf({ view: "mine", list: "all" }).filter(isMine).sort(B().order);
+    snapMemo = { list, lists: list.filter(onLists) };
+    Promise.resolve().then(() => { snapMemo = null; });
+    return snapMemo;
+  };
+  /* the reader's own state settles once: signed out at once; signed in, after the account's first read (core/sync.js)
+     and the organization's desk (SG.lane.desk) have answered, or after HOLD_MS. Until then the counts that depend on it
+     are held, never drawn provisionally (W106F: the rail read 29 / 2, then 28 / 1, then 29 / 2 while the account loaded) */
+  const HOLD_MS = 8000;
+  let settledOnce = false, holdAt = 0;
+  const settled = () => {
+    if (settledOnce) return true;
+    const signedIn = !!db(() => SG.platform && typeof SG.platform.signedIn === "function" && SG.platform.signedIn(), false);
+    if (!signedIn) return (settledOnce = true);
+    if (!holdAt) holdAt = Date.now();
+    const s = db(() => (SG.sync && typeof SG.sync.status === "function" ? SG.sync.status() : null), null);
+    const syncDone = !s || !s.on || !/^(idle|working)$/.test(String(s.state || ""));
+    const k = SG.lane && SG.lane.desk;
+    const deskDone = !k || typeof k.pending !== "function" || !k.pending();
+    if ((syncDone && deskDone) || Date.now() - holdAt >= HOLD_MS) settledOnce = true;
+    return settledOnce;
+  };
   /* the watch lists the List menu offers: a signed-in reader's own; signed out, the sample account's (Demo) */
   const C = () => SG.lane && SG.lane.college;
+  /* W106J: a signed-in reader's desk is their own (no Demo desk flag), while the account is still loading too */
+  const signedIn = () => !!SG.account || !!db(() => SG.platform && SG.platform.signedIn && SG.platform.signedIn(), false);
   const listsAll = () => {
     const c = C();
     if (!can("watch_lists") || !c || typeof c.lists !== "function") return [];
@@ -96,7 +128,7 @@
     const t = SG.time.ymd(SG.clock.now());
     if (l) return l.keys.map((k) => B().get(k)).filter((b) => b && b.filed && b.filed <= t);
     if (v.session && v.session !== "all" && B().catalog) return B().catalog().filter((b) => b.session === v.session);
-    /* a legislator's Mine also holds the bills they sponsored in the 2025 regular session (the college desk's rows) */
+    /* a legislator's Tracked also holds the bills they sponsored in the 2025 regular session (the college desk's rows) */
     const m = v.view === "mine" && B().member ? B().member() : null;
     if (!m) { const h = histOf(v); return h.length ? B().now().concat(h) : B().now(); }
     const extra = ((window.__COLLEGE__ || {}).extra || []).filter((b) => b.filed && b.filed <= t && !SG.hidesSession(b.session) && B().sponsors(b, m));
@@ -130,7 +162,7 @@
     if (v.agenda && !onAgenda(b)) return false;
     return true;
   };
-  const mineCount = () => baseOf({ view: "mine", list: "all" }).filter(isMine).length;
+  const mineCount = () => snap().list.length;
   const filtered = (v, o = {}) => {
     const qs = words(qOf(v));
     const onList = !!listOf(v);
@@ -173,8 +205,8 @@
       [...list].sort(B().order).forEach((b) => {
         const t = B().tags(b);
         if (m && B().sponsors(b, m)) push("sponsor", "Your bills", b);
-        else if (t.follow) push("tagged", "Tracked", b);
-        else push("calls", "Your statuses and calls", b);
+        else if (B().trackedByMe ? B().trackedByMe(b) : t.follow) push("tracked", "Tracked by you", b);
+        else push("lists", "On your lists", b);
       });
     } else {
       [...list].sort(B().order).forEach((b) => {
@@ -269,19 +301,9 @@
        the last two words, which stay together so a surname never sits alone on its own line (rule 58) */
     const sp = `<span class="bl-row-sp"${attrs}>${text.replace(/&nbsp;|\u00a0/g, " ").replace(/ (\S+)$/, "&nbsp;$1")}</span>`;
     return last ? `${sp}<span class="bl-row-sn"${attrs}>${last}</span>` : sp;
-  }).replace(/<\/a>([\s\S]*)<\/div>$/, (all, rest) => `</a><span class="bl-row-end">${o && o.sec === "find" ? qaHTML(b) : ""}${rest}</span></div>`);
-  /* W102C: a row's quick actions, shown on hover beside it: Support, Oppose and the watchlist bell, one click each. They
-     stay out of the tab order (w, r and x and the open row's pills are the keyboard's way) */
-  const qaHTML = (b) => {
-    if (B().canWrite && !B().canWrite()) return "";
-    const t = B().tags(b), r = B().mine(b) || {};
-    const btn = (k, val, label, on, icon, title) => `<button class="bl-qa-b bl-qa-b--${esc(k === "action" ? String(val).toLowerCase() : k)}" type="button" tabindex="-1" data-bills-qa="${k}" data-key="${esc(b.key)}"${val ? ` data-val="${esc(val)}"` : ""} aria-pressed="${!!on}" title="${esc(title)}" data-ui>` +
-      `${icon ? ui.icon(icon) : ""}<span>${esc(label)}</span></button>`;
-    return `<span class="bl-qa" role="group" aria-label="${esc(`Quick actions for ${b.id}`)}">` +
-      btn("action", "Support", "Support", r.action === "Support", "", r.action === "Support" ? "Clear the Support position" : `Support ${b.id}`) +
-      btn("action", "Oppose", "Oppose", r.action === "Oppose", "", r.action === "Oppose" ? "Clear the Oppose position" : `Oppose ${b.id}`) +
-      btn("follow", "", t.follow ? "Tracked" : "Track", t.follow, t.follow ? "check" : "plus", t.follow ? `Stop tracking ${b.id}` : `Track ${b.id}`) + `</span>`;
-  };
+  }).replace(/<\/a>([\s\S]*)<\/div>$/, (all, rest) => `</a><span class="bl-row-end">${rest}</span></div>`);
+  /* W106F: the Bills row as Today draws it too (pre-filed bills), so a bill row and its List button read the same in both */
+  ui.billsPageRow = (b, o = {}) => rowOf(b, o);
   const rowsHTML = (v) => {
     const list = filtered(v);
     if (!list.length) {
@@ -292,9 +314,10 @@
         action: l.keys.length || !can("watch_lists") ? null : { label: "Open the list", href: `#/list/${encodeURIComponent(l.id)}`, icon: "list" } });
       /* a search with no bill by number, title or sponsor waits on the text search before it says "no match" */
       if (q && textQ(v) && (txt.q !== textQ(v) || !txt.res || textHits(v).length)) return "";
-      return ui.empty({ icon: "search", title: q ? "No bills match" : v.agenda ? "No bills on an upcoming agenda" : v.view === "mine" ? "Nothing on your list yet" : "No bills here",
-        body: q ? (v.session !== "all" || v.chamber !== "all" ? "Change the filters or try fewer words." : "Try fewer words.") : v.view === "mine" ? "Pick a bill and tag it." : "Change the filters to see more.",
-        action: q && SG.hidingPast() ? { label: "Search past sessions", icon: "search", attrs: "data-bills-past" } : null });
+      return ui.empty({ icon: "search", title: q ? "No bills match" : v.agenda ? "No bills on an upcoming agenda" : v.view === "mine" ? "No tracked bills yet" : "No bills here",
+        body: q ? (v.session !== "all" || v.chamber !== "all" ? "Change the filters or try fewer words." : "Try fewer words.") : v.view === "mine" ? "Open a bill and track it." : "Change the filters to see more.",
+        action: q && SG.hidingPast() ? { label: "Search past sessions", icon: "search", attrs: "data-bills-past" }
+          : q && v.session !== "all" ? { label: "Search all sessions", icon: "search", attrs: "data-bills-allsess" } : null });
     }
     const groups = groupsOf(list, v);
     let shown = 0;
@@ -401,14 +424,21 @@
       (on.length > 1 ? `<button class="bl-chip bl-chip--all" type="button" data-bills-clear="all" data-ui>Clear all</button>` : "") + `</div>`;
   };
   /* the bar: one row on a desk, the search taking what the scope and Filters leave (W102C) */
-  const toolsHTML = (v, mineN) =>
+  /* the scope's third choice: the bills you track, with their count once the account has settled */
+  /* W106J: the scope's count follows the session picked, as the list under it does */
+  const trackedLabel = () => {
+    const ses = getView().session;
+    const n = !settled() ? 0 : ses && ses !== "all" ? snap().list.filter((b) => b.session === ses).length : mineCount();
+    return n ? `Tracked ${n}` : "Tracked";
+  };
+  const toolsHTML = (v) =>
     `<div class="bl-tools" data-bills-tools>` +
     `<label class="bl-q-w">${ui.icon("search", "bl-q-i")}<input class="bl-q" type="search" data-bills-q placeholder="Search bills, sponsors or bill text" aria-label="Search bills, sponsors or bill text" autocomplete="off" value="${esc(v.q)}">${SG.singleKeys() ? ui.kbd("/") : ""}</label>` +
     `<div class="bl-tools-r">` +
-    ui.seg([{ value: "recent", label: "Recent" }, { value: "all", label: "All" }, { value: "mine", label: `Mine${mineN ? ` ${mineN}` : ""}` }], v.view, { name: "view", aria: "Which bills", attrs: 'data-bills-f="view"' }) +
+    ui.seg([{ value: "recent", label: "Recent" }, { value: "all", label: "All" }, { value: "mine", label: trackedLabel() }], v.view, { name: "view", aria: "Which bills", attrs: 'data-bills-f="view"' }) +
     sessHTML(v) + filtHTML(v) + `</div></div>` + chipsHTML(v);
 
-  /* ---------- the Bills page (W102C): the bar and the list first; where they stand, the latest filed and yours in the rail ---------- */
+  /* ---------- the Bills page (W102C): the bar and the list first; where they stand, the latest filed and tracked in the rail ---------- */
   const SHOW = 3;
   /* a compact rail row: the number and the title on one line, a link to the bill */
   const miniRow = (b) => `<li><a class="bl-mini" href="${esc(B().route(b))}" data-bill-key="${esc(b.key)}"${tag(b.src)}><span class="bl-mini-id">${esc(b.id)}</span><span class="bl-mini-t">${esc(B().title(b) || b.id)}</span></a></li>`;
@@ -420,7 +450,7 @@
     return days[days.length - 1] || null;
   };
   const newestList = (all) => { const d = newestDay(all); return d ? all.filter((b) => b.filed === d).sort(B().order) : []; };
-  /* the bills the New panel shows; Yours does not repeat them (P1-11) */
+  /* the bills the New panel shows; Tracked does not repeat them (P1-11) */
   const newestShown = (all) => new Set(newestList(all).slice(0, SHOW).map((b) => b.key));
   const newestHTML = (all) => {
     const t = SG.time.ymd(SG.clock.now());
@@ -433,21 +463,28 @@
       ui.panel({ title: d === t ? "New today" : "Latest filed", cls: "bl-railp", flat: true, body: `<p class="bl-rp-sub"${tag(list.map((b) => b.src))}>${esc(`Filed ${SG.time.date(noon(d))}`)}</p>` +
         `<ul class="bl-minis" data-bills-rows="new">${list.slice(0, SHOW).map(miniRow).join("")}</ul>` + (list.length > SHOW ? miniMore(list.length, "recent") : "") }) + `</section>`;
   };
-  const yoursHTML = (mineAll, above = newestShown(B().now())) => {
-    const list = baseOf({ view: "mine", list: "all" }).filter(isMine).sort(B().order);
-    /* a bill already shown in New is not shown again here; "Show all" still counts every bill on the list */
+  /* W106F: the rail's Tracked panel (was "Yours"): the bills you track, and how many of them sit on your watch lists.
+     Held (no rows, no numbers) until the account has settled */
+  const yoursHTML = (above = newestShown(B().now())) => {
+    if (!settled()) {
+      return `<section class="bl-yours" id="bl-yours" aria-label="Tracked" aria-busy="true" data-bills-held>` +
+        ui.panel({ title: "Tracked", cls: "bl-railp", flat: true, body: `<div class="bl-rp-wait" aria-hidden="true"><i></i><i></i><i></i></div>` }) + `</section>`;
+    }
+    const { list, lists } = snap();
+    /* a bill already shown in New is not shown again here; "Show all" still counts every tracked bill */
     const rest = list.filter((b) => !above.has(b.key));
-    const firm = db(() => SG.db.team.firm, null);
-    const aside = SG.account ? "On your list" : firm ? `On ${firm.name}'s list` : "";
-    return `<section class="bl-yours" id="bl-yours" aria-label="Yours">` +
-      ui.panel({ title: "Yours", cls: "bl-railp", flat: true, body: (aside ? `<p class="bl-rp-sub"${tag(firm && firm.src)}>${esc(aside)}</p>` : "") +
-        (list.length ? `<ul class="bl-minis" data-bills-rows="yours">${rest.slice(0, SHOW).map(miniRow).join("")}</ul>` + (list.length > Math.min(SHOW, rest.length) ? miniMore(list.length, "mine") : "")
-          : `<p class="bl-rp-none" data-ui>Open a bill and tag it.</p>`) }) + `</section>`;
+    const sub = lists.length ? `<p class="bl-rp-sub" data-bills-onlists${tag(lists.map((b) => b.src))}>${esc(`${lists.length} on your lists`)}</p>` : "";
+    return `<section class="bl-yours" id="bl-yours" aria-label="Tracked" data-bills-tracked="${esc(list.length)}">` +
+      ui.panel({ title: "Tracked", cls: "bl-railp", flat: true, body: sub +
+        (list.length ? `<ul class="bl-minis" data-bills-rows="tracked">${rest.slice(0, SHOW).map(miniRow).join("")}</ul>` + (list.length > Math.min(SHOW, rest.length) ? miniMore(list.length, "mine") : "")
+          : `<p class="bl-rp-none" data-ui>Open a bill and track it.</p>`) }) + `</section>`;
   };
   /* the rail's stage filters: one proportional bar (Moving, Passed, Died) over the rows that filter the list */
   const stagesHTML = (v) => {
+    /* the Tracked scope and a watch list count the reader's own bills: held until the account settles */
+    if (!settled() && (v.view === "mine" || listOf(v))) return `<div class="bl-sb-bar bl-stand-bar is-wait" aria-hidden="true"></div><div class="bl-rp-wait" aria-busy="true" data-bills-held><i></i><i></i><i></i></div>`;
     const list = inView(v, { anyState: true });
-    const total = B().now().length;
+    const total = (v.session && v.session !== "all" && B().catalog ? B().catalog().filter((b) => b.session === v.session) : B().now()).length;
     const n = { open: 0, law: 0, dead: 0 };
     list.forEach((b) => { const s = B().stage(b).state; n[s] = (n[s] || 0) + 1; });
     const tot = list.length || 1;
@@ -480,7 +517,7 @@
     const { rules, groups } = routeGroups(B().inWeek(w).filter((b) => !b.resolution && !b.approp));
     const to = groups.filter((g) => g.name);
     if (!rules.length || !to.length) return "";
-    return ui.panel({ title: "Routed this week", cls: "bl-desk", link: { label: "Review desk", href: "#/bills/desk" },
+    return ui.panel({ title: "Routed this week", cls: "bl-desk",
       body: `<ul class="bl-ppl">` + to.map((g) => {
         const done = g.list.filter((b) => B().reviewState(b) === "Reviewed").length;
         return `<li><span class="bl-av" aria-hidden="true">${esc(g.name.split(/\s+/).map((x) => x[0] || "").join("").slice(0, 2).toUpperCase())}</span><span><b${tag(k.ROUTES_SRC)}>${esc(g.name)}</b><small${tag(g.list.map((b) => b.src))}>${esc(g.list.slice(0, 3).map((b) => b.id).join(", "))}${g.list.length > 3 ? ` +${g.list.length - 3}` : ""}</small></span>` +
@@ -497,7 +534,7 @@
     list.forEach((b) => { const a = db(() => B().assignee(b), null); if (!a || !a.mate) return; if (!by.has(a.mate.name)) by.set(a.mate.name, { a, list: [] }); by.get(a.mate.name).list.push(b); });
     if (!by.size) return "";
     const ini = (n) => String(n).split(/\s+/).map((x) => x[0]).join("").slice(0, 2).toUpperCase();
-    return ui.panel({ title: "On the desk this week", cls: "bl-desk", link: { label: "Review desk", href: "#/bills/desk" },
+    return ui.panel({ title: "On the desk this week", cls: "bl-desk",
       body: `<ul class="bl-ppl">` + [...by.values()].map(({ a, list: l }) => {
         const done = l.filter((b) => B().reviewState(b) === "Reviewed").length;
         return `<li><span class="bl-av" aria-hidden="true">${esc(ini(a.mate.name))}</span><span><b${tag(a.src)}>${esc(a.mate.name)}</b><small${tag(l.map((b) => b.src))}>${esc(l.slice(0, 3).map((b) => b.id).join(", "))}${l.length > 3 ? ` +${l.length - 3}` : ""}</small></span>` +
@@ -505,259 +542,38 @@
       }).join("") + `</ul>` });
   };
   const railHTML = (v) => `<div class="bl-stand-w" id="bl-stand">${ui.panel({ title: "Where they stand", cls: "bl-stand", flat: true, body: `<div data-bills-sbw>${stagesHTML(v)}</div>` })}</div>` +
-    newestHTML(B().now()) + yoursHTML(mineCount()) + deskHTML();
-  const listPage = (v) => {
+    newestHTML(B().now()) + yoursHTML() + deskHTML();
+  /* the head's count summary: the bills on the record and, once the account has settled, the bills you track and how
+     many of them are on your watch lists */
+  const sumHTML = () => {
+    const ses = getView().session;
+    const all = ses && ses !== "all" && B().catalog ? B().catalog().filter((b) => b.session === ses) : B().now();
+    const hold = !settled(), { list, lists } = hold ? { list: [], lists: [] } : snap();
+    return `<p class="bl-sum" data-bills-sum${hold ? ' aria-busy="true"' : ""}><span${tag(all.map((b) => b.src))}><b>${esc(all.length.toLocaleString("en-US"))}</b> ${esc(all.length === 1 ? "bill" : "bills")} on the record</span>` +
+      (list.length ? `<span class="bl-dot" aria-hidden="true">·</span><span data-bills-sum-tracked${tag(list.map((b) => b.src))}><b>${esc(list.length)}</b> tracked</span>` : "") +
+      (lists.length ? `<span class="bl-dot" aria-hidden="true">·</span><span data-bills-sum-lists${tag(lists.map((b) => b.src))}><b>${esc(lists.length)}</b> on your lists</span>` : "") + `</p>`;
+  };
+  const kickHTML = (v) => {
     const all = B().now();
-    const mineAll = mineCount();
     const n27 = all.filter((b) => b.session === NEXT).length;
-    /* W102C: the page is named once, by its title; the kicker carries the session only */
-    const kick = `<span class="pg-kick-n"${tag(all.map((b) => b.src))}>${esc(n27 ? "2027 regular session" : "2026 sessions")}</span>` +
-      (n27 ? `<span class="pg-kick-i"${tag(all.filter((b) => b.session === NEXT).map((b) => b.src))}>${esc(`${n27} pre-filed`)}</span>` : "") +
-      (SG.account ? "" : ui.flag("demo", { text: "Demo desk", inline: true }));
-    /* the head's count summary: the bills on the record and, when there are any, the bills on your list */
-    const mineList = baseOf({ view: "mine", list: "all" }).filter(isMine);
-    const sum = `<p class="bl-sum"><span${tag(all.map((b) => b.src))}><b>${esc(all.length.toLocaleString("en-US"))}</b> ${esc(all.length === 1 ? "bill" : "bills")} on the record</span>` +
-      (mineList.length ? `<span class="bl-dot" aria-hidden="true">·</span><span${tag(mineList.map((b) => b.src))}><b>${esc(mineList.length)}</b> on your list</span>` : "") + `</p>`;
+    /* W102C: the page is named once, by its title; the kicker carries the session only. W106J: the session picked */
+    const ses = v.session && v.session !== "all" ? v.session : "";
+    const kick = `<span class="pg-kick-n"${tag(all.map((b) => b.src))}>${esc(ses ? `${SG.sessions.label(ses)} session` : n27 ? "All sessions" : "2026 sessions")}</span>` +
+      (n27 && (!ses || ses === NEXT) ? `<span class="pg-kick-i"${tag(all.filter((b) => b.session === NEXT).map((b) => b.src))}>${esc(`${n27} pre-filed`)}</span>` : "") +
+      (signedIn() ? "" : ui.flag("demo", { text: "Demo desk", inline: true }));
+    return kick;
+  };
+  const listPage = (v) => {
+    const kick = kickHTML(v);
+    /* W106F: no header buttons (Draft room has its own place in the nav; the review desk and the weekly report live in
+       Reviews and Reports) */
     return ui.page({
-      title: "Bills", wide: true, cls: "bl bl-b", attrs: "data-mark-scope", kicker: kick, lead: sum,
-      actions: ui.button("Review desk", { kind: "quiet", size: "s", icon: "team", href: "#/bills/desk", cls: "bl-rep-btn" }) +
-        ui.button("Weekly report", { kind: "quiet", size: "s", icon: "report", href: "#/bills/report", cls: "bl-rep-btn bl-rep-btn--next" }),
-      body: `<div class="bl-tools-w" id="bl-find">${toolsHTML(v, mineAll)}</div>` +
+      title: "Bills", wide: true, cls: "bl bl-b", attrs: "data-mark-scope", kicker: kick, lead: sumHTML(),
+      body: `<div class="bl-tools-w" id="bl-find">${toolsHTML(v)}</div>` +
         `<div class="bl-grid">` +
         `<section class="bl-find" aria-labelledby="bl-find-h"><h2 class="bl-vh" id="bl-find-h" data-ui>Find a bill</h2><div class="bl-results" data-bills-list>${listHTML(v)}</div></section>` +
-        `<aside class="bl-rail" id="bl-rail" aria-label="Where they stand, latest filed and yours">${railHTML(v)}</aside></div>`,
+        `<aside class="bl-rail" id="bl-rail" aria-label="Where they stand, latest filed and tracked">${railHTML(v)}</aside></div>`,
     });
-  };
-
-  /* ---------- the weekly bill report ---------- */
-  const tsv = (s) => String(s == null ? "" : s).replace(/[\t\n]+/g, " ");
-  const reportModel = (wkFrom, scope) => {
-    const weeks = B().weeks();
-    const w = weeks.find((x) => x.from === wkFrom) || weeks[0] || null;
-    const list = w ? B().inWeek(w).sort(B().order) : [];
-    const me = B().me();
-    const digits = digitLanes();
-    const reviewers = digits ? Object.keys(db(() => window.__BILLS__.desk.digits, {}) || {}) : [];
-    /* with digit lanes off, yours are the bills you reviewed */
-    const forMe = digits ? (b) => me && B().assignee(b) && B().assignee(b).id === me.id : (b) => { const v = B().review(b); return !!(v && v.who === "you"); };
-    const scoped = scope === "mine" ? list.filter(forMe) : list;
-    const bills = scoped.filter((b) => !b.resolution && !b.approp);
-    const res = scoped.filter((b) => b.resolution);
-    const approp = scoped.filter((b) => b.approp && !b.resolution);
-    const tables = digits ? reviewers.filter((id) => scope !== "mine" || (me && id === me.id)).map((id) => ({
-      id, mate: B().mate(id), digits: B().digits(id), list: bills.filter((b) => (B().assignee(b) || {}).id === id),
-    })) : null;
-    const routed = digits ? null : routeGroups(bills);
-    const reviewed = bills.filter((b) => B().reviewState(b) === "Reviewed").length;
-    return { weeks, w, list, scoped, bills, res, approp, tables, routed, reviewed, me, mine: list.filter((b) => !b.resolution && !b.approp && forMe(b)) };
-  };
-  /* rule 58: the last two words of a call stay together, so a narrow column never leaves one word alone */
-  const keep2 = (t) => String(t || "").replace(/ (\S+)$/, "\u00a0$1");
-  const reviewCell = (b) => {
-    const v = B().review(b);
-    return v && (v.r.action || v.r.discuss)
-      ? `<span${tag(v.src)}>${esc(keep2(B().actionText(v.r) || "Needs discussion"))}</span>${v.r.discuss && v.r.action ? `<span class="bl-tbl-sub"${tag(v.src)}>Needs discussion</span>` : ""}`
-      : `<span class="bl-tbl-none" data-ui>Not\u00a0reviewed</span>`;
-  };
-  const rowHTML = (b) => {
-    const v = B().review(b), a = B().analysis(b);
-    const secs = v && v.r.sections && v.r.sections.length ? v.r.sections.join(", ") : "";
-    return `<tr class="bl-tr">` +
-      `<td class="bl-td bl-td-d"${tag(b.src)}>${esc(SG.time.date(noon(b.filed)).replace(/^\w+, /, ""))}</td>` +
-      `<td class="bl-td bl-td-b"><a href="${esc(B().route(b))}"${tag(b.src)}>${esc(b.id)}</a></td>` +
-      `<td class="bl-td bl-td-t"><span class="bl-tbl-t"${tag(b.src)}>${esc(B().title(b))}</span>` +
-      (v && v.r.note ? `<span class="bl-tbl-note"${tag(v.src)}>${esc(v.r.note)}</span>` : "") +
-      (a ? `<span class="bl-tbl-ai" data-mark="generated"${tag(a.src, a.doc)}>${esc(a.lead)} ${ui.flag("generated", { text: "AI analysis", inline: true })}</span>` : "") + `</td>` +
-      `<td class="bl-td bl-td-c"${secs ? tag(v.src) : " data-ui"}>${esc(secs || "")}</td>` +
-      `<td class="bl-td bl-td-a">${reviewCell(b)}</td></tr>`;
-  };
-  const table = (list, label) => `<table class="bl-tbl" aria-label="${esc(label)}"><thead><tr>` +
-    ["Filed", "Bill", "Description", "Category", "Action"].map((h) => `<th scope="col" data-ui>${h}</th>`).join("") +
-    `</tr></thead><tbody>${list.map(rowHTML).join("")}</tbody></table>`;
-  const tally = (n, label, src) => `<div class="bl-tally-i"><span class="bl-tally-n"${tag(src)}>${esc(n)}</span><span class="bl-tally-l" data-ui>${esc(label)}</span></div>`;
-  const lastOf = (list, ch) => list.filter((b) => b.chamber === ch && !b.resolution).sort((a, b) => b.number - a.number)[0] || null;
-
-  /* ---------- the weekly report on the organization's live desk ----------
-     A signed-in member's report reads the desk's own bills and every member's review (earlier bill desk's reviewer layout,
-     F-5): a week runs Saturday through Friday, the committee's meeting day; one table per last digit, named for its
-     reviewer; on Team every reviewer's call is named, on Mine only yours. An appropriation nobody reviewed is counted
-     and set aside. */
-  const DK = () => SG.lane && SG.lane.desk;
-  const isReviewed = (r) => !!r && (r.recommendation !== "none" || r.status === "reviewed" || r.status === "needs_discussion");
-  const entryOf = (r) => {
-    const v = B().deskReview(r);
-    const action = isReviewed(r) ? (B().actionText(v) || (v.action === "No action" ? "No action" : "Needs discussion")) : "Not reviewed";
-    return { uid: r.by && r.by.userId, name: (r.by && r.by.name) || "A member", action, note: String(r.note || "").trim(), sections: v.sections || [], reviewed: isReviewed(r), discuss: v.discuss && !!v.action };
-  };
-  const liveModel = (wkFrom, scope) => {
-    const k = DK(), recs = k.records();
-    const set = new Map();
-    recs.forEach((b) => { const w = k.week(b.filed); if (w) set.set(w.from, w); });
-    const weeks = [...set.keys()].sort().reverse().map((x) => set.get(x));
-    const open = k.openingWeek();
-    const w = weeks.find((x) => x.from === wkFrom) || weeks.find((x) => x.from === open.from) || weeks[0] || null;
-    const list = w ? recs.filter((b) => k.inWeek(b.filed, w)).sort(B().order) : [];
-    const digitsOn = digitLanes();
-    const me = B().me(), mineD = me && digitsOn ? k.digitsOf(me.id) : [];
-    const entries = (b) => {
-      const rv = k.bill(b.key).reviews || {}, lane = k.reviewer(b.number % 10);
-      return Object.entries(rv).filter(([uid]) => scope !== "mine" || (me && uid === me.id))
-        .map(([, r]) => r).filter((r) => isReviewed(r) || String(r.note || "").trim())
-        .sort((x, y) => (+((y.by || {}).userId === (lane && lane.userId)) - +((x.by || {}).userId === (lane && lane.userId))) || String(y.at || "").localeCompare(String(x.at || "")))
-        .map(entryOf);
-    };
-    const ent = new Map(list.map((b) => [b.key, entries(b)]));
-    const done = (b) => ent.get(b.key).some((e) => e.reviewed);
-    const scoped = scope === "mine" ? list.filter((b) => mineD.includes(b.number % 10) || ent.get(b.key).length) : list;
-    const res = scoped.filter((b) => b.resolution);
-    const approp = scoped.filter((b) => !b.resolution && b.approp && !done(b));
-    const bills = scoped.filter((b) => !b.resolution && !(b.approp && !done(b)));
-    const digits = digitsOn ? [...new Set(bills.map((b) => b.number % 10))].sort((a, b) => a - b) : [];
-    const tables = digitsOn ? digits.map((d) => ({ digit: d, reviewer: k.reviewer(d), list: bills.filter((b) => b.number % 10 === d) })) : null;
-    const routed = digitsOn ? null : routeGroups(bills);
-    const reviewed = bills.filter(done).length;
-    return { live: true, weeks, w, list, scoped, bills, res, approp, tables, routed, reviewed, me, mineD, ent, digitsOn,
-      mine: digitsOn ? list.filter((b) => !b.resolution && mineD.includes(b.number % 10)) : list.filter((b) => !b.resolution && ent.get(b.key).length) };
-  };
-  const liveRow = (b, m) => {
-    const es = m.ent.get(b.key) || [], named = es.length > 1 || m.scope === "team";
-    const cats = [...new Set(es.flatMap((e) => e.sections))];
-    const src = DK().SRC;
-    const a = B().analysis(b);
-    return `<tr class="bl-tr">` +
-      `<td class="bl-td bl-td-d"${tag(b.src)}>${esc(SG.time.date(noon(b.filed)).replace(/^\w+, /, ""))}</td>` +
-      `<td class="bl-td bl-td-b"><a href="${esc(B().route(b))}"${tag(b.src)}>${esc(b.id)}</a></td>` +
-      `<td class="bl-td bl-td-t"><span class="bl-tbl-t"${tag(b.src)}>${esc(B().title(b))}</span>` +
-      es.filter((e) => e.note).map((e) => `<span class="bl-tbl-note"${tag(src)}>${esc(named && es.length > 1 ? `${e.name}: ${e.note}` : e.note)}</span>`).join("") +
-      (a ? `<span class="bl-tbl-ai" data-mark="generated"${tag(a.src, a.doc)}>${esc(a.lead)} ${ui.flag("generated", { text: "AI analysis", inline: true })}</span>` : "") + `</td>` +
-      `<td class="bl-td bl-td-c"${cats.length ? tag(src) : " data-ui"}>${esc(cats.join(", "))}</td>` +
-      `<td class="bl-td bl-td-a">${es.some((e) => e.reviewed)
-        ? es.filter((e) => e.reviewed).map((e) => `<span class="bl-tbl-call"${tag(src)}>${named ? `<span class="bl-tbl-who">${esc(e.name)}:</span> ` : ""}${esc(keep2(e.action))}</span>${e.discuss ? `<span class="bl-tbl-sub"${tag(src)}>Needs discussion</span>` : ""}`).join("")
-        : `<span class="bl-tbl-none" data-ui>Not reviewed</span>`}</td></tr>`;
-  };
-  /* the report's tables with digit lanes off: one per routing target, then the bills no rule routes; one plain table
-     when the desk has no rules */
-  const routedTables = (rt, draw) => {
-    const k = SG.lane && SG.lane.desk, rsrc = k && k.ROUTES_SRC;
-    return rt.groups.map((g) => {
-      const label = !rt.rules.length ? "Bills filed this week" : g.name ? `Routed to ${g.name}` : "Not routed";
-      return `<section class="bl-rep-sec" aria-label="${esc(label)}">` +
-        `<div class="bl-rep-sec-h"><h2 class="sg-sec"${g.name ? tag(rsrc) : " data-ui"}>${esc(label)}</h2><span class="bl-sec-n"${tag(g.list.map((b) => b.src))}>${esc(g.list.length)}</span></div>` +
-        draw(g.list, label) + `</section>`;
-    }).join("");
-  };
-  const liveTable = (list, label, m) => `<table class="bl-tbl" aria-label="${esc(label)}"><thead><tr>` +
-    ["Filed", "Bill", "Description", "Category", "Action"].map((h) => `<th scope="col" data-ui>${h}</th>`).join("") +
-    `</tr></thead><tbody>${list.map((b) => liveRow(b, m)).join("")}</tbody></table>`;
-  const sat = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
-  const day = (ymd) => sat.format(new Date(`${ymd}T12:00:00Z`));
-  const liveReportPage = (st) => {
-    const m = liveModel(st.week, st.scope);
-    m.scope = st.scope;
-    const k = DK();
-    if (!m.w) return `<div class="bl bl-rep">${ui.empty({ icon: "doc", title: "No bills filed yet", body: `The report fills in once bills are filed for the ${k.sessionPlain(k.session())}.`, action: { label: "Review desk", href: "#/bills/desk", icon: "team" } })}</div>`;
-    const src = (l) => l.map((b) => b.src);
-    const lastH = lastOf(m.list, "H"), lastS = lastOf(m.list, "S");
-    const firm = (SG.account && SG.account.firm) || "";
-    const by = st.scope === "mine" ? (m.me ? `${m.me.name}${m.mineD.length ? `, bills ending in ${m.mineD.join(" and ")}` : ""}` : "") : m.digitsOn ? "Every reviewer, all digits" : "Every reviewer";
-    const head = `<header class="bl-rep-h">` +
-      `<p class="pg-kick"><a class="pg-kick-n" href="#/bills" data-ui>Bills</a><span class="pg-kick-i" data-ui>Weekly report</span>${firm ? `<span class="pg-kick-i" data-ui>${esc(firm)}</span>` : ""}</p>` +
-      `<h1 class="pg-title bl-rep-t"${tag(src(m.list))}>Week of ${esc(day(m.w.from))} to ${esc(day(m.w.to))}</h1>` +
-      `<p class="bl-meta"><span${tag(k.SRC)}>${esc(k.sessionPlain(k.session()))}.</span> <span data-ui>Meeting ${esc(k.longDay(m.w.to))}.</span> ${by ? `<span${tag(k.SRC)}>${esc(by)}.</span>` : ""}</p>` +
-      `<div class="bl-rep-tools bl-noprint">` +
-      `<div class="bl-filt bl-weeks" role="group" aria-label="Week">${m.weeks.map((w) =>
-        `<button class="sg-chip${w.from === m.w.from ? " sg-chip--on" : ""} bl-opt" type="button" data-bills-r="week" data-val="${esc(w.from)}" aria-pressed="${w.from === m.w.from}" data-ui>${esc(day(w.from).replace(/^\w+, /, ""))}</button>`).join("")}</div>` +
-      `<div class="bl-rep-acts">${ui.seg([{ value: "team", label: "Team" }, { value: "mine", label: "Mine" }], st.scope, { name: "scope", aria: "Whose bills", attrs: 'data-bills-r="scope"' })}` +
-      ui.button("Copy", { kind: "secondary", size: "s", icon: "copy", attrs: 'data-bills-r="copy"' }) +
-      ui.button("Print", { kind: "secondary", size: "s", icon: "doc", attrs: 'data-bills-r="print"' }) + `</div></div></header>`;
-    const tallies = `<div class="bl-tally">` +
-      tally(m.list.filter((b) => !b.resolution).length, "Filed this week", src(m.list)) +
-      (st.scope === "mine" ? tally(m.mine.length, m.digitsOn ? "On my digits" : "With my review", [...src(m.mine), k.SRC]) : "") +
-      tally(m.reviewed, "Reviewed", [...src(m.bills), k.SRC]) +
-      tally(m.bills.length - m.reviewed, "Not reviewed", [...src(m.bills), k.SRC]) +
-      tally(m.approp.length, "Appropriations set aside", src(m.approp)) + `</div>`;
-    const last = (lastH || lastS) ? `<p class="bl-rep-last"><span data-ui>Last bill filed this week:</span> ` +
-      [lastH, lastS].filter(Boolean).map((b) => `<a href="${esc(B().route(b))}"${tag(b.src)}>${esc(b.id)}</a>`).join(", ") + `</p>` : "";
-    const tables = m.tables ? m.tables.map((t) => {
-      const name = t.reviewer ? t.reviewer.name : "No reviewer yet";
-      const label = `Bills ending in ${t.digit}`;
-      return `<section class="bl-rep-sec" aria-label="${esc(`${label}, ${name}`)}">` +
-        `<div class="bl-rep-sec-h"><h2 class="sg-sec"${tag(k.SRC)}>${esc(label)}${st.scope === "mine" ? "" : `<span class="vh">, </span><span class="bl-rep-who">${esc(name)}</span>`}</h2><span class="bl-sec-n"${tag(src(t.list))}>${esc(t.list.length)}</span></div>` +
-        liveTable(t.list, `${label}, ${name}`, m) + `</section>`;
-    }).join("") : routedTables(m.routed, (l, label) => liveTable(l, label, m));
-    const none = (m.tables ? m.tables.length : m.bills.length) ? "" : `<p class="bl-none"${tag(src(m.list), k.SRC)}>${st.scope === "mine" ? (m.digitsOn ? (m.mineD.length ? "None of this week's bills end in your digits." : "No digits are yours yet. An admin assigns them on the review desk.") : "None of this week's bills have your review yet.") : "No bills filed this week."}</p>`;
-    const res = m.res.length ? `<section class="bl-rep-sec" aria-label="Resolutions"><div class="bl-rep-sec-h"><h2 class="sg-sec" data-ui>Resolutions</h2><span class="bl-sec-n"${tag(src(m.res))}>${esc(m.res.length)}</span></div>${liveTable(m.res, "Resolutions", m)}</section>` : "";
-    const ap = m.approp.length ? `<section class="bl-rep-sec" aria-label="Appropriations"><details class="bl-ap"><summary class="bl-ap-s"${tag(src(m.approp))}>${esc(m.approp.length)} appropriation ${m.approp.length === 1 ? "bill" : "bills"} set aside, not read</summary>` +
-      `<ul class="bl-ap-list">${m.approp.map((b) => `<li><a href="${esc(B().route(b))}"${tag(b.src)}>${esc(b.id)}</a> <span${tag(b.src)}>${esc(B().title(b))}</span></li>`).join("")}</ul></details></section>` : "";
-    return `<article class="bl bl-rep" data-mark-scope>${head}${tallies}${last}${none}${tables}${res}${ap}</article>`;
-  };
-  const liveTSV = (st) => {
-    const m = liveModel(st.week, st.scope);
-    if (!m.w) return "";
-    const k = DK(), named = st.scope === "team";
-    const head = ["Weekly bill report", (SG.account && SG.account.firm) || "", k.sessionPlain(k.session()), `Week of ${day(m.w.from)} to ${day(m.w.to)}. Meeting ${k.longDay(m.w.to)}.`].filter(Boolean);
-    const cols = ["Filed", "Bill", "Description", "Category", "Action"].join("\t");
-    const line = (b) => {
-      const es = m.ent.get(b.key) || [], done = es.filter((e) => e.reviewed);
-      const notes = es.filter((e) => e.note).map((e) => (named && es.length > 1 ? `${e.name}: ${e.note}` : e.note));
-      return [b.filed, b.id, [B().title(b), ...notes].join(" "), [...new Set(es.flatMap((e) => e.sections))].join("; "),
-        done.length ? done.map((e) => (named ? `${e.name}: ${e.action}` : e.action)).join(" ") : "Not reviewed"].map(tsv).join("\t");
-    };
-    const blocks = m.tables ? m.tables.map((t) => [`Bills ending in ${t.digit}${named ? `, ${t.reviewer ? t.reviewer.name : "no reviewer yet"}` : ""}`, cols, ...t.list.map(line)].join("\n"))
-      : m.routed.groups.map((g) => [!m.routed.rules.length ? "Bills filed this week" : g.name ? `Routed to ${g.name}` : "Not routed", cols, ...g.list.map(line)].join("\n"));
-    if (m.res.length) blocks.push(["Resolutions", cols, ...m.res.map(line)].join("\n"));
-    if (m.approp.length) blocks.push(`Appropriations set aside, not read: ${m.approp.map((b) => b.id).join(", ")}.`);
-    return [head.join("\n"), ...blocks].join("\n\n");
-  };
-
-  const reportPage = (st) => {
-    if (B().live()) return liveReportPage(st);
-    const m = reportModel(st.week, st.scope);
-    if (!m.w) return `<div class="bl bl-rep">${ui.empty({ icon: "doc", title: "No bills filed yet", action: { label: "Bills", href: "#/bills", icon: "back" } })}</div>`;
-    const src = (l) => l.map((b) => b.src);
-    const lastH = lastOf(m.list, "H"), lastS = lastOf(m.list, "S");
-    const wk = (w) => `${fMonthDay.format(new Date(noon(w.from)))} to ${fMonthDay.format(new Date(noon(w.to)))}`;
-    const head = `<header class="bl-rep-h">` +
-      `<p class="pg-kick"><a class="pg-kick-n" href="#/bills" data-ui>Bills</a><span class="pg-kick-i" data-ui>Weekly report</span>${ui.flag("demo")}</p>` +
-      `<h1 class="pg-title bl-rep-t"${tag(src(m.list))}>Week of ${esc(fMonthDay.format(new Date(noon(m.w.from))))}</h1>` +
-      `<p class="bl-meta"><span${tag(src(m.list))}>Bills filed ${esc(wk(m.w))}.</span> ${m.me ? `<span${tag(m.me.src)}>Prepared by ${esc(m.me.name)}.</span>` : ""}</p>` +
-      `<div class="bl-rep-tools bl-noprint">` +
-      `<div class="bl-filt bl-weeks" role="group" aria-label="Week">${m.weeks.map((w) =>
-        `<button class="sg-chip${w.from === m.w.from ? " sg-chip--on" : ""} bl-opt" type="button" data-bills-r="week" data-val="${esc(w.from)}" aria-pressed="${w.from === m.w.from}" data-ui>${esc(fMonthDay.format(new Date(noon(w.from))).replace(/^(\w{3})\w*/, "$1"))}</button>`).join("")}</div>` +
-      `<div class="bl-rep-acts">${ui.seg([{ value: "team", label: "Team" }, { value: "mine", label: "Mine" }], st.scope, { name: "scope", aria: "Whose bills", attrs: 'data-bills-r="scope"' })}` +
-      ui.button("Copy", { kind: "secondary", size: "s", icon: "save", attrs: 'data-bills-r="copy"' }) +
-      ui.button("Print", { kind: "secondary", size: "s", icon: "doc", attrs: 'data-bills-r="print"' }) + `</div></div></header>`;
-    const tallies = `<div class="bl-tally">` +
-      tally(m.list.length, "Filed this week", src(m.list)) +
-      tally(m.mine.length, "On my list", [...src(m.mine), ...B().deskSrc()]) +
-      tally(m.reviewed, "Reviewed", src(m.bills)) +
-      tally(m.bills.length - m.reviewed, "Not reviewed", src(m.bills)) +
-      tally(m.approp.length, "Appropriations", src(m.approp)) + `</div>`;
-    const last = (lastH || lastS) ? `<p class="bl-rep-last"><span data-ui>Last bill filed this week:</span> ` +
-      [lastH, lastS].filter(Boolean).map((b) => `<a href="${esc(B().route(b))}"${tag(b.src)}>${esc(b.id)}</a>`).join(", ") + `</p>` : "";
-    const tables = !m.tables ? routedTables(m.routed, (l, label) => table(l, label)) : m.tables.map((t) => {
-      const name = t.mate ? t.mate.name : "";
-      const label = `Bills ending in ${t.digits.join(" or ")}`;
-      return `<section class="bl-rep-sec" aria-label="${esc(`${label}, ${name}`)}">` +
-        `<div class="bl-rep-sec-h"><h2 class="sg-sec"${tag(t.id, B().deskSrc())}>${esc(label)}<span class="vh">, </span><span class="bl-rep-who">${esc(name)}</span></h2><span class="bl-sec-n"${tag(src(t.list))}>${esc(t.list.length)}</span></div>` +
-        (t.list.length ? table(t.list, `${label}, ${name}`) : `<p class="bl-none"${tag(src(m.list))}>None filed this week.</p>`) + `</section>`;
-    }).join("");
-    const res = m.res.length ? `<section class="bl-rep-sec" aria-label="Resolutions"><div class="bl-rep-sec-h"><h2 class="sg-sec" data-ui>Resolutions</h2><span class="bl-sec-n"${tag(src(m.res))}>${esc(m.res.length)}</span></div>${table(m.res, "Resolutions")}</section>` : "";
-    const ap = m.approp.length ? `<section class="bl-rep-sec" aria-label="Appropriations"><details class="bl-ap"><summary class="bl-ap-s"${tag(src(m.approp))}>${esc(m.approp.length)} appropriation ${m.approp.length === 1 ? "bill" : "bills"} set aside, not read</summary>` +
-      `<ul class="bl-ap-list">${m.approp.map((b) => `<li><a href="${esc(B().route(b))}"${tag(b.src)}>${esc(b.id)}</a> <span${tag(b.src)}>${esc(B().title(b))}</span></li>`).join("")}</ul></details></section>` : "";
-    return `<article class="bl bl-rep" data-mark-scope>${head}${tallies}${last}${tables}${res}${ap}</article>`;
-  };
-  const reportTSV = (st) => {
-    if (B().live()) return liveTSV(st);
-    const m = reportModel(st.week, st.scope);
-    const digits = !!m.tables, k = SG.lane && SG.lane.desk;
-    const lines = [["Filed", "Bill", "Description", "Category", "Action", digits ? "Reviewer" : "Routed to"].join("\t")];
-    [...m.bills, ...m.res].forEach((b) => {
-      const v = B().review(b), as = digits ? B().assignee(b) : null;
-      lines.push([b.filed, b.id, [b.title, v && v.r.note].filter(Boolean).join(" "), v && v.r.sections ? v.r.sections.join(", ") : "",
-        v ? B().actionText(v.r) : "Not reviewed", digits ? (as && as.mate ? as.mate.name : "") : (k && k.routeTargets ? k.routeTargets(b).join(", ") : "")].map(tsv).join("\t"));
-    });
-    return lines.join("\n");
   };
 
   /* Bills and Amendments are one place (Tal, Nov 13): two tabs over the page, each its own route; the Amendments tab
@@ -775,8 +591,9 @@
   SG.surface("bills", {
     routes: ["/bills", "/bills/report"],
     render(route, root) {
-      const isReport = route.path === "/bills/report";
-      if (SG.shell && typeof SG.shell.back === "function") SG.shell.back(isReport ? "#/bills" : "#/today");
+      /* W106F: the weekly bill report lives in Reports; the old address lands there */
+      if (route.path === "/bills/report") { location.replace("#/reports"); return { title: "Reports", tab: "reports" }; }
+      if (SG.shell && typeof SG.shell.back === "function") SG.shell.back("#/today");
       if (!B()) {
         root.innerHTML = ui.empty({ icon: "doc", title: "Bills", body: "The bills did not load." });
         return { title: "Bills", tab: "bills" };
@@ -784,18 +601,21 @@
       const offs = [];
       let onClick, onInput;
       /* apply any filter or search params from the URL hash query so links and reloads preserve the view */
-      const rq = !isReport && route.query ? route.query : null;
-      if (!isReport) viewSubject = "all";
+      const rq = route.query || null;
+      viewSubject = "all";
+      /* W106J: no ?session= in the address: the live session, whatever this device last picked */
+      if (!(rq && rq.session)) setView({ session: liveDefault() }, { quiet: true });
       if (rq && (Object.keys(rq).length || history.state?.billsView)) {
-        const patch = rq.subject || history.state?.billsView ? { ...DEF } : {};
+        const patch = rq.subject || history.state?.billsView ? { ...DEF, session: liveDefault() } : {};
         if (SG.subjects.list().some(s => s.slug === rq.subject)) patch.subject = rq.subject;
         /* ?session= in any spelling ("2025R", "2025 regular"); a past session from a link opens its whole list, not Recent */
         const sQ = rq.session ? SG.sessions.code(rq.session) : "";
         if (sQ && catalogSessions().includes(sQ)) patch.session = sQ;
+        else if (/^all$/i.test(String(rq.session || ""))) patch.session = "all";
         if (rq.view && ["recent", "all", "mine"].includes(rq.view)) patch.view = rq.view;
         else if (patch.session && SG.sessions.past(patch.session) && getView().view === "recent") patch.view = "all";
         /* a session spelled some other way, or a view the session changed, goes back into the address as the code */
-        const reword = !!patch.session && (patch.session !== rq.session || (patch.view && patch.view !== rq.view));
+        const reword = !!rq.session && !!patch.session && (patch.session !== rq.session || (patch.view && patch.view !== rq.view));
         if (rq.chamber && ["all", "H", "S"].includes(rq.chamber)) patch.chamber = rq.chamber;
         if (rq.state && ["all", "open", "law", "dead"].includes(rq.state)) patch.state = rq.state;
         if (rq.approp === "1" || rq.approp === "0") patch.approp = rq.approp === "1";
@@ -806,7 +626,7 @@
         if (typeof rq.q === "string") patch.q = rq.q;
         if (Object.keys(patch).length) setView(patch, { quiet: !reword });
       }
-      if (!isReport) {
+      {
         /* the open row: its bill's controls open in place under it (B), in whichever section it was clicked */
         const paneOn = () => true;
         const paintPeek = () => {
@@ -833,11 +653,13 @@
           if (!el) return paint();
           el.innerHTML = listHTML(getView());
           const mb = root.querySelector('.bl-tools [data-bills-f="view"][data-val="mine"]');
-          if (mb) { const n = mineCount(); mb.textContent = n ? `Mine ${n}` : "Mine"; }
-          const mh = root.querySelector("[data-bills-minen]");
-          if (mh) mh.textContent = mh.textContent.replace(/^\d+/, String(mineCount()));
+          if (mb) { const want = trackedLabel(), lab = mb.querySelector("span:last-child") || mb; if (lab.textContent !== want) lab.textContent = want; }
+          const sm = root.querySelector("[data-bills-sum]");
+          if (sm) { const next = sumHTML(); if (sm.outerHTML !== next) sm.outerHTML = next; }
           const v0 = getView();
-          [["#bl-new", () => newestHTML(B().now())], ["#bl-yours", () => yoursHTML(mineCount())]].forEach(([q, f]) => { const x = root.querySelector(q); if (x) x.outerHTML = f(); });
+          const kk = root.querySelector(".bl-b .pg-kick");
+          if (kk) { const next = kickHTML(v0); if (kk.innerHTML !== next) kk.innerHTML = next; }
+          [["#bl-new", () => newestHTML(B().now())], ["#bl-yours", () => yoursHTML()]].forEach(([q, f]) => { const x = root.querySelector(q); if (x) { const next = f(); if (x.outerHTML !== next) x.outerHTML = next; } });
           const dk = root.querySelector(".bl-desk");
           if (dk) dk.outerHTML = deskHTML();
           paintCounts(v0);
@@ -884,6 +706,8 @@
             if (txt.q !== q) return;
             /* nothing matched what was typed: try the catalog's closest words first, then the bill text's */
             const v0 = getView();
+          const kk = root.querySelector(".bl-b .pg-kick");
+          if (kk) { const next = kickHTML(v0); if (kk.innerHTML !== next) kk.innerHTML = next; }
             if (!r.hits.length && !filtered(v0).length && SG.db.typo) {
               const c = SG.db.typo.correctQuery(q, catalogVocab());
               let f = null;
@@ -976,6 +800,7 @@
           const t = e.target && e.target.closest ? e.target : null;
           if (!t || t.closest("[data-cd]")) return;
           /* a search the live session has no bill for: Past sessions on (Settings), and the same search over every session */
+          if (t.closest("[data-bills-allsess]")) { e.preventDefault(); setView({ session: "all" }); Object.assign(txt, { q: null, res: null, fix: null }); SG.render(); return; }
           if (t.closest("[data-bills-past]")) { e.preventDefault(); SG.store.set("past_sessions", true); setView({ session: "all" }); Object.assign(txt, { q: null, res: null, fix: null }); SG.render(); return; }
           const more = t.closest("[data-bills-txt-more]");
           if (more && root.contains(more)) {
@@ -997,19 +822,6 @@
             if (k === "all" || k === "list") paint(); else { syncTools(); paintList(); }
             const back = inPop ? root.querySelector(".bl-filt-done") : root.querySelector(".bl-chip") || root.querySelector(".bl-filt-b");
             if (back) { try { back.focus({ preventScroll: true }); } catch (x) { /* gone */ } }
-            return;
-          }
-          /* a row's quick action: Support, Oppose or the watchlist, in one click */
-          const qa = t.closest("[data-bills-qa]");
-          if (qa && root.contains(qa)) {
-            e.preventDefault();
-            const key = qa.getAttribute("data-key"), b = B().get(key), k = qa.getAttribute("data-bills-qa"), val = qa.getAttribute("data-val") || "";
-            if (!b) return;
-            let said = "";
-            if (k === "follow") { const was = B().tags(b).follow; B().toggleFollow(b); said = was ? `${b.id} untracked` : `${b.id} tracked`; }
-            else if (k === "action") { const r = B().mine(b) || {}; B().setMine(b, { action: r.action === val ? null : val }); said = r.action === val ? `Position cleared on ${b.id}` : `${val} on ${b.id}`; }
-            paintList();
-            if (said && ui.toast) ui.toast(said, { from: qa });
             return;
           }
           const pk = t.closest("[data-peek]");
@@ -1139,6 +951,13 @@
         let lastDay = SG.time.ymd(SG.clock.now());
         offs.push(SG.on("tick", () => { const d = SG.time.ymd(SG.clock.now()); if (d !== lastDay) { lastDay = d; paintList(); } }));
         offs.push(SG.on("bills:review", paintList), SG.on("follows", paintList), SG.on("saved", paintList));
+        /* the held counts draw once the account's first read and the desk have answered (or the hold runs out) */
+        if (!settled()) {
+          const once = () => { if (root.isConnected && settled() && root.querySelector("[data-bills-held], [data-bills-sum][aria-busy]")) paintList(); };
+          offs.push(SG.on("sync", once), SG.on("desk", once));
+          const ht = setTimeout(once, HOLD_MS + 50);
+          offs.push(() => clearTimeout(ht));
+        }
         /* a watch list made, renamed or deleted elsewhere: the List menu and the rows follow; a list that is gone falls back to every bill */
         offs.push(SG.on("college", () => {
           if (!root.isConnected || (C() && C().addOpen && C().addOpen())) return;
@@ -1147,29 +966,10 @@
           const a = document.activeElement, typing = a && root.contains(a) && a.hasAttribute && a.hasAttribute("data-bills-q");
           if (typing) paintList(); else paint();
         }));
-      } else {
-        const st = { week: null, scope: "team" };
-        const paint = () => { root.innerHTML = reportPage(st); ui.wire && ui.wire(root); };
-        paint();
-        onClick = (e) => {
-          const b = e.target && e.target.closest ? e.target.closest("[data-bills-r]") : null;
-          if (!b || !root.contains(b)) return;
-          const r = b.getAttribute("data-bills-r");
-          e.preventDefault();
-          if (r === "week") { st.week = b.getAttribute("data-val"); paint(); }
-          else if (r === "scope") { st.scope = b.getAttribute("data-val"); paint(); }
-          else if (r === "print") { try { window.print(); } catch (x) { /* print unavailable */ } }
-          else if (r === "copy") {
-            const text = reportTSV(st);
-            const done = () => { if (ui.toast) ui.toast("Copied the report as rows"); };
-            try { navigator.clipboard.writeText(text).then(done, () => {}); } catch (x) { /* clipboard unavailable */ }
-          }
-        };
-        offs.push(SG.on("bills:review", paint), SG.on("desk", paint));
       }
       root.addEventListener("click", onClick);
       if (onInput) root.addEventListener("input", onInput);
-      const title = isReport ? "Weekly bill report" : "Bills";
+      const title = "Bills";
       if (SG.shell && typeof SG.shell.title === "function") SG.shell.title(title, null);
       return {
         title, tab: "bills",

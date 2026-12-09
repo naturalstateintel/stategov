@@ -15,12 +15,16 @@
 .cmte-spons-t b { color: var(--ink); font-weight: var(--w-medium); }
 .cmte-spons-t a:hover b { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
 .cmte-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
-/* Sources and Print travel as one pair: beside Follow on a desk, sharing their own row on a phone */
+/* Print rides beside Follow on a desk and keeps its own row on a phone */
 .cmte-acts-b { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
 .cmte-follow-l { font-size: var(--t-13); color: var(--ink3); font-weight: var(--w-medium); }
 
 /* ---------- jump bar ---------- */
 .cmte-page [data-people-sec="jump"] { position: sticky; top: 0; z-index: var(--z-raise); }
+/* W106F: the sticky box is the bar itself. Its room above and below is the wrapper's margin, never the bar's own, so no
+   clear band rides along with the bar over the agenda rows (showing them through it and taking their clicks) */
+.cmte-page [data-people-sec="jump"] { margin-block: var(--s-5); }
+.cmte-page [data-people-sec="jump"] > .cmte-jump { margin-block: 0; background: var(--ground); }
 /* W32C: an underline tab bar on the rule; the current tab is ink at medium weight on a 2px ink bar */
 .cmte-jump { margin: var(--s-5) 0 var(--s-5); padding: 0; background: var(--ground-88); backdrop-filter: var(--blur-soft); -webkit-backdrop-filter: var(--blur-soft); box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule); display: flex; gap: var(--s-4); overflow-x: auto; scrollbar-width: none; }
 .cmte-jump::-webkit-scrollbar { display: none; }
@@ -40,7 +44,11 @@
 .cmte-page [data-people-sec="jump"] + [data-people-sec="glance"] + [data-people-sec="next"],
 .cmte-page [data-people-sec="jump"] + [data-people-sec="glance"][hidden] + [data-people-sec="next"][hidden] + [data-people-sec="last"] { margin-top: 0; }
 .cmte-sec-h { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--s-1h) var(--s-2h); margin: 0 0 var(--s-4); }
-.cmte-sec-h h2 { margin: 0; font-size: var(--t-22); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-snug); scroll-margin-top: 72px; }
+.cmte-sec-h h2 { margin: 0; font-size: var(--t-22); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-snug); scroll-margin-top: calc(var(--s-8) + var(--s-2)); }
+/* W106F: a jump lands each section clear of the sticky stack (the phone head and the bar on a phone) */
+@container shell (width < 1024px) { .cmte-sec-h h2 { scroll-margin-top: calc(var(--phead-h) + var(--safe-t) + var(--hit) + var(--s-4)); } }
+.cmte-page .cmte-row { scroll-margin-top: calc(var(--s-8) + var(--s-2)); }
+@container shell (width < 1024px) { .cmte-page .cmte-row { scroll-margin-top: calc(var(--phead-h) + var(--safe-t) + var(--hit) + var(--s-4)); } }
 .cmte-aside { margin-left: auto; font-size: var(--t-13); color: var(--ink3); }
 .cmte-quiet { margin: 0; font-size: var(--t-14); color: var(--ink3); }
 
@@ -77,6 +85,29 @@ button.cmte-row-b:hover, a.cmte-row-b:hover { background: var(--hover); }
 .cmte-item--plain .cmte-what { grid-column: 2 / 5; }
 .cmte-diff { padding: 0 var(--s-4) var(--s-4); }
 .cmte-law { margin: 0; padding: var(--s-3) var(--s-4) var(--s-3) var(--s-7); border-radius: var(--r-row); background: var(--raised2); box-shadow: inset 0 0 0 var(--line) var(--rule); font-size: var(--t-14); line-height: 1.6; color: var(--ink2); }
+/* W106J: a meeting's exhibits, one raised sheet of rows: the file tile, the key over the name, the way to the PDF */
+.cmte-exs-c { border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); overflow: hidden; }
+.cmte-exs { list-style: none; margin: 0; padding: 0; }
+.cmte-exs > li + li { box-shadow: var(--hair-t); }
+.cmte-ex {
+  display: grid; grid-template-columns: 32px minmax(0, 1fr) var(--icon-sm); align-items: center; gap: var(--s-3);
+  min-height: var(--hit); padding: var(--s-2h) var(--s-4); color: var(--ink); text-decoration: none;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+.cmte-ex:hover { background: var(--hover); }
+.cmte-ex:hover .cmte-ex-t { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+.cmte-ex:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); }
+.cmte-ex-ic {
+  position: relative; display: grid; place-items: center; width: 32px; height: 40px; border-radius: var(--r-small);
+  background: var(--raised2); box-shadow: var(--ring); color: var(--ink3);
+}
+.cmte-ex-ic > .sg-i, .cmte-ex-ic > svg { width: var(--icon-sm); height: var(--icon-sm); margin-top: calc(-1 * var(--s-2)); }
+.cmte-ex-ic > b { position: absolute; left: 50%; bottom: 3px; transform: translateX(-50%); font-size: 9px; font-weight: var(--w-bold); letter-spacing: var(--track-caps); line-height: 1; color: var(--ink2); }
+.cmte-ex-b { display: grid; gap: 1px; min-width: 0; }
+.cmte-ex-k { font-size: var(--t-12); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink3); font-variant-numeric: tabular-nums; }
+.cmte-ex-t { font-size: var(--t-15); line-height: var(--lh-snug); overflow-wrap: anywhere; }
+.cmte-ex-go { width: var(--icon-sm); height: var(--icon-sm); color: var(--ink3); }
+.cmte-grp-h + .cmte-exs-c, .cmte-meet + .cmte-exw, .cmte-stills + .cmte-exw { margin-top: 0; }
 .cmte-more { display: flex; justify-content: center; padding: var(--s-2h); box-shadow: inset 0 var(--line) 0 var(--rule); }
 
 .cmte-item { grid-template-columns: 5.2em 9em 7.6em minmax(0, 1fr) var(--icon-sm); }
@@ -129,6 +160,8 @@ button.cmte-row-b:hover, a.cmte-row-b:hover { background: var(--hover); }
   .cmte-acts-b { flex: 1 1 100%; flex-wrap: nowrap; }
   .cmte-acts-b > .sg-btn { flex: 1; }
   .cmte-jump { margin: var(--s-4) calc(-1 * var(--gutter)) var(--s-4); padding: 0 var(--gutter); gap: var(--s-3); }
+  .cmte-page [data-people-sec="jump"] { margin-block: var(--s-4); }
+  .cmte-page [data-people-sec="jump"] > .cmte-jump { margin-block: 0; }
   .cmte-page [data-people-sec="last"], .cmte-page [data-people-sec="next"], .cmte-page [data-people-sec="moments"],
   .cmte-page [data-people-sec="bills"], .cmte-page [data-people-sec="roster"] { margin-top: var(--s-6); }
   .cmte-glance + * { margin-top: var(--s-6); }

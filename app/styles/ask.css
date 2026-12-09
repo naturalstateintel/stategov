@@ -58,7 +58,7 @@ mark.ask-hit { background: transparent; color: var(--ink); font-weight: var(--w-
 .ask-opt--more .ask-t { font-size: var(--t-13); color: var(--ink2); }
 .ask-grp + .ask-grp { margin-top: var(--s-1); }
 .ask-h > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* the dot before "Uncorrected transcript" in a group head: its own item, so the head's gap sits evenly on both sides */
+/* a dot in a group head: its own item, so the head's gap sits evenly on both sides */
 .ask-dot { flex: none; font-weight: var(--w-regular); color: var(--ink3); }
 /* the replay label beside a group that says "now"; the desktop top bar already shows it */
 .ask-note { padding: var(--s-1) var(--s-3) var(--s-2); font-size: var(--t-13); color: var(--ink3); }

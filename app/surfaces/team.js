@@ -50,10 +50,30 @@
   /* counts in progress only: a count leaves the list once its vote lands (L.landCount plays that on screen) */
   const openCounts = () => L.counts().filter((e) => !e.count.result);
 
+  /* W106J: a member's alert channels read as one quiet line ("Email alerts", "Email and push alerts", "Custom"), not a
+     row of four grey pills; the channels themselves stay in Alert settings. A channel the service blocked says so */
+  const CH = [["email", "email"], ["sms", "text"], ["push", "push"]];
+  const alertWords = (m) => {
+    const c = m.channels || null, st = String(m.status || "");
+    if (!c && !st) return "";
+    const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+    const on = c ? CH.filter(([k]) => c[k] && c[k].ready && !c[k].blocked).map(([, w]) => w) : [];
+    const blocked = c ? CH.filter(([k]) => c[k] && c[k].blocked).map(([k, w]) => (k === "email" ? "email suppressed" : `${w} opted out`)) : [];
+    const list = on.length ? `${on.length > 1 ? `${on.slice(0, -1).join(", ")} and ${on[on.length - 1]}` : on[0]} alerts` : c && !blocked.length ? "in-app alerts only" : "";
+    const parts = [list ? esc(cap(list)) : "", ...blocked.map((b) => `<span class="tm-mem-alt-x">${esc(cap(b))}</span>`),
+      st === "custom" ? "Custom" : st === "admin_set" ? "Set by an admin" : ""].filter(Boolean);
+    return parts.length ? parts.join('<span aria-hidden="true"> · </span>') : "";
+  };
+  const calmRow = (m, html) => {
+    const w = alertWords(m);
+    if (!w) return html;
+    const line = `<span class="tm-mem-alt" data-tm-alerts${tag(m.src)}>${w}</span>`;
+    return html.replace(/<\/span>(<span class="tm-mem-acts">|<p class="tm-mem-err")/, `${line}</span>$1`);
+  };
   /* Members: every member with their access, and the search box once the list is longer than a screen's glance */
   const membersSec = (a) => {
     const q = L.accessQuery().trim().toLowerCase(), busyErr = (m) => ({ admin: a.admin, error: L.accessErr(m.uid), link: L.accessLink(m.uid) });
-    const rows = a.members.map((m) => ui.teamMember(m, { ...busyErr(m), hidden: !!q && `${m.name} ${m.email}`.toLowerCase().indexOf(q) < 0 })).join("");
+    const rows = a.members.map((m) => calmRow(m, ui.teamMember({ ...m, status: "", channels: null }, { ...busyErr(m), lead: L.lead(m), hidden: !!q && `${m.name} ${m.email}`.toLowerCase().indexOf(q) < 0 }))).join("");
     const search = a.members.length > 5 ? `<label class="tm-q"><span class="tm-vh" data-ui>Search members</span>${ui.icon("search", "tm-q-i")}` +
       `<input class="sg-input tm-q-in" type="search" data-tm-q placeholder="Search members" autocomplete="off" spellcheck="false" value="${esc(L.accessQuery())}"></label>` : "";
     return L.sec("Members", `${search}<ul class="tm-people sg-list tm-rows tm-mems">${rows}</ul>`, { key: "members", flag: demo(), aside: `<span class="tm-sec-n"${tag(a.src)}>${a.members.length}</span>` });
@@ -63,20 +83,25 @@
     ? L.sec("Pending invitations", `<ul class="sg-list tm-rows tm-invs">${a.invitations.map((x) => ui.teamInvite(x, { admin: a.admin, busy: L.inviteBusy(x.id), error: L.inviteErr(x.id) })).join("")}</ul>`,
       { key: "invites", flag: demo(), aside: `<span class="tm-sec-n"${tag(a.src)}>${a.invitations.length}</span>` })
     : "");
-  /* Also touching this account: the addresses outside the organization that get its watch-list alerts, and its outside reviewers */
+  /* W106F: Outside reviewers, read only: each review link sent, to whom, for which bill, when, and where it stands */
+  const reviewersSec = () => {
+    if (!can("feedback")) return "";
+    const log = L.reviewLog();
+    const to = ["#/reviews", "#/feedback"].find((h) => allow(h));
+    const body = log.length ? `<ul class="sg-list tm-rows tm-rvs" data-tm-rvs>${log.map((x) => ui.teamReviewer(x)).join("")}</ul>`
+      : `<p class="tm-none" data-tm-rvs-none data-ui>No review links sent yet.</p>`;
+    return L.sec("Outside reviewers", body, { key: "reviewers", flag: demo() && log.length ? "demo" : null,
+      aside: (log.length ? `<span class="tm-sec-n"${tag(log.map((x) => x.src))}>${log.length}</span>` : "") + (to ? `<a class="pg-sec-link" href="${to}" data-ui>All reviews</a>` : "") });
+  };
+  /* W106H: the addresses outside the organization that get its watch-list alerts (not review links: those are Outside
+     reviewers above). No such address, no section */
   const touchingSec = (a) => {
     const rec = a.recipients.map((r) => `<li class="tm-tch"${tag(r.src)}><span class="tm-ini-pend" aria-hidden="true">${ui.icon("bell")}</span>` +
       `<span class="tm-tch-t"><span class="tm-tch-n"${tag(r.src)}>${esc(r.email)}</span>` +
       (r.lists && r.lists.length ? `<span class="tm-tch-m"${tag(r.src)}>${esc(r.lists.join(", "))}</span>` : "") + `</span></li>`).join("");
-    const rv = can("feedback") ? a.reviewers.map((r) => `<li class="tm-tch"${tag(r.src)}>${L.initials({ name: r.name, src: r.src }, { size: "md" })}` +
-      `<span class="tm-tch-t"><span class="tm-tch-n"${tag(r.src)}>${esc(r.name)}</span>` +
-      `<span class="tm-tch-m"${tag(r.src)}>${esc([r.email, r.bills ? `${r.bills} ${r.bills === 1 ? "bill" : "bills"}` : "", r.status].filter(Boolean).join(" · "))}</span></span>` +
-      ui.button("View feedback", { kind: "quiet", size: "s", href: "#/feedback", cls: "tm-tch-go", aria: `View feedback from ${r.name}` }) + `</li>`).join("") : "";
-    const body = rec || rv
-      ? (rec ? `<div class="tm-sub-h"><h3 class="tm-sub" data-ui>Alert recipients</h3></div><ul class="sg-list tm-rows tm-tchs" data-tm-tch="recipients">${rec}</ul>` : "") +
-        (rv ? `<div class="tm-sub-h"><h3 class="tm-sub" data-ui>Outside reviewers</h3></div><ul class="sg-list tm-rows tm-tchs" data-tm-tch="reviewers">${rv}</ul>` : "")
-      : `<p class="tm-none" data-ui>No outside alert recipients or reviewers.</p>`;
-    return L.sec("Also touching this account", body, { key: "touching", flag: demo() && (rec || rv) ? "demo" : null });
+    if (!rec) return "";
+    return L.sec("Outside alert recipients", `<ul class="sg-list tm-rows tm-tchs" data-tm-tch="recipients">${rec}</ul>`,
+      { key: "touching", flag: demo() ? "demo" : null, aside: `<span class="tm-sec-n"${tag(a.recipients.map((r) => r.src))}>${a.recipients.length}</span>` });
   };
 
   /* the college desk (components/college.js): shared with you, outside reviews, an organization's watch lists */
@@ -89,10 +114,10 @@
   };
   const org = () => !!(SG.lane && SG.lane.college && SG.lane.college.ready() && SG.lane.college.isOrg());
   /* redesign B: section tabs over the column, jumping to each section on the page */
-  const TABS = [["members", "Members"], ["counts", "Counts"], ["discussion", "Discussion"], ["reviews", "Outside reviews"], ["clips", "Clips and saves"]];
+  const TABS = [["members", "Members"], ["counts", "Counts"], ["discussion", "Discussion"], ["reviews", "Outside reviews"], ["clips", "Saved"]];
   const tabs = (html) => {
     const on = TABS.filter(([k]) => html.indexOf(`data-tm-sec="${k}"`) > -1);
-    return on.length > 1 ? `<nav class="tm-tabs" aria-label="Sections">${on.map(([k, t0], i) => [k, k === "clips" && !can("clips") ? "Saved" : t0]).map(([k, t], i) => `<button type="button" class="tm-tab${i ? "" : " tm-tab-on"}" data-act="tm-jump" data-jump="${k}" data-ui>${esc(t)}</button>`).join("")}</nav>` : "";
+    return on.length > 1 ? `<nav class="tm-tabs" aria-label="Sections">${on.map(([k, t0]) => [k, t0]).map(([k, t], i) => `<button type="button" class="tm-tab${i ? "" : " tm-tab-on"}" data-act="tm-jump" data-jump="${k}" data-ui>${esc(t)}</button>`).join("")}</nav>` : "";
   };
   const bodyOf = (t, b) => b;
   /* Counts: one row per open count, its seat strip and holder */
@@ -108,16 +133,12 @@
     if (!ns && !sh) return "";
     return L.sec("Discussion", `<div class="tm-disc">${ns ? `<div class="sg-list tm-rows tm-notes">${ns}</div>` : ""}${sh ? `<div class="tm-disc-sh">${sh}</div>` : ""}</div>`, { key: "discussion" });
   };
-  /* Clips and saves: two to cut, then what the team saved */
+  /* W106H: what the team saved. Clips live in Watch (My Clips, the clip service's list); the cards this browser used to
+     keep are retired, so the page no longer lists them (they stay in storage untouched) */
   const clipsSaves = () => {
-    const mine = L.clips();
-    const savedIds = new Set(L.saved().map((s) => s.ref));
-    const list = !can("clips") ? [] : (mine.length ? mine : L.ready().filter((x) => !savedIds.has(x.moment.id))).slice(0, 2);
     const rows = L.saved().map((s) => L.savedRow(s)).filter(Boolean);
-    if (!list.length && !rows.length) return "";
-    const clipH = list.length ? `<div class="tm-sub-h"><h3 class="tm-sub">${mine.length ? "Your clips" : "Ready to clip"}</h3><span class="tm-sec-n"${tag(list.map((x) => x.src))}>${list.length}</span></div><div class="tm-clips">${list.map((x) => ui.teamClip(x)).join("")}</div>` : "";
-    const savedH = rows.length ? `<div class="tm-sub-h"><h3 class="tm-sub">Saved</h3><span class="tm-sec-n"${tag(L.saved().map((s) => s.src))}>${rows.length}</span></div>${ui.feed(rows, { label: "Saved by the team" })}` : "";
-    return L.sec(can("clips") ? "Clips and saves" : "Saved", clipH + savedH, { key: "clips", aside: can("clips") ? `<a class="pg-sec-link" href="#/team/clips" data-ui>All clips</a>` : "" });
+    if (!rows.length) return "";
+    return L.sec("Saved", ui.feed(rows, { label: "Saved by the team" }), { key: "clips", aside: `<span class="tm-sec-n"${tag(L.saved().map((s) => s.src))}>${rows.length}</span>` });
   };
   /* the seat's watch lists (W57A: every seat, the firm too); none yet, no section */
   const seatLists = () => {
@@ -131,7 +152,7 @@
     const d = desk();
     const raw = typeof ui.collegeTeam === "function" ? ui.collegeTeam(bodyOf) : {};
     d.sharedBody = raw.shared || "";
-    const a = L.access(), access = `${membersSec(a)}${invitesSec(a)}${touchingSec(a)}`;
+    const a = L.access(), access = `${membersSec(a)}${invitesSec(a)}${reviewersSec()}${touchingSec(a)}`;
     let body;
     if (org()) body = `${access}${countRows()}${discussion(d)}${d.reviews}${d.lists}`;
     else body = `${access}${countRows()}${discussion(d)}${d.reviews}${clipsSaves()}${seatLists()}`;
@@ -151,11 +172,24 @@
     }).join("");
     return rows ? ui.panel({ title: "Today", cls: "tm-today", body: `<div class="tm-today-l">${rows}</div>` }) : "";
   };
+  /* W106J: the access card reads the three tiers: Admins, Team Leaders (members with chosen lists) and Outside
+     Reviewers (people sent a review link, who are not members), then the invitations still out */
+  const accessSummary = (a) => {
+    const admins = a.members.filter((m) => m.role === "Admin").length;
+    const leaders = a.members.filter((m) => m.role === L.LEADER).length;
+    const log = can("feedback") ? L.reviewLog() : [];
+    const outside = new Set(log.map((x) => String(x.email || x.name || x.id || "").toLowerCase()).filter(Boolean)).size;
+    const r = (k, v, one, many, src) => `<div class="tm-acc-r"><dt data-ui>${esc(v === 1 ? one : many)}</dt><dd${tag(src)} data-acc="${k}">${v}</dd></div>`;
+    return `<dl class="tm-acc">${r("admins", admins, "Admin", "Admins", a.src)}${r("leaders", leaders, "Team Leader", "Team Leaders", a.src)}` +
+      (can("feedback") ? r("reviewers", outside, "Outside Reviewer", "Outside Reviewers", log.map((x) => x.src)) : "") +
+      `${r("invites", a.invitations.length, "Pending invite", "Pending invites", a.src)}</dl>` +
+      (a.admin ? `<a class="pg-sec-link tm-acc-l" href="#/settings?section=alerts&amp;tab=org" data-ui>Org alert defaults</a>` : "");
+  };
   /* desktop: the day's counts, then who can get into this account */
   const teamRail = () => {
     const a = L.access();
     return `<div class="tm-railp" data-mark-scope>${today()}${ui.panel({
-      title: "Account access", cls: "tm-acc-p", flag: demo(), body: ui.teamAccessSummary(a, { admin: a.admin }),
+      title: "Account access", cls: "tm-acc-p", flag: demo(), body: accessSummary(a),
     })}</div>`;
   };
 
@@ -203,6 +237,7 @@
           "tm-signin": (el) => L.signin(el),
           "tm-copy-link": (el) => L.copyLink(el),
           "tm-remove": (el) => L.openRemove(el, el.getAttribute("data-uid"), repaint),
+          "tm-lead": (el) => L.openLead(el, el.getAttribute("data-uid"), repaint),
           "tm-jump": (el) => {
             const sec = root.querySelector(`[data-tm-sec="${el.getAttribute("data-jump")}"]`);
             root.querySelectorAll(".tm-tab").forEach((x) => x.classList.toggle("tm-tab-on", x === el));

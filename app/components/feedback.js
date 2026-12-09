@@ -62,6 +62,24 @@
   F.howLabel = (v) => (F.HOW.find((h) => h.value === v) || {}).label || "";
   F.howSaid = (v) => (F.HOW.find((h) => h.value === v) || {}).said || "";
   F.stanceLabel = (v) => (F.STANCES.find((s) => s.value === v) || {}).label || "";
+  /* a person's initials: from their name, else from the part of their email before the @ only (never the domain, so
+     "user@school.edu" is "US", not "UE"). A local part in pieces ("dana.tester", "d_tester+gr") takes one letter from
+     each of the first two; one piece takes its first two letters. */
+  /* a person's name, never an email address: older records saved the address as the name; they read as no name */
+  F.nameOf = (n) => { const x = String(n || "").trim(); return x && !x.includes("@") ? x : ""; };
+  F.initials = (name, email) => {
+    const pick = (w) => (String(w).match(/[\p{L}\p{N}]/u) || [""])[0];
+    const nm = String(name || "").trim();
+    if (nm && !nm.includes("@")) {
+      const ws = nm.replace(/\(.*?\)/g, " ").split(/\s+/).map(pick).filter(Boolean);
+      if (ws.length) return (ws.length > 1 ? ws[0] + ws[ws.length - 1] : ws[0]).toUpperCase();
+    }
+    const local = String((nm.includes("@") ? nm : email) || "").trim().split("@")[0];
+    const parts = local.split(/[._+-]+/).filter((x) => pick(x));
+    if (parts.length > 1) return (pick(parts[0]) + pick(parts[1])).toUpperCase();
+    if (parts.length === 1) return (parts[0].match(/[\p{L}\p{N}]/gu) || []).slice(0, 2).join("").toUpperCase() || "?";
+    return "?";
+  };
   F.NOTE = "Before we take a position, I need your take on how this bill affects your area. Read the summary and share your stance.";
 
   F.live = () => !!db(() => C().live(), false);
@@ -138,7 +156,9 @@
       return u.href;
     } catch (e) { return link; }
   };
-  F.question = (due, fo) => [F.QUESTION, F.focusText(fo), `Please answer by ${F.dueText(due)}.`].filter(Boolean).join(" ");
+  /* the question line carries the focus and the day only: the sender's own note is what the reviewer reads first, and
+     review.html falls back to F.QUESTION when the sender wrote nothing (older requests still open with it) */
+  F.question = (due, fo) => [F.focusText(fo), `Please answer by ${F.dueText(due)}.`].filter(Boolean).join(" ");
 
   /* ---------- the bill as it is sent ---------- */
   F.key = (b) => (b && b.key) || String(b || "").replace(/^bill:/, "");
@@ -217,7 +237,7 @@
   const rvOf = (r) => (r.review_id ? (db(() => C().rv().items, []) || []).find((x) => String(x.id) === String(r.review_id)) || null : null);
   F.rvLoaded = () => db(() => C().rv().state, "idle") === "ok";
 
-  /* one person's state on a request: answered (stance, comment, when), opened, overdue, link closed */
+  /* one person's state on a request: answered (stance, comment, when), opened, overdue, link revoked */
   F.state = (r, p) => {
     let a = null, opened = null, closed = false, link = null, pending = false, notes = [];
     if (r.review_id) {
@@ -237,21 +257,22 @@
       else if (cs.length) a = { stance: null, comment: "", at: cs[0].at, src: cs[0].src, changed: false };
     } else {
       const d = FS() ? FS().answer(p.id) : null;
-      if (d) { opened = d.opened || null; if (d.stance) a = { stance: d.stance, comment: d.comment || "", at: d.at, changed: !!d.changed }; }
+      /* a stance is optional: a comment alone is an answer on the whole bill */
+      if (d) { opened = d.opened || null; if (d.stance || (d.comment && d.at)) a = { stance: d.stance || null, comment: d.comment || "", at: d.at, changed: !!d.changed }; }
       /* the expert view on this device can carry comments on lines and sections too, the same shape as a link's */
       if (d && Array.isArray(d.notes)) notes = d.notes.filter((c) => c && (c.anchor === "line" || c.anchor === "section")).slice(0, 40)
         .map((c, i) => ({ id: c.id || `${p.id}-n${i}`, anchor: c.anchor, page: c.page, line: c.line, section: c.section, where: c.where, quote: c.quote || "", body: String(c.body || ""), at: c.at || d.at, src: F.src(r) }));
     }
     if (p.revoked) closed = true;
     /* an answer the liaison logged: it speaks for the person when it is newer than anything from their link */
-    const lg = p.logged && p.logged.stance ? p.logged : null;
-    if (lg && (!a || (lg.at || 0) >= (a.at || 0))) a = { stance: lg.stance, comment: lg.comment || "", at: lg.at, on: lg.on, how: lg.how, logged: true, changed: false };
+    const lg = p.logged && (p.logged.stance || p.logged.comment) ? p.logged : null;
+    if (lg && (!a || (lg.at || 0) >= (a.at || 0))) a = { stance: lg.stance || null, comment: lg.comment || "", at: lg.at, on: lg.on, how: lg.how, logged: true, changed: false };
     if (p.added && !a) pending = false;
     const late = !a && !r.closed && F.now() > F.dueMs(r.due);
     let text, tone;
     if (a) { text = a.stance ? F.stanceLabel(a.stance) : "Answered"; tone = a.stance || "done"; }
     else if (pending) { text = "Checking"; tone = "new"; }
-    else if (closed) { text = "Link closed"; tone = "new"; }
+    else if (closed) { text = "Link revoked"; tone = "new"; }
     else if (late) { text = opened ? "Overdue, opened" : "Overdue, not opened"; tone = "late"; }
     else if (opened) { text = "Opened, not answered"; tone = "open"; }
     else { text = "Not opened yet"; tone = "new"; }
@@ -277,7 +298,10 @@
   /* ---------- every outside reviewer's comment on one bill, for the bill reader's Comments panel (components/marks.js) ----------
      Signed in, each review link's comments on the bill (GET /org/reviews or /me/reviews, every request sent on it);
      on the sample account, each answer given in the expert view on this device. Newest first within a place.
-     [{id, who, stance, anchor, page, line, section, quote, body, at (ms), src, demo}] */
+     [{id, who, role, stance, anchor, page, line, section, quote, body, at (ms), src, demo}]
+     anchor is "bill" (a whole-bill answer or comment, including every comment sent from the review page's PDF view;
+     page, line, section and quote are null or empty), "line" (page, line, quote) or "section" (section, quote). stance
+     is null when the reviewer wrote a comment without picking one. */
   F.billComments = (key) => {
     const k = F.key(String(key || "").replace(/^bill:/, ""));
     const out = [], c = C();
@@ -300,7 +324,7 @@
       const d = FS() ? FS().answer(p.id) : null;
       if (!d) return;
       const src = p.demo ? demoExpertSrc : F.src(r), base = { who: p.name || p.email || "A reviewer", role: p.role || "", demo: !!p.demo };
-      if (d.stance) out.push({ ...base, id: `fa-${p.id}`, stance: d.stance, anchor: "bill", quote: "", body: d.comment || "", at: d.at, src: [src, F.src(r)] });
+      if (d.stance || (d.comment && d.at)) out.push({ ...base, id: `fa-${p.id}`, stance: d.stance || null, anchor: "bill", quote: "", body: d.comment || "", at: d.at, src: [src, F.src(r)] });
       F.state(r, p).notes.forEach((n) => out.push({ ...base, id: `fa-${n.id}`, stance: null, anchor: n.anchor, page: n.page, line: n.line, section: n.section, quote: n.quote, body: n.body, at: n.at, src: [src, F.src(r)] }));
     }));
     return out.sort((x, y) => (y.at || 0) - (x.at || 0));
@@ -350,7 +374,7 @@
     if (F.live() && !email) return { error: "Add an email address. Each person gets their own link." };
     const have = F.experts().find((e) => (email && e.email === email) || (!email && e.name === name));
     if (have) return { expert: have };
-    return { expert: FS().saveExpert({ id: `x-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, name: name || email, email, role }) };
+    return { expert: FS().saveExpert({ id: `x-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, name: F.nameOf(name), email, role }) };
   };
 
   /* ---------- reviewer groups: a named set of people, picked in one tap ----------
@@ -401,14 +425,14 @@
     };
     const base = { ...reviewed, id, key, at: Date.now(), due, note: String(o.note || "").trim().slice(0, 600), bill, closed: false, ...(focus ? { focus } : {}), ...(o.again ? { again: o.again } : {}) };
     if (!F.live()) {
-      const r = FS().saveRequest({ ...base, at: F.now(), people: picked.map((e, i) => ({ id: `${id}-p${i}`, name: e.name, email: e.email || "", role: e.role || "", demo: !!e.demo })) });
+      const r = FS().saveRequest({ ...base, at: F.now(), people: picked.map((e, i) => ({ id: `${id}-p${i}`, name: F.nameOf(e.name), email: e.email || "", role: e.role || "", demo: !!e.demo })) });
       return { ok: true, request: r };
     }
     const [session, num] = key.split(":");
     const me = SG.account || {};
     const res = await SG.platform.post("/reviews", {
       bill_id: num, session_code: session,
-      recipients: picked.map((e) => ({ email: e.email, name: e.name || null })),
+      recipients: picked.map((e) => ({ email: e.email, name: F.nameOf(e.name) || null })),
       note: noteFor(base.note, bill.summary) || null,
       question: F.question(due, focus),
       sender_name: me.name || null,
@@ -421,7 +445,7 @@
     const people = picked.map((e, i) => {
       const rc = rs.find((x) => String(x.email).toLowerCase() === String(e.email).toLowerCase()) || {};
       const st = ((res.body.mail || {}).status || {})[rc.id] || null;
-      return { id: `${id}-p${i}`, rid: rc.id || null, name: e.name, email: e.email, role: e.role || "", mailed: st };
+      return { id: `${id}-p${i}`, rid: rc.id || null, name: F.nameOf(e.name), email: e.email, role: e.role || "", mailed: st };
     });
     const r = FS().saveRequest({ ...base, review_id: res.body.id, reviewed_version_id: res.body.reviewed_version_id ?? base.reviewed_version_id,
       reviewed_amendment_count: res.body.reviewed_amendment_count ?? base.reviewed_amendment_count, people });
@@ -436,10 +460,11 @@
   F.logAnswer = (rid, o, a) => {
     const r = F.request(rid);
     if (!r) return { error: "That request is gone." };
-    if (!F.STANCES.some((s) => s.value === a.stance)) return { error: "Pick their answer first." };
+    if (a.stance && !F.STANCES.some((s) => s.value === a.stance)) return { error: "Pick their answer again." };
+    if (!a.stance && !String(a.comment || "").trim()) return { error: "Pick their answer or write what they said." };
     if (!F.HOW.some((h) => h.value === a.how)) return { error: "Pick how they gave it." };
     if (!/^\d{4}-\d{2}-\d{2}$/.test(a.on || "") || a.on > today()) return { error: "Pick the day they gave it, today or earlier." };
-    const logged = { stance: a.stance, comment: String(a.comment || "").trim().slice(0, 4000), how: a.how, on: a.on, at: Date.now() };
+    const logged = { stance: a.stance || null, comment: String(a.comment || "").trim().slice(0, 4000), how: a.how, on: a.on, at: Date.now() };
     let people = r.people, pid = o.pid;
     if (pid) {
       if (!people.some((p) => p.id === pid)) return { error: "That person is not on this request." };
@@ -465,7 +490,7 @@
   /* ---------- the nudge: signed in, StateGov sends a reminder with the person's own link (platform org mail);
      either way the drafted message can be copied or opened in your own email ---------- */
   F.nudge = (r, p) => {
-    const first = String(p.name || "").trim().split(/\s+/)[0] || "there";
+    const first = F.nameOf(p.name).split(/\s+/)[0] || "there";
     const me = SG.account ? SG.account.name : db(() => SG.db.team.me.name, "");
     const link = F.link(r, p);
     const subject = `Reminder: how does ${r.bill.id} affect us?`;
@@ -640,7 +665,7 @@
     const body = rs.length
       ? rs.map((r) => ui.feedbackRequest(r, { note: false })).join("") + (SG.canWrite() ? synForm(key) : synLine(key))
       : "";
-    return `<section class="bill-sec fb-bill" id="fb" aria-labelledby="fb-h-${esc(b.id)}" data-k="fb"><div class="bill-sec-h"><h2 class="sg-sec" id="fb-h-${esc(b.id)}" data-ui>Expert feedback</h2>${ask}</div>` +
+    return `<section class="bill-sec fb-bill" id="fb" aria-labelledby="fb-h-${esc(b.id)}" data-k="fb"><div class="bill-sec-h"><h2 class="sg-sec" id="fb-h-${esc(b.id)}" data-ui>Reviews</h2>${ask}</div>` +
       body + (rs.length ? `<a class="fb-link" href="#/feedback" data-ui>All feedback</a>` : "") + `</section>`;
   };
   /* the bill pages draw the college desk's block and repaint it on its changes; this block rides after it */
@@ -660,7 +685,7 @@
      placeholder addresses so they can show as people; nothing leaves the browser. */
   const xEmail = (e) => (e.email ? String(e.email).toLowerCase() : !F.live() ? db(() => C().reviewerEmail({ name: e.name }), "") : "");
   /* the name cites where the person comes from: the Demo reviewers, or the people the reader saved */
-  const xPerson = (e) => ({ email: xEmail(e), name: e.name || "", org: e.role || "", src: ids(e.demo ? demoExpertSrc : "setting:feedback-experts") });
+  const xPerson = (e) => ({ email: xEmail(e), name: F.nameOf(e.name), org: e.role || "", src: ids(e.demo ? demoExpertSrc : "setting:feedback-experts") });
   const focusValue = (fo) => (fo ? `${(fo.sections || []).length ? `Section ${fo.sections.join(", ")}` : ""}${(fo.sections || []).length && fo.lines ? ", " : ""}${fo.lines ? (fo.lines[0] === fo.lines[1] ? `line ${fo.lines[0]}` : `lines ${fo.lines[0]}-${fo.lines[1]}`) : ""}` : "");
   const askRows = (key) => F.forBill(key).flatMap((r) => r.people.map((p) => {
     const s = F.state(r, p);
@@ -801,9 +826,9 @@
         const r = F.request(row.req), pp = r && r.people.find((x) => x.id === row.pid);
         if (!r || !pp) return { error: "That request is gone." };
         if (r.review_id) {
-          if (!pp.rid) return { error: "This person has no link to close." };
+          if (!pp.rid) return { error: "This person has no link to revoke." };
           const c = C(), res = c ? await c.closeLink(r.review_id, pp.rid, from) : null;
-          if (!res) return { error: "That link did not close. Try again." };
+          if (!res) return { error: "That link was not revoked. Try again." };
           if (!res.ok) return;
         }
         const now = F.request(row.req) || r;
@@ -889,6 +914,12 @@
       option.tabIndex = option === button ? 0 : -1;
     });
   };
+  /* a stance is optional: a press on the one already picked clears it. Returns the value now picked, or null */
+  F.toggleStance = (button) => {
+    if (button.getAttribute("aria-checked") !== "true") { F.selectStance(button); return button.getAttribute("data-val"); }
+    button.parentElement.querySelectorAll('[role="radio"]').forEach((option) => { option.setAttribute("aria-checked", "false"); option.tabIndex = option === button ? 0 : -1; });
+    return null;
+  };
   /* Enter in the bill search takes the first match */
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" || !e.target.matches?.("[data-fb-pq]")) return;
@@ -921,7 +952,7 @@
       `<div class="fb-log-row"><label class="cd-fl"><span class="cd-h3" data-ui>How they gave it</span><span class="fb-sel"><select data-fb-l="how">${F.HOW.map((h) => `<option value="${esc(h.value)}"${h.value === how ? " selected" : ""}>${esc(h.label)}</option>`).join("")}</select>${ui.icon("chev", "fb-sel-i")}</span></label>` +
       `<label class="cd-fl"><span class="cd-h3" data-ui>Day</span><input class="sg-input fb-due" type="date" data-fb-l="on" value="${esc(lg.on || today())}" max="${esc(today())}"></label></div>` +
       `<p class="cd-sh-err" role="alert" data-fb-lerr hidden></p>` +
-      `<div class="cd-sh-acts cd-sh-acts--foot">${p && lg.stance ? ui.button(p.added ? "Remove" : "Clear logged answer", { kind: "quiet", attrs: `data-fb="log-clear" data-req="${esc(r.id)}" data-p="${esc(p.id)}"` }) : ""}` +
+      `<div class="cd-sh-acts cd-sh-acts--foot">${p && (lg.stance || lg.comment) ? ui.button(p.added ? "Remove" : "Clear logged answer", { kind: "quiet", attrs: `data-fb="log-clear" data-req="${esc(r.id)}" data-p="${esc(p.id)}"` }) : ""}` +
       `${ui.button("Save answer", { kind: "fill", icon: "check", attrs: 'data-fb="log-save"' })}</div></div>`;
   };
   F.openLog = (rid, pid, from) => {
@@ -996,7 +1027,7 @@
       case "close": F.close(t.getAttribute("data-req")); break;
       case "log": e.preventDefault(); F.openLog(t.getAttribute("data-req"), t.getAttribute("data-p"), t); break;
       case "log-stance": {
-        F.selectStance(t);
+        F.toggleStance(t);
         break;
       }
       case "log-save": {
@@ -1010,7 +1041,7 @@
         if (out.error) { if (err) { err.textContent = out.error; err.hidden = false; } break; }
         if (top && t.closest(".fb-sheet")) ui.closeLayer(top);
         const p = out.request.people.find((x) => x.id === out.pid);
-        toast(`Logged ${p ? (p.name || p.email) : "their"} answer: ${F.stanceLabel(p.logged.stance)}`, t);
+        toast(`Logged ${p ? (p.name || p.email) : "their"} answer${p && p.logged.stance ? `: ${F.stanceLabel(p.logged.stance)}` : ""}`, t);
         break;
       }
       case "log-clear": {

@@ -668,7 +668,7 @@ a.cd-am-t:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; 
 .cd-ba-m { display: flex; flex-wrap: wrap; align-items: center; }
 .cd-ba-m .cd-dot { margin: 0 var(--s-1); }
 
-/* ---------- your own watch lists: the first-list card, goals read back, suggestions, Ask your AI ---------- */
+/* ---------- your own watch lists: the first-list card, goals read back, suggestions ---------- */
 .cd-head-btns { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-left: auto; }
 /* on the phone the buttons follow the count, and Progress lives in the list at the foot of the page */
 @container shell (max-width: 719px) {
@@ -693,6 +693,7 @@ a.cd-am-t:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; 
 .cd-goal-l { display: grid; margin: 0; padding: 0; list-style: none; border-radius: var(--r-card); background: var(--panel); box-shadow: var(--shadow-panel); overflow: hidden; }
 .cd-goal { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: var(--s-2h); padding: var(--s-3) var(--s-4); }
 .cd-goal + .cd-goal { box-shadow: var(--hair-t); }
+.cd-goal--one { grid-template-columns: minmax(0, 1fr); }
 .cd-goal-i {
   display: inline-grid; place-items: center; width: 22px; height: 22px; margin-top: 1px; border-radius: var(--r-pill);
   box-shadow: inset 0 0 0 1px var(--rule-strong); font-size: var(--t-12); font-weight: var(--w-semi); color: var(--ink2); font-variant-numeric: tabular-nums;
@@ -827,13 +828,9 @@ a.cd-also-i:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px
 .cd-rp-al-t > span { color: var(--ink2); }
 .cd-rp-al-t .sg-i { flex: none; width: 16px; height: 16px; }
 
-/* the amendment reader (components/college.js, C.readAmend): a wide dialog on the desk, a large sheet on the phone. The
-   pages are the PDF's own, white paper on either theme, cropped to the printed text and centred; zoomed wider than the
-   reader, they scroll sideways from their left edge (auto margins, never centring into a cut-off left) */
-.sg-layer--dialog > .sg-dialog:has(.cd-rd) { width: min(100%, 760px); }
-.cd-rd { display: flex; flex-direction: column; gap: var(--s-3); padding: 0 var(--s-2) var(--s-2); }
-.sg-sheet .cd-rd { min-height: 78vh; padding-inline: var(--s-3); }
-.cd-rd-bar { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-3); }
+/* the amendment reader (components/college.js, C.readAmend) shares the full-canvas .am-ws workspace above */
+.cd-rd { padding: 0; }
+.cd-rd-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
 .cd-rd-meta {
   min-width: 0; margin: 0; padding-top: 6px; font-size: var(--t-13); color: var(--ink2);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
@@ -857,19 +854,7 @@ a.cd-also-i:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px
 .cd-rd-fail { display: grid; justify-items: center; align-self: stretch; gap: var(--s-2); padding: var(--s-5) var(--s-3); text-align: center; }
 .cd-rd-fail-i { width: 28px; height: 28px; color: var(--ink3); }
 .cd-rd-fail-t { margin: 0; font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink); }
-/* pdf.js's text layer (web/pdf_viewer.css, 4.10.38): clear words over the drawn page, placed by --scale-factor, so they
-   select, copy and read aloud */
-.cd-rd .textLayer {
-  position: absolute; inset: 0; overflow: clip; opacity: 1; line-height: 1; text-align: initial;
-  -webkit-text-size-adjust: none; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; caret-color: CanvasText; z-index: 0;
-}
-.cd-rd .textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; }
-.cd-rd .textLayer > :not(.markedContent), .cd-rd .textLayer .markedContent span:not(.markedContent) { z-index: 1; }
-.cd-rd .textLayer span.markedContent { top: 0; height: 0; }
-.cd-rd .textLayer ::selection { background: var(--pdf-select); background: color-mix(in srgb, AccentColor, transparent 75%); }
-.cd-rd .textLayer br::selection { background: transparent; }
-.cd-rd .textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; -webkit-user-select: none; user-select: none; }
-.cd-rd .textLayer.selecting .endOfContent { top: 0; }
+/* pdf.js's text layer: the shared rules in styles/components.css (.sg-pdf-tl) */
 
 /* ---------- Amendments (#/bills/amendments, the Bills place's page frame) in the B design: each group's rows in one
    raised list with hairlines between them, as on the Bills list. Scoped to that page (.cd-amp); the watch-list pages
@@ -1087,8 +1072,6 @@ a.cdl-aside-a:hover { color: var(--ink); }
   .cdl-funnel b { font-size: var(--t-17); }
   .cdl-funnel span { font-size: var(--t-12); }
 }
-/* the phone's head row holds Report, Send for review and Ask your AI: Ask keeps its icon and its title */
-@container shell (max-width: 479px) { .cdl-ask > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 .cdl-chips + .cdl-jump { margin-top: var(--s-2); }
 
 /* ---------- watch lists sort, filter, add-only picker, Add bills and synced removal recovery ---------- */
@@ -1208,8 +1191,8 @@ a.cdl-aside-a:hover { color: var(--ink); }
   .cd-lsp #cdl-yours-h { flex-shrink: 0; }
   .cd-lsp .cdl-jump { margin-top: var(--s-2); margin-bottom: var(--s-3); }
 }
-/* one list on a phone (P2-4): Add bills keeps its icon and its name for a screen reader, so Report, Send for review
-   and Ask your AI sit whole on one row */
+/* one list on a phone (P2-4): Add bills keeps its icon and its name for a screen reader, so Report and Send for review
+   sit whole on one row */
 @container shell (max-width: 479px) {
   .cdl-addb > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .cd-one .pg-acts { flex: 1 1 100%; min-width: 0; }
@@ -1579,3 +1562,149 @@ a.cdl-aside-a:hover { color: var(--ink); }
 .cdl-leads-k { color: var(--ink3); }
 .cdl-leads-n { font-weight: var(--w-medium); color: var(--ink); overflow-wrap: anywhere; }
 @media print { .cdl-leads .sg-btn { display: none; } }
+
+/* ---------- W106F ---------- */
+/* the jump strip on Watch lists, one list and Progress stays over the matrix's sticky Bill head (its sort button sat on
+   the strip's pills as a page scrolled), and under 1024 it rides under the floating phone head, as Bills' strip does */
+.cdl-jump { z-index: calc(var(--z-raise) + var(--z-raise)); }
+@media (max-width: 1023.98px) {
+  .cdl-jump { top: calc(var(--phead-h) + var(--safe-t)); }
+}
+/* Leave a note, in Add to a list and Add bills */
+.cd-add-note { margin: 0 0 var(--s-3); }
+.cd-add-note-o { margin-left: var(--s-1); font-weight: var(--w-regular); color: var(--ink3); }
+.cd-add-note-in { min-height: calc(2 * var(--hit)); resize: vertical; }
+/* the note left on this list when the bill was added, on its row */
+.cd-am-lnote { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--s-1) var(--s-2); min-width: 0; margin: var(--s-1) 0 0; font-size: var(--t-13); }
+.cd-am-lnote-k { flex: none; font-weight: var(--w-semi); color: var(--ink2); }
+.cd-am-lnote-t { min-width: 0; color: var(--ink); overflow-wrap: anywhere; white-space: pre-line; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.cd-am-lnote-by { color: var(--ink3); }
+
+/* W106I: Official Document & Markup Workspace for amendments (ui.amendmentReader & C.readAmend).
+   Dialog sizing/chrome lives in styles/components.css (.sg-dialog:has(.am-ws)). Below: top bar, 68% official document
+   well (Official PDF | Line text) with generous 32-40px padding, and 32% clean uncrowded markup margin. */
+.am-ws {
+  flex: 1 1 auto; min-height: 0; min-width: 0;
+  display: flex; flex-direction: column; gap: 0;
+  background: var(--ground); color: var(--ink);
+}
+.am-ws-bar {
+  flex: none;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-4);
+  padding: var(--s-2h) var(--s-5);
+  background: var(--raised);
+  border-bottom: var(--line) solid var(--rule);
+}
+.am-ws-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1h) var(--s-2); margin: 0; padding: 0; font-size: var(--t-13); color: var(--ink2); min-width: 0; }
+.am-ws-tri-slot:empty { display: none; }
+.am-ws-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-left: auto; }
+.am-ws-views > button { min-width: 72px; padding-inline: var(--s-3); }
+.am-ws-done:empty { display: none; }
+.am-ws-done .rz-mu { margin: 0; }
+.am-ws-body { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+.am-ws-grid {
+  flex: 1 1 auto; min-height: 0; min-width: 0;
+  display: grid; grid-template-columns: minmax(0, 68fr) minmax(320px, 32fr);
+}
+.am-ws-doc {
+  min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: var(--s-6) var(--s-7) var(--s-8);
+  background: var(--side);
+}
+.am-ws-text-pane, .am-ws-pdf-pane { display: flex; flex-direction: column; gap: var(--s-4); max-width: var(--doc-page); margin: 0 auto; min-width: 0; }
+.am-ws-text-pane[hidden], .am-ws-pdf-pane[hidden] { display: none; }
+.am-ws-find { display: flex; align-items: center; gap: var(--s-2); }
+.am-ws-find input {
+  width: 100%; height: var(--btn-h-desk); min-height: var(--btn-h-desk); padding: 0 var(--s-3);
+  border-radius: var(--r-chip); background: var(--raised); box-shadow: var(--ring); font-size: var(--t-14);
+}
+.am-ws-paper {
+  width: 100%; max-width: var(--doc-page); margin: 0;
+  padding: var(--s-7) var(--s-6) var(--s-7) var(--s-5);
+  border-radius: var(--r-card); background: var(--raised);
+  box-shadow: var(--ring), var(--shadow-lift);
+}
+.am-ws-paper .doc-lines { --doc-g: 3.1rem; padding-inline-start: var(--doc-g); font-size: var(--t-16); line-height: var(--lh-doc); }
+.am-ws-paper .doc-ln { padding-block: 2px; border-radius: var(--r-small); }
+.am-ws-paper .doc-lines.am-mk-on .doc-ln:hover { background: var(--hover); }
+.am-ws-paper .doc-lines ins { text-decoration: underline; text-decoration-thickness: var(--line-strong); text-underline-offset: 3px; background: var(--diff-add-wash); color: var(--diff-add-ink); border-radius: var(--r-tick); padding-inline: 2px; }
+.am-ws-paper .doc-lines del { text-decoration: line-through; background: var(--diff-del-wash); color: var(--diff-del-ink); border-radius: var(--r-tick); padding-inline: 2px; }
+.am-ws-wait, .am-ws-empty { max-width: 44ch; margin: var(--s-7) auto; display: grid; justify-items: start; gap: var(--s-3); font-size: var(--t-15); color: var(--ink2); }
+
+/* Right markup margin (~32%) */
+.am-ws-rail {
+  min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: var(--s-4);
+  padding: var(--s-5) var(--s-5) var(--s-7);
+  background: var(--raised);
+  border-left: var(--line) solid var(--rule);
+}
+.am-ws-rail-h { display: flex; align-items: center; gap: var(--s-2); min-height: var(--btn-h-sm); }
+.am-ws-rail-t { margin: 0; font-size: var(--t-15); font-weight: var(--w-semi); letter-spacing: var(--track-tight); color: var(--ink); }
+.am-ws-rail-n {
+  display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 var(--s-1h);
+  border-radius: var(--r-pill); background: var(--calm-badge); color: var(--calm-badge-ink);
+  font-size: var(--t-12); font-weight: var(--w-semi); font-variant-numeric: tabular-nums;
+}
+.am-ws-rail-n[hidden] { display: none; }
+.am-ws-rail-h > .sg-btn { margin-left: auto; }
+
+/* Amendment markup items in the right margin */
+.am-mk-on .doc-ln { position: relative; }
+.am-mk-n { position: absolute; inset: 0 auto 0 calc(-1 * var(--doc-g)); width: calc(var(--doc-g) - var(--s-1)); border: 0; padding: 0; border-radius: var(--r-small); background: none; cursor: pointer; }
+.am-mk-n:hover, .am-mk-n:focus-visible { background: var(--pressed); }
+.am-mk-n:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.doc-ln.mk-cm { background: var(--mk-cm); }
+.am-mk { display: grid; gap: var(--s-4); margin-top: 0; }
+.am-mk-new {
+  display: grid; gap: var(--s-2h); padding: var(--s-4);
+  border-radius: var(--r-card); background: var(--ground); box-shadow: var(--ring), var(--shadow-object);
+}
+.am-mk-k { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink); }
+.am-mk-q {
+  margin: 0; padding: var(--s-1h) var(--s-2h); border-radius: var(--r-small);
+  background: var(--raised); box-shadow: inset var(--line-strong) 0 0 var(--mk-cm-edge);
+  font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink2); overflow-wrap: anywhere;
+}
+.am-mk-q--saved { background: var(--ground); }
+.am-mk-l { display: grid; gap: var(--s-3); margin: 0; padding: 0; list-style: none; }
+.am-mk-i {
+  display: grid; gap: var(--s-2); padding: var(--s-3h) var(--s-4);
+  border-radius: var(--r-card); background: var(--ground); box-shadow: var(--ring);
+}
+.am-mk-m { display: flex; align-items: center; gap: var(--s-2); margin: 0; font-size: var(--t-13); color: var(--ink2); }
+.am-mk-go, .am-mk-tag {
+  display: inline-flex; align-items: center; min-height: 24px; padding: 0 var(--s-2); border: 0; border-radius: var(--r-small);
+  background: var(--calm-badge); color: var(--ink); font: inherit; font-size: var(--t-12); font-weight: var(--w-semi);
+  font-variant-numeric: tabular-nums;
+}
+.am-mk-go { cursor: pointer; }
+.am-mk-go:hover { background: var(--pressed); }
+.am-mk-w { flex: 1 1 auto; min-width: 0; font-size: var(--t-12); color: var(--ink3); overflow-wrap: anywhere; }
+.am-mk-b { margin: 0; font-size: var(--t-14); line-height: var(--lh-body); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.am-mk-empty { margin: var(--s-2) 0 0; font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink3); }
+
+@media (max-width: 960px) {
+  .am-ws-bar { padding: var(--s-2) var(--s-4); }
+  .am-ws-body { overflow-y: auto; }
+  .am-ws-grid { grid-template-columns: minmax(0, 1fr); }
+  .am-ws-doc { overflow: visible; padding: var(--s-4) var(--s-3); }
+  .am-ws-paper { padding: var(--s-4) var(--s-3) var(--s-5) var(--s-2); }
+  .am-ws-rail { overflow: visible; border-left: 0; border-top: var(--line) solid var(--rule); padding: var(--s-4) var(--s-4) var(--s-6); }
+}
+@media (max-width: 720px), (pointer: coarse) {
+  .am-ws-find input { min-height: var(--hit); font-size: var(--t-16); }
+  .am-ws-views > button { min-width: var(--hit); min-height: var(--hit); }
+  .am-ws .sg-btn, .am-ws a, .am-ws button:not(.am-mk-n) { min-width: var(--hit); min-height: var(--hit); }
+}
+.am-mk-m .mk-ib { margin-left: auto; }
+
+/* W106J: on #/amendments the page's rail already takes the right side, so a row keeps its words wide: the stage rail
+   sits under the meta and the actions hold the row's right edge */
+@container shell (min-width: 1240px) {
+  .am-b .cd-am { grid-template-columns: minmax(0, 1fr) auto; }
+  .am-b .cd-am-rail { grid-column: 1; grid-row: auto; padding-top: var(--s-1); }
+  .am-b .cd-am-rail .cd-rail { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+  .am-b .cd-am-acts { grid-column: 2; grid-row: 1 / span 3; align-self: start; }
+}
+.am-none-sess .sg-empty { margin: 0; }

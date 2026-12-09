@@ -1,4 +1,4 @@
-/* #/calendar: the Legislature's schedule on the clock, times exactly as posted ("Time not posted",
+/* #/calendar: the Legislature's schedule on the clock, times exactly as posted (none when none is posted,
    the agenda's own adjournment wording).
 
    Mine or All. Mine is the reader's calendar: the committees they sit on (SG.member, set in Settings), the
@@ -43,6 +43,70 @@
   const FEED = "setting:calendar-feed";
   const FOLLOWS = "setting:follows";
   const FLOW_KEY = "sg1:calendar_oauth_flow";
+  const ICS_ADDS_KEY = "calendar_ics_adds";
+  const NUDGE_DISMISS_KEY = "calendar_sync_nudge_dismissed";
+  const icsEsc = (s) => String(s || "").replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
+  const icsUtc = (ms) => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+  const buildIcs = (it, dayYmd) => {
+    const uid = `${String(it.ref || it.hid || it.title || "event").replace(/[^a-zA-Z0-9._-]/g, "-")}@stategov.io`;
+    const stamp = icsUtc(Date.now());
+    const p = it.posted || {};
+    const ymd = String(dayYmd || (p.at ? SG.time.ymd(p.at) : SG.time.ymd(SG.clock.now()))).replace(/-/g, "");
+    let dtLines = [];
+    if (p.at && !p.unknown) {
+      const startMs = SG.time.ms(p.at);
+      const endMs = it.win && it.win.endAt ? SG.time.ms(it.win.endAt) : startMs + 60 * 60 * 1000;
+      dtLines = [`DTSTART:${icsUtc(startMs)}`, `DTEND:${icsUtc(Math.max(endMs, startMs + 15 * 60 * 1000))}`];
+    } else {
+      const nextYmd = L() && L().addDays ? L().addDays(dayYmd || SG.time.ymd(SG.clock.now()), 1).replace(/-/g, "") : ymd;
+      dtLines = [`DTSTART;VALUE=DATE:${ymd}`, `DTEND;VALUE=DATE:${nextYmd}`];
+    }
+    const route = it.route ? `https://app.stategov.io/${String(it.route).replace(/^\/+/, "")}` : "";
+    const desc = [it.long && it.long !== it.title ? it.long : "", route].filter(Boolean).join("\n");
+    const lines = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//StateGov//Calendar//EN",
+      "CALSCALE:GREGORIAN",
+      "METHOD:PUBLISH",
+      "BEGIN:VEVENT",
+      `UID:${uid}`,
+      `DTSTAMP:${stamp}`,
+      ...dtLines,
+      `SUMMARY:${icsEsc(it.title || "StateGov meeting")}`,
+      it.where ? `LOCATION:${icsEsc(it.where)}` : "",
+      desc ? `DESCRIPTION:${icsEsc(desc)}` : "",
+      route ? `URL:${route}` : "",
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].filter(Boolean);
+    return lines.join("\r\n") + "\r\n";
+  };
+  const downloadIcs = (it, dayYmd) => {
+    const content = buildIcs(it, dayYmd);
+    const slug = String(it.title || "meeting").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "meeting";
+    const filename = `${dayYmd || "event"}-${slug}.ics`;
+    try {
+      const blob = new Blob([content], { type: "text/calendar;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) { /* download blocked in headless/restricted context */ }
+    const adds = (Number(SG.store.get(ICS_ADDS_KEY, 0)) || 0) + 1;
+    SG.store.set(ICS_ADDS_KEY, adds);
+    return adds;
+  };
+  const cleanWhenLabel = (it) => {
+    const p = (it && it.posted) || {};
+    const raw = String(p.label || "").trim();
+    if (!p.unknown && raw && !/^time not posted$/i.test(raw)) return { text: raw, subtle: false };
+    return { text: it && it.kind === "floor" ? "All day" : "TBA", subtle: true };
+  };
   const flowKeep = (v) => { try { sessionStorage.setItem(FLOW_KEY, v); } catch (e) { /* storage blocked: the return will not complete */ } };
   const flowTake = () => { try { const v = sessionStorage.getItem(FLOW_KEY); sessionStorage.removeItem(FLOW_KEY); return v; } catch (e) { return null; } };
   /* the reader's own settings, cited where the page draws them (provcheck reads window.__PROV__ live) */
@@ -65,7 +129,8 @@
     if (!countMemo.has(ref)) countMemo.set(ref, db(() => FL().count(ref), null));
     return countMemo.get(ref);
   };
-  const SCOPE = [{ value: "mine", label: "Mine" }, { value: "all", label: "All" }];
+  /* W106K-A: the reader's own scope reads "Tracked", the word Bills uses (the stored value stays "mine") */
+  const SCOPE = [{ value: "mine", label: "Tracked" }, { value: "all", label: "All" }];
   const VIEW = [{ value: "day", label: "Day" }, { value: "week", label: "Week" }, { value: "month", label: "Month" }];
   const SESS = () => (((window.__DATA__ || {}).state || {}).session || {}).code || "";
   const fMonth = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "long", year: "numeric" });
@@ -312,6 +377,9 @@
         const range = rangeOf(today);
         const showExt = signed && scope === "mine";
         if (showExt) extFetch(range[0].ymd, range[range.length - 1].ymd, () => { if (current()) paint(build()); });
+        /* W106K-A: the range's fresh exhibits from the platform (GET /calendar/meetings), asked once per range; the
+           bundled exhibits stand until an answer brings more */
+        if (SG.exhibits && SG.exhibits.loadCalendar) SG.exhibits.loadCalendar(range[0].ymd, range[range.length - 1].ymd);
         let days = range.map((d) => {
           const base = dayItems(d).map((it) => ({ ...it, why: reasonsOf(it, cx) }));
           const raw = [...base, ...(showExt ? extItems(d).map((it) => ({ ...it, why: reasonsOf(it, cx) })) : [])].sort((a, b) => a.sort - b.sort || String(a.title).localeCompare(String(b.title)));
@@ -399,7 +467,8 @@
           });
           return items.length ? [group({ ...day, items }, s)] : [];
         });
-        return `<div class="cal-month${five ? " cal-month--five" : ""}" role="group" aria-label="Month">${head}${cells}</div>` +
+        const mBar = `<div class="cal-m-bar"><span class="cal-wkend">${ui.switch({ label: "Hide weekends", on: noWeekends, manual: true, attrs: "data-cal-weekends" })}</span></div>`;
+        return mBar + `<div class="cal-month${five ? " cal-month--five" : ""}" role="group" aria-label="Month">${head}${cells}</div>` +
           (corrected.length ? `<div class="cal-list">${corrected.join("")}</div>` : "");
       };
       /* ---------- header ---------- */
@@ -414,7 +483,7 @@
       const isNow = (s) => (view === "day" ? s.days[0].today : view === "month" ? s.today.slice(0, 7) === (anchor || s.today).slice(0, 7) : s.days.some((d) => d.today) || H.mondayOf(anchor || s.today) === H.mondayOf(s.today));
       /* the one sticky bar (B): Previous, Next, Today and the range, then Day, Week or Month and two menus, Mine or All
          and the chamber, each kept on its own so Mine and House stand together */
-      const SHOW = [{ value: "all", label: "All meetings" }, { value: "mine", label: "Mine" }];
+      const SHOW = [{ value: "all", label: "All meetings" }, { value: "mine", label: "Tracked" }];
       const CHAMBER = [{ value: "all", label: "All chambers" }, { value: "H", label: "House" }, { value: "S", label: "Senate" }, { value: "other", label: "Joint and local" }];
       /* the meetings in view under a scope and a chamber (the chamber menu's spoken counts) */
       const inView = (s, sc, ch) => s.days.reduce((t, x) => t + (sc === "mine" ? x.raw.filter((it) => it.why.length) : x.raw).filter((it) => it.kind !== "ext" && (ch === "all" || whoOf(it) === ch)).length, 0);
@@ -429,7 +498,6 @@
           `</span>` +
           `<span class="cal-range"${tag(CLOCK)}>${esc(rangeText(s))}</span>` +
           `<span class="cal-view">${ui.seg(VIEW, view, { name: "cal-view", aria: "Show a day, week or month", attrs: "data-cal-view" })}</span>` +
-          (view === "month" ? `<span class="cal-wkend">${ui.switch({ label: "Hide weekends", on: noWeekends, manual: true, attrs: "data-cal-weekends" })}</span>` : "") +
           '<span class="cal-filters">' + menu("scope", "Whose meetings", SHOW.map((o) => `<option value="${o.value}"${scope === o.value ? " selected" : ""}>${esc(o.label)}</option>`).join("")) +
           menu("who", "Which chamber", CHAMBER.map((o) => {
             const n = inView(s, scope, o.value);
@@ -438,7 +506,7 @@
           /* the phone folds both into one menu, so the meetings start a row higher: Mine and a chamber stand together */
           menu("both", "Which meetings", SHOW.map((g) => `<optgroup label="${esc(g.label)}">${CHAMBER.map((o) => {
             const v = `${g.value}|${o.value}`, n = inView(s, g.value, o.value);
-            const label = g.value === "all" ? (o.value === "all" ? "All meetings" : o.label) : o.value === "all" ? "Mine" : `Mine, ${o.value === "other" ? "joint and local" : o.label}`;
+            const label = g.value === "all" ? (o.value === "all" ? "All meetings" : o.label) : o.value === "all" ? "Tracked" : `Tracked, ${o.value === "other" ? "joint and local" : o.label}`;
             return `<option value="${esc(v)}"${scope === g.value && who === o.value ? " selected" : ""} aria-label="${esc(`${label}: ${n} in view`)}">${esc(label)}</option>`;
           }).join("")}</optgroup>`).join(""), "cal-sel--both") +
         `</nav>`;
@@ -481,13 +549,14 @@
           if (changed && current()) paint(build());
         });
       };
-      const rowHtml = (it, s, overlaps = []) => {
+      const rowHtml = (it, s, overlaps = [], dayYmd = "") => {
         const p = it.posted || {};
         const ext = it.kind === "ext";
         const done = it.status === "done", live = it.status === "live";
         const src = ext ? [EXT] : it.src;
         const met = it.kind === "hearing" && !done && !live ? "" : it.kind === "hearing" ? SG.say("met", it.ref, { short: true }) : "";
-        const when = p.unknown ? `<span class="cal-r-np">${ui.unknown(p.label || "Time not posted", { src: p.src })}</span>` : `<b${tag(p.src || src)}>${esc(p.label)}</b>`;
+        const wl = cleanWhenLabel(it);
+        const when = wl.subtle ? `<span class="cal-r-np"${tag(p.src || src)}>${esc(wl.text)}</span>` : `<b${tag(p.src || src)}>${esc(wl.text)}</b>`;
         const subBits = [it.sub ? `<span${tag(src)}>${esc(it.sub)}</span>` : "", it.where ? `<span${tag(src)}>${esc(it.where)}</span>` : "", ext && it.ends ? `<span${tag(EXT)}>Until ${esc(it.ends)}</span>` : ""].filter(Boolean);
         /* "ALC, Review" reads "Review" over "Legislative Council · Room A, MAC" (B): the parent body moves to the sub line */
         const pm = ext ? null : parentOf(it.title);
@@ -513,18 +582,26 @@
           it.long && it.long !== it.title ? `<dt data-ui>Full name</dt><dd${tag(src)}>${esc(it.long)}</dd>` : "",
         ].filter(Boolean).join("");
         const votes = (it.votes || []).map((e) => linkOr(e.route || "#/today", ` class="cal-r-vote"${tag(e.src)}`, esc(e.title))).join("");
+        const icsData = `data-cal-ics="${esc(it.ref)}" data-cal-ics-day="${esc(dayYmd)}"`;
         const acts = [
           c ? `<button class="cal-n" type="button" data-cal-bills="${esc(c.count.ref)}" aria-haspopup="dialog" aria-label="${esc(`${c.text}: show them`)}"${tag(c.src)}><i class="tk" aria-hidden="true"></i><span>${esc(c.text)}</span>${ui.icon("chev-r", "cal-n-i")}</button>` : "",
+          !ext ? ui.button("Add to calendar", { kind: "quiet", size: "s", icon: "calendar", attrs: icsData }) : "",
           it.route && !ext && allow(it.route) && (!live || can("watch")) ? ui.button(live ? "Watch" : done && it.kind === "hearing" ? "Open hearing" : "Open the meeting", { kind: live ? "spruce" : done ? "primary" : "secondary", size: "s", href: it.route }) : "",
         ].filter(Boolean).join("");
+        /* W106J: a meeting with exhibits posted carries one compact mark (the file icon and the count) that opens the
+           meeting on its exhibits */
+        const exN = it.kind === "hearing" && it.hid && SG.exhibits ? (db(() => SG.exhibits.of(SG.db.hearing(it.hid), SG.exhibits.live ? SG.exhibits.live("hearing", it.hid) : null), []) || []).length : 0;
+        const exHref = exN ? `#/hearing/${encodeURIComponent(it.hid)}?tab=exhibits` : "";
+        const exMark = exN && allow(exHref) ? `<a class="cal-r-ex" href="${esc(exHref)}" aria-label="${esc(`${exN} ${exN === 1 ? "exhibit" : "exhibits"} for ${name}`)}"${tag(it.src)}>${ui.icon("doc")}<span>${exN}<span class="cal-r-exw"> ${exN === 1 ? "exhibit" : "exhibits"}</span></span></a>` : "";
+        const quickIcs = !ext ? `<button class="cal-r-ics" type="button" ${icsData} title="Add to calendar" aria-label="${esc(`Add ${name} to calendar`)}" data-ui>${ui.icon("calendar")}</button>` : "";
         const isOpen = open.has(it.ref);
         const id = `cal-x-${String(it.ref).replace(/[^a-zA-Z0-9_-]/g, "")}`;
         return `<div class="cal-r" data-status="${esc(it.status || "upcoming")}" data-kind="${esc(it.kind)}"${reasons.length ? ` data-why="${esc(reasons[0].kind)}"` : ""}${isOpen ? " data-open" : ""} data-ref="${esc(it.ref)}" data-item>` +
-          `<button class="cal-r-b" type="button" data-cal-row="${esc(it.ref)}" aria-expanded="${isOpen}" aria-controls="${esc(id)}">` +
+          `<div class="cal-r-head"><button class="cal-r-b" type="button" data-cal-row="${esc(it.ref)}" aria-expanded="${isOpen}" aria-controls="${esc(id)}">` +
           `<span class="cal-r-t">${when}${done && met ? `<span>${met}</span>` : ""}</span>` +
           `<span class="cal-r-n"><b${tag(src)}>${esc(name)}</b>${subBits.length ? `<span>${subBits.join(" · ")}</span>` : ""}${extra ? `<span class="cal-r-up">${extra}</span>` : ""}</span>` +
           `<span class="cal-r-tags">${tags}${c ? `<span class="cal-r-why"${tag(c.src)}><i class="tk" role="img" aria-label="Tracked"></i>${esc(c.text)}</span>` : ""}</span>` +
-          `${ui.icon("chev", "cal-r-chev")}</button>` +
+          `${ui.icon("chev", "cal-r-chev")}</button>${exMark}${quickIcs}</div>` +
           (it.kind === "hearing" ? editorial.block(hearingTarget(it)) : "") +
           `<div class="cal-r-x" id="${esc(id)}"${isOpen ? "" : " hidden"}>` +
           (facts ? `<dl class="cal-r-facts">${facts}</dl>` : "") + (votes ? `<div class="cal-r-votes">${votes}</div>` : "") +
@@ -541,7 +618,7 @@
         const items = active ? active.members : d.items;
         const n = items.filter(it => it.kind !== "ext").length;
         const renderRow = it => rowHtml(it, s, (active ? [active] : groups)
-          .filter(g => g.members.includes(it)).flatMap(g => g.members.filter(x => x.where !== it.where)));
+          .filter(g => g.members.includes(it)).flatMap(g => g.members.filter(x => x.where !== it.where)), d.ymd);
         const strip = (active ? [active] : groups).map(g =>
           `<button class="cal-conflict" type="button" data-cal-conflict="${esc(g.first.ref)}" aria-pressed="${!!active}"${tag(g.members.map(it => [it.src, it.posted.src]))}>${active ? "Show all" : `Conflict · ${esc(g.first.posted.label)} (${g.rooms.size} rooms)`}</button>`).join("");
         let rows = "";
@@ -556,17 +633,35 @@
 
       /* ---------- the rail: Next, what is yours ahead, and calendar sync ---------- */
       const inFmt = (ms) => { const m = Math.max(0, Math.round(ms / 60e3)); const h = Math.floor(m / 60); return h >= 48 ? `${Math.round(h / 24)} days` : h ? `${h} hr${m % 60 ? ` ${m % 60} min` : ""}` : `${m} min`; };
+      const railDays = (s) => {
+        if (view !== "day") return s.days;
+        const wk = H.week({ anchor: anchor || s.today, weekend: true });
+        return wk.map((d) => {
+          const base = dayItems(d).map((it) => ({ ...it, why: reasonsOf(it, s.cx) }));
+          const scoped = scope === "mine" ? base.filter((it) => it.why.length) : base;
+          const items = who === "all" ? scoped : scoped.filter((it) => whoOf(it) === who);
+          return { ...d, raw: base, items };
+        });
+      };
       const rail = (s) => {
-        const ahead = s.days.flatMap((d) => d.items.filter((x) => x.kind !== "ext" && x.status === "upcoming").map((x) => ({ ...x, d })));
+        const srcDays = railDays(s);
+        const ahead = srcDays.flatMap((d) => d.items.filter((x) => x.kind !== "ext" && x.status === "upcoming").map((x) => ({ ...x, d })));
         const nx = ahead.find((x) => x.posted && x.posted.at && SG.time.ms(x.posted.at) > s.n) || null;
+        const nxWhen = nx ? cleanWhenLabel(nx) : null;
         const next = nx ? `<div class="cal-rl-now"><span class="cal-rl-k" data-ui>Next · in ${esc(inFmt(SG.time.ms(nx.posted.at) - s.n))}</span>` +
           `${nx.route && allow(nx.route) ? `<a class="cal-rl-t" href="${esc(nx.route)}"${tag(nx.src)}>${esc(shortName(nx.title))}</a>` : `<span class="cal-rl-t"${tag(nx.src)}>${esc(shortName(nx.title))}</span>`}` +
-          `<span class="cal-rl-s"${tag(nx.posted.src, nx.src)}>${esc([(parentOf(nx.title) || {}).parent, [SG.time.date(nx.d.noon), nx.posted.label].filter(Boolean).join(", "), nx.where].filter(Boolean).join(" · "))}</span></div>` : "";
-        const mine = s.days.flatMap((d) => d.raw.filter((x) => x.kind !== "ext" && x.status === "upcoming" && (x.why || []).length).map((x) => ({ ...x, d }))).slice(0, 5);
+          `<span class="cal-rl-s"${tag(nx.posted.src, nx.src)}>${esc([(parentOf(nx.title) || {}).parent, [SG.time.date(nx.d.noon), nxWhen && !nxWhen.subtle ? nxWhen.text : ""].filter(Boolean).join(", "), nx.where].filter(Boolean).join(" · "))}</span></div>` : "";
+        const seenRefs = new Set(nx ? [nx.ref] : []);
+        const mine = srcDays.flatMap((d) => d.raw.filter((x) => x.kind !== "ext" && x.status === "upcoming" && (x.why || []).length).map((x) => ({ ...x, d })))
+          .filter((x) => { if (seenRefs.has(x.ref)) return false; seenRefs.add(x.ref); return true; })
+          .slice(0, 5);
         /* The shell mounts this list outside the page's mark scope. */
         const firstDemo = mine.find((x) => demoReason(x.why[0]));
-        const list = mine.length ? `<ul class="cal-rl-l"${firstDemo ? " data-mark-scope" : ""}>${mine.map((x) => `<li><button type="button" data-cal-day="${esc(x.d.ymd)}"><span><b${tag(x.src)}>${esc(shortName(x.title))}</b><span${tag(x.why[0].src)}>${esc(x.why[0].text)}</span>${x === firstDemo ? ` ${ui.flag("demo", { inline: true })}` : ""}</span>` +
-          `<time${tag(CLOCK, x.posted.src)}>${esc(SG.time.date(x.d.noon).replace(/^([A-Za-z]+), /, "$1, "))}<br>${esc(x.posted.label || "")}</time></button></li>`).join("")}</ul>` : "";
+        const list = mine.length ? `<ul class="cal-rl-l"${firstDemo ? " data-mark-scope" : ""}>${mine.map((x) => {
+          const xw = cleanWhenLabel(x);
+          return `<li><button type="button" data-cal-day="${esc(x.d.ymd)}"><span><b${tag(x.src)}>${esc(shortName(x.title))}</b><span${tag(x.why[0].src)}>${esc(x.why[0].text)}</span>${x === firstDemo ? ` ${ui.flag("demo", { inline: true })}` : ""}</span>` +
+            `<time${tag(CLOCK, x.posted.src)}>${esc(SG.time.date(x.d.noon).replace(/^([A-Za-z]+), /, "$1, "))}${xw.subtle ? "" : `<br>${esc(xw.text)}`}</time></button></li>`;
+        }).join("")}</ul>` : "";
         /* calendar sync lives in the page header's one button, never twice */
         return next || list ? `<div class="cal-rl-card">${next}${list}</div>` : "";
       };
@@ -582,6 +677,15 @@
         s.roll ? `<button class="cal-n cal-roll" type="button" data-cal-roll aria-haspopup="dialog" aria-label="${esc(`${s.roll.lead}: show them`)}"${tag(s.roll.src)}><span>${esc(s.roll.lead)}</span>${ui.icon("chev-r", "cal-n-i")}</button>` : "",
         s.demo ? ui.flag("demo", { inline: true }) : "",
       ];
+      /* quiet one-line sync prompt after the user adds single events a couple of times */
+      const syncNudge = (s) => {
+        const adds = Number(SG.store.get(ICS_ADDS_KEY, 0)) || 0;
+        if (adds < 2 || syncOn(s) || SG.store.get(NUDGE_DISMISS_KEY, false) === true) return "";
+        return `<div class="cal-nudge" data-cal-nudge data-ui>` +
+          `<span class="cal-nudge-t">Sync your whole StateGov calendar automatically.</span>` +
+          `<span class="cal-nudge-a">${ui.button("Calendar sync", { kind: "secondary", size: "s", icon: "calendar", attrs: "data-cal-connect" })}` +
+          `<button class="cal-nudge-x" type="button" data-cal-nudge-dismiss aria-label="Dismiss">${ui.icon("x")}</button></span></div>`;
+      };
       /* Mine with nothing to go on: say how to fill it */
       const mineEmpty = (s) => {
         if (scope !== "mine" || s.cx.m || s.cx.fol.size || s.cx.listed.size) return "";
@@ -605,6 +709,7 @@
         jumpT = setTimeout(() => { g.classList.remove("wl-jump"); jumpT = 0; }, 900);
       };
 
+      let lastState = null;
       let barRO = null;
       const paint = (s) => {
         last = s.key;
@@ -631,8 +736,9 @@
           actions: (ui.scanToggle ? ui.scanToggle(trackedOnly, s.days.filter((d) => view !== "month" || d.inMonth).reduce((t, d) => t + d.mineN, 0), "data-cal-tracked") : "") +
             ui.button("Print", { kind: "quiet", size: "s", icon: "doc", attrs: "data-cal-print" }) +
             ui.button(syncOn(s) ? "Calendar sync · On" : "Calendar sync", { kind: "secondary", size: "s", icon: "calendar", cls: "cal-connect", attrs: `data-cal-connect data-on="${syncOn(s)}"` }),
-          body: header(s) + mineEmpty(s) + body,
+          body: header(s) + syncNudge(s) + mineEmpty(s) + body,
         });
+        lastState = s;
         /* Month takes the full width: the rail stands down so seven (or five) columns read whole */
         if (SG.shell && SG.shell.rail) { railNode = SG.shell.rail(view === "month" ? "" : rail(s)); if (railNode) railNode.onclick = onClick; }
         /* the sticky bar's height, for the day groups' scroll margin on the phone, kept as the bar wraps or the shell resizes */
@@ -716,10 +822,10 @@
         };
         const feedOn = () => !!(st.url || (st.feed && st.feed.active));
 
-        /* the first sheet: two rows, each opening its own short step */
-        const rows = () => `<div class="ob-card">` +
-          ui.settingsRow({ icon: "calendar", label: "Add StateGov to your calendar", value: st.feed == null ? "" : feedOn() ? "On" : "Off", valueSrc: FEED, attrs: 'data-cx-open="feed" aria-haspopup="dialog"' }) +
-          ui.settingsRow({ icon: "person", label: "Show my calendar here", value: st.ext == null ? "" : st.ext.connected ? calName(st.ext) || "On" : "Off", valueSrc: EXT, attrs: 'data-cx-open="ext" aria-haspopup="dialog"' }) +
+        /* the first view: two crisp rows, navigating inside one dialog so no second blurred modal stacks behind it */
+        const rows = () => `<div class="cal-cx-list">` +
+          ui.settingsRow({ icon: "calendar", label: "Add StateGov to your calendar", value: st.feed == null ? "" : feedOn() ? "On" : "Off", valueSrc: FEED, attrs: 'data-cx-open="feed"' }) +
+          ui.settingsRow({ icon: "person", label: "Show my calendar here", value: st.ext == null ? "" : st.ext.connected ? calName(st.ext) || "On" : "Off", valueSrc: EXT, attrs: 'data-cx-open="ext"' }) +
           `</div>`;
         const feedPart = () => {
           if (st.feed == null) return `<p class="cal-cx-quiet" data-ui>Checking your link.</p>`;
@@ -730,11 +836,11 @@
               ui.button("Add to Google", { kind: "secondary", size: "s", href: `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal(st.url))}`, attrs: 'target="_blank" rel="noopener"' }) +
               ui.button("Copy link", { kind: "secondary", size: "s", icon: "copy", attrs: "data-cx=copy" }) + `</div>` +
               err +
-              `<div class="cal-cx-acts">${ui.button("Make a new link", { kind: "secondary", size: "s", attrs: "data-cx=rotate" })}${ui.button("Turn off the link", { kind: "secondary", size: "s", attrs: "data-cx=revoke" })}</div>`;
+              `<div class="cal-cx-acts">${ui.button("Reset link", { kind: "secondary", size: "s", attrs: 'data-cx=rotate title="The old link stops working"' })}${ui.button("Disconnect", { kind: "secondary", size: "s", attrs: "data-cx=revoke" })}</div>`;
           }
           if (st.feed.active) {
-            return `<p class="cal-cx-lead" data-ui>Your link is on.</p>${err}` +
-              `<div class="cal-cx-acts">${ui.button("Make a new link", { kind: "primary", size: "s", attrs: "data-cx=rotate" })}${ui.button("Turn off the link", { kind: "secondary", size: "s", attrs: "data-cx=revoke" })}</div>`;
+            return err +
+              `<div class="cal-cx-acts">${ui.button("Reset link", { kind: "primary", size: "s", attrs: 'data-cx=rotate title="The old link stops working"' })}${ui.button("Disconnect", { kind: "secondary", size: "s", attrs: "data-cx=revoke" })}</div>`;
           }
           return err +
             `<div class="cal-cx-acts">${ui.button("Make my link", { kind: "primary", size: "s", attrs: "data-cx=rotate" })}</div>`;
@@ -752,7 +858,7 @@
               (x.account ? `<p class="cal-cx-quiet"${tag(EXT)}>${esc(x.account)}</p>` : "") +
               (again ? `<p class="cal-cx-err" data-ui>${esc(`Sign in to ${PROV[again]} again to keep showing it.`)}</p>` : x.error ? `<p class="cal-cx-err" data-ui>It did not answer last time.</p>` : "") +
               oerr +
-              `<div class="cal-cx-acts">${again && oauthOn(x, again) ? connectBtn(again, `Connect ${PROV[again]} again`, "primary") : ""}${ui.button("Stop showing it", { kind: "secondary", size: "s", attrs: "data-cx=unlink" })}</div>`;
+              `<div class="cal-cx-acts">${again && oauthOn(x, again) ? connectBtn(again, `Connect ${PROV[again]} again`, "primary") : ""}${ui.button("Disconnect", { kind: "secondary", size: "s", attrs: "data-cx=unlink" })}</div>`;
           }
           const seg = ui.seg([{ value: "outlook", label: "Outlook" }, { value: "google", label: "Google" }], st.how, { name: "cal-how", aria: "Where your calendar lives", wide: true, attrs: "data-cx-how" });
           const how = ui.button(HOW[st.how].open.label, { kind: "secondary", size: "s", icon: "settings", href: HOW[st.how].open.href, attrs: 'target="_blank" rel="noopener" data-cx-settings' }) +
@@ -769,96 +875,99 @@
             `<div class="cal-cx-more-b">${how}${form}</div></details>`;
         };
         const PART = { feed: feedPart, ext: extPart };
-        const TITLE = { feed: "Add StateGov to your calendar", ext: "Show my calendar here" };
+        const TITLE = { main: "Calendar sync", feed: "Add StateGov to your calendar", ext: "Show my calendar here" };
+        let pane = ret ? "ext" : "main";
 
-        const rec = ui.sheet(`<div class="cal-cx" data-cx-main>${rows()}</div>`, { title: "Calendar sync", from, as: asNow });
+        const rec = ui.sheet(`<div class="cal-cx" data-cx-main></div>`, { title: TITLE[pane], from, as: asNow });
         const main = rec && rec.panel && rec.panel.querySelector("[data-cx-main]");
         if (!main) return;
-        const open = {};
+        const headTitle = rec.panel.querySelector(".sg-sheet-t");
         const draw = () => {
-          if (main.isConnected) main.innerHTML = rows();
-          for (const k of Object.keys(open)) { if (open[k].isConnected) open[k].innerHTML = PART[k](); else delete open[k]; }
+          if (!main.isConnected) return;
+          if (headTitle) headTitle.textContent = TITLE[pane] || TITLE.main;
+          if (pane === "main") { main.innerHTML = rows(); return; }
+          const back = `<button class="cal-cx-back" type="button" data-cx-back data-ui>${ui.icon("back")}<span>Calendar sync</span></button>`;
+          main.innerHTML = back + `<div class="cal-cx-pane" data-cx-step="${pane}">${PART[pane]()}</div>`;
         };
+        draw();
         P.get("/me/calendar/feed").then((r) => { st.feed = r.ok && r.body ? r.body : { active: false }; if (!st.feed.active && st.url) { st.url = null; SG.store.set("calendar_feed_url", null); } draw(); });
         const t = SG.time.ymd(SG.clock.now());
         P.get(`/me/calendar/external?from=${t}&to=${t}`).then((r) => { st.ext = r.ok && r.body ? r.body : { connected: false }; draw(); });
         const reread = () => { extState.key = ""; if (current()) paint(build()); };
 
-        /* one step, stacked over the first sheet */
-        const step = (k, fromEl) => {
-          const r = ui.sheet(`<div class="cal-cx" data-cx-step="${k}">${PART[k]()}</div>`, { title: TITLE[k], from: fromEl, as: asNow });
-          const box = r && r.panel && r.panel.querySelector("[data-cx-step]");
-          if (!box) return;
-          open[k] = box;
-          box.addEventListener("submit", async (e) => {
-            const f = e.target.closest && e.target.closest("[data-cx-form]");
-            if (!f || st.busy) return;
-            e.preventDefault();
-            const url = String(new FormData(f).get("url") || "").trim();
-            if (!url) return;
-            st.busy = true; st.extErr = ""; draw();
-            const res = await P.put("/me/calendar/external", { url });
-            st.busy = false;
-            if (res.ok) { st.ext = { connected: true, host: (res.body || {}).host || "", error: null }; draw(); reread(); ui.toast("Your calendar shows here now", { icon: "check", from }); }
-            else { st.extErr = ERR[res.code] || (res.code === "offline" ? "You are offline. Try again." : "That did not work. Try again."); draw(); }
-          });
-          /* the paste disclosure keeps its state across redraws */
-          box.addEventListener("toggle", (e) => { if (e.target.matches && e.target.matches("[data-cx-more]")) st.pasteOpen = e.target.open; }, true);
-          box.addEventListener("click", async (e) => {
-            const hw = e.target.closest && e.target.closest("[data-cx-how]");
-            if (hw) { e.preventDefault(); st.how = hw.getAttribute("data-val") === "google" ? "google" : "outlook"; st.oauthErr = ""; draw(); return; }
-            const b = e.target.closest && e.target.closest("[data-cx]");
-            if (!b || !box.contains(b)) return;
-            const a = b.getAttribute("data-cx");
-            e.preventDefault();
-            if (a === "oauth") {
-              const k = b.getAttribute("data-cx-prov");
-              if (st.opening || !PROV[k]) return;
-              st.opening = true; st.oauthErr = ""; draw();
-              const res = await P.post(`/me/calendar/oauth/${k}/start`, {});
-              const url = res.ok && res.body && typeof res.body.url === "string" ? res.body.url : "";
-              const flow = res.ok && res.body && typeof res.body.flow === "string" ? res.body.flow : "";
-              if (!url || !flow) { st.opening = false; st.oauthErr = res.code === "offline" ? "You are offline. Try again." : "That did not open. Try again."; draw(); return; }
-              /* the return completes only with this flow ID, kept in this tab (sessionStorage), so two tabs
-                 connecting at once never overwrite each other's */
-              flowKeep(flow);
-              location.assign(url);
-              return;
-            }
-            if (a === "copy" && st.url) {
-              const ok = navigator.clipboard && navigator.clipboard.writeText ? await navigator.clipboard.writeText(st.url).then(() => true, () => false) : false;
-              ui.toast(ok ? "Link copied" : "Copying is blocked here. Press and hold the button to copy.", { icon: "link", from: b, near: b });
-              return;
-            }
-            if (a === "rotate") {
-              st.err = "";
-              const res = await P.post("/me/calendar/feed", {});
-              if (res.ok && res.body && res.body.url) { st.url = res.body.url; st.feed = { active: true, created_at: res.body.created_at }; SG.store.set("calendar_feed_url", st.url); }
-              else st.err = res.code === "offline" ? "You are offline. Try again." : "The link did not save. Try again.";
-              draw();
-              return;
-            }
-            if (a === "revoke") {
-              const res = await P.del("/me/calendar/feed");
-              if (res.ok || res.status === 404) { st.url = null; st.feed = { active: false }; SG.store.set("calendar_feed_url", null); ui.toast("Link turned off", { icon: "check", from: b }); }
-              else st.err = "The link did not turn off. Try again.";
-              draw();
-              return;
-            }
-            if (a === "unlink") {
-              const res = await P.del("/me/calendar/external");
-              if (res.ok || res.status === 404) { st.ext = { connected: false, oauth: st.ext && st.ext.oauth }; extState.data = null; reread(); }
-              draw();
-            }
-          });
-        };
-        main.addEventListener("click", (e) => {
-          const b = e.target.closest && e.target.closest("[data-cx-open]");
-          if (!b || !main.contains(b)) return;
+        main.addEventListener("submit", async (e) => {
+          const f = e.target.closest && e.target.closest("[data-cx-form]");
+          if (!f || st.busy) return;
           e.preventDefault();
-          step(b.getAttribute("data-cx-open"), b);
+          const url = String(new FormData(f).get("url") || "").trim();
+          if (!url) return;
+          st.busy = true; st.extErr = ""; draw();
+          const res = await P.put("/me/calendar/external", { url });
+          st.busy = false;
+          if (res.ok) { st.ext = { connected: true, host: (res.body || {}).host || "", error: null }; draw(); reread(); ui.toast("Your calendar shows here now", { icon: "check", from }); }
+          else { st.extErr = ERR[res.code] || (res.code === "offline" ? "You are offline. Try again." : "That did not work. Try again."); draw(); }
         });
-        if (ret) step("ext", main.querySelector('[data-cx-open="ext"]'));
+        /* the paste disclosure keeps its state across redraws */
+        main.addEventListener("toggle", (e) => { if (e.target.matches && e.target.matches("[data-cx-more]")) st.pasteOpen = e.target.open; }, true);
+        main.addEventListener("click", async (e) => {
+          const openBtn = e.target.closest && e.target.closest("[data-cx-open]");
+          if (openBtn && main.contains(openBtn)) {
+            e.preventDefault();
+            pane = openBtn.getAttribute("data-cx-open") === "ext" ? "ext" : "feed";
+            draw();
+            return;
+          }
+          const backBtn = e.target.closest && e.target.closest("[data-cx-back]");
+          if (backBtn && main.contains(backBtn)) {
+            e.preventDefault();
+            pane = "main";
+            draw();
+            return;
+          }
+          const hw = e.target.closest && e.target.closest("[data-cx-how]");
+          if (hw) { e.preventDefault(); st.how = hw.getAttribute("data-val") === "google" ? "google" : "outlook"; st.oauthErr = ""; draw(); return; }
+          const b = e.target.closest && e.target.closest("[data-cx]");
+          if (!b || !main.contains(b)) return;
+          const a = b.getAttribute("data-cx");
+          e.preventDefault();
+          if (a === "oauth") {
+            const k = b.getAttribute("data-cx-prov");
+            if (st.opening || !PROV[k]) return;
+            st.opening = true; st.oauthErr = ""; draw();
+            const res = await P.post(`/me/calendar/oauth/${k}/start`, {});
+            const url = res.ok && res.body && typeof res.body.url === "string" ? res.body.url : "";
+            const flow = res.ok && res.body && typeof res.body.flow === "string" ? res.body.flow : "";
+            if (!url || !flow) { st.opening = false; st.oauthErr = res.code === "offline" ? "You are offline. Try again." : "That did not open. Try again."; draw(); return; }
+            flowKeep(flow);
+            location.assign(url);
+            return;
+          }
+          if (a === "copy" && st.url) {
+            const ok = navigator.clipboard && navigator.clipboard.writeText ? await navigator.clipboard.writeText(st.url).then(() => true, () => false) : false;
+            ui.toast(ok ? "Link copied" : "Copying is blocked here. Press and hold the button to copy.", { icon: "link", from: b, near: b });
+            return;
+          }
+          if (a === "rotate") {
+            st.err = "";
+            const res = await P.post("/me/calendar/feed", {});
+            if (res.ok && res.body && res.body.url) { st.url = res.body.url; st.feed = { active: true, created_at: res.body.created_at }; SG.store.set("calendar_feed_url", st.url); }
+            else st.err = res.code === "offline" ? "You are offline. Try again." : "The link did not save. Try again.";
+            draw();
+            return;
+          }
+          if (a === "revoke") {
+            const res = await P.del("/me/calendar/feed");
+            if (res.ok || res.status === 404) { st.url = null; st.feed = { active: false }; SG.store.set("calendar_feed_url", null); ui.toast("Disconnected", { icon: "check", from: b }); }
+            else st.err = "That did not disconnect. Try again.";
+            draw();
+            return;
+          }
+          if (a === "unlink") {
+            const res = await P.del("/me/calendar/external");
+            if (res.ok || res.status === 404) { st.ext = { connected: false, oauth: st.ext && st.ext.oauth }; extState.data = null; reread(); }
+            draw();
+          }
+        });
       };
 
       /* ---------- the bills behind a count line ---------- */
@@ -961,6 +1070,23 @@
         } else if (hit("[data-cal-print]")) {
           window.print();
           return;
+        } else if ((b = hit("[data-cal-ics]"))) {
+          e.preventDefault();
+          const ref = b.getAttribute("data-cal-ics");
+          const dayYmd = b.getAttribute("data-cal-ics-day") || "";
+          const s0 = lastState || build({ tick: true });
+          const found = s0.days.flatMap((d) => d.items.map((it) => ({ it, ymd: d.ymd }))).find((x) => x.it.ref === ref && (!dayYmd || x.ymd === dayYmd));
+          if (found) {
+            const adds = downloadIcs(found.it, found.ymd);
+            if (ui.toast) ui.toast("Added to calendar", { icon: "calendar", from: b });
+            if (adds === 2 && !syncOn(s0) && SG.store.get(NUDGE_DISMISS_KEY, false) !== true) paint(build({ tick: true }));
+          }
+          return;
+        } else if (hit("[data-cal-nudge-dismiss]")) {
+          e.preventDefault();
+          SG.store.set(NUDGE_DISMISS_KEY, true);
+          root.querySelector("[data-cal-nudge]")?.remove();
+          return;
         } else if ((b = hit("[data-cal-connect]"))) {
           e.preventDefault();
           connect(b);
@@ -1057,6 +1183,7 @@
         /* a position, a status or a client tag changes a count */
         SG.on("bills:review", repaint),
         SG.on("seat", repaint),
+        SG.on("exhibits", repaint),
       ];
       if (SG.member && SG.member.ready) SG.member.ready().then(repaint);
       return { title: "Calendar", tab: "calendar", cleanup: () => { mounted = false; clearTimeout(jumpT); if (barRO) barRO.disconnect(); offs.forEach((f) => f()); root.removeEventListener("click", onClick); root.removeEventListener("change", onShow); if (WL) WL.unmount(); if (SG.shell && SG.shell.rail) SG.shell.rail(null); } };

@@ -97,11 +97,11 @@
   const firm = () => db(() => SG.db.team.firm, null);
   /* the reader's own account (SG.account, core/auth.js) or the sample account. The sample account carries its Demo mark
      and offers Sign in; a signed-in reader has no Demo mark, no sample team and no sample clients */
-  const own = !!SG.account;
-  const demoFlag = () => (own ? "" : has("flag") ? ui.flag("demo") : "");
+  const isOwn = () => !!SG.account;
+  const demoFlag = () => (isOwn() ? "" : has("flag") ? ui.flag("demo") : "");
   const canSign = () => !!(SG.auth && SG.auth.available());
   /* the line under the name: role and firm for the sample account; the firm, else the email, for a reader */
-  const meLine = (m, f) => (own
+  const meLine = (m, f) => (isOwn()
     ? `<span data-ui>${esc(f.name || m.role || "")}</span>`
     : `<span${tag(f.src)}>${esc(f.name || "")}</span>`);
   /* the viewer's tile in their own teammate hue (SG.ui.initials), so it matches their tile on Team */
@@ -115,8 +115,10 @@
      tile and the mark keep a space between them (the grid drops it), so the name holds the words as seen, "NF Demo" */
   const youName = () => [(me() || {}).initials, demoFlag() ? "Demo" : "", "Account"].filter(Boolean).join(" ");
   /* the sidebar's places in the B redesign's order (Tal, Nov 16, SG-11 and SG-12): Today, Alerts with its count, Watch,
-     Calendar, Hearings, Bills, Amendments, People, Committees, Watch lists, Team, Reports. Feedback, Search, Following,
-     Progress, Settings, Connect your AI and Security live in the You panel and the phone's Menu sheet. */
+     Calendar, Bills, Amendments, People, Committees, Watch lists, Team, Reports. Feedback, Search, Following, Progress,
+     Settings, Connect your AI and Security live in the You panel and the phone's Menu sheet. W106D: Hearings and Clips
+     are tabs of Watch, so neither is a sidebar place nor a row in the phone's Menu sheet (W106H), and the Draft
+     room has no place at all; its pages still open by their address for a reader who holds the pilot grant. */
   const PLACES = [
     { tab: "today", label: "Today", icon: "today", href: "#/today" },
     /* the reader's alerts (surfaces/inbox.js), with the unread count beside it; the sample account meets its sign-in state */
@@ -145,20 +147,17 @@
   const open = (p) => !!p && allowed(p.href);
   const can = (key) => typeof SG.can !== "function" || SG.can(key);
   /* a place a paid plan unlocks (a Free or Pro reader of the hosted edition, core/features.js) still shows, locked: it
-     carries a small lock and the plan's name and opens the upgrade page. The Draft room, an administrator's deny and the
-     community edition never draw a locked place; those stay out of sight */
+     carries a small lock and the plan's name and opens the upgrade page. An administrator's deny and the community
+     edition never draw a locked place; those stay out of sight */
   const gateOf = (p) => {
     const F = SG.features;
     if (!p || !p.href || open(p) || !F || typeof F.redirectFor !== "function") return null;
     const to = F.redirectFor(p.href);
     return to && to.indexOf("#/upgrade") === 0 ? to : null;
   };
-  /* places only a locked reader sees: whoever has Clips reaches them from Watch */
-  const UPSELL = [
-    { tab: "clips", label: "Clips", icon: "clip", href: "#/clips", upsell: true },
-  ];
-  const upsell = (k) => UPSELL.find((p) => p.tab === k);
-  const shown = (p) => !!p && (p.upsell ? !!gateOf(p) : open(p) || !!gateOf(p));
+  /* W106D: Clips has no place of its own. A locked "Clips, Pro" row used to show for a Free reader and then vanish the
+     moment they upgraded; the lock now sits where the clips are, on Watch's own clips tab, for every plan alike */
+  const shown = (p) => !!p && (open(p) || !!gateOf(p));
   const streamName = (to) => (/stream=enterprise/.test(to || "") ? "Enterprise" : "Pro");
   const lockPill = (to) => `<b class="sg-nav-lock" data-ui>${I("lock")}<span>${streamName(to)}</span></b>`;
   /* the reader's plan and its way up, under the sidebar's places and in the Menu sheet: "Free plan · Upgrade" */
@@ -222,7 +221,7 @@
   const SEAT_LINE = { legislator: "Legislator or staff", reporter: "Reporter or resident", solo: "Just me" };
   const footFirm = () => {
     const f = firm() || {};
-    if (own || isFirm() || isOrg()) return f;
+    if (isOwn() || isFirm() || isOrg()) return f;
     const label = db(() => SG.lane.onboarding.current().label, "") || SEAT_LINE[seatId()] || "";
     return { name: label, src: null };
   };
@@ -267,7 +266,7 @@
      the firm and an organization see the sample lists, a legislator, a reporter or one person only their own */
   const sideClients = () => {
     if (!has("collegeSide") || !college() || !can("watch_lists")) return "";
-    return own || isOrg() || isFirm() ? ui.collegeSide(curClient()) : ui.collegeSide(curClient(), { mine: true });
+    return isOwn() || isOrg() || isFirm() ? ui.collegeSide(curClient()) : ui.collegeSide(curClient(), { mine: true });
   };
   /* day bars: the session days up to the clock, lit when the record shows something that day */
   const weekDays = () => {
@@ -313,6 +312,31 @@
     const today = SG.time.ymd(SG.clock.now());
     return `<span class="${esc(cls)}" style="--n:${days.length}" aria-hidden="true" data-src="derived:clock-calibration">${days.map((d) => `<b${d.date === today ? ' class="is-today"' : ""}>${esc(String(d.label || "").slice(0, 1))}</b>`).join("")}</span>`;
   };
+  /* W106D: what moved on a followed record since the reader last opened it. The newest dated thing the clock has passed
+     (a lit day on its thread; for a member, their latest vote, bill move or moment) against the time its page was last
+     opened ("follow_seen", ref to clock time; before any visit, the last time the reader checked in). Opening the
+     record's page stamps it, so its brass dot clears: one rule for a bill, a committee, a place and a member */
+  const SEEN = "follow_seen";
+  const seenAt = (ref) => { const t = Number((SG.store.get(SEEN, {}) || {})[ref]); return Number.isFinite(t) && t > 0 ? t : (SG.clock && SG.clock.lastChecked) || 0; };
+  const personOf = (ref) => db(() => SG.db.person(ref), null);
+  const latestAt = (r) => {
+    let t = 0;
+    for (const d of r.days || []) if (d.lit && d.at && SG.clock.isPast(d.at)) t = Math.max(t, SG.time.ms(d.at) || 0);
+    const PL = SG.lane && SG.lane.people;
+    if (r.f.type === "leg" && PL && PL.activityOf) {
+      const p = personOf(r.f.ref), a = p ? db(() => PL.activityOf(p), null) : null;
+      if (a && a.at) t = Math.max(t, SG.time.ms(a.at) || 0);
+    }
+    return t;
+  };
+  const isFresh = (r) => latestAt(r) > seenAt(r.f.ref);
+  shell.followSeen = (ref) => {
+    if (!ref) return;
+    const m = { ...(SG.store.get(SEEN, {}) || {}) };
+    m[ref] = SG.clock.now();
+    SG.store.set(SEEN, m);
+  };
+  shell.followFresh = (ref) => { const r = follows().groups.flatMap((g) => g.rows).find((x) => x.f.ref === ref); return !!r && isFresh(r); };
   const sideFollowing = () => {
     const m = follows();
     if (!m.list.length) return "";
@@ -320,12 +344,15 @@
     if (!m.groups.some((g) => g.rows.length)) return "";
     const row = (r) => {
       const bars = r.days.length && has("bars") ? ui.bars(r.days, { aria: r.aria }) : "";
-      return `<a class="sg-nav-i sg-nav-i--sub" href="${esc(r.f.route || "#/today")}" title="${esc(r.f.name)}"${tag(r.f.src)}><span>${esc(r.f.name)}</span>${bars}</a>`;
+      const dot = isFresh(r) ? `<i class="sg-side-new" role="img" aria-label="New" data-ui></i>` : "";
+      /* a member leads with their face and opens a hover card (sidePop) */
+      const person = r.f.type === "leg";
+      const face = person && has("portrait") ? ui.portrait({ portrait: db(() => SG.db.portrait(r.f.ref, "thumb"), null) }, { size: "s", square: true, alt: "", cls: "sg-side-face" }) : "";
+      return `<a class="sg-nav-i sg-nav-i--sub${person ? " sg-nav-i--person" : ""}" href="${esc(r.f.route || "#/today")}"${person ? ` data-side-person="${esc(r.f.ref)}"` : ` title="${esc(r.f.name)}"`}${tag(r.f.src)}>${face}<span>${esc(r.f.name)}</span>${dot}${bars}</a>`;
     };
-    /* bills stand under Following itself; committees and places carry their own small head; anyone else follows unheaded */
-    const group = (g) => !g.rows.length ? "" : g.key === "other"
-      ? `<nav class="sg-nav" aria-label="People">${g.rows.map(row).join("")}</nav>`
-      : `${g.key === "bill" ? "" : `<h3 class="sg-side-sub" data-ui>${g.label}</h3>`}<nav class="sg-nav" aria-label="${g.label}">${g.rows.map(row).join("")}</nav>`;
+    /* bills stand under Following itself; committees, people and places carry their own small head */
+    const group = (g) => !g.rows.length ? "" :
+      `${g.key === "bill" ? "" : `<h3 class="sg-side-sub" data-ui>${g.label}</h3>`}<nav class="sg-nav" aria-label="${g.label}">${g.rows.map(row).join("")}</nav>`;
     /* the head is a link to #/following, the whole list on its own page (Tal, Nov 5 r2) */
     const head = allowed("#/following")
       ? `<a class="sg-side-hl" href="#/following" data-tab="following" data-ui${document.body.dataset.tab === "following" ? ' aria-current="page"' : ""}>Following</a>`
@@ -333,21 +360,102 @@
     return `<h2 class="sg-side-h sg-side-h--days">${head}${shell.dayHeads(m.days)}</h2>` +
       m.groups.map(group).join("");
   };
+  /* the hover card on a followed member: who they are, the latest things the record dates for them, and the newest
+     moment ready to clip. It holds no controls and never takes the pointer; the row under the pointer stays the action */
+  const sidePersonCard = (ref) => {
+    const PL = SG.lane && SG.lane.people, p = personOf(ref);
+    if (!PL || !p) return "";
+    const sp = db(() => PL.sponsorship(p), null), act = db(() => PL.activityOf(p, sp), null);
+    const clips = PL.clipReady ? db(() => PL.clipReady({ p, moments: PL.momentsOf(p), voice: PL.voiceOf ? PL.voiceOf(p) : [] }, null), []) || [] : [];
+    const day = (at) => String(SG.time.date(at) || "").replace(/^[A-Z][a-z]{2}, /, "");
+    const ICON = { vote: "count", bill: "doc", spoke: "record" };
+    const rows = ((act && act.all) || []).slice(0, 3).map((a) =>
+      `<li>${I(ICON[a.kind] || "doc")}<span class="sg-side-pop-t"${tag(a.src)}>${esc(a.text)}${a.what ? ` · ${esc(a.what)}` : ""}</span><time${tag(a.src)}>${esc(day(a.at))}</time></li>`).join("");
+    const c0 = clips[0];
+    const qRaw = c0 ? String(c0.text || "").replace(/\s+/g, " ").trim() : "";
+    const qShort = qRaw.length > 108 ? qRaw.slice(0, qRaw.lastIndexOf(" ", 108) > 48 ? qRaw.lastIndexOf(" ", 108) : 108) + "…" : qRaw;
+    const clip = c0 && can("watch")
+      ? `<div class="sg-side-pop-clip"><span class="sg-side-pop-th">${c0.still ? `<img src="${esc(c0.still)}" alt="" decoding="async"${tag(c0.ssrc)}>` : I("play")}</span>` +
+        `<span class="sg-side-pop-q"><q data-verbatim${tag(c0.src)}>${esc(qShort)}</q><small>${I("clip")}<span${tag(clips.map((x) => x.src))}>${clips.length}</span><span data-ui> ${clips.length === 1 ? "moment" : "moments"} ready to clip</span></small></span></div>` : "";
+    const party = has("peopleParty") ? ui.peopleParty(p) : "";
+    return `<div class="sg-side-pop-who">${has("portrait") ? ui.portrait(p, { size: "m", square: true, alt: "", cls: "sg-side-pop-face" }) : ""}` +
+      `<div><p class="sg-side-pop-n"${tag(p.src)}>${esc(p.display_name || p.name || "")}</p><p class="sg-side-pop-s"><span${tag(p.src)}>${esc(p.district_label || "")}</span>${party ? `<span class="sg-side-pop-party">${party}</span>` : ""}</p></div></div>` +
+      (rows ? `<ul class="sg-side-pop-l">${rows}</ul>` : "") + clip;
+  };
+  const sidePop = { el: null, a: null, timer: 0 };
+  const closeSidePop = () => {
+    clearTimeout(sidePop.timer); sidePop.timer = 0;
+    if (sidePop.a) sidePop.a.removeAttribute("aria-describedby");
+    sidePop.a = null;
+    if (sidePop.el) { sidePop.el.hidden = true; sidePop.el.innerHTML = ""; }
+  };
+  const openSidePop = (a) => {
+    if (!a || !a.isConnected) return;
+    const html = db(() => sidePersonCard(a.getAttribute("data-side-person")), "");
+    if (!html) { closeSidePop(); return; }
+    let el = sidePop.el;
+    if (!el || !el.isConnected) {
+      el = sidePop.el = document.createElement("div");
+      el.id = "sg-side-pop"; el.className = "sg-side-pop"; el.setAttribute("role", "tooltip"); el.setAttribute("data-mark-scope", "");
+      el.addEventListener("error", (ev) => {
+        const img = ev.target;
+        if (!img || img.tagName !== "IMG") return;
+        const th = img.closest(".sg-side-pop-th");
+        if (th) th.innerHTML = I("play");
+      }, true);
+      document.body.appendChild(el);
+    }
+    if (sidePop.a && sidePop.a !== a) sidePop.a.removeAttribute("aria-describedby");
+    sidePop.a = a;
+    el.innerHTML = html;
+    el.hidden = false;
+    a.setAttribute("aria-describedby", "sg-side-pop");
+    const side = a.closest(".sg-side"), r = a.getBoundingClientRect(), sr = side ? side.getBoundingClientRect() : r;
+    const w = el.offsetWidth, h = el.offsetHeight, pad = 12;
+    const left = Math.max(pad, Math.min(sr.right + pad, window.innerWidth - w - pad));
+    const top = Math.max(pad, Math.min(r.top - 12, window.innerHeight - h - pad));
+    el.style.left = `${Math.round(left)}px`;
+    el.style.top = `${Math.round(top)}px`;
+  };
+  const wireSidePop = () => {
+    if (wireSidePop.done) return;
+    wireSidePop.done = true;
+    const hover = window.matchMedia ? window.matchMedia("(hover: hover) and (pointer: fine)") : null;
+    const rowOf = (t) => (t && t.closest ? t.closest(".sg-side [data-side-person]") : null);
+    document.addEventListener("mouseover", (e) => {
+      const a = rowOf(e.target);
+      if (!a || !hover || !hover.matches || a === sidePop.a) return;
+      clearTimeout(sidePop.timer);
+      sidePop.timer = setTimeout(() => openSidePop(a), sidePop.a ? 60 : 220);
+    });
+    document.addEventListener("mouseout", (e) => {
+      const a = rowOf(e.target);
+      if (!a || rowOf(e.relatedTarget) === a) return;
+      clearTimeout(sidePop.timer);
+      sidePop.timer = setTimeout(closeSidePop, 90);
+    });
+    document.addEventListener("focusin", (e) => { const a = rowOf(e.target); if (a && a.matches(":focus-visible")) openSidePop(a); else if (sidePop.a) closeSidePop(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && sidePop.a) closeSidePop(); });
+    document.addEventListener("scroll", () => { if (sidePop.a) closeSidePop(); }, true);
+    SG.on("route", closeSidePop);
+  };
+  shell.sidePop = { open: openSidePop, close: closeSidePop };
   /* P0-5, one account state: the sample account reads "Sample account" where a name would be, with its firm under it and
      its Demo mark, never a named person under a Sign in button. Its one Sign in is a compact action on the same row (and
      the primary action in the You panel); a reader's own account keeps their name and the Settings gear there */
-  const meName = (m) => (own
+  const meName = (m) => (isOwn()
     ? `<span class="sg-foot-name"${tag(m.src)}>${esc(m.name || "")}</span>`
     : `<span class="sg-foot-name" data-ui>Sample account</span>`);
   const sideFoot = () => {
     const m = me() || {}, f = footFirm();
-    const signIn = !own && canSign();
+    const ownNow = isOwn();
+    const signIn = !ownNow && canSign();
     const end = signIn
       ? (has("button") ? ui.button("Sign in", { kind: "secondary", size: "s", act: "signin", cls: "sg-foot-in" }) : "")
       : (has("button") ? ui.button("", { kind: "quiet", icon: "settings", href: "#/settings", aria: "Settings", cls: "sg-foot-set" }) : "");
-    return `<div class="sg-foot${own ? "" : " sg-foot--sample"}"><button class="sg-foot-me" type="button" data-act="you" aria-haspopup="dialog">${initials()}` +
+    return `<div class="sg-foot${ownNow ? "" : " sg-foot--sample"}"><button class="sg-foot-me" type="button" data-act="you" aria-haspopup="dialog">${initials()}` +
       `<span class="sg-foot-t"><span class="sg-foot-top">${meName(m)}${demoFlag()}</span>` +
-      `<span class="sg-foot-firm"><span${tag(f.src)}>${esc(f.name || (own ? m.role : "") || "")}</span></span></span></button>${deskMark()}${end}</div>`;
+      `<span class="sg-foot-firm"><span${tag(f.src)}>${esc(f.name || (ownNow ? m.role : "") || "")}</span></span></span></button>${deskMark()}${end}</div>`;
   };
   /* the operator's one desk mark: drawn by the operator bundle only (app/operator/desk.js), never for anyone else */
   const deskMark = () => (SG.desk && typeof SG.desk.footMark === "function" ? SG.desk.footMark() : "");
@@ -360,23 +468,24 @@
   /* W30A: the places stay in their SG-11 order under three small section heads. Each group is a labelled group inside the one
      Places nav, so every place keeps its data-tab, href, aria-current and count exactly as before */
   const SIDE_GROUPS = [
-    ["daily", "Daily", ["today", "alerts", "watch", "clips", "calendar", "hearings"]],
-    ["legislation", "Legislation", ["bills", "amendments", "drafts", "people", "committees"]],
+    ["daily", "Daily", ["today", "alerts", "watch", "calendar"]],
+    ["legislation", "Legislation", ["bills", "amendments", "people", "committees"]],
     ["team", "Team", ["lists", "feedback", "team", "count", "reports"]],
   ];
-  const SIDE_PLACES = PLACES.concat(UPSELL);
+  /* places that live inside another place on the desk: Hearings is a tab of Watch */
+  const OFF_SIDE = new Set(["hearings"]);
   const sideGroups = (tab) => {
     const used = new Set();
     const groups = SIDE_GROUPS.map(([key, label, tabs]) => {
       tabs.forEach((k) => used.add(k));
       /* a group whose every place is gated off drops its head too */
-      const rows = tabs.map((k) => SIDE_PLACES.find((p) => p.tab === k)).filter(shown);
+      const rows = tabs.map((k) => PLACES.find((p) => p.tab === k)).filter(shown);
       if (!rows.length) return "";
       return `<div class="sg-side-group" role="group" aria-labelledby="sg-side-g-${key}"><h2 class="sg-side-group-h" id="sg-side-g-${key}" data-ui>${esc(label)}</h2>` +
         `${rows.map((p) => navItem(p, tab)).join("")}</div>`;
     }).join("");
     /* a place no group names yet still shows, after the groups, so a new place never drops off the sidebar */
-    const rest = PLACES.filter((p) => !used.has(p.tab) && shown(p)).map((p) => navItem(p, tab)).join("");
+    const rest = PLACES.filter((p) => !used.has(p.tab) && !OFF_SIDE.has(p.tab) && shown(p)).map((p) => navItem(p, tab)).join("");
     return groups + rest;
   };
 
@@ -385,8 +494,9 @@
   parts.sidebar = (o = {}) =>
     `<aside class="sg-side" data-mark-scope aria-label="Places">` +
     `<div class="sg-brand-row"><a class="sg-brand" href="#/today" aria-label="StateGov, Today">${has("mark") ? ui.mark(30) : ""}<b data-ui>StateGov</b></a>` +
-    /* the strip's toggle and Search: shown only on a document route (shell.docChrome), where the sidebar folds to icons */
-    `<button class="sg-side-tog" type="button" data-act="side-toggle" aria-expanded="false" aria-label="Show sidebar" title="Show sidebar (${MAC_KEYS ? "Cmd" : "Ctrl"}+\\)" aria-keyshortcuts="${MAC_KEYS ? "Meta" : "Control"}+Backslash">${I("sidebar")}</button></div>` +
+    /* W106M: the toggle folds the sidebar to its 56px icon strip on every desktop page (Cmd/Ctrl+\ too); Search joins the
+       strip when the top bar is not there to hold it */
+    `<button class="sg-side-tog" type="button" data-act="side-toggle" aria-expanded="true" aria-label="Collapse sidebar" title="Collapse sidebar (${MAC_KEYS ? "Cmd" : "Ctrl"}+\\)" aria-keyshortcuts="${MAC_KEYS ? "Meta" : "Control"}+Backslash">${I("sidebar")}</button></div>` +
     /* rule 55: the six places stay pinned under the logo and only the lists below them scroll, apart from the page. In a
        window too short for that, the places and the lists scroll together (shell.css), so every row can be reached */
     `<div class="sg-side-body"><div class="sg-side-main" data-side="main">${sideMain(o.tab)}</div>` +
@@ -457,8 +567,9 @@
     const m = me() || {}, f = footFirm();
     const head = `<button class="sg-foot-me sg-menu-me" type="button" data-act="you" aria-haspopup="dialog">${initials({ size: "md" })}` +
       `<span class="sg-foot-t"><span class="sg-foot-top">${meName(m)}${demoFlag()}</span>` +
-      `<span class="sg-foot-firm"><span${tag(f.src)}>${esc(f.name || (own ? m.role : "") || "")}</span></span></span></button>`;
-    const all = PLACES.concat(UPSELL, MORE, SETTINGS_PLACES.filter((p) => p.tab === "connect" || p.tab === "security")).filter(shown);
+      `<span class="sg-foot-firm"><span${tag(f.src)}>${esc(f.name || (isOwn() ? m.role : "") || "")}</span></span></span></button>`;
+    /* W106H: Hearings is Watch's Live & Recent tab, so the sheet lists Watch only */
+    const all = PLACES.concat(MORE, SETTINGS_PLACES.filter((p) => p.tab === "connect" || p.tab === "security")).filter((p) => shown(p) && !OFF_SIDE.has(p.tab));
     const byTab = (k) => all.find((p) => p.tab === k);
     /* the shortcuts: Alerts, Lists, Calendar, Reports and Team as one row of tiles, less what the tab bar holds */
     const bar = tabs();
@@ -485,12 +596,13 @@
 
   parts.you = () => {
     const m = me() || {}, f = footFirm();
+    const ownNow = isOwn();
     const mode = shell.theme();
-    const nm = own ? `<span class="sg-me-name"${tag(m.src)}>${esc(m.name || "")}</span>` : `<span class="sg-me-name" data-ui>Sample account</span>`;
+    const nm = ownNow ? `<span class="sg-me-name"${tag(m.src)}>${esc(m.name || "")}</span>` : `<span class="sg-me-name" data-ui>Sample account</span>`;
     return `<div class="sg-me" data-mark-scope>${initials({ size: "lg" })}<span class="sg-me-t"><span class="sg-me-top">${nm}${demoFlag()}</span>` +
       `<span class="sg-me-firm">${meLine(m, f)}</span></span></div>` +
       /* the reader's own account: Sign in under the sample account, Sign out under their own */
-      (canSign() ? `<div class="sg-you-block sg-you-sign">${own
+      (canSign() ? `<div class="sg-you-block sg-you-sign">${ownNow
         ? (has("button") ? ui.button("Sign out", { kind: "secondary", act: "signout" }) : "")
         : `${has("button") ? ui.button("Sign in", { kind: "primary", act: "signin" }) : ""}`}</div>` : "") +
       `<div class="sg-you-block"><h3 class="sg-menu-label" data-ui>Appearance</h3>${has("seg") ? ui.seg([{ value: "auto", label: "Auto" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }], mode, { name: "theme", aria: "Appearance", wide: true }) : ""}</div>` +
@@ -522,6 +634,7 @@
     menuGlyph();
     const tab = document.body.dataset.tab;
     app.insertBefore(SG.h(parts.sidebar({ tab })), col);
+    syncSide();
     app.insertBefore(SG.h(parts.topbar({})), col);
     app.insertBefore(SG.h(parts.phead({})), col);
     frame.appendChild(SG.h(`<aside class="sg-rail" data-shell-rail aria-label="Rail" hidden></aside>`));
@@ -700,7 +813,7 @@
      every other screen is pushed. A pushed screen whose page did not call SG.shell.back gets the nav bar's glass Back on
      the phone (history back, else Today) so it shows the inline title too; the desktop top bar is left as it is. */
   /* W102D: the bar's own places (Bills, Count, Watch lists) are roots too, so a tab never opens on a Back button */
-  const ROOTS = { today: 1, watch: 1, team: 1, hearings: own ? 1 : 0, bills: 1, count: 1, lists: 1 };
+  const ROOTS = { today: 1, watch: 1, team: 1, hearings: isOwn() ? 1 : 0, bills: 1, count: 1, lists: 1 };
   const ROOT_PATH = { team: "/team", bills: "/bills", count: "/count", lists: "/lists" };
   const tabRoot = (r) => {
     if (!r || !ROOTS[r.name]) return false;
@@ -1073,7 +1186,24 @@
     boxes.forEach((el) => el.setAttribute("data-doc-hold", ""));
     requestAnimationFrame(() => requestAnimationFrame(() => boxes.forEach((el) => el.removeAttribute("data-doc-hold"))));
   };
-  const undoc = (b) => { delete b.dataset.docRoute; delete b.dataset.sideOpen; stripTitles(false); sideTog(); };
+  /* W106M: one strip state for every desktop page. A document route folds to the strip unless the reader opened it
+     (data-side-open); any other page follows the reader's own choice, kept on this device (sg1:side_collapsed). The body
+     carries data-side-strip whenever the strip shows, and data-side-collapsed for the kept choice. */
+  const SIDE_KEY = "sg1:side_collapsed";
+  const sidePref = () => { try { return JSON.parse(localStorage.getItem(SIDE_KEY) || "false") === true; } catch (e) { return false; } };
+  const setSidePref = (on) => { try { if (on) localStorage.setItem(SIDE_KEY, "true"); else localStorage.removeItem(SIDE_KEY); } catch (e) { /* private mode: this page only */ } };
+  const stripNow = (b) => ("docRoute" in b.dataset ? !("sideOpen" in b.dataset) : "sideCollapsed" in b.dataset);
+  const syncSide = () => {
+    const b = document.body;
+    if (!b) return;
+    if (sidePref()) b.dataset.sideCollapsed = ""; else delete b.dataset.sideCollapsed;
+    const strip = stripNow(b);
+    if (strip) b.dataset.sideStrip = ""; else delete b.dataset.sideStrip;
+    stripTitles(strip);
+    sideTog();
+  };
+  shell.sideStrip = () => "sideStrip" in document.body.dataset;
+  const undoc = (b) => { delete b.dataset.docRoute; delete b.dataset.sideOpen; syncSide(); };
   /* chrome modes: "focus" (no capsule or sidebar), "bleed" (content runs under the header), "none" (no app chrome at all:
      set-up and other first-run steps). A surface may also return {chrome} from render. */
   shell.chrome = (mode) => {
@@ -1081,18 +1211,24 @@
     if (mode !== "focus" && "docRoute" in b.dataset) { holdPlace(() => { if (mode) b.dataset.chrome = mode; else delete b.dataset.chrome; undoc(b); }); return; }
     if (mode) b.dataset.chrome = mode; else delete b.dataset.chrome;
   };
-  /* a document route: the sidebar folds to its icon strip (each place keeps its name for assistive tech and as a tooltip) */
+  /* the strip: each place keeps its name for assistive tech and as a tooltip */
   const stripTitles = (on) => document.querySelectorAll(".sg-side .sg-side-main .sg-nav-i").forEach((a) => {
-    if (on) { const t = (a.textContent || "").trim(); if (t && !a.hasAttribute("title")) { a.setAttribute("title", t); a.setAttribute("data-strip-title", ""); } }
-    else if (a.hasAttribute("data-strip-title")) { a.removeAttribute("title"); a.removeAttribute("data-strip-title"); }
+    if (on) {
+      const t = (a.textContent || "").trim();
+      if (t && !a.hasAttribute("title")) { a.setAttribute("title", t); a.setAttribute("data-strip-title", ""); }
+      if (t && !a.hasAttribute("aria-label")) { a.setAttribute("aria-label", t); a.setAttribute("data-strip-label", ""); }
+    } else {
+      if (a.hasAttribute("data-strip-title")) { a.removeAttribute("title"); a.removeAttribute("data-strip-title"); }
+      if (a.hasAttribute("data-strip-label")) { a.removeAttribute("aria-label"); a.removeAttribute("data-strip-label"); }
+    }
   });
   const sideTog = () => {
-    const open = "sideOpen" in document.body.dataset;
-    const k = MAC_KEYS ? "Cmd" : "Ctrl";
+    const open = !("sideStrip" in document.body.dataset);
+    const k = MAC_KEYS ? "Cmd" : "Ctrl", l = open ? "Collapse sidebar" : "Expand sidebar";
     document.querySelectorAll(".sg-side-tog").forEach((t) => {
       t.setAttribute("aria-expanded", String(open));
-      t.setAttribute("aria-label", open ? "Hide sidebar" : "Show sidebar");
-      t.setAttribute("title", `${open ? "Hide sidebar" : "Show sidebar"} (${k}+\\)`);
+      t.setAttribute("aria-label", l);
+      t.setAttribute("title", `${l} (${k}+\\)`);
     });
   };
   shell.docChrome = (on) => {
@@ -1103,17 +1239,17 @@
       shell.chrome("focus");
       b.dataset.docRoute = "";
       delete b.dataset.sideOpen;
-      stripTitles(true);
-      sideTog();
+      syncSide();
     });
   };
+  /* open: true for the full sidebar, false for the strip, nothing to switch. On a document route it opens or folds for
+     that page only; elsewhere it is the reader's kept choice */
   shell.side = (open) => {
     const b = document.body;
-    if (!("docRoute" in b.dataset)) return false;
-    const next = open == null ? !("sideOpen" in b.dataset) : !!open;
-    if (next) b.dataset.sideOpen = ""; else delete b.dataset.sideOpen;
-    stripTitles(!next);
-    sideTog();
+    const next = open == null ? stripNow(b) : !!open;
+    if ("docRoute" in b.dataset) { if (next) b.dataset.sideOpen = ""; else delete b.dataset.sideOpen; }
+    else setSidePref(!next);
+    syncSide();
     return next;
   };
   const baseSurface = SG.surface;
@@ -1308,7 +1444,18 @@
     if (ph) ph.toggleAttribute("data-clock", !!(r && CLOCK_ROUTES[r.name]));
   };
   shell.clockOn = () => { const ph = $(".sg-phead"); return !!(ph && ph.hasAttribute("data-clock")); };
-  SG.on("route", () => {
+  /* W106D: the page of a followed record opened, so what moved on it has been seen: its dot clears */
+  const markSeen = (route) => {
+    if (!route) return;
+    const here = `#${route.path || ""}`;
+    const me = route.name === "legislator" ? db(() => (SG.db.person(route.params.id) || {}).id, null) : null;
+    const hit = (db(() => SG.db.follows(), []) || []).find((f) => f.route === here || (me && f.ref === me));
+    if (hit) shell.followSeen(hit.ref);
+  };
+  SG.on("route", (route) => {
+    markSeen(route);
+    refreshSide();
+    wireSidePop();
     snapNav();
     paintClock();
     paintTabs();
@@ -1515,7 +1662,8 @@
     const srcEl = anchor && anchor.closest ? anchor.closest("[data-src]") : null;
     const srcIds = (srcEl && srcEl.getAttribute("data-src")) || ref;
     const menu = has("actionMenu") ? ui.actionMenu(ref, { sheet: !desk, follow: o.follow }) : "";
-    const foot = has("menu") ? ui.menu([{ sep: true }, { icon: "sources", label: "Sources", act: "sources" }], { sheet: !desk, ref }) : "";
+    /* W106K-A: no Sources entry in the "..." menu; the claims keep their data-src provenance */
+    const foot = "";
     const data = { ref, ids: srcIds, follow: o.follow };
     if (desk && anchor) return ui.popover(anchor, menu + foot, { label: "Actions", host, data, still: o.still });
     let title = db(() => SG.db.title(ref), null), titleSrc = srcIds;
@@ -1929,7 +2077,7 @@
     if (!s) return false;
     const tab = document.body.dataset.tab;
     const main = s.querySelector(".sg-side [data-side=main]");
-    if (main) { main.innerHTML = sideMain(tab); if ("docRoute" in document.body.dataset && !("sideOpen" in document.body.dataset)) stripTitles(true); }
+    if (main) { main.innerHTML = sideMain(tab); if ("sideStrip" in document.body.dataset) stripTitles(true); }
     const c = s.querySelector("[data-side=clients]"), f = s.querySelector("[data-side=following]");
     if (c) c.innerHTML = sideClients();
     if (f) f.innerHTML = sideFollowing();
@@ -2147,8 +2295,8 @@
       }
       e.preventDefault(); shell.openSearch(); return;
     }
-    /* Cmd/Ctrl+\ on a document route: the full sidebar or the strip */
-    if ((MAC_KEYS ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey && (e.code === "Backslash" || e.key === "\\") && "docRoute" in document.body.dataset && !topLayer()) { e.preventDefault(); shell.side(); return; }
+    /* Cmd/Ctrl+\ on any desktop page: the full sidebar or the strip */
+    if ((MAC_KEYS ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey && (e.code === "Backslash" || e.key === "\\") && ("docRoute" in document.body.dataset || shell.isDesk()) && !topLayer()) { e.preventDefault(); shell.side(); return; }
     const top = topLayer();
     if (e.key === "Escape" && top) { e.preventDefault(); closeLayer(top); return; }
     if (top && e.key === "Tab") {

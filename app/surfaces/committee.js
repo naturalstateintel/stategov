@@ -1,8 +1,8 @@
 /* #/committee/:id: one committee, on the clock or live.
-   Redesign B (Nov 16): the head (counts kicker, name, the chair and vice chair with faces, Follow and Sources), a jump
-   bar, then the last meeting (or the meeting now) as agenda rows, its moments, the bills on its agendas when there are
-   any, and the members as rows with the other gavels each holds. The rail: the next meeting over the path of its
-   meetings, the record (chair, vice chair, code, room, arkleg.gov) and its subcommittees, then the bills in it.
+   Redesign B (Nov 16): the head (counts kicker, name, the chair and vice chair with faces, Follow and Print), a jump
+   bar, then the last meeting (or the meeting now) as agenda rows and its exhibits (W106J), its moments, the bills on its
+   agendas when there are any, and the members as rows with the other gavels each holds. The rail: the next meeting over
+   the path of its meetings, the record (chair, vice chair, room, ArkLeg page) and its subcommittees, then the bills in it.
    Phone: a pushed page with Back; the rail's cards drop in right after the head. Re-renders on each tick in place.
    Print (W86A): the head's Print button opens the print dialog, and any print opens the folded roster for paper. */
 (function () {
@@ -94,16 +94,17 @@
       `<h1 class="cmte-title"${navT()}${tag(c.src)}>${name}</h1>` +
       `<div class="cmte-byline">` +
       (lead.length ? `<div class="cmte-spons"><span class="cmte-faces">${faces}</span><span class="cmte-spons-t">${names}</span></div>` : "") +
+      /* W106J: one Follow control (its alert level: every change, major ones, or none) and Print; no Sources button */
       `<div class="cmte-acts" data-follow="${esc(c.id)}"><span class="cmte-follow-l" data-ui>Follow</span>` +
       ui.seg(["All", "Major", "Off"], level, { name: "follow", aria: `Follow level for ${cmText(c.short || c.name)}` }) +
       `<span class="cmte-acts-b">` +
-      ui.button("Sources", { kind: "quiet", size: "s", icon: "sources", act: "sources", attrs: `data-ids="${esc(ids(c.src).join(" "))}"` }) +
       ui.button("Print", { kind: "quiet", size: "s", icon: "doc", attrs: "data-cmte-print" }) +
       `</span></div></div></header>`;
   };
 
   const jump = (v, x) => {
     const links = [
+      x.nextM ? ["Next meeting", "cmte-next"] : null,
       x.lastM ? [x.lastM.status === "live" ? "Meeting now" : "Last meeting", "cmte-last"] : null,
       v.moments.length && can("watch") ? ["Moments", "cmte-moments", v.moments.length] : null,
       v.bills.length ? ["Bills", "cmte-bills", v.bills.length] : null,
@@ -163,16 +164,40 @@
     const meta = `<div class="cmte-meet"><span class="cmte-meet-t">${live ? ui.kind("Meeting now", { live: true }) : ""}<span${tag(m.src)}>${when}</span>${where ? `<span${tag(m.src)}> · ${esc(where)}</span>` : ""}${nMo ? `<span${tag(m.src)}> · ${esc(`${nMo} ${nMo === 1 ? "moment" : "moments"} on video`)}</span>` : ""}</span>` +
       `<span class="cmte-meet-a">` +
       meetBtn(live, o.up, m.route) +
-      (m.agenda && m.agenda.pdf_url ? `<a class="sg-btn sg-btn--secondary sg-btn--s" href="${esc(m.agenda.pdf_url)}" target="_blank" rel="noopener noreferrer" data-ui>${ui.icon("link")}<span>Agenda PDF</span></a>` : "") +
+      (m.agenda && m.agenda.pdf_url ? `<a class="sg-btn sg-btn--secondary sg-btn--s" href="${esc(m.agenda.pdf_url)}" target="_blank" rel="noopener noreferrer" data-ui>${ui.icon("doc")}<span>Agenda PDF</span></a>` : "") +
       `</span></div>`;
     const bills = items.filter((it) => it.kind === "bill" && it.bill);
     const other = items.filter((it) => !(it.kind === "bill" && it.bill));
     const grp = (title, list) => list.length ? `<div class="cmte-grp"><div class="cmte-grp-h"><h3>${esc(title)}</h3><span data-ui>${esc(`${list.length} ${list.length === 1 ? "item" : "items"}`)}</span></div>` +
       `<div class="cmte-rows">${list.map((it) => itemRow(it, m, x.open.rows || {})).join("")}</div></div>` : "";
+    const ex = exhibitsOf(m);
     const agenda = items.length ? grp("Bills", bills) + grp(bills.length ? "Other business" : "Agenda", other)
-      : `<p class="cmte-quiet" data-ui>No agenda posted.</p>`;
-    return meta + stills(m) + agenda;
+      : ex.length || (m.agenda && m.agenda.pdf_url) ? "" : `<p class="cmte-quiet" data-ui>No agenda posted.</p>`;
+    return meta + stills(m) + agenda + exhibits(ex, m);
   };
+
+  /* ---------- a meeting's exhibits (W106J) ----------
+     Every attachment the record or a live payload carries for the meeting (on its agenda or on the meeting itself), read
+     by the hearing page's one exhibit reader (SG.exhibits), each row one click from the official PDF. */
+  const exhibitsOf = (m) => (SG.exhibits && SG.exhibits.of ? db(() => SG.exhibits.of(m.h, m.h && m.h.agenda ? null : m.agenda, m.h ? null : m,
+    SG.exhibits.live ? SG.exhibits.live("hearing", m.id) : null), []) : []) || [];
+  const exhibits = (ex, m) => {
+    if (!ex.length) return "";
+    const MAX = 8, key = `${m.id}:exhibits`;
+    const open = !!exOpen[key];
+    const shown = open ? ex : ex.slice(0, MAX);
+    const row = (d) => {
+      const k = d.key ? `${d.kind} ${d.key}` : "";
+      return `<li><a class="cmte-ex" href="${esc(d.url)}" target="_blank" rel="noopener noreferrer"${srcAttr(d.src)}>` +
+        `<span class="cmte-ex-ic" aria-hidden="true">${ui.icon("doc")}<b data-ui>${d.pdf ? "PDF" : "DOC"}</b></span>` +
+        `<span class="cmte-ex-b">${k ? `<span class="cmte-ex-k"${tag(d.src)}>${esc(k)}<span class="vh">,</span></span>` : ""}<span class="cmte-ex-t"${tag(d.src)}>${esc(d.name)}</span></span>` +
+        `<span class="vh" data-ui>${d.pdf ? "PDF, " : ""}opens in a new tab</span>${ui.icon("link", "cmte-ex-go")}</a></li>`;
+    };
+    return `<div class="cmte-grp cmte-exw"><div class="cmte-grp-h"><h3>Exhibits</h3><span${tag(ex[0].src)}>${esc(`${ex.length} posted`)}</span></div>` +
+      `<div class="cmte-exs-c"><ol class="cmte-exs">${shown.map(row).join("")}</ol>` +
+      (ex.length > MAX ? `<div class="cmte-more"><button class="sg-btn sg-btn--quiet sg-btn--s" type="button" data-cmte-ex="${esc(key)}" aria-expanded="${open}" data-ui>${open ? "Show fewer" : `Show all ${ex.length}`}</button></div>` : "") + `</div></div>`;
+  };
+  const exOpen = {};
 
   /* ---------- the bills on its agendas as rows ---------- */
   const billRows = (list) => `<div class="cmte-rows">${list.map((b) => {
@@ -249,7 +274,9 @@
     const at = st.live ? h.started_at : st.next ? s.at || dateOf(m) : h.started_at;
     const t = at ? `${SG.time.date(at)}${s.at || st.live || h.started_at ? `, ${clockOf(at)}` : ""}` : said || "";
     const nItems = ((m.agenda && m.agenda.items) || []).length;
-    const sub = st.live ? place(h.location) : st.next ? (nItems ? `${nItems} ${nItems === 1 ? "item" : "items"} on the agenda` : "Agenda not posted") : (said || place(h.location));
+    const nEx = m.id ? exhibitsOf(m).length : 0;
+    const sub = st.live ? place(h.location) : st.next ? [nItems ? `${nItems} ${nItems === 1 ? "item" : "items"} on the agenda` : (m.agenda && m.agenda.pdf_url) ? "Agenda posted" : "Agenda not posted",
+      nEx ? `${nEx} ${nEx === 1 ? "exhibit" : "exhibits"}` : ""].filter(Boolean).join(" \u00b7 ") : (said || place(h.location));
     const btn = meetBtn(!!st.live, !!st.next, h.route);
     const body = `<div class="cmte-now"><span class="cmte-now-l">${st.live ? ui.kind("Now", { live: true }) : `<span data-ui>${esc(label)}</span>`}</span>` +
       `<span class="cmte-now-t"${tag(s.src, h.src)}>${esc(t)}</span>${sub ? `<span class="cmte-now-s"${tag(h.src)}>${esc(sub)}</span>` : ""}${btn ? `<span class="cmte-now-a">${btn}</span>` : ""}</div>` + pathOf(v);
@@ -261,13 +288,12 @@
     const st = v.state || {};
     const room = place(((st.live || st.next || st.last) || {}).location);
     const rows = lead.map((r) => [ROLE[r.role] || "Member", personA(r, esc(bare(r)))])
-      .concat(c.arkleg_committee_code ? [["Committee code", `<span${tag(c.src)}>${esc(c.arkleg_committee_code)}</span>`]] : [])
       .concat(room ? [["Room", `<span${tag(c.src)}>${esc(room)}</span>`]] : []);
     if (!rows.length && !c.url) return "";
     return ui.panel({ title: "The record", cls: "cmte-card", body:
       /* W32C: flat key and value rows between hairlines (sg-prop-list), as the bill page's Your status reads */
       `<ul class="sg-prop-list cmte-props">${rows.map(([k, val]) => `<li class="sg-prop-row cmte-prop"><span class="sg-prop-k" data-ui>${esc(k)}</span><span class="sg-prop-v">${val}</span></li>`).join("")}</ul>` +
-      (c.url ? `<div class="cmte-links"><a class="sg-btn sg-btn--secondary sg-btn--s" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer"${tag(c.src)}>${ui.icon("link")}<span>arkleg.gov</span></a></div>` : "") });
+      (c.url ? `<div class="cmte-links"><a class="sg-btn sg-btn--secondary sg-btn--s" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer"${tag(c.src)}>${ui.icon("link")}<span>ArkLeg page</span></a></div>` : "") });
   };
   const subsCard = (subs) => !subs.length ? "" : ui.panel({ title: "Subcommittees", cls: "cmte-card cmte-card--rows", body:
     `<div class="cmte-rows cmte-rows--flat">${subs.map((s) => `<div class="cmte-row"><a class="cmte-row-b cmte-sub" href="${esc(s.route)}"${srcAttr(s.src)}>` +
@@ -299,6 +325,14 @@
         return v.meetings.filter((m) => m.status === "done").sort((a, b) => msOf(b.started_at) - msOf(a.started_at))[0] || null;
       };
       const ctxOpen = {};
+      /* the next sitting, when its agenda, agenda PDF or exhibits are posted (the rail card says when either way) */
+      const nextOf = (v) => {
+        const st = v.state || {};
+        const m = !st.live && st.next ? v.meetings.find((y) => y.id === st.next.hearing_id) : null;
+        return m && (((m.agenda && m.agenda.items) || []).length || (m.agenda && m.agenda.pdf_url) || exhibitsOf(m).length) ? m : null;
+      };
+      /* each visit opens with long exhibit lists folded */
+      for (const k of Object.keys(exOpen)) delete exOpen[k];
       const desk = () => !!(SG.shell && SG.shell.isDesk && SG.shell.isDesk(root));
       const page = L.page(root, {
         cls: "people-page--cm cmte-page",
@@ -307,13 +341,12 @@
         landed: (v, prev, cur) => v.moments.filter((m) => m.ends_at && msOf(m.ends_at) > prev && msOf(m.ends_at) <= cur).map((m) => [m.id, msOf(m.ends_at)]),
         sections: {
           head: (x) => head(x.view, subs),
-          jump: (x) => jump(x.view, { lastM: lead(x.view) }),
+          jump: (x) => jump(x.view, { lastM: lead(x.view), nextM: nextOf(x.view) }),
           glance: (x) => (desk() ? "" : `<div class="cmte-glance">${cards(x.view, subs)}</div>`),
           /* the next sitting's agenda, when one is posted (the rail card says when) */
           next: (x) => {
-            const st = x.view.state || {};
-            const m = !st.live && st.next ? x.view.meetings.find((y) => y.id === st.next.hearing_id) : null;
-            if (!m || !((m.agenda && m.agenda.items) || []).length) return "";
+            const m = nextOf(x.view);
+            if (!m) return "";
             const at = dateOf(m);
             x.open.rows = ctxOpen;
             return secH("Next meeting", at ? `<span${tag(m.src)}>${esc(SG.time.date(at))}</span>` : "", "cmte-next") + meeting(m, x, { up: true, dated: !!at });
@@ -355,6 +388,14 @@
           }
           return;
         }
+        const exb = t.closest("[data-cmte-ex]");
+        if (exb) {
+          e.preventDefault();
+          const k = exb.getAttribute("data-cmte-ex");
+          exOpen[k] = !exOpen[k];
+          page.update(["next", "last"]);
+          return;
+        }
         const row = t.closest("[data-cmte-row]");
         if (!row) return;
         e.preventDefault();
@@ -387,10 +428,15 @@
       };
       window.addEventListener("beforeprint", onBeforePrint);
       window.addEventListener("afterprint", onAfterPrint);
+      /* W106K-A: the committee's fresh exhibits from the platform (GET /committees/{id}) join its meetings in place; with
+         no answer the bundled exhibits stay as they are */
+      const offEx = SG.on("exhibits", () => { if (root.isConnected) page.update(["jump", "next", "last"]); });
+      if (SG.exhibits && SG.exhibits.loadCommittee) SG.exhibits.loadCommittee(c.committee_id);
       if (SG.shell && typeof SG.shell.back === "function") SG.shell.back("#/committees");
       if (SG.shell && typeof SG.shell.title === "function") SG.shell.title(cmText(c.short || c.name), c.src);
       return { title: cmText(c.short || c.name), tab: "committees", cleanup: () => {
         root.removeEventListener("click", onClick);
+        offEx();
         window.removeEventListener("beforeprint", onBeforePrint);
         window.removeEventListener("afterprint", onAfterPrint);
         if (page.cleanup) page.cleanup();

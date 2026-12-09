@@ -1,0 +1,12 @@
+/* Settings, Alerts tab (surfaces/settings.js), W106J: one even rhythm under the cadence presets. Every section (the
+   matrix, Delivery schedule, Alert track, Per-watch-list overrides) sits the same distance from the next, every heading
+   the same distance from its rows, and every row starts on the same left edge as the matrix above it */
+.st-prefs { gap: var(--s-6); }
+.st-prefs .st-al-mine { gap: var(--s-6); }
+.st-prefs .st-al-mine:empty { display: none; }
+.st-prefs .st-al-sec { gap: var(--s-3); }
+.st-prefs .st-al-sec > .st-sub-h { margin: 0; }
+.st-prefs .st-al-top { padding-block: 0; }
+.st-prefs .st-al-sec .st-r { min-height: 52px; padding-inline: 0; }
+@media (min-width: 720px) { .st-prefs .st-al-sec .st-r--noic > .st-r-c { grid-column: 2; } }
+.st-prefs .st-hot { gap: var(--s-3); padding: var(--s-1) 0 var(--s-3); }

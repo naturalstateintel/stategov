@@ -1,603 +1,17 @@
-/* Watch lane styles. Every rule sits under .watch, the lane's root; the filter sheet and the kit specimens
-   wrap their markup in .watch too. Shared components are laid out here, never restyled.
-
-   #/watch. Phone (.watch--phone, below 1024): the shared deck, one moment per screen. The room video runs
-   full bleed at 16:9 under the phone header, the caption sits in a window of whole lines that keeps the
-   spoken line second, and the speaker and the actions sit at the thumb. A blurred still of the same room
-   fills the rest of the card. After the caught-up card, Full hearings as a grid of stills by day.
-   Desktop (.watch--desk): one stage in the reading column, the room video at 16:9 with the caption under it,
-   sized so video, caption and actions fit one screen. Up next and Full hearings ride in the rail
-   (.watch--rail is display: contents, so the rail's own grid lays the two panels out). */
-
-.watch {
-  --watch-cap: var(--t-26);
-  --watch-lh: var(--lh-quote);
-  --watch-lines: 4;
-  --watch-pad: var(--s-4h);
-  /* meta floor: the transcript mark never reads under 12 */
-  --machine-size: max(.8em, var(--t-12));
-}
-.watch--kit.watch--phone { height: 100%; }
-
-/* ---------- the room: poster, video, overlay controls ---------- */
-.watch .watch-room {
-  --watch-crop: .25; /* the broadcast lower third sits under the fold of the frame */
-  position: relative; flex: none; margin: 0;
-  aspect-ratio: 16 / 9; overflow: hidden;
-  background: var(--field-photo); color: var(--on-field);
-}
-.watch .watch-room--cmte { --watch-crop: .28; } /* the committee feed's seal stands taller */
-.watch .watch-poster, .watch .watch-video {
-  position: absolute; left: 0; top: 0; width: 100%; height: calc(100% / (1 - var(--watch-crop)));
-  object-fit: cover; object-position: 50% 0; filter: var(--photo-grade);
-}
-.watch .watch-video { opacity: 0; transition: opacity var(--dur-3) var(--ease-out); }
-.watch .has-video .watch-video { opacity: 1; }
-
-.watch .watch-play, .watch .watch-sound, .watch .watch-full {
-  position: absolute; z-index: 1;
-  display: inline-flex; align-items: center; justify-content: center; gap: var(--s-1h);
-  background: var(--toast-bg); color: var(--on-field);
-  transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-spring);
-}
-.watch .watch-sound::before, .watch .watch-full::before {
-  content: ""; position: absolute; inset: calc((var(--hit) - var(--btn-h-sm)) / -2);
-}
-.watch .watch-sound {
-  left: var(--s-3); bottom: var(--s-3);
-  width: var(--btn-h-sm); height: var(--btn-h-sm); border-radius: var(--r-round);
-}
-.watch .watch-sound .sg-i { width: var(--icon-md); height: var(--icon-md); }
-.watch .watch-off, .watch .watch-on { display: inline-flex; }
-.watch .watch-on, .watch.is-loud .watch-off { display: none; }
-.watch.is-loud .watch-on { display: inline-flex; }
-.watch .watch-full {
-  right: var(--s-3); bottom: var(--s-3);
-  height: var(--btn-h-sm); padding: 0 var(--s-3) 0 var(--s-2h); border-radius: var(--r-pill);
-  font-size: var(--t-13); font-weight: var(--w-semi); white-space: nowrap;
-}
-.watch .watch-full .sg-i { width: var(--icon-sm); height: var(--icon-sm); }
-.watch .watch-ctl { position: absolute; z-index: 1; right: var(--s-3); bottom: var(--s-3); display: flex; align-items: center; gap: var(--s-2); }
-.watch .watch-ctl > .watch-sound, .watch .watch-ctl > .watch-full { position: relative; left: auto; right: auto; bottom: auto; }
-.watch .watch-play {
-  left: 50%; top: 50%;
-  width: var(--s-8); height: var(--s-8); margin: calc(var(--s-8) / -2) 0 0 calc(var(--s-8) / -2);
-  border-radius: var(--r-round);
-  opacity: 0; pointer-events: none; transform: scale(.88);
-}
-.watch .watch-play .sg-i { width: var(--icon-lg); height: var(--icon-lg); }
-.watch .is-cur.is-paused .watch-play, .watch .is-end .watch-play, .watch .is-static .watch-play {
-  opacity: 1; pointer-events: auto; transform: none;
-}
-.watch .watch-play:active, .watch .watch-sound:active, .watch .watch-full:active { transform: scale(var(--press-btn)); }
-
-.watch .watch-prog {
-  position: absolute; left: 0; right: 0; bottom: 0; z-index: 1;
-  height: 3px; background: var(--on-field-rule);
-  opacity: 0; pointer-events: none; transition: opacity var(--dur-2) var(--ease-out);
-}
-.watch .watch-prog > i {
-  display: block; height: 100%; background: var(--on-field);
-  transform: scaleX(0); transform-origin: 0 50%;
-}
-.watch .is-cur:not(.is-static) .watch-prog { opacity: 1; }
-
-/* ---------- the words under the room ---------- */
-.watch .watch-body { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.watch .watch-top { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-1) var(--s-2); min-height: var(--chip-h); }
-.watch .watch-why { display: inline-flex; align-items: center; min-width: 0; }
-.watch a.watch-why:hover { text-decoration: underline; text-underline-offset: 3px; }
-.watch .watch-time {
-  display: inline-flex; align-items: center;
-  min-height: var(--hit); padding: 0 var(--s-2); border-radius: var(--r-small);
-  margin: calc((var(--hit) - var(--chip-h)) / -2) calc(var(--s-2) * -1) calc((var(--hit) - var(--chip-h)) / -2) auto;
-}
-.watch .watch-time:hover { text-decoration: underline; text-underline-offset: 3px; }
-/* rule 49, phone: time and transcript end mark as one quiet no-wrap group at the end of the meta line; it wraps whole */
-.watch .watch-when { display: inline-flex; align-items: center; margin-left: auto; white-space: nowrap; }
-.watch .watch-when > .watch-time { margin-left: 0; }
-.watch .watch-when-sep { padding: 0 var(--s-1h); color: var(--on-field-2); }
-
-/* the caption: a window of whole lines; paint() lifts the text so the spoken line stays second */
-.watch .watch-cap {
-  position: relative; flex: none; margin: 0;
-  height: calc(var(--watch-cap) * var(--watch-lh) * var(--watch-lines));
-  overflow: hidden;
-}
-.watch .watch-cap.is-scrolled {
-  -webkit-mask-image: linear-gradient(180deg, transparent 0, var(--mask-show) calc(var(--watch-cap) * var(--watch-lh) * .9));
-  mask-image: linear-gradient(180deg, transparent 0, var(--mask-show) calc(var(--watch-cap) * var(--watch-lh) * .9));
-}
-.watch .watch-cap-in {
-  margin: 0;
-  font-size: var(--watch-cap); line-height: var(--watch-lh); font-weight: var(--w-medium); letter-spacing: var(--track-tight);
-  text-wrap: pretty; quotes: "\201C" "\201D";
-  transition: transform var(--dur-3) var(--ease-out);
-}
-.watch .watch-cap-in::before { content: open-quote; margin-left: -0.42em; }
-.watch .watch-cap-in::after { content: close-quote; }
-.watch .watch-w { transition: color var(--dur-2) var(--ease-out); }
-/* rule 68 (OWN-O17): words not yet said read at 5:1 or better; said words take the full cream. on-field-2 sat
-   12 levels under on-field on the slot's ground, so the said step vanished; 72% cream reads about 7:1 there */
-.watch .watch-slot .watch-w, .watch .watch-slot .watch-cap-in::after { color: color-mix(in srgb, var(--on-field) 72%, transparent); }
-.watch .watch-slot .watch-w.is-said, .watch .watch-slot .watch-cap-in::before,
-.watch .watch-slot.is-end .watch-cap-in::after, .watch .watch-slot.is-static .watch-cap-in::after { color: var(--on-field); }
-.watch .watch-stage .watch-w, .watch .watch-stage .watch-cap-in::after { color: var(--ink3); }
-/* OWN-O74: the leading cut mark reads with the open quote, quieter than the words */
-.watch .watch-stage .watch-cut { color: var(--ink3); }
-.watch .watch-slot .watch-cut { color: var(--on-field-2); }
-.watch .watch-stage .watch-w.is-said, .watch .watch-stage .watch-cap-in::before,
-.watch .watch-stage.is-end .watch-cap-in::after, .watch .watch-stage.is-static .watch-cap-in::after { color: var(--ink); }
-
-/* the speaker: portrait, name, seat, follow */
-.watch .watch-who {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
-  column-gap: var(--s-3); row-gap: var(--s-0); align-items: center;
-}
-.watch .watch-who > .sg-portrait { grid-row: 1 / span 2; }
-.watch .watch-name {
-  grid-column: 2; grid-row: 1; align-self: end; min-width: 0;
-  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-  font-size: var(--t-17); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-snug);
-}
-.watch .watch-seat {
-  grid-column: 2; grid-row: 2; align-self: start; min-width: 0;
-  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-1h);
-  font-size: var(--t-13); line-height: var(--lh-snug);
-}
-.watch .watch-seat > * { white-space: nowrap; }
-/* rule 49: the room and the transcript end mark share the meta line's last row; the mark wraps whole, never mid-words */
-.watch .watch-seat > .watch-seat-end { white-space: normal; }
-.watch .watch-seat-end > a { white-space: nowrap; }
-.watch .watch-follow { grid-column: 3; grid-row: 1 / span 2; }
-.watch .watch-slot .watch-seat { color: var(--on-field-2); flex-direction: column; align-items: start; }
-.watch .watch-slot .watch-seat > [aria-hidden] { display: none; } /* phone: seat over room, one per line, never a dot left hanging */
-/* rule 49: when the end mark starts its row (no room, or wrapped under the room) its dot slides off the clipped left edge, as in .sg-quote-seat */
-.watch .watch-slot .watch-seat-end { --mark-lead: 9px; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--mark-lead); overflow-x: clip; }
-.watch .watch-slot .watch-seat-end > .sg-machine { margin-left: calc(-1 * var(--mark-lead)); }
-.watch .watch-slot .watch-seat-end > .sg-machine > [aria-hidden]:first-child { display: inline-block; width: var(--mark-lead); text-align: center; }
-.watch .watch-stage .watch-seat { color: var(--ink2); gap: 0 var(--seat-gap); }
-.watch .watch-name:hover, .watch .watch-seat a:hover { text-decoration: underline; text-underline-offset: 3px; }
-
-.watch .watch-act { display: flex; align-items: center; gap: var(--s-2); }
-
-/* a named moment that has not ended */
-.watch .watch-slot--notyet .watch-poster, .watch .watch-stage--notyet .watch-poster { opacity: .5; }
-/* the live variant shows the room at the replay minute, so it is not dimmed; a result board keeps its tallies (no crop) */
-.watch .watch-room.is-now .watch-poster { opacity: 1; }
-.watch .watch-room--board { --watch-crop: 0; }
-.watch .watch-room--board .watch-poster { object-position: 50% 50%; }
-.watch .watch-ny { gap: var(--s-2); }
-.watch .watch-ny-h {
-  margin: var(--s-2) 0 0;
-  font-size: var(--t-40); line-height: var(--lh-display);
-  font-family: var(--display-font); font-stretch: var(--display-stretch); font-weight: var(--display-weight); letter-spacing: var(--display-track); word-spacing: normal;
-}
-.watch .watch-ny-p { margin: 0; font-size: var(--t-17); line-height: var(--lh-body); }
-.watch .watch-slot .watch-ny-p { color: var(--on-field-2); }
-.watch .watch-stage .watch-ny-p { color: var(--ink2); }
-
-/* a deep link: the body and the filter row wait for the poster to settle */
-.watch .is-arriving .watch-bar, .watch .is-arriving .watch-body { opacity: 0; }
-
-/* ---------- phone: one moment per screen ---------- */
-/* the card's last row (Confirm, or a phone card's own buttons) ends clear of the bottom edge's fade, not inside it (Tal, Nov 11) */
-.watch .watch-slot {
-  height: 100%;
-  padding: calc(var(--phead-h) + var(--safe-t)) 0 max(calc(var(--capsule-h) + var(--s-5) + var(--safe-b)), calc(var(--edge-b-h) + var(--s-2)));
-}
-.watch .watch-in { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.watch .watch-amb { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-.watch .watch-amb img {
-  width: 100%; height: 100%; object-fit: cover;
-  transform: scale(1.3); filter: blur(var(--s-6)) saturate(1.2) brightness(.32);
-}
-.watch .watch-bar {
-  display: flex; align-items: center; flex: none; height: var(--s-7);
-  padding: 0 calc(var(--watch-pad) + var(--safe-r)) 0 calc(var(--watch-pad) + var(--safe-l));
-  transition: opacity var(--dur-2) var(--ease-out);
-}
-.watch.has-landed .watch-bar { opacity: 0; pointer-events: none; }
-.watch .watch-slot .watch-body {
-  flex: 1 1 auto; gap: var(--s-3);
-  padding: var(--s-4) calc(var(--watch-pad) + var(--safe-r)) 0 calc(var(--watch-pad) + var(--safe-l));
-}
-.watch .watch-slot .watch-who { margin-top: auto; padding-top: var(--s-2); }
-.watch .watch-slot .watch-act { padding-top: var(--s-1); }
-.watch .watch-slot .watch-act .watch-clip { flex: 1 1 auto; }
-/* "Clip this moment" wears the Clip token (rule 42: the darker spruce, never beside the teal live fill) at every width,
-   on the dark room too (OWN-D11): the field's cream button tokens take it here */
-/* not yet: the words and the button stay together under the room, no empty field between them (OWN-E7) */
-.watch .watch-slot .watch-ny .watch-act { margin-top: var(--s-1); }
-/* rule 48 (OWN-O10): the band under Catch up holds the first Up next rows instead of empty dark; the list is a column
-   that wraps, so a row that does not fit moves whole into a clipped second column (never half a row) */
-.watch .watch-slot .watch-band { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--s-2); margin-top: var(--s-4); padding-top: var(--s-3); overflow: hidden; box-shadow: var(--hair-t); }
-.watch .watch-band-h { flex: none; margin: 0; font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-tight); color: var(--ink2); }
-/* the column gap keeps the wrapped, out-of-view column wholly past the clip edge, so no hidden row's first word straddles it */
-.watch .watch-band-l { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start; column-gap: var(--s-6); overflow: hidden; margin: 0; padding: 0; list-style: none; }
-.watch .watch-band-l > li { flex: none; width: 100%; }
-/* 360 x 780: three lines, so "Clip this moment" clears the capsule there too (four put it under the fade) */
-@container shell (height < 800px) { .watch .watch-slot { --watch-lines: 3; } }
-/* 390 x 844: four lines, so "Clip this moment" clears the capsule (five pushed it under the capsule's fade) */
-@container shell (height >= 920px) { .watch .watch-slot { --watch-lines: 5; } }
-
-/* Full hearings after the caught-up card: stills by day, two across */
-.watch .watch-shelf-l { margin: 0; padding: 0; list-style: none; }
-.watch .watch-shelf--grid {
-  min-height: var(--deck-h, 100dvh); scroll-snap-align: start;
-  padding: calc(var(--phead-h) + var(--safe-t) + var(--s-3)) calc(var(--watch-pad) + var(--safe-r)) calc(var(--capsule-h) + var(--s-7) + var(--safe-b)) calc(var(--watch-pad) + var(--safe-l));
-}
-.watch .watch-shelf-h {
-  margin: 0 0 var(--s-5);
-  font-size: var(--t-30); line-height: var(--lh-display);
-  font-family: var(--display-font); font-stretch: var(--display-stretch); font-weight: var(--display-weight); letter-spacing: var(--display-track); word-spacing: normal;
-}
-.watch .watch-shelf--grid .watch-day + .watch-day { margin-top: var(--s-6); }
-.watch .watch-end { height: 100%; }
-.watch .watch-shelf--grid .watch-day-h {
-  margin: 0 0 var(--s-3);
-  font-size: var(--t-15); font-weight: var(--w-semi); letter-spacing: var(--track-tight); color: var(--on-field-2);
-}
-.watch .watch-shelf--grid .watch-shelf-l { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-5) var(--s-3); }
-.watch .watch-hc { display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; }
-.watch .watch-hc-still {
-  position: relative; display: grid; place-items: center;
-  aspect-ratio: 16 / 9; margin-bottom: var(--s-2);
-  border-radius: var(--r-row); overflow: hidden; box-shadow: var(--shadow-field-card);
-  transition: transform var(--dur-1) var(--ease-out);
-}
-.watch .watch-hc:active .watch-hc-still { transform: scale(var(--press-card)); }
-.watch .watch-hc-t {
-  display: flex; align-items: center; gap: var(--s-1h); min-width: 0;
-  font-size: var(--t-15); font-weight: var(--w-semi); line-height: var(--lh-snug);
-}
-.watch .watch-hc-when { font-size: var(--t-13); font-variant-numeric: tabular-nums; color: var(--on-field-2); }
-.watch .watch-hc:hover .watch-hc-t { text-decoration: underline; text-underline-offset: 3px; }
-
-/* ---------- desktop: one stage, the rail beside it ---------- */
-.watch--desk {
-  --watch-cap: var(--t-30);
-  --watch-lines: 3;
-  --watch-stage-w: min(100%, calc((100cqh - 470px) * 16 / 9));
-}
-.watch--desk .watch-main { width: 100%; max-width: var(--watch-stage-w); }
-/* 1024 to 1279 the rail folds into the view. On a short screen the stage leaves a band beside it, so the fold takes that band. */
-@container shell (height < 860px) {
-  .watch--desk .watch-main:has(> [data-rail-fold]:not(:empty)) {
-    max-width: none; display: grid; align-items: start; column-gap: var(--s-5);
-    grid-template-columns: minmax(0, var(--watch-stage-w)) minmax(var(--fold-min), 1fr);
-    grid-template-areas: "intro intro" "land fold" "stage fold";
-    grid-template-rows: auto auto 1fr; /* the fold's height goes to the stage row, never above the stage */
-  }
-  .watch--desk .watch-main > .watch-intro { grid-area: intro; }
-  .watch--desk .watch-main > .watch-land { grid-area: land; }
-  .watch--desk .watch-main > .watch-stage-host { grid-area: stage; min-width: 0; }
-  .watch--desk .watch-main > [data-rail-fold]:not(:empty) { grid-area: fold; margin: 0; min-width: 0; }
-}
-.watch .watch-intro {
-  display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2) var(--s-3);
-  min-height: var(--btn-h-sm); margin-bottom: var(--s-3);
-}
-.watch .watch-keys { display: flex; align-items: center; gap: var(--s-1h); margin: 0 0 0 auto; font-size: var(--t-13); color: var(--ink3); }
-.watch .watch-keys span { margin-right: var(--s-2h); }
-.watch .watch-keys span:last-child { margin-right: 0; }
-
-.watch .watch-stage { container: watch-stage / inline-size; }
-.watch .watch-stage .watch-in { display: flex; flex-direction: column; gap: var(--s-4); }
-.watch .watch-stage .watch-room { border-radius: var(--r-hero); box-shadow: var(--shadow-object); }
-.watch .watch-stage .watch-body { gap: var(--s-3); }
-.watch .watch-stage .watch-act { flex-wrap: wrap; }
-.watch .watch-stage .watch-ny .watch-act { margin-top: var(--s-3); }
-@container watch-stage (inline-size >= 700px) {
-  .watch .watch-stage .watch-body:not(.watch-ny) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--s-5); }
-  .watch .watch-stage .watch-top, .watch .watch-stage .watch-cap { grid-column: 1 / -1; }
-}
-
-/* the rail: Up next, then Full hearings as next-list rows */
-.watch--rail { display: contents; }
-.watch .watch-next-end { margin: 0; font-size: var(--t-13); color: var(--ink3); }
-.watch .watch-more { display: flex; }
-.watch .watch-shelf--rail .watch-day + .watch-day { margin-top: var(--s-3); }
-.watch .watch-shelf--rail .watch-day-h { margin: 0 0 var(--s-1); font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink3); }
-.watch .watch-hrow .sg-next-when { display: inline-flex; align-items: center; gap: var(--s-1h); }
-.watch .watch-shelf--rail a.sg-next-t:hover .sg-next-what, .watch .watch-upnext a.sg-next-t:hover .sg-next-what { text-decoration: underline; text-underline-offset: 3px; }
-
-/* ---------- watch-feed: Following and All tabs, the bigger room, pointer moments, Watch live ---------- */
-/* the tabs ride over the top of the room on every screen of the deck: two words and an underline, nothing else */
-.watch--phone { position: relative; }
-.watch .watch-tabs { position: sticky; top: 0; z-index: 3; height: 0; pointer-events: none; }
-.watch .watch-tabs-in {
-  position: absolute; left: 0; right: 0; top: calc(var(--phead-h) + var(--safe-t) + var(--s-1h));
-  display: flex; justify-content: safe center; gap: var(--s-3);
-  /* Watch's four tabs: the row scrolls sideways when it is wider than the screen */
-  overflow-x: auto; scrollbar-width: none; padding-inline: var(--gutter); pointer-events: auto;
-}
-.watch .watch-tabs-in::-webkit-scrollbar { display: none; }
-.watch .watch-tab {
-  position: relative; pointer-events: auto;
-  min-height: var(--hit); padding: 0 var(--s-1h); border: 0; background: none;
-  display: inline-flex; align-items: center; flex: none; white-space: nowrap; text-decoration: none;
-  font: inherit; font-size: var(--t-15); font-weight: var(--w-semi); letter-spacing: var(--track-tight);
-  color: color-mix(in srgb, var(--on-field) 72%, transparent); text-shadow: var(--text-shadow-field);
-  cursor: pointer;
-}
-.watch .watch-tab--on { color: var(--on-field); }
-.watch .watch-tab--on::after {
-  content: ""; position: absolute; left: 50%; bottom: 8px; width: 22px; height: 2px; margin-left: -11px;
-  border-radius: 1px; background: var(--on-field); box-shadow: var(--text-shadow-field);
-}
-.watch .watch-tab:focus-visible { outline: 2px solid var(--on-field); outline-offset: -2px; border-radius: var(--r-small); }
-
-/* phone: the room takes 5:4 of the width, so the picture fills most of the screen above the words */
-.watch .watch-slot .watch-room { aspect-ratio: 5 / 4; }
-.watch .watch-slot .watch-room .watch-poster, .watch .watch-slot .watch-room .watch-video { object-position: 50% 0; }
-/* a dark fade at the top keeps the tabs legible on a bright room */
-.watch .watch-slot .watch-room::before {
-  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 72px; z-index: 1; pointer-events: none;
-  background: var(--scrim-top);
-}
-.watch .watch-slot { --watch-lines: 3; }
-@container shell (height >= 920px) { .watch .watch-slot { --watch-lines: 4; } }
-@container shell (height < 800px) { .watch .watch-slot .watch-room { aspect-ratio: 16 / 10; } }
-
-/* a pointer moment: the room's frame opens the hearing; the words are the transcript, no quote marks, no name */
-.watch .watch-room--pt { display: block; color: inherit; text-decoration: none; }
-.watch .watch-room--pt:active { transform: scale(var(--press-card)); transition: transform var(--dur-1) var(--ease-out); }
-.watch .watch-kind {
-  display: inline-flex; align-items: center; height: var(--chip-h); padding: 0 var(--s-2h); border-radius: var(--r-pill);
-  font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-tight); white-space: nowrap;
-}
-.watch .watch-slot .watch-kind { background: var(--on-field-glass); color: var(--on-field); box-shadow: inset 0 0 0 1px var(--on-field-rule); }
-.watch .watch-stage .watch-kind { background: var(--raised); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule-strong); }
-.watch .watch-cap--pt {
-  --watch-cap: var(--t-19);
-  flex: 1 1 auto; height: auto; min-height: calc(var(--watch-cap) * var(--watch-lh) * 2);
-  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
-}
-.watch .watch-cap--pt::-webkit-scrollbar { display: none; }
-.watch .watch-cap--pt.is-more {
-  -webkit-mask-image: linear-gradient(180deg, var(--mask-show) calc(100% - var(--watch-cap) * var(--watch-lh)), transparent);
-  mask-image: linear-gradient(180deg, var(--mask-show) calc(100% - var(--watch-cap) * var(--watch-lh)), transparent);
-}
-.watch .watch-cap--pt .watch-cap-in { font-weight: var(--w-regular); }
-.watch .watch-cap--pt .watch-cap-in::before, .watch .watch-cap--pt .watch-cap-in::after { content: none; }
-.watch .watch-slot .watch-cap--pt .watch-cap-in { color: color-mix(in srgb, var(--on-field) 88%, transparent); }
-.watch .watch-stage .watch-cap--pt .watch-cap-in { color: var(--ink); }
-.watch .watch-who--room { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-0); }
-.watch .watch-who--room .watch-name { grid-column: auto; grid-row: auto; align-self: flex-start; max-width: 100%; }
-.watch .watch-who--room .watch-seat-end { overflow: visible; }
-.watch .watch-who--room .watch-seat-end > .sg-machine { margin-left: 0; }
-.watch .watch-who--room .watch-seat-end > .sg-machine > [aria-hidden]:first-child { display: none; }
-.watch .watch-who--room .watch-seat { flex-direction: row; flex-wrap: wrap; gap: 0 var(--s-1h); }
-.watch .watch-slot .watch-who--room .watch-seat > [aria-hidden] { display: inline; }
-.watch .watch-slot.watch-slot--pt .watch-who { margin-top: 0; padding-top: 0; }
-
-/* not yet: Watch live leads; the replay control is the small quiet one beside it */
-.watch .watch-act:has(.watch-live) { flex-wrap: wrap; }
-.watch .watch-live { flex: 0 1 auto; }
-
-/* Following with nothing in it points to All */
-.watch .watch-none--following {
-  background: var(--field-sheen), var(--field-ink); color: var(--on-field);
-  height: 100%; display: flex; flex-direction: column; justify-content: center; gap: var(--s-4);
-  padding: calc(var(--phead-h) + var(--safe-t) + var(--s-7)) calc(var(--watch-pad) + var(--safe-r)) calc(var(--capsule-h) + var(--s-5) + var(--safe-b)) calc(var(--watch-pad) + var(--safe-l));
-}
-.watch .watch-none-act { display: flex; justify-content: center; }
-
-/* ---------- phone: the scrubber under the room, and Speaker ID's guess with the viewer's answer ---------- */
-.watch .watch-slot .watch-scrub {
-  display: flex; align-items: center; gap: var(--s-2);
-  padding: 0 var(--s-4); position: relative; z-index: 1;
-}
-.watch .watch-slot .watch-scrub-t { font-size: var(--t-13); font-weight: var(--w-semi); color: color-mix(in srgb, var(--on-field) 80%, transparent); font-variant-numeric: tabular-nums; min-width: 4ch; }
-.watch .watch-slot .watch-scrub-t[data-watch-dur] { text-align: right; }
-.watch .watch-slot .watch-scrub-r { flex: 1; min-width: 0; height: var(--hit); margin: 0; accent-color: var(--on-field); touch-action: pan-x; }
-.watch .watch-slot .watch-guess { gap: var(--s-1); }
-.watch .watch-slot .watch-guess-n { font-size: var(--t-17); line-height: var(--lh-snug); max-width: 100%; }
-.watch .watch-slot .watch-guess-n .watch-name { display: inline; }
-.watch .watch-slot .watch-guess-lead { font-weight: var(--w-regular); color: color-mix(in srgb, var(--on-field) 80%, transparent); }
-.watch .watch-slot .watch-guess-acts { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); max-width: 100%; }
-.watch .watch-slot .watch-guess-sel {
-  min-height: var(--hit); min-width: 0; max-width: 100%; flex: 1 1 auto; padding: 0 var(--s-3); border-radius: var(--r-small);
-  border: 1px solid color-mix(in srgb, var(--on-field) 30%, transparent); background: transparent; color: var(--on-field);
-  font-family: var(--font); font-size: var(--t-15);
-}
-
-/* ---------- Watch as one page (SG-14): jump bar, then Live now, Moments, Recent hearings, Your clips ---------- */
-/* W32D: an underline tab bar on the rule, as Bills and Hearings; the current tab is ink at medium weight on a 2px ink bar */
-.wt-one .wt-jump { position: sticky; top: 0; z-index: var(--z-raise); margin: var(--s-4) 0 var(--s-6); padding: 0; background: var(--ground-88); backdrop-filter: var(--blur-soft); -webkit-backdrop-filter: var(--blur-soft); box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule); display: flex; gap: var(--s-4); overflow-x: auto; scrollbar-width: none; }
-.wt-one .wt-jump::-webkit-scrollbar { display: none; }
-.wt-one .wt-jump-a { flex: none; display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--s-1); border-radius: 0; box-shadow: inset 0 calc(-2 * var(--line)) 0 transparent; font-size: var(--t-13); font-weight: var(--w-regular); color: var(--ink2); text-decoration: none; white-space: nowrap; transition: color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out); }
-.wt-one .wt-jump-a:hover { color: var(--ink); }
-.wt-one .wt-jump-a[aria-current] { color: var(--ink); font-weight: var(--w-medium); box-shadow: inset 0 calc(-2 * var(--line)) 0 var(--ink); }
-.wt-one .wt-jump-a:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); }
-.wt-one .wt-sec { scroll-margin-top: calc(var(--topbar-h) + 64px); min-width: 0; }
-.wt-one .wt-sec + .wt-sec { margin-top: var(--s-7); }
-.wt-one .wt-sec-h { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--s-2) var(--s-2h); margin: 0 0 var(--s-4); }
-.wt-one .wt-sec-h .wt-sec-t { margin: 0; font-size: var(--t-22); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-snug); color: var(--ink); }
-.wt-one .wt-sec-end { margin-left: auto; align-self: center; }
-.wt-one .wt-sec--live .wt-desk { min-width: 0; }
-.wt-one .wt-days > .pg-sec:first-child { margin-top: 0; }
-@media (max-width: 1023px) {
-  .wt-one .wt-jump { top: var(--phead-h); margin: var(--s-3) calc(-1 * var(--gutter)) var(--s-4); padding: 0 var(--gutter); }
-  .wt-one .wt-sec + .wt-sec { margin-top: var(--s-6); }
-  .wt-one .wt-sec-h .wt-sec-t { font-size: var(--t-20, var(--t-22)); }
-}
-@media (max-width: 1023px) {
-  .wt-one .watch.wd { grid-template-columns: minmax(0, 1fr); row-gap: var(--s-5); --wd-stage-w: 100%; }
-  .wt-one .watch.wd .wd-q { position: static; max-height: none; }
-}
-
-/* moment rows: groups by bill, a day line, one row per moment that opens in place */
-.wt-one .wt-sec-n { margin-left: auto; font-size: var(--t-13); color: var(--ink3); }
-.wt-one .wt-filters { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0 0 var(--s-4); }
-.wt-one .wt-grp + .wt-grp { margin-top: var(--s-5); }
-.wt-one .wt-grp-h { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); padding-bottom: var(--s-2); }
-.wt-one .wt-grp-h h3 { margin: 0; font-size: var(--t-15); font-weight: var(--w-semi); display: flex; align-items: baseline; gap: var(--s-2); min-width: 0; }
-.wt-one .wt-grp-h h3 small { font-size: var(--t-13); font-weight: var(--w-regular); color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wt-one .wt-grp-h > span { font-size: var(--t-12); color: var(--ink3); white-space: nowrap; }
-/* moment cards: a grid under each day line; the still at 16:9, the speaker, the words, where and when, then Play, Clip and Share */
-.wt-one .wt-rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: var(--s-5) var(--s-4); }
-.wt-one .wt-row[hidden] { display: none; }
-.wt-one .wt-row { min-width: 0; display: grid; grid-template-rows: auto auto 1fr; gap: var(--s-2h); align-content: start; }
-.wt-one .wt-row-a { display: grid; gap: var(--s-3); min-width: 0; color: var(--ink); text-decoration: none; }
-.wt-one .wt-row-a:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: var(--r-card); }
-.wt-one .wt-row-still { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: var(--r-card); overflow: hidden; isolation: isolate; background: var(--field-photo); box-shadow: var(--ring); }
-.wt-one .wt-row-still img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: var(--photo-grade); }
-.wt-one .wt-row-still::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--scrim-deep); opacity: .5; }
-.wt-one .wt-row-ph { position: absolute; inset: 0; display: grid; place-items: center; color: var(--on-field-3); }
-.wt-one .wt-row-play {
-  position: absolute; left: var(--s-2h); bottom: var(--s-2h); z-index: 1; width: 36px; height: 36px; display: grid; place-items: center;
-  border-radius: var(--r-round); background: var(--capsule-glass); color: var(--on-field); box-shadow: inset 0 0 0 var(--line) var(--capsule-edge);
-  backdrop-filter: var(--blur-glass); -webkit-backdrop-filter: var(--blur-glass);
-  transition: transform var(--dur-2) var(--ease-spring);
-}
-.wt-one .wt-row-play svg { width: 16px; height: 16px; margin-left: 2px; }
-.wt-one .wt-row-len { position: absolute; right: var(--s-2h); bottom: var(--s-2h); z-index: 1; padding: 2px var(--s-2); border-radius: var(--r-pill); background: var(--toast-bg); color: var(--on-field); font-size: var(--t-12); font-weight: var(--w-semi); line-height: 18px; font-variant-numeric: tabular-nums; }
-.wt-one .wt-row-id { display: flex; align-items: center; gap: var(--s-2h); min-width: 0; }
-.wt-one .wt-row-av { flex: none; width: 36px; height: 36px; border-radius: var(--r-small); object-fit: cover; background: var(--pressed); }
-.wt-one .wt-row-av--room { display: grid; place-items: center; color: var(--ink2); }
-.wt-one .wt-row-av--room svg { width: var(--icon-sm); height: var(--icon-sm); }
-.wt-one .wt-row-idt { min-width: 0; display: grid; gap: 1px; }
-.wt-one .wt-row-who { font-size: var(--t-14); font-weight: var(--w-semi); line-height: var(--lh-snug); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wt-one .wt-row-n { display: flex; gap: var(--s-1h); font-size: var(--t-12); line-height: var(--lh-snug); color: var(--ink3); white-space: nowrap; font-variant-numeric: tabular-nums; }
-/* W32D: a moment's kind is plain muted words, never a filled badge; a vote reads in ink */
-.wt-one .wt-row-k { overflow: hidden; text-overflow: ellipsis; }
-.wt-one .wt-row-k::before { content: "·"; margin-right: var(--s-1h); }
-.wt-one .wt-row-k--vote { color: var(--ink); font-weight: var(--w-medium); }
-.wt-one .wt-row-quote {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
-  min-height: calc(3 * var(--t-15) * var(--lh-snug));
-  font-size: var(--t-15); font-weight: var(--w-semi); line-height: var(--lh-snug); color: var(--ink); text-wrap: pretty; quotes: "\201C" "\201D";
-}
-.wt-one .wt-row-cite { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); margin: 0; font-size: var(--t-12); color: var(--ink3); }
-.wt-one .wt-row-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); align-self: end; }
-.wt-one .wt-row-full { display: inline-flex; align-items: center; gap: var(--s-1); margin-left: auto; font-size: var(--t-12); font-weight: var(--w-semi); color: var(--ink2); text-decoration: none; }
-.wt-one .wt-row-full svg { width: 14px; height: 14px; }
-.wt-one .wt-row-full:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
-@media (hover: hover) {
-  .wt-one .wt-row-still img { transition: transform var(--dur-3) var(--ease-out); }
-  .wt-one .wt-row-a:hover .wt-row-still img { transform: scale(1.03); }
-  .wt-one .wt-row-a:hover .wt-row-play { transform: scale(1.08); }
-  .wt-one .wt-row-a:hover .wt-row-quote { text-decoration: underline; text-decoration-thickness: var(--line); text-underline-offset: 3px; }
-}
-@media (prefers-reduced-motion: reduce) { .wt-one .wt-row-still img, .wt-one .wt-row-play { transition: none; } }
-.wt-one .wt-rows-more { display: flex; justify-content: center; margin: var(--s-4) 0 0; }
-@media (max-width: 1023px) {
-  .wt-one .wt-sec-n { margin-left: 0; width: 100%; }
-}
-.wt-one .wt-days .wt-day-t { margin: 0; min-width: 0; font-size: var(--t-15); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-snug); color: var(--ink); }
-.wt-one .wt-days > .pg-sec + .pg-sec { margin-top: var(--s-5); }
-/* the phone: Up next stacks under the player as a short box of its own */
-@media (max-width: 1023px) { .wt-one .watch.wd .wd-q-b { max-height: 360px; overflow-y: auto; overscroll-behavior: contain; border-radius: var(--r-card); } }
-@media (max-width: 1023px) {
-  .wt-one .watch.wd .wd-guess-acts { grid-column: 1 / -1; grid-row: 3; margin-top: var(--s-2); }
-  .wt-one .watch.wd .wd-guess-n { white-space: normal; }
-}
-
-.wt-one .watch.wd .watch-stage .watch-body:not(.watch-ny) {
-  grid-template-areas: "title title" "cap cap" "label label" "who act" "top top";
-}
-.wt-one .watch-moment-title {
-  grid-area: title; margin: 0; font-size: var(--t-22); font-weight: var(--w-semi);
-  letter-spacing: var(--track-tight); line-height: var(--lh-snug);
-}
-.wt-one .watch-transcript-label { grid-area: label; margin-top: calc(-1 * var(--s-2)); }
-.wt-one .watch.wd .watch-stage .watch-cap { height: auto; overflow: visible; mask-image: none; }
-.wt-one .watch.wd .watch-stage .watch-cap-in {
-  display: block; position: static; overflow: visible; margin: 0; transform: none;
-  font-size: var(--t-17); font-weight: var(--w-regular); letter-spacing: normal; line-height: var(--lh-body);
-}
-.wt-one .watch.wd .watch-who .sg-machine:has(.sg-quote-sep),
-.wt-one .watch.wd .wd-r-ex, .wt-one .watch.wd .wd-r--ny { display: none; }
-.wt-one .watch.wd .wd-r-who { font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink); }
-.wt-one .watch.wd .wd-r-meta { flex-wrap: wrap; }
-/* a queue row stacks the bill over the time, so a long time never strands the middle dot at a line end */
-.wt-one .watch.wd .wd-q .wd-r-meta { flex-direction: column; align-items: flex-start; gap: 0; }
-.wt-one .watch.wd .wd-q .wd-r-dot { display: none; }
-.wt-one .watch.wd .wd-r-room { overflow: visible; white-space: normal; }
-.wt-one .watch.wd .watch-time, .wt-one .watch.wd .watch-time time { color: var(--ink2); }
-.wt-one .watch.wd .wd-tick-full { white-space: nowrap; }
-@media (max-width: 720px) {
-  .wt-one .watch.wd .watch-stage .watch-body:not(.watch-ny) {
-    grid-template-columns: minmax(0, 1fr); grid-template-areas: "title" "cap" "label" "who" "act" "top";
-  }
-}
-
-/* ---------- target sizes: the live room in the kicker opens at 24 px on a desk and 44 px on a phone; the negative block
-   margin gives back what the taller box adds, so the kicker keeps its height. Outranks clips.css's .wt-live. ---------- */
-.wt-kick-live .wt-live { display: inline-flex; align-items: center; min-height: 24px; margin-block: calc((1lh - 24px) / 2); }
-@media (max-width: 720px) {
-  .wt-kick-live .wt-live { min-height: 44px; margin-block: calc((1lh - 44px) / 2); }
-}
-
-/* ---------- target sizes (w7b): the jump bar's links are 44 px on a phone; the bar trades 4 px of its own padding for
-   the taller links ---------- */
-@media (max-width: 1023px) {
-  .wt-one .wt-jump { padding-block: 0; }
-  .wt-one .wt-jump-a { display: inline-flex; align-items: center; min-height: var(--hit); padding-block: 0; font-size: var(--t-14); }
-}
-
-/* ---------- W32D: the live desk on the neutral light and dark system ---------- */
-/* the clip's details: one raised hairline card, not a pressed grey slab */
-.wt-one .watch.wd .watch-stage .watch-body:not(.watch-ny) > .watch-top { background: var(--raised); box-shadow: var(--edge-object); }
-/* the open moment in the rail: the raised card on its hairline in both themes */
-.wt-one .watch.wd .wd-r.is-sel .wd-r-a { background: var(--raised2); box-shadow: inset calc(2 * var(--line)) 0 0 var(--ink); }
-/* the room glyph beside the speaker line: a neutral raised disc on its hairline, not an ink sticker on light paper */
-.wt-one .watch.wd .wd-who-ic { background: var(--raised2); color: var(--ink2); box-shadow: var(--edge-object); }
-.wt-one .watch.wd .wd-who-ic::before, .wt-one .watch.wd .wd-who-ic::after { display: none; }
-
-/* W36D: on a desk the Up next filters wrap under Following and All instead of running past the page's right edge behind a
-   hidden scroller, and the page's visually hidden h1 sits on the page's own left edge like every other index page */
-@container shell (width >= 1024px) {
-  .wt-one .watch.wd .wd-q-h { flex-wrap: wrap; row-gap: var(--s-2); overflow-x: visible; }
-  .wt-one .watch.wd .wd-q-chips { flex: 1 1 100%; flex-wrap: wrap; min-width: 0; }
-}
-.wt-one h1.vh { margin: 0; }
-
-/* ---------- W49D: Latest on video. With nothing on air and no moment ended yet, the newest recorded hearing leads the
-   page: its still at 16:9 beside its name, when it met, and Watch hearing; one column on a phone ---------- */
-.wt-one .wt-lv { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--s-6); align-items: center; margin: var(--s-2) 0 var(--s-2); }
-.wt-one .wt-lv-a { display: block; border-radius: var(--r-hero); text-decoration: none; }
-.wt-one .wt-lv-still { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: var(--r-hero); overflow: hidden; isolation: isolate; background: var(--field-photo); box-shadow: var(--ring); }
-.wt-one .wt-lv-still img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: var(--photo-grade); transition: transform var(--dur-3) var(--ease-out); }
-.wt-one .wt-lv-still::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--scrim-deep); opacity: .35; }
-.wt-one .wt-lv-ph { position: absolute; inset: 0; display: grid; place-items: center; color: var(--on-field-3); background: var(--field-spruce); }
-.wt-one .wt-lv-ph svg { width: var(--s-7); height: var(--s-7); }
-.wt-one .wt-lv-play {
-  position: absolute; left: var(--s-4); bottom: var(--s-4); z-index: 1; width: var(--s-8); height: var(--s-8); display: grid; place-items: center;
-  border-radius: var(--r-round); background: var(--capsule-glass); color: var(--on-field); box-shadow: inset 0 0 0 var(--line) var(--capsule-edge);
-  backdrop-filter: var(--blur-glass); -webkit-backdrop-filter: var(--blur-glass);
-  transition: transform var(--dur-2) var(--ease-spring);
-}
-.wt-one .wt-lv-play svg { width: var(--s-5); height: var(--s-5); margin-left: var(--s-0); }
-@media (hover: hover) {
-  .wt-one .wt-lv-a:hover .wt-lv-still img { transform: scale(1.02); }
-  .wt-one .wt-lv-a:hover .wt-lv-play { transform: scale(1.06); }
-  .wt-one .wt-lv-t a:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: var(--line-strong); }
-}
-.wt-one .wt-lv-b { display: grid; gap: var(--s-2h); min-width: 0; align-content: center; }
-.wt-one .wt-lv-k { margin: 0; font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink2); }
-.wt-one .wt-lv-t { margin: 0; font-size: var(--t-30); line-height: var(--t-30-lh); font-weight: var(--w-bold); letter-spacing: var(--track-tight); color: var(--ink); text-wrap: balance; overflow-wrap: anywhere; }
-.wt-one .wt-lv-t a { color: inherit; text-decoration: none; }
-.wt-one .wt-lv-t a:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: var(--s-0); border-radius: var(--r-small); }
-.wt-one .wt-lv-m { margin: 0; font-size: var(--t-15); line-height: var(--lh-snug); color: var(--ink2); }
-.wt-one .wt-lv-acts { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-3); }
-@container shell (width < 1024px) {
-  .wt-one .wt-lv { grid-template-columns: minmax(0, 1fr); gap: var(--s-4); }
-  .wt-one .wt-lv-t { font-size: var(--t-22); line-height: var(--lh-snug); }
-  .wt-one .wt-lv-play { width: var(--s-7); height: var(--s-7); left: var(--s-3); bottom: var(--s-3); }
-  .wt-one .wt-lv-play svg { width: var(--s-4h); height: var(--s-4h); }
-}
-@media (prefers-reduced-motion: reduce) { .wt-one .wt-lv-still img, .wt-one .wt-lv-play { transition: none; } }
-/* Up next with no moments: the stage carries the one empty state */
-.wt-one .watch.wd .wd-q-b[hidden] { display: none; }
-
-/* The Watch channel. The shell owns its header and bottom navigation. */
+/* Watch Hub (surfaces/watch.js): three non-overlapping tabs (Hearings, Highlights, My Clips).
+   The shell owns the header and bottom navigation. */
 .wt-channel { color: var(--ink); min-width: 0; }
 .wt-channel .pg-head { margin-bottom: var(--s-4); }
-/* Moments, Hearings and Clips: the page's underline tabs (.pg-tabs, shell.css), the open one on the 2px ink bar; the phone's
-   swipe feed floats them instead as one glass capsule over the frame (.wt-pills, below) */
+
+/* Highlights filter bar: Following/All, Chamber, Kind, Committee */
+.wt-fbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2);
+  margin: var(--s-4) 0; padding-bottom: var(--s-3);
+  box-shadow: var(--hair-b);
+}
+.wt-fbar-sel { min-width: 140px; max-width: 220px; }
+.wt-fbar-count { margin-left: auto; font-size: var(--t-12); color: var(--ink3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
 .wt-theater { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; gap: var(--s-5); }
 .wt-main, .wt-card, .wt-info, .wt-next-copy, .wt-queue, .wt-grid > * { min-width: 0; }
 .wt-card { position: relative; }
@@ -606,94 +20,138 @@
 .wt-screen > video { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* a still in the lower-third crop (.sg-still, --crop-room): the broadcast caption bar under the frame never shows */
 .wt-still > img { filter: var(--photo-grade); }
-/* a frame with no picture of its own, or one already shown in the list: the room's monogram on the spruce field */
-.wt-slate { position: absolute; inset: 0; display: grid; place-items: center; background: var(--field-spruce); color: var(--on-field-2); box-shadow: inset 0 0 0 var(--line) var(--on-field-rule); }
-.wt-slate > b { font-size: var(--t-19); font-weight: var(--w-semi); letter-spacing: var(--track-meta); font-variant-numeric: tabular-nums; }
-.wt-screen .wt-slate > b { font-size: var(--t-30); }
-.wt-slate .sg-i { width: var(--s-6); height: var(--s-6); }
+/* W106J: no still on file reads as a dark editorial frame (the committee's name, then when), never a blank or letter box */
+.wt-fallback {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 2px;
+  padding: var(--s-2) var(--s-2h); text-align: left;
+  background: var(--field-photo); color: var(--on-field-2); box-shadow: inset 0 0 0 var(--line) var(--rule);
+}
+.wt-fallback svg { order: 3; width: var(--icon-sm); height: var(--icon-sm); margin-top: auto; color: var(--on-field-3); flex: none; }
+.wt-fallback-lbl {
+  font-size: var(--t-12); font-weight: var(--w-semi); color: var(--on-field); line-height: var(--lh-snug); max-width: 100%;
+  flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-wrap: balance;
+}
+.wt-fallback-at { flex: none; font-size: var(--t-11); color: var(--on-field-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wt-fallback-st { font-size: var(--t-11); color: var(--on-field-2); }
+.wt-screen .wt-fallback { justify-content: flex-end; gap: var(--s-1); background: var(--field-photo); color: var(--on-field-2); box-shadow: none; padding: var(--s-5) var(--s-6); }
+.wt-screen .wt-fallback svg { display: none; }
+.wt-screen .wt-fallback-lbl { font-size: var(--t-17); color: var(--on-field); max-width: 40ch; }
+.wt-screen .wt-fallback-st, .wt-screen .wt-fallback-at { font-size: var(--t-13); color: var(--on-field-2); }
 .wt-screen video { object-fit: contain; opacity: 0; }
 .wt-screen video.is-ready { opacity: 1; }
-.wt-camera { position: absolute; inset: 0; display: grid; place-items: center; color: var(--on-field-3); }
-.wt-camera svg { width: var(--s-7); height: var(--s-7); }
-.wt-play { position: absolute; inset: 0; margin: auto; width: var(--s-8); height: var(--s-8); display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-round); color: var(--on-field); background: var(--capsule-glass); box-shadow: var(--ring-field); }
+.wt-play { position: absolute; inset: 0; margin: auto; width: var(--s-8); height: var(--s-8); display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-round); color: var(--on-field); background: var(--capsule-glass); box-shadow: var(--ring-field); cursor: pointer; }
 .wt-play svg { width: var(--s-5); height: var(--s-5); }
 .wt-play[hidden], .wt-main .wt-card.is-playing .wt-play { display: none; }
-.wt-marker, .wt-length { position: absolute; z-index: 1; background: var(--capsule-glass); color: var(--on-field); box-shadow: var(--ring-field); font-size: var(--t-12); font-weight: var(--w-semi); border-radius: var(--r-small); padding: var(--s-1) var(--s-2); }
-.wt-marker { top: var(--s-3); left: var(--s-3); pointer-events: none; }
-.wt-length { right: var(--s-1); bottom: var(--s-1); padding: 0 var(--s-1); font-variant-numeric: tabular-nums; }
+.wt-length { position: absolute; z-index: 1; right: var(--s-1); bottom: var(--s-1); padding: 0 var(--s-1h); border-radius: var(--r-small); background: var(--capsule-glass); color: var(--on-field); box-shadow: var(--ring-field); font-size: var(--t-12); font-weight: var(--w-semi); font-variant-numeric: tabular-nums; }
+.wt-live-badge { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--t-12); font-weight: var(--w-semi); color: var(--ink); }
 .wt-info { display: grid; gap: var(--s-2); margin-top: var(--s-4); }
 .wt-info h2, .wt-channel .wt-next strong { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
 .wt-info h2 { margin: 0; font-size: var(--t-22); font-weight: var(--w-semi); line-height: var(--lh-snug); letter-spacing: var(--track-tight); -webkit-line-clamp: 3; }
+.wt-excerpt { margin: 0; font-size: var(--t-14); line-height: var(--lh-body); color: var(--ink2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .wt-byline, .wt-context, .wt-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); }
 .wt-byline { font-size: var(--t-14); font-weight: var(--w-semi); }
-.wt-bill { padding: var(--s-0) var(--s-2); background: var(--pressed); border-radius: var(--r-pill); font-size: var(--t-12); }
+.wt-bill { padding: var(--s-0) var(--s-2); background: var(--pressed); border-radius: var(--r-pill); font-size: var(--t-12); font-family: var(--mono); }
 .wt-context { margin: 0; font-size: var(--t-13); color: var(--ink2); }
-.wt-actions { margin-top: var(--s-4); }
-/* the actions: the shared small buttons (Clip spruce, Full hearing secondary, Share and the schedule quiet); the phone
-   feed draws its own glass circles below */
+.wt-actions { margin-top: var(--s-3); }
 .wt-btn { text-decoration: none; }
-.wt-action { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-1h); border: 0; color: var(--ink); font: inherit; font-size: var(--t-13); font-weight: var(--w-medium); text-decoration: none; }
+.wt-action { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-1h); border: 0; color: var(--ink); font: inherit; font-size: var(--t-13); font-weight: var(--w-medium); text-decoration: none; cursor: pointer; }
 .wt-action svg { width: var(--s-4); height: var(--s-4); }
-/* the schedule link, a quiet button whose icon lines up with the page edge */
-.wt-sched { margin-inline-start: calc(-1 * var(--s-3)); }
 .wt-channel :is(h2, h3) { text-wrap: pretty; }
-.wt-queue h2, .wt-archive-section h2, .wt-channel #wt-clips > h2 { margin: 0 0 var(--s-3); font-size: var(--t-22); font-weight: var(--w-semi); letter-spacing: var(--track-tight); }
-/* the queue's filter chips scroll sideways and fade at the edge they can still scroll toward (.sg-scroll-x); the chosen
-   chip is paper with an ink edge (.sg-chip--on), never a black fill */
+
+/* Synced transcript pane under the desktop player */
+.wt-tx { margin-top: var(--s-4); padding-top: var(--s-3); box-shadow: var(--hair-t); }
+.wt-tx-h { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-2); margin-bottom: var(--s-2); }
+.wt-tx-h h3 { margin: 0; font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); }
+.wt-tx-list { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; display: grid; gap: var(--s-1); }
+.wt-tx-row {
+  display: grid; grid-template-columns: 3.8rem minmax(0, 1fr); gap: var(--s-2); align-items: baseline;
+  width: 100%; padding: var(--s-1h) var(--s-2); border: 0; border-radius: var(--r-small);
+  background: transparent; color: var(--ink2); font: inherit; font-size: var(--t-13); line-height: var(--lh-body); text-align: left; cursor: pointer;
+}
+.wt-tx-row:hover { background: var(--hover); color: var(--ink); }
+.wt-tx-row[data-tx-on] { background: var(--hover); color: var(--ink); font-weight: var(--w-medium); box-shadow: inset calc(2 * var(--line)) 0 0 var(--ink); }
+.wt-tx-t { font-family: var(--mono); font-size: var(--t-12); font-variant-numeric: tabular-nums; color: var(--ink3); white-space: nowrap; }
+
+/* Up next queue + auto-advance header */
+.wt-queue-h { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); margin: 0 0 var(--s-3); }
+.wt-queue-h h2, .wt-channel #wt-clips > h2, .wt-picks-sec > h2 { margin: 0; font-size: var(--t-19); font-weight: var(--w-semi); letter-spacing: var(--track-tight); }
 .wt-chipline { display: flex; gap: var(--s-1); margin-bottom: var(--s-3); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding-bottom: var(--s-1); }
 .wt-chipline button { flex: none; cursor: pointer; }
-/* with motion reduced the scroll-driven fade does not run, so the trailing edge keeps its fade */
 @media (prefers-reduced-motion: reduce) { .wt-chipline.sg-scroll-x { --sx-r: var(--sx-fade); } }
 .wt-chipline button[aria-pressed="true"] { background: var(--raised); border-color: var(--ink); color: var(--ink); font-weight: var(--w-semi); box-shadow: inset 0 0 0 .5px var(--ink); }
-.wt-queue-scroll { max-height: min(58dvh, 560px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.wt-channel .wt-next { width: 100%; padding: var(--s-1h); display: grid; grid-template-columns: minmax(80px, 38%) minmax(0, 1fr); align-items: center; gap: var(--s-2h); text-align: left; font: inherit; color: var(--ink); background: transparent; border: 0; border-radius: var(--r-card); }
+.wt-queue-scroll { max-height: min(62dvh, 600px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.wt-channel .wt-next { width: 100%; padding: var(--s-1h); display: grid; grid-template-columns: minmax(80px, 38%) minmax(0, 1fr); align-items: center; gap: var(--s-2h); text-align: left; font: inherit; color: var(--ink); background: transparent; border: 0; border-radius: var(--r-card); cursor: pointer; }
 .wt-channel .wt-next:hover { background: var(--hover); }
-/* the playing item: a 2px ink bar on its leading edge, not a grey slab */
 .wt-channel .wt-next[aria-current="true"] { background: var(--hover); box-shadow: inset calc(2 * var(--line)) 0 0 var(--ink); border-radius: 0 var(--r-card) var(--r-card) 0; }
 .wt-next .wt-thumb { border-radius: var(--r-small); }
 .wt-next-copy { display: grid; gap: var(--s-1); }
 .wt-channel .wt-next strong { font-size: var(--t-14); font-weight: var(--w-semi); line-height: var(--lh-snug); -webkit-line-clamp: 2; }
-.wt-next small, .wt-archive-card small { color: var(--ink2); font-size: var(--t-12); line-height: var(--lh-snug); }
-.wt-next small { text-wrap: balance; }
-.wt-archive-section, .wt-channel #wt-clips { margin-top: var(--s-6); padding-top: var(--s-5); border-top: var(--line) solid var(--rule); }
-.wt-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-5) var(--s-4); }
-.wt-archive-card { display: grid; gap: var(--s-1); align-content: start; text-decoration: none; color: var(--ink); }
-.wt-archive-card strong { margin-top: var(--s-1); font-size: var(--t-15); }
+.wt-next small { color: var(--ink2); font-size: var(--t-12); line-height: var(--lh-snug); text-wrap: balance; }
+
+/* API highlights & My Clips sections */
+.wt-picks-sec { margin-top: var(--s-6); padding-top: var(--s-5); box-shadow: var(--hair-t); }
+.wt-picks-sec > h2 { margin-bottom: var(--s-3); }
+.wt-channel #wt-clips { margin-top: var(--s-4); }
+.wt-pick-strip { margin-top: var(--s-5); padding-top: var(--s-4); box-shadow: var(--hair-t); display: grid; gap: var(--s-3); }
+.wt-pick-strip-h { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-2); }
+.wt-pick-strip-h h3 { margin: 0; font-size: var(--t-15); font-weight: var(--w-semi); }
+.wt-pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--s-3); }
+.wt-pick-card {
+  display: grid; gap: var(--s-1h); padding: var(--s-3); border-radius: var(--r-card);
+  background: var(--raised); box-shadow: var(--edge-object); color: var(--ink); text-decoration: none;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+.wt-pick-card:hover { background: var(--hover); }
+.wt-pick-card strong { font-size: var(--t-14); font-weight: var(--w-semi); line-height: var(--lh-snug); align-self: start; max-height: 2.6em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.wt-pick-card small { font-size: var(--t-12); color: var(--ink3); }
+
+/* Mobile scrubber bar */
+.wt-scrub-bar { display: none; }
+
 @media (width < 720px) {
   .wt-channel .wt-tabs > * { min-height: var(--hit); }
   .wt-channel .wt-tabs { position: sticky; top: calc(var(--phead-h) + var(--safe-t)); z-index: var(--z-raise); background: var(--ground-88); -webkit-backdrop-filter: var(--blur-soft); backdrop-filter: var(--blur-soft); }
-  .wt-channel .wt-grid { grid-template-columns: 1fr; gap: var(--s-4); }
-  .wt-archive-card { grid-template-columns: 32% minmax(0, 1fr); column-gap: var(--s-3); align-content: center; }
-  .wt-archive-card .wt-thumb { grid-row: span 2; }
-  .wt-archive-card strong { align-self: end; }
+  .wt-fbar { gap: var(--s-1h); }
+  .wt-fbar-sel { flex: 1 1 100%; max-width: none; }
+  .wt-theater { grid-template-columns: minmax(0, 1fr); gap: var(--s-4); }
   .wt-channel.wt-shorts { min-height: 100dvh; background: var(--field-photo); position: relative; margin: 0; padding: 0; max-width: none; }
   .wt-shorts > .pg-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  /* the swipe feed floats the tabs as one glass capsule over the frame */
   .wt-shorts .wt-pills { position: absolute; z-index: var(--z-raise); top: calc(var(--phead-h) + var(--safe-t) + var(--s-2)); left: 50%; transform: translateX(-50%); display: flex; gap: var(--s-1); width: max-content; max-width: calc(100% - 2 * var(--s-3)); margin: 0; padding: var(--s-1); border-radius: var(--r-pill); background: var(--capsule-glass); box-shadow: var(--ring-field); -webkit-backdrop-filter: var(--blur-glass); backdrop-filter: var(--blur-glass); }
-  .wt-shorts .wt-pills > * { display: inline-grid; place-items: center; min-height: var(--hit); padding: 0 var(--s-4); border: 0; border-radius: var(--r-pill); background: transparent; color: var(--on-field); font: inherit; font-size: var(--t-13); font-weight: var(--w-medium); text-decoration: none; }
+  .wt-shorts .wt-pills > * { display: inline-grid; place-items: center; min-height: var(--hit); padding: 0 var(--s-3); border: 0; border-radius: var(--r-pill); background: transparent; color: var(--on-field); font: inherit; font-size: var(--t-13); font-weight: var(--w-medium); text-decoration: none; white-space: nowrap; }
   .wt-shorts .wt-pills > [aria-current] { background: var(--on-field); color: var(--field-photo); }
   .wt-feed { height: calc(100dvh - var(--nav-b, 64px) - var(--safe-b, 0px)); overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none; }
   .wt-feed::-webkit-scrollbar { display: none; }
-  .wt-feed .wt-card { height: 100%; scroll-snap-align: start; scroll-snap-stop: always; overflow: hidden; isolation: isolate; color: var(--on-field); background: var(--field-photo); }
+  .wt-feed .wt-card {
+    height: 100%; scroll-snap-align: start; scroll-snap-stop: always; overflow: hidden; isolation: isolate;
+    color: var(--on-field); background: var(--field-photo);
+    display: flex; flex-direction: column; justify-content: center;
+    padding-top: calc(var(--phead-h) + var(--safe-t) + var(--hit) + var(--s-4));
+    padding-bottom: calc(var(--s-6) + var(--safe-b));
+  }
   .wt-ambient, .wt-ambient img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  .wt-ambient { filter: var(--blur-glass); opacity: .36; transform: scale(1.1); }
-  .wt-feed .wt-screen { position: absolute; inset: 21% 0 27%; aspect-ratio: auto; border-radius: 0; background: transparent; }
-  .wt-feed .wt-screen > video { object-fit: cover; }
-  .wt-feed .wt-card::after { content: ""; position: absolute; inset: 47% 0 0; z-index: 1; pointer-events: none; background: var(--scrim-deep); }
-  .wt-feed .wt-info { position: absolute; z-index: 2; bottom: var(--s-7); left: calc(var(--s-4) + var(--safe-l)); right: calc(var(--s-8) + var(--s-5) + var(--safe-r)); gap: var(--s-2h); pointer-events: none; }
-  .wt-feed .wt-info h2 { font-size: var(--t-22); line-height: var(--lh-snug); -webkit-line-clamp: 4; }
+  .wt-ambient { filter: var(--blur-glass); opacity: .28; transform: scale(1.1); }
+  /* Clean 16:9 framing on mobile without cropping the room into a narrow slit */
+  .wt-feed .wt-screen { position: relative; z-index: 2; width: 100%; aspect-ratio: 16 / 9; flex: none; border-radius: 0; background: var(--field-photo); }
+  .wt-feed .wt-screen > video { object-fit: contain; }
+  .wt-feed .wt-card::after { content: ""; position: absolute; inset: 55% 0 0; z-index: 1; pointer-events: none; background: var(--scrim-deep); }
+  .wt-feed .wt-scrub-bar {
+    position: relative; z-index: 3; display: flex; align-items: center; gap: var(--s-2);
+    padding: var(--s-2) calc(var(--s-8) + var(--s-5) + var(--safe-r)) 0 calc(var(--s-4) + var(--safe-l)); color: var(--on-field-2); font-size: var(--t-12); font-family: var(--mono); font-variant-numeric: tabular-nums;
+  }
+  .wt-feed .wt-scrub { flex: 1; min-width: 0; accent-color: var(--on-field); height: 24px; cursor: pointer; }
+  .wt-feed .wt-info { position: relative; z-index: 2; margin-top: var(--s-3); padding: 0 calc(var(--s-8) + var(--s-5) + var(--safe-r)) 0 calc(var(--s-4) + var(--safe-l)); gap: var(--s-1h); }
+  .wt-feed .wt-info h2 { font-size: var(--t-19); line-height: var(--lh-snug); -webkit-line-clamp: 3; }
+  .wt-feed .wt-excerpt { color: var(--on-field-2); font-size: var(--t-13); -webkit-line-clamp: 2; }
   .wt-feed .wt-context { color: var(--on-field-2); }
-  .wt-feed .wt-bill { background: var(--on-field-glass-2); }
-  /* the kind tag (Amendment, Live now) sits under the floating tabs, never across their edge: the capsule's top, its
-     two paddings and one tab, then a gap */
-  .wt-feed .wt-marker { top: max(calc(21% + var(--s-2)), calc(var(--phead-h) + var(--safe-t) + var(--s-2) + 2 * var(--s-1) + var(--hit) + var(--s-2))); left: var(--s-4); }
-  .wt-feed .wt-actions { position: absolute; z-index: 3; right: calc(var(--s-2) + var(--safe-r)); bottom: var(--s-7); flex-direction: column; flex-wrap: nowrap; gap: var(--s-3); }
+  .wt-feed .wt-bill { background: var(--on-field-glass-2); color: var(--on-field); }
+  .wt-feed .wt-actions { position: absolute; z-index: 3; right: calc(var(--s-2) + var(--safe-r)); bottom: calc(var(--s-7) + var(--safe-b)); flex-direction: column; flex-wrap: nowrap; gap: var(--s-2); margin-top: 0; }
   .wt-feed .wt-action { flex-direction: column; gap: var(--s-1); padding: 0; width: auto; min-width: var(--s-8); min-height: var(--hit); white-space: nowrap; background: transparent; color: var(--on-field); font-size: var(--t-12); line-height: var(--lh-snug); text-align: center; }
   .wt-feed .wt-action svg { box-sizing: content-box; width: var(--s-5); height: var(--s-5); padding: var(--s-2h); background: var(--capsule-glass); box-shadow: var(--ring-field); border-radius: var(--r-round); }
   .wt-feed .wt-action--clip svg { background: var(--field-clip); }
   .wt-feed .wt-play { width: 100%; height: 100%; border-radius: 0; box-shadow: none; background: transparent; }
   .wt-feed .wt-play svg { box-sizing: content-box; padding: var(--s-4); border-radius: var(--r-round); background: var(--capsule-glass); }
   .wt-feed .is-playing .wt-play:not(:focus-visible) svg { opacity: 0; }
+  .wt-feed .wt-tx { display: none; }
 }
 
 @media (width >= 720px) {
@@ -708,43 +166,19 @@
 @media (pointer: coarse) {
   .wt-channel .wt-tabs > *, .wt-channel .wt-action { min-height: var(--hit); }
 }
-/* A short landscape viewport has room for the controls across the bottom of the frame. */
-@media (width < 720px) and (max-height: 520px) and (orientation: landscape) {
-  .sg-app:has(.wt-shorts) { --edge-b-h: calc(var(--capsule-h) + var(--cap-b)); }
-  .wt-feed .wt-actions {
-    inset: auto var(--s-3) var(--s-3); flex-direction: row; justify-content: flex-end; gap: var(--s-2);
-  }
-  .wt-feed .wt-action { width: auto; padding: 0 var(--s-2); flex-direction: row; }
-  .wt-feed .wt-action svg { width: var(--icon-sm); height: var(--icon-sm); padding: var(--s-1h); }
-  .wt-shorts .wt-pills { left: calc(var(--s-3) + var(--safe-l)); transform: none; }
-  /* the caption column clears the header and the account flag under it, drops the inherited top margin, and keeps all
-     five lines of the quote (a box that clips its overflow may shrink to 0 in a grid row) */
-  .wt-feed .wt-info { margin-top: 0; top: calc(var(--phead-h) + var(--safe-t) + var(--s-2)); left: 51%; right: calc(var(--s-3) + var(--safe-r)); bottom: calc(var(--hit) + var(--s-4)); gap: var(--s-0); align-content: end; }
-  .wt-feed .wt-info h2 { min-height: min-content; font-size: var(--t-15); -webkit-line-clamp: 5; }
-  .wt-feed .wt-screen { inset: calc(var(--phead-h) + var(--safe-t) + var(--hit) + var(--s-4)) 51% calc(var(--hit) + var(--s-4)) var(--s-3); }
-  .wt-feed .wt-marker { top: calc(var(--phead-h) + var(--safe-t) + var(--hit) + var(--s-5)); }
-}
 
 @media print {
   .wt-channel {
-    & :is(.wt-screen, .wt-actions, .wt-tabs, .wt-pills, .wt-chipline, .wt-ambient, .wt-byline img,
-      .wt-thumb img, .wt-thumb svg, .wt-slate, .cl-row-th, .cl-row-chev, .clip-acts,
+    & :is(.wt-screen, .wt-actions, .wt-tabs, .wt-pills, .wt-chipline, .wt-fbar, .wt-ambient, .wt-byline img,
+      .wt-thumb img, .wt-thumb svg, .wt-fallback, .cl-row-th, .cl-row-chev, .clip-acts, .wt-scrub-bar,
       #wt-clips:not(:has(.cl-row)), .wt-queue button:not(.wt-next)) { display: none !important; }
-    & :is(.wt-feed, .wt-card, .wt-theater, .wt-queue-scroll, .wt-grid, .wt-info, .wt-marker, .wt-length, .wt-thumb) {
-      display: block;
-      position: static;
-      height: auto;
-      max-height: none;
-      overflow: visible;
-      aspect-ratio: auto;
+    & :is(.wt-feed, .wt-card, .wt-theater, .wt-queue-scroll, .wt-info, .wt-length, .wt-thumb) {
+      display: block; position: static; height: auto; max-height: none; overflow: visible; aspect-ratio: auto;
     }
     & .wt-thumb:empty, & .wt-thumb:not(:has(.wt-length)) { display: none; }
-    & :is(.wt-next, .wt-archive-card) { display: block; border-top: var(--line) solid var(--rp-rule); padding: var(--s-2) 0; }
-    & :is(.wt-next, .wt-card, .wt-archive-card, .cl-row) { break-inside: avoid; }
+    & .wt-next { display: block; border-top: var(--line) solid var(--rp-rule); padding: var(--s-2) 0; break-inside: avoid; }
+    & :is(.wt-card, .cl-row) { break-inside: avoid; }
     & :is(.wt-info h2, .wt-next strong) { display: block; overflow: visible; -webkit-line-clamp: unset; }
-    & .cl-row-q { display: block; white-space: normal; overflow: visible; -webkit-line-clamp: unset; }
-    & .wt-archive-card small { display: block; }
-    & .wt-marker { width: fit-content; padding: 0; }
     & .wt-queue { margin-top: var(--s-4); }
     & .wt-card::after { display: none; }
   }

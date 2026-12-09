@@ -3,11 +3,13 @@
      #/watch?tab=moments   the legislator's own picks (each asked "Is this you?"), then the moments grid under one Filter
      #/watch?tab=clips     every clip the reader has made, grouped by the day it was made
    Pages:
-     /watch/member/:id     one member's moments, and "This is me"
+     /watch/member/:id     one member's moments
      /watch/m/:hearing     one moment: the speaker as the title, the player and its words, the transcript around it,
                            more moments; the record in the rail. ?s=&e= in ms into the hearing video, &back= the page it came from
-     /watch/clip/:id       Your clips with that clip's row open (the MP4, download, share, its public page)
-   The old /clips, /clips/mine, /clips/member/:id, /clips/m/:hearing and /clips/r/:id redirect to these.
+     /watch/clip/:id       Your clips with that clip's row open (its frame, download, share, the public link switch)
+   The old /clips (core/sg.js sends it to Watch's clips tab), /clips/mine, /clips/member/:id, /clips/m/:hearing and
+   /clips/r/:id redirect to these.
+   SG.lane.watchClips.mount(host, "moments" | "clips", route, {on}) draws either tab inside any host (Watch's frame does)
    A moment plays here first; "Clip this" opens the Clip stage on the live record (#/clip/live/...).
    Nothing here posts anywhere on its own. */
 (function () {
@@ -90,20 +92,6 @@
       `<span class="cl-lead-foot"><span class="cl-mo-by">${b.who}${b.where}</span>` +
       `<span class="sg-btn sg-btn--clip cl-lead-btn" data-ui>${ui.icon(cut ? "clip" : "play")}<span>${cut ? "Clip this" : "Play"}</span></span></span></span></a>`;
   };
-  const renderState = (r) =>
-    r.status === "done" ? (r.publicUrl ? "Public link on" : "Ready")
-      : r.status === "failed" ? "Did not finish"
-        : r.status === "queued" ? "Waiting" : `Making ${Math.round((r.progress || 0) * 100)}%`;
-  /* one of the reader's clips: the made video's own first frame, tall or square */
-  const clipCard = (r) => {
-    const rid = C().renderSrc(r.id);
-    const st = r.status === "failed" ? "bad" : r.status === "done" ? (r.publicUrl ? "pub" : "ok") : "busy";
-    return `<li class="cl-cp-i"><a class="cl-cp" href="#/watch/clip/${esc(r.id)}" data-shape="${SHAPE[r.layout] || "tall"}">` +
-      `<span class="cl-cp-th">${still(r.thumbUrl, rid)}<span class="cl-cp-top"><span class="cl-cp-fmt" data-ui>${esc(LAYOUT[r.layout] || "9:16")}</span><span class="cl-dur"${tag(rid)}>${esc(span(r.durationMs || r.endMs - r.startMs))}</span></span></span>` +
-      `<span class="cl-cp-t"${tag(rid)}>${esc(r.speakerName || C().title(r.hearingTitle) || "Clip")}</span>` +
-      `<span class="cl-cp-s" data-st="${st}" data-ui>${st === "pub" ? ui.icon("link") : ""}<span>${esc(renderState(r))}</span></span></a></li>`;
-  };
-
 
   const sec = (key, title, body, o = {}) =>
     `<section class="cl-sec${o.cls ? " " + o.cls : ""}" data-sec="${key}" aria-label="${esc(title)}"${o.hidden ? " hidden" : ""}><header class="cl-sec-h"><h2 class="sg-sec" data-ui>${esc(title)}</h2>${o.aside || ""}</header>` +
@@ -220,10 +208,10 @@
     if (!r.legislatorId) { box.innerHTML = meCard(); return; }
     const gs = r.hearings || [];
     const aside = `<span class="cl-pk-aside">${PK.from === "here" ? `<button class="clip-textbtn" type="button" data-cl="notme-home" aria-haspopup="dialog" data-ui>Not you?</button>` : ""}` +
-      `<a class="cl-aside" href="#/watch/member/${esc(r.legislatorId)}" data-ui>See all</a></span>`;
+      `<a class="cl-aside" href="#/legislator/${esc(r.legislatorId)}" data-ui>See all</a></span>`;
     box.innerHTML = `<section class="cl-sec cl-picks" data-sec="picks" aria-label="Your moments"><header class="cl-sec-h"><h2 class="sg-sec" data-ui>Your moments</h2>${aside}</header>` +
       digestRow(r.settings) +
-      (gs.length ? gs.map(pickGroup).join("") + `<p class="cl-pk-f">${ui.machineLabel()}</p>` : note("No moments for you yet.")) +
+      (gs.length ? gs.map(pickGroup).join("") : note("No moments for you yet.")) +
       `</section>`;
   };
   const ghostRow = `<li class="cl-pk"><span class="cl-pk-th"></span><span class="cl-pk-b"><span class="cl-pk-q"><span class="cl-gh">&nbsp;</span><br><span class="cl-gh">&nbsp;</span></span><span class="cl-pk-m"><span class="cl-gh">&nbsp;</span></span></span></li>`;
@@ -503,7 +491,7 @@
   /* ---------- Your clips: every clip the reader has made, grouped by the day it was made, newest first ----------
      The service returns the whole list for the active office (no paging), so the page draws all of it. Each clip is one
      row: its frame, who, the words, where and when it was made, its status, length and layout. A row opens in place to
-     the video, Share and Download, the public page and the post text (one()); a clip being made shows its step and bar
+     the frame, Share and Download, the public link switch and the post text (detail()); a clip being made shows its step and bar
      in the row, a failed one says so with Try again. #/watch/clip/:id is this list with that row open. */
   const LAYOUT = { "1x1": "1:1", "9x16": "9:16", "16x9": "16:9" };
   const SHAPE = { "1x1": "square", "16x9": "wide" };
@@ -562,6 +550,16 @@
       .map(([k, l]) => `<dt data-ui>${esc(l)}</dt><dd data-ui>${n[k]}</dd>`).join("");
     return making + ui.panel({ title: "By status", cls: "cl-rail-p", body: `<dl class="cl-facts">${rows}</dl>` });
   };
+  /* W106D: find a clip by who spoke, what was said or the hearing; narrow by status. Shown once there are enough clips
+     to need it */
+  const FILTS = [{ value: "all", label: "All" }, { value: "ok", label: "Ready" }, { value: "pub", label: "Public link on" }, { value: "busy", label: "In progress" }, { value: "bad", label: "Did not finish" }];
+  const hay = (r) => [r.speakerName, r.quote, r.hearingTitle, r.hearingDate, LAYOUT[r.layout]].filter(Boolean).join(" ").toLowerCase();
+  const mineTools = (v, rs) => {
+    const have = new Set(rs.map(stOf));
+    const opts = FILTS.filter((f) => f.value === "all" || have.has(f.value) || f.value === v.st);
+    return `<div class="cl-tools"><label class="cl-q-w">${ui.icon("search", "cl-q-i")}<input class="cl-q" type="search" data-cl-q placeholder="Search your clips" aria-label="Search your clips" autocomplete="off" value="${esc(v.q)}"></label>` +
+      (opts.length > 2 ? ui.seg(opts, v.st, { name: "cl-st", aria: "Status", attrs: "data-cl-st" }) : "") + `</div>`;
+  };
   /* o.page: the standalone page (#/watch/clip/:id) draws the frame, the counts and the rail; on Watch the list sits in its section */
   const mine = (root, alive, onCleanup, o = {}) => {
     const c = C();
@@ -570,9 +568,61 @@
     root.innerHTML = o.page ? ui.page({ title: "Your clips", cls: "cl-pg cl-mine-pg", kicker: `<span class="pg-kick-n" data-ui>Watch</span>`, body,
       actions: ui.button("New clip", { kind: "secondary", icon: "clip", href: "#/watch" }) }) : body;
     if (o.page && SG.shell && SG.shell.back) SG.shell.back(MINE);
+    let rs = [], view = { q: "", st: "all" }, timer = 0;
     const opened = new Map();
     const close = (id) => { const x = opened.get(id); if (x) { x.forEach((f) => { try { f(); } catch (e) { /* gone */ } }); opened.delete(id); } };
-    onCleanup(() => [...opened.keys()].forEach(close));
+    onCleanup(() => { clearTimeout(timer); [...opened.keys()].forEach(close); });
+    const box = () => root.querySelector('[data-fill="mine"]');
+    const shown = () => { const w = view.q.trim().toLowerCase().split(/\s+/).filter(Boolean); return rs.filter((r) => (view.st === "all" || stOf(r) === view.st) && w.every((t) => hay(r).includes(t))); };
+    const head = () => {
+      if (!o.page) return;
+      const k = root.querySelector(".pg-kick");
+      const pubN = rs.filter((x) => stOf(x) === "pub").length;
+      if (k && rs.length) k.innerHTML = `<span class="pg-kick-n" data-ui>Watch</span><span class="pg-kick-i" data-ui>${esc(nClips(rs.length))}</span>` +
+        (pubN ? `<span class="pg-kick-i" data-ui>${pubN} public ${pubN === 1 ? "link" : "links"} on</span>` : "");
+      if (SG.shell && SG.shell.rail) SG.shell.rail(rs.length ? mineRail(rs) : "");
+    };
+    const listHTML = () => {
+      const hit = shown();
+      if (hit.length) return daysHTML(hit);
+      return `<div class="cl-none">${ui.empty({ icon: "search", title: "Nothing matches", body: view.q ? `No clip matches “${view.q}”.` : "No clip has this status.", action: { label: "Show every clip", attrs: 'data-cl="clear"' } })}</div>`;
+    };
+    /* a row that is open keeps its node (its video may be playing): the list is redrawn only where it changed */
+    const paintList = () => {
+      const el = box() && box().querySelector("[data-cl-list]");
+      if (!el) return;
+      const keep = new Map([...opened.keys()].map((id) => [id, el.querySelector(`.cl-row[data-row="${CSS.escape(id)}"]`)]).filter(([, n]) => n));
+      el.innerHTML = listHTML();
+      keep.forEach((node, id) => {
+        const fresh = el.querySelector(`.cl-row[data-row="${CSS.escape(id)}"]`);
+        if (fresh) fresh.replaceWith(node); else close(id);
+      });
+    };
+    const paint = () => {
+      const b = box();
+      if (!b) return;
+      head();
+      if (!rs.length) { b.innerHTML = ui.empty({ icon: "clip", title: "Your clips land here", body: "Open a moment and pick the words.", action: { label: "Find a moment", href: "#/watch", icon: "clip" } }); return; }
+      b.innerHTML = (rs.length > 3 ? mineTools(view, rs) : "") + `<div class="cl-days" data-cl-list>${listHTML()}</div>`;
+    };
+    /* W106D: a clip still being made moves on its own: the list asks again every few seconds until none is busy, and a
+       row's step, bar and status change in place */
+    const sorted = (list) => (list || []).slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    const watch = () => {
+      clearTimeout(timer);
+      if (!rs.some((r) => stOf(r) === "busy")) return;
+      timer = setTimeout(() => {
+        if (!alive()) return;
+        if (document.hidden) { watch(); return; }
+        c.mine().then((r) => {
+          if (!alive()) return;
+          const next = sorted(r.renders), was = JSON.stringify(rs.map((x) => [x.id, x.status, Math.round((x.progress || 0) * 100), x.publicUrl || ""]));
+          rs = next;
+          if (JSON.stringify(rs.map((x) => [x.id, x.status, Math.round((x.progress || 0) * 100), x.publicUrl || ""])) !== was) { head(); paintList(); }
+          watch();
+        }, () => { if (alive()) watch(); });
+      }, 4000);
+    };
     const toggle = (id, scroll) => {
       const row = root.querySelector(`.cl-row[data-row="${CSS.escape(id)}"]`);
       if (!row) return;
@@ -581,28 +631,46 @@
       b.setAttribute("aria-expanded", String(on));
       row.classList.toggle("is-open", on);
       ev.hidden = !on;
-      if (on) { const offs = []; opened.set(id, offs); one(ev, id, alive, (f) => offs.push(f), { inline: true }); }
-      else { close(id); ev.innerHTML = ""; }
+      if (on) {
+        const offs = [];
+        opened.set(id, offs);
+        detail(ev, id, alive, (f) => offs.push(f), {
+          changed: (x) => { const i = rs.findIndex((y) => y.id === x.id); if (i >= 0) rs[i] = { ...rs[i], ...x }; head(); },
+          removed: (rid) => { close(rid); rs = rs.filter((y) => y.id !== rid); paint(); },
+        });
+      } else { close(id); ev.innerHTML = ""; }
       if (o.page && on) { try { history.replaceState(history.state, "", `#/watch/clip/${encodeURIComponent(id)}`); } catch (e) { /* file:// */ } }
       if (on && scroll) requestAnimationFrame(() => row.scrollIntoView({ block: "start", behavior: "auto" }));
     };
-    root.addEventListener("click", (e) => {
-      const b = e.target && e.target.closest && e.target.closest('[data-cl="row"]');
-      if (b && root.contains(b)) { e.preventDefault(); toggle(b.getAttribute("data-id")); }
+    let qt = 0;
+    root.addEventListener("input", (e) => {
+      if (!e.target || !e.target.hasAttribute || !e.target.hasAttribute("data-cl-q")) return;
+      view.q = e.target.value;
+      clearTimeout(qt);
+      qt = setTimeout(() => { if (alive()) paintList(); }, 90);
     });
-    fill(root, "mine", c.mine(), (r) => {
-      const rs = (r.renders || []).slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-      if (o.page) {
-        const k = root.querySelector(".pg-kick");
-        const pubN = rs.filter((x) => stOf(x) === "pub").length;
-        if (k && rs.length) k.innerHTML = `<span class="pg-kick-n" data-ui>Watch</span><span class="pg-kick-i" data-ui>${esc(nClips(rs.length))}</span>` +
-          (pubN ? `<span class="pg-kick-i" data-ui>${pubN} public ${pubN === 1 ? "link" : "links"} on</span>` : "");
-        if (SG.shell && SG.shell.rail) SG.shell.rail(rs.length ? mineRail(rs) : "");
+    root.addEventListener("click", (e) => {
+      const t = e.target && e.target.closest ? e.target : null;
+      if (!t) return;
+      const b = t.closest('[data-cl="row"]');
+      if (b && root.contains(b)) { e.preventDefault(); toggle(b.getAttribute("data-id")); return; }
+      const f = t.closest("[data-cl-st]");
+      if (f && root.contains(f)) {
+        e.preventDefault();
+        view.st = f.getAttribute("data-val") || "all";
+        root.querySelectorAll("[data-cl-st]").forEach((x) => x.setAttribute("aria-pressed", String(x === f)));
+        paintList();
+        return;
       }
-      if (!rs.length) return ui.empty({ icon: "clip", title: "Your clips land here", body: "Open a moment and pick the words.", action: { label: "Find a moment", href: "#/watch", icon: "clip" } });
+      if (t.closest('[data-cl="clear"]')) { e.preventDefault(); view = { q: "", st: "all" }; paint(); const q = root.querySelector("[data-cl-q]"); if (q) q.focus(); }
+    });
+    c.mine().then((r) => {
+      if (!alive()) return;
+      rs = sorted(r.renders);
+      paint();
       if (o.open) setTimeout(() => { if (alive()) toggle(o.open, true); }, 0);
-      return daysHTML(rs);
-    }, alive);
+      watch();
+    }, (err) => { if (alive() && box()) box().innerHTML = note(c.say(err)); });
   };
 
   /* ---------- #/watch/member/:id ---------- */
@@ -623,10 +691,7 @@
       return `<header class="cl-mhead">${ui.portrait(p, { size: "l", square: true, alt: "" })}<div class="cl-mh">` +
         (kick ? `<p class="pg-kick">${kick}</p>` : "") +
         `<h1 class="pg-title" data-head="content"${tag(p.src)}>${esc(p.display_name || x.name || "")}</h1>` +
-        `<div class="cl-mh-acts">${mine
-          ? `<span class="cl-isme" data-ui>${ui.icon("check")}<span>This is you</span></span><button class="clip-textbtn" type="button" data-cl="notme" aria-haspopup="dialog" data-ui>Not you?</button>`
-          : ui.button("This is me", { kind: "secondary", size: "s", icon: "person", attrs: `data-cl="isme" data-id="${esc(x.legislatorId)}" data-name="${esc(p.display_name || "")}"` })}` +
-        `</div></div></header>` +
+        `</div></header>` +
         (ms.length ? sec("moments", "Moments", (LIST = ms, videoGrid(ms, back))) : note("No moments in the record yet."));
     }, alive);
   };
@@ -691,7 +756,7 @@
       const box = root.querySelector("[data-w-desc]");
       if (!box) return;
       box.innerHTML = `${wordsHTML()}<p class="cl-w-meta"><span${tag(c.momentSrc(hid, s0))}>${esc(span(e0 - s0))}</span><span aria-hidden="true" data-ui> · </span>` +
-        `<span${tag(c.hearingSrc(hid))}>At ${esc(mmss(s0))} in the hearing</span>${ui.machineLabel ? `<span aria-hidden="true" data-ui> · </span>${ui.machineLabel({})}` : ""}</p>`;
+        `<span${tag(c.hearingSrc(hid))}>At ${esc(mmss(s0))} in the hearing</span></p>`;
       P.spans = [...box.querySelectorAll(".cl-w-w")];
       P.wi = -1;
     };
@@ -715,7 +780,7 @@
         const mkE = inside && !ended && sg.endMs >= e0 - 50 ? (ended = true, `<span class="cl-tx-mk" data-ui>End of this moment</span>`) : "";
         return `<div class="cl-tx-l${inside ? " is-this" : ""}"><span class="cl-tx-t" data-ui>${esc(mmss(sg.startMs))}</span><div>` +
           (who ? `<span class="cl-tx-by"${tag(p.src)}>${esc(who)}</span>` : "") + mkS + `<p class="cl-tx-p" data-verbatim${tag(c.momentSrc(hid, sg.startMs))}>${words}</p>` + mkE + `</div></div>`;
-      }).join("") + `<div class="cl-tx-f">${ui.machineLabel ? ui.machineLabel({}) : ""}</div></div>`;
+      }).join("") + `</div>`;
     };
     const paintNext = () => {
       const box = root.querySelector("[data-w-next]");
@@ -840,68 +905,58 @@
     if (!LIST.length) c.feed().then((r) => { if (!alive() || LIST.length) return; LIST = keepMo((r.moments || []).slice(0, GRID_N)); paintNext(); }, () => {});
   };
 
-  /* ---------- #/watch/clip/:id: one of the reader's clips ---------- */
-  /* o.inline: drawn inside its row on Your clips (the video beside what you do with it), not as a page of its own */
-  const one = (root, id, alive, onCleanup, o = {}) => {
-    const c = C();
-    if (!(c && c.available() && c.signedIn())) { gated(root); return; }
-    let r = null, pub = null, pubBusy = false, pubErr = "", mp4 = null, mp4Url = "", polling = null;
+  /* ---------- one of the reader's clips, open in its row on Your clips ----------
+     The frame beside what the reader does with it: Download, Share, the public link switch and the post text
+     (ui.clipReady, the same block the studio shows). W106D: the MP4 is fetched only when the reader plays, downloads or
+     shares the file; opening a row to copy a link costs one status call, not the whole video. Its frame keeps the clip's
+     own shape (9:16, 16:9 or 1:1). o.changed(render) and o.removed(id) tell the list. */
+  const detail = (root, id, alive, onCleanup, o = {}) => {
+    const c = C(), K = L();
+    let r = null, pub = null, pubBusy = false, pubErr = "", mp4 = null, mp4Url = "", fileP = null, polling = null, playing = false;
     const toast = (text, from) => ui.toast(text, { icon: "check", from });
     const desk = () => (SG.shell && SG.shell.isDesk ? SG.shell.isDesk(root) : window.innerWidth >= 1024);
     const post = () => [r.quote ? `“${r.quote}”` : "", r.shareText || "", pub && pub.publicUrl ? pub.publicUrl : ""].filter(Boolean).join("\n");
     const fname = () => `clip-${String(r.speakerName || "hearing").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "hearing"}-${r.hearingDate || ""}.mp4`;
-    const drop = () => { if (mp4Url) { try { URL.revokeObjectURL(mp4Url); } catch (e) { /* gone */ } } mp4Url = ""; mp4 = null; };
+    const drop = () => { if (mp4Url) { try { URL.revokeObjectURL(mp4Url); } catch (e) { /* gone */ } } mp4Url = ""; mp4 = null; fileP = null; };
     onCleanup(() => { drop(); if (polling) { try { polling.abort(); } catch (e) { /* done */ } } });
+    const frame = () => {
+      const v = root.querySelector("[data-mp4]");
+      if (!v || !r) return;
+      v.setAttribute("data-shape", K.shapeOf(r.layout));
+      if (mp4Url) {
+        if (!v.querySelector("video")) v.innerHTML = `<video class="cl-v" src="${esc(mp4Url)}" controls playsinline preload="metadata" aria-label="Your clip"></video>`;
+        return;
+      }
+      const img = r.thumbUrl ? `<img class="cl-v" src="${esc(r.thumbUrl)}" alt=""${tag(c.renderSrc(r.id))}>` : "";
+      v.innerHTML = r.status === "done"
+        ? `<button class="cl-done-play" type="button" data-clip="play" aria-label="Play your clip"${playing ? ' aria-busy="true" disabled' : ""}>${img}<span class="cl-done-pi" aria-hidden="true">${ui.icon("play")}</span></button>`
+        : img;
+    };
     const draw = () => {
       if (!r) return;
-      const ab = root.querySelector("[data-about]");
-      if (ab && !ab.firstChild) {
-        const rid = c.renderSrc(r.id);
-        ab.innerHTML = (r.quote ? `<q class="cl-about-q" data-quote${tag(rid)}>${esc(trim(r.quote, 220))}</q>` : "") +
-          `<p class="cl-about-by">${r.speakerName ? `<span class="cl-who"${tag(rid)}>${esc(r.speakerName)}</span>` : ""}` +
-          `<span class="cl-where"${tag(rid)}>${esc(C().title(r.hearingTitle))}${r.hearingDate ? `, ${esc(day(r.hearingDate))}` : ""}</span></p>`;
-      }
       const box = root.querySelector("[data-ready]");
-      if (box) box.innerHTML = ui.clipReady(r, { pub, publishing: pubBusy, pubError: pubErr, post: post() });
-      const v = root.querySelector("[data-mp4]");
-      if (v) {
-        const sq = r.layout === "1x1";
-        v.setAttribute("data-shape", sq ? "square" : "tall");
-        v.innerHTML = mp4Url ? `<video class="cl-v" src="${esc(mp4Url)}" controls playsinline preload="metadata" aria-label="Your clip"></video>`
-          : r.thumbUrl ? `<img class="cl-v" src="${esc(r.thumbUrl)}" alt=""${tag(c.renderSrc(r.id))}>` : "";
-      }
+      if (box) box.innerHTML = ui.clipReady(r, { pub, publishing: pubBusy, pubError: pubErr, post: post() }) +
+        (c.canRemove() && r.status !== "queued" && r.status !== "rendering" ? `<p class="cl-del">${ui.button("Delete clip", { kind: "quiet", size: "s", icon: "x", attrs: 'data-clip="delete"' })}</p>` : "");
+      frame();
     };
-    const getFile = () => c.file(r.id).then((blob) => {
-      if (!alive()) return;
-      drop();
+    const getFile = () => fileP || (fileP = c.file(r.id).then((blob) => {
+      if (!alive()) return false;
+      if (mp4Url) { try { URL.revokeObjectURL(mp4Url); } catch (e) { /* gone */ } }
       mp4Url = URL.createObjectURL(blob);
       try { mp4 = new File([blob], fname(), { type: "video/mp4" }); } catch (e) { mp4 = null; }
-      draw();
-    });
-    /* resolves to the public link, or "" when there is none (yet) */
-    let pubP = null;
+      return true;
+    }, (err) => { fileP = null; throw err; }));
+    /* resolves to the public link, or "" when there is none */
     const publish = () => {
       if (pub && pub.publicUrl) return Promise.resolve(pub.publicUrl);
-      if (pubBusy && pubP) return pubP;
-      if (!r || r.status !== "done") return Promise.resolve("");
+      if (pubBusy || !r || r.status !== "done") return Promise.resolve("");
       pubBusy = true; pubErr = ""; draw();
-      pubP = c.publish(r.id).then((p) => { if (!alive()) return ""; pubBusy = false; pub = p; r.publicUrl = p.publicUrl; draw(); return p.publicUrl || ""; },
+      return c.publish(r.id).then((p) => { if (!alive()) return ""; pubBusy = false; pub = p; r.publicUrl = p.publicUrl; draw(); if (o.changed) o.changed(r); return p.publicUrl || ""; },
         (err) => { if (!alive()) return ""; pubBusy = false; pubErr = err && err.status === 404 ? "Public links are not turned on yet. Download the video or share the file." : c.say(err); draw(); return ""; });
-      return pubP;
     };
-    const ready = () => {
-      pub = r.publicUrl ? { publicUrl: r.publicUrl } : null;
-      draw();
-      if (r.status === "done") getFile().catch(() => {});
-    };
-    root.innerHTML = o.inline
-      ? `<div class="cl-done"><div class="cl-done-v" data-mp4 data-shape="tall"></div><div class="cl-done-p"><div class="cl-one-p" data-ready>${loading}</div>` +
-        `<p class="cl-again" data-again hidden><a class="sg-btn sg-btn--quiet sg-btn--s" href="#/watch" data-ui>${ui.icon("clip")}<span>Cut it again from the hearing</span></a></p></div></div>`
-      : `<div class="cl cl--one"><div class="cl-one">` +
-      `<section class="cl-stage sg-field sg-field--spruce" aria-label="Your clip"><div class="cl-one-v" data-mp4 data-shape="tall"></div></section>` +
-      `<aside class="cl-sheet"><div class="cl-about" data-about></div><div class="cl-one-p" data-ready>${loading}</div>` +
-      `<p class="cl-again" data-again hidden><a class="cl-again-a" href=HOME data-ui>${ui.icon("clip")}<span>Cut it again from the hearing</span></a></p></aside></div></div>`;
-    if (!o.inline && SG.shell && SG.shell.back) SG.shell.back(MINE);
+    const ready = () => { pub = r.publicUrl ? { publicUrl: r.publicUrl } : null; draw(); if (o.changed) o.changed(r); };
+    root.innerHTML = `<div class="cl-done"><div class="cl-done-v" data-mp4 data-shape="tall"></div><div class="cl-done-p"><div class="cl-one-p" data-ready>${loading}</div>` +
+      `<p class="cl-again" data-again hidden><a class="sg-btn sg-btn--quiet sg-btn--s" href="#/watch" data-ui>${ui.icon("clip")}<span>Cut it again from the hearing</span></a></p></div></div>`;
     c.renderStatus(id).then((x) => {
       if (!alive()) return;
       r = x;
@@ -911,7 +966,6 @@
         polling = new AbortController();
         c.poll(r.id, (s) => { if (alive()) { r = s; draw(); } }, { signal: polling.signal }).then((s) => { if (alive()) { r = s; ready(); } }, () => {});
       }
-      /* the cut again, on the stage */
       const again = root.querySelector("[data-again]");
       if (again && r.hearingId) { again.querySelector("a").setAttribute("href", clipHref(r, `#/watch/clip/${r.id}`)); again.hidden = false; }
     }, (err) => {
@@ -923,24 +977,47 @@
       const b = e.target && e.target.closest && e.target.closest("[data-clip]");
       if (!b || !r) return;
       const act = b.getAttribute("data-clip");
-      const copy = (s, done) => (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(s).then(() => true, () => false) : Promise.resolve(false)).then((ok) => toast(ok ? done : "Copy is blocked in this browser", b));
-      if (act === "copylink") publish().then((url) => { if (url && alive()) copy(url, "Link copied"); });
-      else if (act === "copy") copy(post(), "Post text copied");
-      else if (act === "publish") publish();
-      else if (act === "unpublish") c.unpublish(r.id).then(() => { if (!alive()) return; pub = null; r.publicUrl = null; pubErr = "The link is off. Anyone who opens it now sees that the clip is no longer shared."; draw(); toast("Link turned off", b); }, (err) => { if (!c.isDenied(err)) toast(c.say(err), b); });
+      const say = (res, from) => { if (res && K.SHARE_SAY[res]) toast(K.SHARE_SAY[res], from); };
+      const fail = (err) => { if (alive() && !c.isDenied(err)) toast(c.say(err), b); };
+      if (act === "play") {
+        if (playing) return;
+        playing = true; frame();
+        getFile().then(() => {
+          playing = false;
+          if (!alive()) return;
+          frame();
+          const v = root.querySelector("[data-mp4] video");
+          if (v) { v.focus({ preventScroll: true }); const p = v.play(); if (p && p.catch) p.catch(() => {}); }
+        }, (err) => { playing = false; if (alive()) frame(); fail(err); });
+      }
+      else if (act === "copylink") { if (pub && pub.publicUrl) K.copyText(pub.publicUrl).then((ok) => toast(ok ? "Link copied" : "Copy is blocked in this browser", b)); }
+      else if (act === "copy") K.copyText(post()).then((ok) => toast(ok ? "Post text copied" : "Copy is blocked in this browser", b));
+      else if (act === "publish") publish().then(() => { const sw = root.querySelector('[role="switch"][data-clip]'); if (sw) sw.focus({ preventScroll: true }); });
+      else if (act === "unpublish") c.unpublish(r.id).then(() => { if (!alive()) return; pub = null; r.publicUrl = null; pubErr = ""; draw(); if (o.changed) o.changed(r); toast("Link turned off", root.querySelector('[role="switch"][data-clip]') || undefined); }, fail);
       else if (act === "make") location.hash = clipHref(r, MINE);
       else if (act === "download") {
-        const save = (href, name) => { const a = document.createElement("a"); a.href = href; if (name) a.download = name; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove(); toast(desk() ? "Video downloaded" : "Downloading. To save it to Photos, use Share, then Save Video.", b); };
-        if (mp4Url) save(mp4Url, fname());
-        else getFile().then(() => { if (mp4Url) save(mp4Url, fname()); }, (err) => { if (!c.isDenied(err)) toast(c.say(err), b); });
+        const save = () => { K.saveFile(mp4Url, fname()); toast(desk() ? "Video downloaded" : "Downloading. To save it to Photos, use Share, then Save Video.", b); };
+        if (mp4Url) save();
+        else { b.disabled = true; getFile().then(() => { b.disabled = false; if (alive() && mp4Url) { frame(); save(); } }, (err) => { b.disabled = false; fail(err); }); }
       } else if (act === "share") {
-        const url = pub && pub.publicUrl, title = r.speakerName || "Clip";
-        let fileOk = false;
-        try { fileOk = !!(mp4 && navigator.share && navigator.canShare && navigator.canShare({ files: [mp4] })); } catch (err) { fileOk = false; }
-        const fallback = () => copy(url || post(), url ? "Link copied" : "Post text copied");
-        if (fileOk && !desk()) navigator.share({ files: [mp4], title, text: post() }).catch((err) => { if (!err || err.name !== "AbortError") fallback(); });
-        else if (url && navigator.share) navigator.share({ title, text: post().replace(url, "").trim(), url }).catch((err) => { if (!err || err.name !== "AbortError") fallback(); });
-        else fallback();
+        /* the file when the reader already holds it (a phone's share sheet takes it), else the link that is on, else the words */
+        K.shareClip({ file: desk() ? null : mp4, url: pub && pub.publicUrl, title: r.speakerName || "Clip", text: post() }).then((res) => say(res, b));
+      } else if (act === "delete") {
+        const html = `<div class="cl-confirm"><p data-ui>This removes the clip from Your clips${pub && pub.publicUrl ? " and turns off its public link" : ""}. It cannot be undone.</p>` +
+          `<div class="cl-confirm-acts">${ui.button("Delete clip", { kind: "primary", attrs: "data-cl-del" })}${ui.button("Keep it", { kind: "secondary", attrs: "data-cl-keep" })}</div></div>`;
+        const rec = ui.sheet(html, { title: "Delete this clip?", label: "Delete this clip", from: b, dialog: true });
+        const panel = rec && rec.panel;
+        if (!panel) return;
+        panel.addEventListener("click", (ev) => {
+          const t = ev.target && ev.target.closest ? ev.target : null;
+          if (!t) return;
+          if (t.closest("[data-cl-keep]")) { ui.closeLayer(rec); return; }
+          const d = t.closest("[data-cl-del]");
+          if (!d || d.disabled) return;
+          d.disabled = true;
+          c.remove(r.id).then(() => { ui.closeLayer(rec); if (!alive()) return; ui.toast("Clip deleted", { icon: "check" }); if (o.removed) o.removed(r.id); },
+            (err) => { d.disabled = false; ui.closeLayer(rec); if (alive()) toast(err && (err.status === 404 || err.status === 405) ? "The clip service cannot delete clips yet." : c.say(err), b); });
+        });
       }
     });
   };
@@ -1117,7 +1194,7 @@
   /* old #/clips links (bookmarks, links in sent emails, and the web host's /clips, /feed, /render and /members redirects)
      land on the same thing under Watch; the query (?s=&e=&back=) rides along */
   const OLD = [
-    [/^\/clips\/?$/, () => "/watch?tab=moments"],
+    [/^\/clips\/?$/, () => "/watch?tab=clips"],
     [/^\/clips\/mine\/?$/, () => "/watch?tab=clips"],
     [/^\/clips\/m\/([^/?]+)/, (x) => `/watch/m/${x[1]}`],
     [/^\/clips\/r\/([^/?]+)/, (x) => `/watch/clip/${x[1]}`],

@@ -181,14 +181,16 @@
       name: l.full_name, display_name: nbName(l.display_name), last_name: l.last_name, title: l.title,
       chamber: l.chamber, chamber_name: l.chamber_name, district: l.district, district_label: l.district_label,
       route: `#/legislator/${l.slug}`, portrait: portraitOf(l, "full"), src: ["leg:" + l.id],
+      /* W106H: the member's party letter when the record carries one (R, D, I); the ink letter (people.js) reads it */
+      ...(/^[RDI]$/.test(String(l.party || "").trim().toUpperCase()) ? { party: String(l.party).trim().toUpperCase() } : {}),
     };
   };
 
   /* ---------- hearings ---------- */
   const HEARINGS = S.hearings || [];
   /* ArkLeg stores a meeting with no posted time ("All Day", a note) at 12:37 PM Central, and some rows at midnight.
-     Those are placeholders, not times: the meeting reads "Time not posted" (the same rule as the build and the
-     platform's calendar feed). */
+     Those are placeholders, not times: the meeting shows no time (the same rule as the build and the platform's
+     calendar feed). */
   const PLACEHOLDER_CLOCK = /T(?:12:37|00:00):00-0[56]:00$/;
   for (const h of HEARINGS) {
     const sc = h && h.scheduled;
@@ -300,10 +302,10 @@
      basis "called": the call to order on a confident video clock (t0 medium or high), shown plain: "8:57 AM".
      basis "posted": only the posting fixes the start (t0 low, or no call to order heard), shown as the
        posting in the phrasebook's one verb (OWN-O52): "Set for 8:00 AM", "Set 15 min after the House adjourns".
-     basis "unknown": nothing posted and no confident call to order: "Time not posted".
+     basis "unknown": nothing posted and no confident call to order: no time at all (W106K-A: the line omits it).
      `at` places the meeting on the clock (sorting); only basis "called" shows it as the start.
      Nothing after the clock. */
-  const START_NONE = "Time not posted";
+  const START_NONE = "";
   /* a posted start in one verb (OWN-O52): a clock reads "Set for 8:00 AM", a relative posting "Set 15 min after both
      chambers adjourn", "Set after the Senate adjourns"; d is a day tag ("Thu") or "" */
   const setFor = (d, t) => {
@@ -389,7 +391,7 @@
   };
   /* the whole span of a meeting as one line, worded by rule 25 (the phrasebook's met; another day leads with the day):
      "Met Tue 9:00 to 9:23 AM", "Met until 8:37 AM", "Recommended SB1 · Tue 1:51 PM", "Since 8:57 AM", "Set for 9:30 AM",
-     "Time not posted". The old composition below is the fallback only. */
+     no time. The old composition below is the fallback only. */
   const whenOf = (h, st, start) => {
     const p = metSay(h, false);
     if (p) return { text: p.text, src: p.src };
@@ -397,7 +399,7 @@
     if (st === "done" && end) {
       const e = endedOf(h);
       if (e && !e.known) return { text: [start.exact ? `Started ${start.label}` : start.label, e.short].filter(Boolean).join(", "), src: ids(start.src, e.src) };
-      return start.exact ? { text: span(start.at, end), src: ids(start.src, h.end.src) } : { text: `${start.label}, ended ${clock(end)}`, src: ids(start.src, h.end.src) };
+      return start.exact ? { text: span(start.at, end), src: ids(start.src, h.end.src) } : { text: start.label ? `${start.label}, ended ${clock(end)}` : `Ended ${clock(end)}`, src: ids(start.src, h.end.src) };
     }
     if (st === "live") return start.exact ? { text: `Since ${start.label}`, src: start.src } : { text: start.label, src: start.src };
     const sc = h.scheduled || {}, posted = postedText(sc.text);
@@ -900,7 +902,7 @@
     return {
       id: m.id, ref: ids(src)[0], body_id: (b && b.id) || (d && d.body_id), body: (b && b.name) || (d && d.body),
       date: m.date, title: m.title, starts_at: r.starts_at || null,
-      time_text: known ? r.time_local : "Time not posted", time_known: known, time_local: known ? r.time_local : null,
+      time_text: known ? r.time_local : "", time_known: known, time_local: known ? r.time_local : null,
       location: r.location || null,
       status: isPast ? "held" : "upcoming", detail, counts: detail ? clone(d.counts) : null,
       items_withheld: !!(d && d.items_withheld),
@@ -1281,7 +1283,7 @@
       if (timed && !(at > n - 30 * 60e3 && at <= until)) continue;
       if (!timed && h.date !== today) continue;
       /* the record's own phrase, never collapsed: "15 min after both chambers adjourn" (FC-3, FC-40) */
-      const basis = timed ? "Scheduled" : /adjournment/i.test(sc.text || "") ? (postedText(sc.text) || "Upon adjournment") : "Time not posted";
+      const basis = timed ? "Scheduled" : /adjournment/i.test(sc.text || "") ? (postedText(sc.text) || "Upon adjournment") : "";
       const awaiting = Object.keys(BILLS).filter((k) => isFollowed(billRef(k)) && billStatus(k).awaiting === h.chamber && /floor/i.test(h.title_plain))
         .map((k) => ({ bill: k, ref: billRef(k), text: say.text("status", k, { bill: true }), src: ids(billStatus(k).src) }));
       items.push({
@@ -2384,7 +2386,7 @@
       const T = !d && o.today && !o.short && st !== "upcoming" && st !== "live" ? "today " : "";
       const D = d ? `${d} ` : T;
       const room = o.room ? hShort(h) : null;
-      const roomed = (t) => (!room ? t : /^(Time not posted|Live now)/.test(t) ? `${room}, ${lowerFirst(t)}` : `${room} ${lowerFirst(t)}`);
+      const roomed = (t) => (!room ? t : !t ? room : /^Live now/.test(t) ? `${room}, ${lowerFirst(t)}` : `${room} ${lowerFirst(t)}`);
       /* the form carries the meeting's state, so phrasecheck compares a label only with the same state: "Since 8:57 AM"
          at 9:12 and "Met 8:57 to 10:27 AM" after it ends are one meeting at two clock times, not two wordings */
       const out = (text, src) => ({ id: h.hearing_id, text: roomed(text), form: `${st}${o.short && dayTag((h.t0 && h.t0.at) || sc.at || dayAt(h.date, "12:00:00")) ? " short" : ""}${room ? " room" : ""}${T && /^Met today/.test(text) ? " today" : ""}`, src: ids(src, h.id) });
@@ -2976,7 +2978,7 @@
     bill: billObj,
     plainCaption,
     fiscalImpacts,
-    bills: () => Object.keys(BILLS).map(billObj),
+    bills: () => Object.keys(BILLS).map(billObj).filter((b) => !(b && SG.isHiddenBill && SG.isHiddenBill(`${SESSION}:${b.label}`))),
     vote(id, { pastOnly = true } = {}) {
       const v = voteRec(id);
       if (!v || (pastOnly && !past(v.at))) return null;

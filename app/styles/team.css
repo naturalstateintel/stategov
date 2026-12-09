@@ -342,6 +342,38 @@ a.tm-log-a:hover .tm-log-h { text-decoration: underline; text-underline-offset: 
   .tm-inv-acts, .tm-inv > .tm-inv-x { grid-column: 2; justify-self: start; }
   .tm-inv-rowerr { grid-column: 2; padding-left: 0; }
 }
+/* W106F: the watch lists a Team Leader leads, under the role */
+.tm-lead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); min-width: 0; font-size: var(--t-13); }
+.tm-lead-k { font-size: var(--t-12); font-weight: var(--w-semi); color: var(--ink3); }
+.tm-lead-v { min-width: 0; overflow-wrap: anywhere; color: var(--ink2); }
+.tm-lead-v--none { color: var(--ink3); }
+.tm-lead-err { color: var(--nay-ink); }
+.tm-lead-b { margin-left: calc(-1 * var(--s-1)); }
+/* the Choose lists dialog: the organization's lists A to Z */
+.tm-leadf-fs { display: grid; gap: var(--s-2); margin: 0; padding: 0; border: 0; min-width: 0; }
+.tm-leadf-l { display: grid; gap: 0; max-height: 50vh; overflow-y: auto; }
+.tm-ck { display: flex; align-items: center; gap: var(--s-2); min-height: var(--hit); font-size: var(--t-15); color: var(--ink); cursor: pointer; }
+.tm-ck input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--ink); }
+.tm-ck span { min-width: 0; overflow-wrap: anywhere; }
+/* W106F: Outside reviewers, read only: who, the bill, when it went, where it stands */
+.tm-rvs { display: grid; }
+.tm-rows > .tm-rv { padding: var(--s-3) var(--s-4); }
+.tm-rv { display: flex; align-items: center; gap: var(--s-3); min-height: 56px; }
+.tm-rv-t { display: grid; flex: 1; gap: var(--s-1); min-width: 0; line-height: var(--lh-snug); }
+.tm-rv-n { min-width: 0; overflow-wrap: anywhere; font-size: var(--t-15); font-weight: var(--w-semi); }
+.tm-rv-e { min-width: 0; overflow-wrap: anywhere; font-size: var(--t-13); color: var(--ink2); }
+.tm-rv-m { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); font-size: var(--t-13); color: var(--ink3); }
+.tm-rv-b { min-width: 0; overflow-wrap: anywhere; color: var(--ink2); }
+.tm-rv-bl { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.tm-rv-s {
+  flex: none; display: inline-flex; align-items: center; min-height: var(--s-4h); padding: 0 var(--s-2); border-radius: var(--r-pill);
+  background: var(--raised2); color: var(--ink2); font-size: var(--t-12); font-weight: var(--w-medium); white-space: nowrap;
+}
+.tm-rv-s[data-tone="late"] { color: var(--nay-ink); }
+@container shell (width < 720px) {
+  .tm-rv { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+  .tm-rv-s { grid-column: 2; justify-self: start; }
+}
 .tm-sub-h + .tm-tchs { margin-bottom: var(--s-4); }
 .tm-tchs:last-child { margin-bottom: 0; }
 /* the rail's Account access card */
@@ -419,8 +451,10 @@ a.tm-log-a:hover .tm-log-h { text-decoration: underline; text-underline-offset: 
 
 .tm-sec[data-tm-sec="reviews"] .pg-sec-h { flex-wrap: wrap; row-gap: 0; }
 
+/* W106F: Outside reviewers' All reviews link keeps its padding inside the column */
+.tm-sec[data-tm-sec="reviewers"] .pg-sec-link { margin-right: 0; }
 @container shell (max-width: 1023px) {
-  .tm-sec[data-tm-sec="reviews"] .pg-sec-link { display: inline-flex; align-items: center; min-height: var(--hit); }
+  .tm-sec:is([data-tm-sec="reviews"], [data-tm-sec="reviewers"]) .pg-sec-link { display: inline-flex; align-items: center; min-height: var(--hit); }
 }
 
 /* ---------- redesign B: section tabs, count rows with the seat strip, Today rail card ---------- */
@@ -507,3 +541,8 @@ a.tm-log-a:hover .tm-log-h { text-decoration: underline; text-underline-offset: 
   .tm-sel-s { height: var(--hit); }
   .tm-acc-l { min-height: var(--hit); }
 }
+
+/* W106J: a member's alert channels as one quiet line under the role (surfaces/team.js alertWords); the pills live in
+   Alert settings */
+.tm-mem-alt { display: block; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); }
+.tm-mem-alt-x { color: var(--nay-ink); }

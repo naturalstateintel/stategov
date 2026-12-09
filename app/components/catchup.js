@@ -342,7 +342,6 @@
     html += `<section class="cu-sec" data-sec="who"><h3 class="hearing-sub" data-ui>Who spoke</h3>` +
       (named.length ? `<ol class="cu-l">${named.map(spRow).join("")}</ol>` : "") +
       (restMs ? `<p class="cu-more"${tag(rest.flatMap((x) => x.segs.map((s) => s.src)).slice(0, 40), v.t0Src)}>${named.length ? "Other voices" : "Voices not named yet"}, ${dur(restMs)}</p>` : "") + `</section>`;
-    html += `<p class="cu-foot">${ui.machineLabel()}</p>`;
     return html;
   };
 

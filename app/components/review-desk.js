@@ -67,7 +67,7 @@
   K.digitsOf = (userId) => K.lanes().filter((l) => l.reviewer && l.reviewer.userId === userId).map((l) => l.digit);
   /* a bill on the desk: one of the desk session's bills */
   K.covers = (b) => !!b && K.live() && b.session === K.session();
-  K.records = () => (K.live() ? queue : []);
+  K.records = () => (K.live() ? queue.filter((b) => !(SG.isHiddenBill && SG.isHiddenBill(b))) : []);
   K.bill = (key) => (view && view.bills[key]) || { reviews: {} };
   K.mine = (key) => { const m = K.me(); return m ? K.bill(key).reviews[m.userId] || null : null; };
   /* teammates' reviews of a bill, newest first; an untouched row (unread, no call, no note) is left out */
@@ -80,6 +80,9 @@
   };
   K.position = (key) => K.bill(key).position || null;
   K.referral = (key) => K.bill(key).referral || null;
+  /* W106H: "Done marking up" (W106E): {done, reopened, newAmendments, completedAt, completedBy}, or null. A newer
+     amendment filed after the mark reopens the bill (the service reads reopened at read time) */
+  K.markup = (key) => K.bill(key).markup || null;
   K.name = (userId) => {
     const l = K.lanes().find((x) => x.reviewer && x.reviewer.userId === userId);
     if (l) return l.reviewer.label;
@@ -227,6 +230,15 @@
   };
   K.setPosition = async (key, position, basis) => took(await P().put(path(key, "position"), position ? { position, basis } : { position: null }));
   K.setReferral = async (key, o) => took(await P().put(path(key, "referral"), { sections: o.sections || [], kind: o.kind || "comment", respondBy: o.respondBy || null }));
+  /* done true marks the bill "Done marking up" for the organization; false reopens it. Drawn at once, put back on a refusal */
+  K.setMarkup = async (key, done) => {
+    const was = K.bill(key);
+    putBill(key, { ...was, markup: done ? { done: true, reopened: false, newAmendments: 0, completedAt: new Date().toISOString(), completedBy: (K.me() || {}).userId || null } : null });
+    emit("desk", { what: "bill", key });
+    const r = took(await P().put(path(key, "markup"), { done: !!done }));
+    if (!r.ok) { putBill(key, was); emit("desk", { what: "bill", key }); }
+    return r;
+  };
   K.setSections = async (list) => took(await P().put("/org/review/sections", { sections: list }));
   K.setLane = async (digit, userId) => took(await P().put(`/org/review/lanes/${digit}`, { userId: userId || null }));
   K.setSession = async (session) => {

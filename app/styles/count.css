@@ -499,6 +499,22 @@
   /* only the marks take a tap; the holder's initials and the gaps open the member like the rest of the row */
   .count .count-row:not(.is-vacant) > .count-row-acts :is(button, a) { pointer-events: auto; }
 }
+/* W106J: a phone row reads name, then its note (when it has one), then the marks on their own line under the name: the
+   holder's initials and Yes, Maybe, No sharing the row's width, so every row's marks start at the same edge and no row
+   carries an empty gap beside them */
+@media (max-width: 720px) {
+  .count .count-list > .count-blk:first-child { margin-top: 0; }
+  .count .count-row:not(.is-vacant) { grid-template-rows: auto auto; row-gap: 0; }
+  .count .count-row:not(.is-vacant) > .count-row-main { grid-template-rows: auto; row-gap: 2px; padding-bottom: var(--s-1); }
+  .count .count-row:not(.is-vacant) .count-face { grid-row: 1 / span 3; }
+  .count .count-row:not(.is-vacant) > .count-row-acts {
+    position: relative; z-index: 1; grid-column: 2 / -1; grid-row: 2; align-self: start; margin: calc(-1 * var(--s-4)) 0 var(--s-2h);
+    display: flex; align-items: center; gap: var(--s-2); pointer-events: auto;
+  }
+  .count .count-row:not(.is-vacant):has(.count-row-txt > :not(.count-row-name):not(.count-row-team)) > .count-row-acts { margin-top: var(--s-1); }
+  .count .count-row:not(.is-vacant) > .count-row-acts > .count-row-seg { flex: 1; }
+  .count .count-row:not(.is-vacant) > .count-row-acts > .count-row-seg > button { flex: 1; height: 36px; min-height: 36px; text-align: center; }
+}
 .count .count-band.count-band-plain { box-shadow: none; border: 0; border-radius: 0; margin-inline: 0; }
 .count .count-need-p .count-rule { padding: 0; }
 .count .count-need-p .count-rule { gap: var(--s-2h); padding-block: var(--s-1) var(--s-1); }
@@ -646,8 +662,58 @@
   .count .count-q > input { font-size: var(--t-16); }
 }
 /* the bare #/count head: the title and Start a count on one line */
-.count .count-head--list { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-3); }
+.count .count-head--list { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-3); margin-bottom: var(--s-4); }
 .count .count-head--list .count-h { margin: 0; }
+/* Counts list cards/rows (#/count): crisp bill badge, normalized chamber/committee title, vote progress bar & pill */
+.count .count-whip-l {
+  list-style: none; margin: 0; padding: 0;
+  border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); overflow: hidden;
+}
+.count .count-whip-l + .count-whip-l { margin-top: var(--s-4); }
+.count .count-whip-l > li + li { box-shadow: var(--hair-t); }
+.count .count-whip-a {
+  display: grid; grid-template-columns: minmax(4.8em, auto) minmax(0, 1fr) minmax(140px, auto) var(--icon-sm);
+  align-items: center; gap: var(--s-3);
+  min-height: var(--hit); padding: var(--s-3) var(--s-4);
+  color: var(--ink); text-decoration: none;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+.count .count-whip-a:hover { background: var(--hover); }
+.count .count-whip-a:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); }
+.count .count-whip-id {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: var(--s-0) var(--s-2); border-radius: var(--r-small);
+  background: var(--raised2); box-shadow: var(--ring);
+  font-family: var(--mono); font-size: var(--t-13); font-weight: var(--w-semi); font-variant-numeric: tabular-nums;
+  color: var(--ink); white-space: nowrap;
+}
+.count .count-whip-main { display: grid; gap: 2px; min-width: 0; }
+.count .count-whip-where { font-size: var(--t-15); font-weight: var(--w-medium); line-height: var(--lh-snug); color: var(--ink); overflow-wrap: break-word; }
+.count .count-whip-sub { font-size: var(--t-12); color: var(--ink3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.count .count-whip-tally { display: grid; gap: var(--s-1); justify-items: end; min-width: 148px; }
+.count .count-whip-nums { display: inline-flex; align-items: center; gap: var(--s-1h); font-size: var(--t-13); color: var(--ink2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.count .count-whip-nums > b { font-weight: var(--w-semi); color: var(--ink); }
+.count .count-whip-nums > span { color: var(--ink3); }
+.count .count-whip-pill {
+  display: inline-flex; align-items: center; padding: 2px var(--s-2); border-radius: var(--r-pill);
+  background: var(--raised2); color: var(--ink2); font-size: var(--t-12); font-weight: var(--w-medium); white-space: nowrap;
+}
+.count .count-whip-pill--ok { background: var(--yea-press); color: var(--yea-ink); font-weight: var(--w-semi); }
+.count .count-whip-bar { display: block; width: 100%; height: 4px; border-radius: var(--r-pill); background: var(--pressed); overflow: hidden; }
+.count .count-whip-bar > i { display: block; height: 100%; width: var(--pct, 0%); border-radius: var(--r-pill); background: var(--calm-bar); }
+.count .count-whip-bar > i[data-ok] { background: var(--yea); }
+.count .count-whip-chev { width: var(--icon-sm); height: var(--icon-sm); color: var(--ink3); }
+@container shell (width < 640px) {
+  .count .count-whip-a {
+    grid-template-columns: auto minmax(0, 1fr) var(--icon-sm);
+    grid-template-rows: auto auto;
+    row-gap: var(--s-2); padding: var(--s-3);
+  }
+  .count .count-whip-id { grid-column: 1; grid-row: 1; }
+  .count .count-whip-main { grid-column: 2; grid-row: 1; }
+  .count .count-whip-chev { grid-column: 3; grid-row: 1 / span 2; }
+  .count .count-whip-tally { grid-column: 1 / span 2; grid-row: 2; justify-items: start; min-width: 0; width: 100%; }
+}
 /* the picker: a search over the bills a count can start on, each row one link */
 .count.count-newp { display: grid; gap: var(--s-2); width: min(380px, calc(100vw - var(--s-6))); padding: var(--s-2); }
 .count .count-new-l { list-style: none; margin: 0; padding: 0; max-height: calc(var(--s-8) * 5); overflow-y: auto; }

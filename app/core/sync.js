@@ -235,6 +235,7 @@
      their follows (scope=user) */
   const groupsNow = async () => {
     const r = await P().get(org() ? "/follows?scope=user" : "/follows");
+    if (r.ok && r.body && Array.isArray(r.body.hidden_bills) && SG.setHiddenBills) SG.setHiddenBills(r.body.hidden_bills);
     if (!r.ok || !r.body || !Array.isArray(r.body.groups)) return { r };
     if (!org()) return { r, groups: r.body.groups };
     const o = await P().get("/follows?scope=org");

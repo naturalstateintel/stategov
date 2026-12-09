@@ -65,6 +65,16 @@ body[data-route="report-edit"][data-chrome="focus"] .sg-frame { max-width: none;
 .rp-row-m { grid-column: 1; margin: 0; font-size: var(--t-12); line-height: var(--lh-snug); color: var(--ink3); }
 .rp-rows--start .rp-row-m { font-size: var(--t-13); color: var(--ink2); max-width: 62ch; }
 .rp-row-x { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: var(--s-1); }
+/* W106F: identical untitled copies, folded under the newest on screen only */
+.rp-dups { grid-column: 1 / -1; }
+.rp-dups-s { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--hit); cursor: pointer; list-style: none; font-size: var(--t-13); color: var(--ink2); }
+.rp-dups-s::-webkit-details-marker { display: none; }
+.rp-dups-s:hover { color: var(--ink); }
+.rp-dups-s:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: 2px; border-radius: var(--r-chip); }
+.rp-dups-i { width: 14px; height: 14px; flex: none; transition: transform var(--dur-2) var(--ease-out); }
+.rp-dups[open] .rp-dups-i { transform: rotate(180deg); }
+.rp-rows--dups { padding-left: var(--s-4); border-left: var(--line) solid var(--rule); }
+.rp-rows--dups .rp-row:last-child { border-bottom: 0; }
 @media (max-width: 600px) { .rp-row-x { grid-column: 1; grid-row: auto; margin-left: calc(-1 * var(--s-2)); } .rp-row-k { min-width: 0; } }
 
 /* ---------- the controls: labels over fields, separated by space and one hairline per group ---------- */
@@ -194,6 +204,8 @@ body[data-route="report-edit"][data-chrome="focus"] .sg-frame { max-width: none;
 .rp-impact-k { margin-right: 6px; font-weight: var(--w-bold); color: var(--rp-acc-text); }
 /* a new filing: the lists it is already on, why it may matter (screen only), and a way onto a list */
 .rp-on { margin: 6px 0 0; font-size: 12px; color: var(--rp-ink3); }
+/* W106F: grouped by watch list, the other lists a bill is on */
+.rp-also { margin: 6px 0 0; font-size: 12px; color: var(--rp-ink3); }
 .rp-rel { margin: 6px 0 0; font-size: 12px; line-height: 1.4; color: var(--rp-ink2); }
 .rp-rowx { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .rp-rowx:empty { display: none; }
@@ -613,6 +625,8 @@ body[data-route="report-edit"][data-chrome="focus"] .sg-top-t { display: none; }
   .rp-ed .rp-doc { border-radius: var(--r-small); }
   .rp-ed > .pg-head { gap: var(--s-3); margin-bottom: var(--s-3); }
   .rp-ed .rp-hacts { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s-2); }
+  /* W106F: a draft's Save leads the same row */
+  .rp-ed .rp-hacts:has(> .rp-save) { grid-template-columns: auto auto minmax(0, 1fr) auto; }
   /* Customize and Page or Email on one line over the paper, the count under them */
   .rp-ed .rp-deskh { display: grid; grid-template-columns: auto auto; justify-content: space-between; align-items: center; gap: var(--s-2) var(--s-3); margin-bottom: var(--s-3); }
   .rp-ed .rp-deskh .rp-selection { grid-row: 2; grid-column: 1 / -1; }

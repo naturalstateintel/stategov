@@ -212,7 +212,8 @@
     const c = C(), out = [];
     /* a report covers every bill on the list, the past sessions' too (core/sg.js) */
     for (const l of c.lists()) out.push({ id: l.id, name: l.name, keys: l.keys.concat(l.past || []), src: ids(l.src), mine: !!l.mine });
-    return out;
+    /* W106F: watch lists read A to Z everywhere a report names them (the picker, Group by and the title) */
+    return out.sort((a, b) => R.alpha(a.name, b.name));
   };
   R.scope = (id) => (id && id !== "all" && id !== "every" ? R.scopes().find((s) => s.id === id) || null : null);
   /* "every": every bill StateGov tracks, on a list or not. For a past session that is the bills the desk follows, not
@@ -305,7 +306,9 @@
   R.onAgenda = (k) => { const F = SG.lane && SG.lane.floor; return !!(F && typeof F.agendaOf === "function" && db(() => F.agendaOf(C().key(k)), null)); };
   R.needsAction = (r) => r.cells.priority.v === "top" || r.cells.priority.v === "high" || R.onAgenda(r.k);
   R.priKeep = (pri, r) => (pri === "action" ? R.needsAction(r) : pri === "set" ? !r.cells.priority.none : pri === "none" ? r.cells.priority.none : r.cells.priority.v === pri);
-  R.SORTS = [{ value: "default", label: "Default order" }, { value: "priority", label: "Priority" }];
+  R.SORTS = [{ value: "default", label: "Default order" }, { value: "priority", label: "Priority" }, { value: "alpha", label: "Alphabetical" }];
+  /* A to Z, ignoring case and accents; numbers in order ("List 2" before "List 10") */
+  R.alpha = (a, b) => String(a == null ? "" : a).localeCompare(String(b == null ? "" : b), "en", { sensitivity: "base", numeric: true });
   /* the sections a reader can tick on and off */
   R.SECTIONS = (kind) => (kind === "final" ? [
     { id: "facts", label: "Session facts", on: true },
@@ -812,6 +815,11 @@
     /* the priority filter, not the list, left the report empty */
     const priOut = !!preN && !rows.length;
     if (v.sort === "priority") rows.sort((x, y) => x.cells.priority.rank - y.cells.priority.rank);
+    /* Alphabetical: by the title the page shows (the plain caption where there is one), then by number */
+    else if (v.sort === "alpha") {
+      const shown = (r) => db(() => SG.db.plainCaption(c.bill(r.k)), "") || r.title;
+      rows.sort((x, y) => R.alpha(shown(x), shown(y)) || byId(x, y));
+    }
     /* what the report holds: a bill the reader left out stays on screen, greyed, and nowhere else */
     const inn = rows.filter((r) => !r.left);
 
@@ -904,6 +912,14 @@
       else groups = [{ name: "", rows }];
       groups.forEach((g) => { g.n = g.rows.filter((r) => !r.left).length; g.pre = []; g.intro = ""; g.cols = g.tone === "law" ? cols.filter((x) => x.id !== "status") : cols; });
     }
+    /* W106F: grouped by watch list, a bill on two lists sits in both sections. onLists names every section a bill is
+       in (a row says "Also on" the others) and multi counts the bills in more than one, once each */
+    const onLists = new Map();
+    if (v.group === "scope" && !R.GROUPS(v.kind).some((g) => g.value === "sections")) {
+      groups.forEach((g) => g.rows.forEach((r) => { const l = onLists.get(r.key) || []; l.push(g.name); onLists.set(r.key, l); }));
+      for (const [k, l] of onLists) if (l.length < 2) onLists.delete(k);
+    }
+    const multi = inn.filter((r) => onLists.has(r.key)).length;
     groups = groups.filter((g) => g.rows.length || g.none);
     if (v.kind === "brief" && !rows.length) groups = [];
 
@@ -917,12 +933,14 @@
       { n: briefN.still, label: "unchanged", tone: "" },
     ].filter((t, i) => i === 0 || t.n) : moving ? [
       { n: movedN, label: movedN === 1 ? "bill moved" : "bills moved", tone: "" },
+      ...(v.kind === "snapshot" ? [{ n: multi, label: "on more than one list", tone: "", multi: true }] : []),
       { n: inn.reduce((a, r) => a + r.moves.filter((m) => m.law).length, 0), label: "became law", tone: "law" },
       { n: inn.reduce((a, r) => a + r.moves.filter((m) => m.amend).length, 0), label: "amendments filed", tone: "" },
       ...(v.kind === "weekly" && R.secOn(v, "new") ? [{ n: fresh.filter((r) => !r.left).length, label: "newly filed", tone: "", fresh: true }] : []),
       ...(v.kind === "weekly" ? [{ n: inn.length, label: `on the ${scope ? "watch list" : "watch lists"}`, tone: "", all: true }] : []),
     ].filter((t, i) => i === 0 || t.n) : [
       { n: inn.length, label: inn.length === 1 ? "bill" : "bills", tone: "" },
+      { n: multi, label: "on more than one list", tone: "", multi: true },
       { n: law.length, label: "became law", tone: "law" },
       { n: died, label: "did not pass", tone: "died" },
       { n: open, label: "still open", tone: "" },
@@ -969,7 +987,7 @@
     const displayed = new Map(groups.flatMap(g => g.rows).concat(brief?.rows || []).map(r => [r.key, r]));
     const left = [...displayed.values()].filter(r => r.left).length;
     return { v, s: v, kind: v.kind, brief, drafts, draftsAll: draftsAll.length, lastSent: v.kind === "brief" ? R.lastSent(R.sentKey(v)) : null, session, sessName, sessions, scope, scopes, some, scopeName, scopeSummary: R.scopeSummary(v), isEvery, keys, rows, inn, groups, fresh, freshAll, canRel, facts: factRows, tally, cols, kicker, title, sub, statement: stmt, brand, srcs, notes, notice, empty, priOut, words: w,
-      included: displayed.size - left, left,
+      included: displayed.size - left, left, onLists, multi,
       demo: !!(brand.demo || (scope ? !scope.mine : some ? some.some((x) => !x.mine) : !isEvery && scopes.some((x) => !x.mine))) };
   };
 

@@ -30,12 +30,12 @@
   let filter = "all";
   const day = (ms) => (ms ? SG.time.date(ms) : "");
   const when = (ms) => (ms ? `${SG.time.date(ms)}, ${SG.time.clock(ms)}` : "");
-  const initials = (name) => String(name || "?").trim().split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?";
-  const av = (p) => `<span class="fb-av" aria-hidden="true">${esc(initials(p.name || p.email))}</span>`;
+  /* initials from the name, else the email's local part only (components/feedback.js, F.initials) */
+  const av = (p) => `<span class="fb-av" aria-hidden="true">${esc(F().initials(p.name, p.email))}</span>`;
   const billRef = (r) => (C() ? C().ref(r.key) : F().src(r));
   const route = (r) => { try { return C().route(r.key); } catch (e) { return "#/bills"; } };
   const first = (t) => { const m = /^[^.!?]*[.!?]/.exec(String(t || "").trim()); return (m ? m[0] : String(t || "")).trim(); };
-  const who = (p) => p.name || p.email || "Someone";
+  const who = (p) => F().nameOf(p.name) || p.email || "Someone";
   /* a state as a 6px dot and plain words (sg-status-dot), never a boxed pill */
   const DOT = { supports: "yea", amended: "yea", opposes: "nay", late: "nay", concerns: "warn", new: "muted", open: "open" };
   const stDot = (tone) => `sg-status-dot${DOT[tone] ? ` sg-status-dot--${DOT[tone]}` : ""}`;
@@ -125,7 +125,7 @@
       if (s.answered) {
         const how = s.a.logged ? ` Logged by you${s.a.how ? `, ${f.howSaid(s.a.how)}` : ""}.` : "";
         out.push(`${name}: ${s.a.stance ? f.stanceLabel(s.a.stance) : "Answered"}.${how}${s.a.comment ? ` "${String(s.a.comment).trim()}"` : ""}`, ...f.notesText(s));
-      } else out.push(`${name}: ${s.closed ? "Link closed" : s.late ? "Overdue" : "Waiting"}`);
+      } else out.push(`${name}: ${s.closed ? "Link revoked" : s.late ? "Overdue" : "Waiting"}`);
     });
     /* pasted text keeps plain punctuation: no long dashes */
     return out.join("\n").replace(/[\u2013\u2014]/g, ", ").replace(/\n{3,}/g, "\n\n").trim();
@@ -150,13 +150,15 @@
   };
   /* what needs you: answers waiting on a position, people overdue, people who have not opened their link */
   const RANK = ["opposes", "concerns", "amended", "supports", "none"];
+  /* a comment with no stance ranks after every stance */
+  const rankOf = (v) => (RANK.indexOf(v) < 0 ? RANK.length : RANK.indexOf(v));
   const needs = (st) => {
     const f = F(), out = [];
     st.filter((x) => !x.r.closed).forEach(({ r, c }) => {
       const syn = f.synthesis(r.key);
       if (c.answered && !(syn && syn.position)) {
         const ans = r.people.map((p) => ({ p, s: f.state(r, p) })).filter((x) => x.s.answered)
-          .sort((x, y) => RANK.indexOf(x.s.a.stance) - RANK.indexOf(y.s.a.stance));
+          .sort((x, y) => rankOf(x.s.a.stance) - rankOf(y.s.a.stance));
         /* the lead answer is the strongest stance; among equals, the one that points at the bill's own words */
         const hit = ans.find((x) => x.s.a.stance === ans[0].s.a.stance && x.s.notes.length) || ans[0];
         const verb = { opposes: "opposes", concerns: "has concerns on", amended: "wants amendments to", supports: "supports", none: "sees no impact on" }[hit.s.a.stance] || "answered on";
@@ -274,7 +276,8 @@
     const w = SG.canWrite();
     const send = can("feedback") && w ? ui.button("Send bill for review", { kind: "fill", icon: "plus", attrs: 'data-fb="pick-open" aria-haspopup="dialog"' }) : "";
     const actions = send + (can("watch_lists") ? ui.button("Watch lists", { kind: "secondary", icon: "list", href: "#/lists" }) : "");
-    const frame = (body) => ui.page({ title: "Expert feedback", titleAttrs: "data-nav-title", kicker, actions, cls: "bl fb-page", attrs: "data-mark-scope", body });
+    /* W106K-A (ASU #17): the page carries the nav's own name, Reviews */
+    const frame = (body) => ui.page({ title: "Reviews", titleAttrs: "data-nav-title", kicker, actions, cls: "bl fb-page", attrs: "data-mark-scope", body });
     if (!all.length) {
       return frame(ui.empty({ icon: "person", title: "No bills out for review", body: "Send a bill to your reviewers and their answers gather here.", action: can("feedback") && w ? { label: "Send bill for review", icon: "plus", attrs: 'data-fb="pick-open" aria-haspopup="dialog"' } : null }) + draftReleases());
     }
@@ -296,7 +299,7 @@
   SG.surface("feedback", {
     routes: ["/feedback"],
     render(route, root) {
-      if (!F() || !SG.feedbackStore) { root.innerHTML = `<div class="bl">${ui.empty({ icon: "person", title: "Expert feedback", body: "This page did not load." })}</div>`; return { title: "Feedback", tab: "feedback" }; }
+      if (!F() || !SG.feedbackStore) { root.innerHTML = `<div class="bl">${ui.empty({ icon: "person", title: "Reviews", body: "This page did not load." })}</div>`; return { title: "Reviews", tab: "feedback" }; }
       if (SG.shell && SG.shell.back) SG.shell.back("#/bills");
       if (F().live()) C().loadReviews(true);
       const paint = () => keepFocus(root, () => { root.innerHTML = page(); ui.wire && ui.wire(root); });
@@ -336,7 +339,7 @@
       };
       root.addEventListener("click", onClick);
       const offs = [SG.on("feedback", paint), SG.on("college", (p) => { if (p && p.what === "reviews") paint(); })];
-      return { title: "Expert feedback", tab: "feedback", cleanup() { root.removeEventListener("click", onClick); offs.forEach((o) => o()); } };
+      return { title: "Reviews", tab: "feedback", cleanup() { root.removeEventListener("click", onClick); offs.forEach((o) => o()); } };
     },
   });
 
@@ -347,7 +350,7 @@
     const org = ((window.__COLLEGE__ || {}).org || {});
     const pSrc = p.demo ? "demo:college-reviewers" : src;
     const first = String(from).split(/\s+/)[0];
-    const sent = !!a.stance;
+    const sent = !!(a.stance || (a.comment && a.at));
     const stances = f.stanceButtons(a.stance, 'data-fbx="stance"');
     const bill = C() ? C().ref(r.key) : src;
     return `<div class="fb-x">` +
@@ -356,7 +359,8 @@
       `<article class="fb-x-card" data-mark-scope>` +
       `<header class="fb-x-h"><p class="fb-x-org">${org.name && !SG.account ? `<span${tag(org.src)}>${esc(org.name)}</span>${ui.flag("demo")}` : `<span${tag(src)}>${esc(from)}</span>`}</p>` +
       `<p class="fb-x-ask"><b${tag(src)}>${esc(from)}</b> <span data-ui>asks:</span></p>` +
-      `<h1 class="fb-x-q" data-ui>${esc(f.QUESTION)}</h1>` +
+      /* the sender's own note is the headline; the stock question only when they wrote nothing */
+      (r.note ? `<h1 class="fb-x-q fb-x-q--note"${tag(src)}>${esc(r.note)}</h1>` : `<h1 class="fb-x-q" data-ui>${esc(f.QUESTION)}</h1>`) +
       `<p class="fb-x-due"><span data-ui>Please answer by</span> <b${tag(src)}>${esc(f.dueText(r.due))}</b></p>` +
       (r.focus ? `<p class="fb-x-due fb-x-focus"><span data-ui>Look at</span> <b${tag(src)}>${esc(f.focusShort(r.focus))}</b></p>` : "") + `</header>` +
       `<section class="fb-x-bill" aria-labelledby="fb-x-no"><p class="fb-x-no" id="fb-x-no"${tag(bill)}>${esc(b.id)}${b.session ? `${dot}<span class="fb-x-sess">${esc(b.session)}</span>` : ""}</p>` +
@@ -364,10 +368,9 @@
       (b.version || b.stage ? `<p class="fb-x-m"${tag(bill)}>${esc([...new Set([b.version, b.stage].filter(Boolean))].join(" · "))}</p>` : "") +
       (b.summary ? `<p class="fb-x-sum"><span class="fb-k" data-ui>What it does</span> <span data-mark="generated"${tag(bill)}>${esc(b.summary)}</span> ${ui.genMark()}</p>` : `<p class="fb-x-sum fb-x-sum--none" data-ui>No summary of this bill yet.</p>`) +
       (b.pdf ? `<p class="fb-x-pdf"><a class="fb-link" href="${esc(b.pdf)}" target="_blank" rel="noopener noreferrer"${tag(bill)}>Read the official text (PDF)</a></p>` : "") + `</section>` +
-      (r.note ? `<blockquote class="fb-x-note"${tag(src)}>${esc(r.note)}</blockquote>` : "") +
-      `<form class="fb-x-f" data-fbx-form novalidate><fieldset class="fb-x-fs"><legend class="fb-x-l" data-ui>How does it affect your area?</legend>` +
+      `<form class="fb-x-f" data-fbx-form novalidate><fieldset class="fb-x-fs"><legend class="fb-x-l" data-ui>How does it affect your area? <span class="fb-x-opt">(optional)</span></legend>` +
       `<div class="fb-x-ss" role="radiogroup" aria-label="How it affects your area">${stances}</div></fieldset>` +
-      `<label class="fb-x-l" for="fb-x-c" data-ui>Comment</label><textarea class="sg-textarea fb-x-c" id="fb-x-c" rows="4" maxlength="4000" data-fbx-c placeholder="Optional: what it would change for you, and what you would ask for">${esc(a.comment || "")}</textarea>` +
+      `<label class="fb-x-l" for="fb-x-c" data-ui>Comment</label><textarea class="sg-textarea fb-x-c" id="fb-x-c" rows="4" maxlength="4000" data-fbx-c placeholder="What it would change for you, and what you would ask for">${esc(a.comment || "")}</textarea>` +
       `<p class="fb-x-err" role="alert" data-fbx-err hidden></p>` +
       `<div class="fb-x-acts">${ui.button(sent ? "Update my answer" : "Send my answer", { kind: "fill", type: "submit", icon: "check" })}</div></form>` +
       (sent ? `<p class="fb-x-ok" role="status"${tag(pSrc)}>${ui.icon("check")}<span>Sent to ${esc(first)}, ${esc(SG.time.date(a.at))}, ${esc(SG.time.clock(a.at))}</span></p>` : `<p class="fb-x-ok" role="status" hidden></p>`) +
@@ -378,7 +381,7 @@
     render(route, root) {
       const f = F(), r = f && f.request(route.params.req), p = r && r.people.find((x) => x.id === route.params.pid);
       if (!r || !p || r.review_id || p.revoked) {
-        root.innerHTML = `<div class="cd-gs">${ui.empty({ icon: "link", title: "This feedback link is not open", body: "It may have been removed. Check Expert feedback.", action: { label: "Expert feedback", href: "#/feedback", icon: "person" } })}</div>`;
+        root.innerHTML = `<div class="cd-gs">${ui.empty({ icon: "link", title: "This feedback link is not open", body: "It may have been removed. Check Reviews.", action: { label: "Reviews", href: "#/feedback", icon: "person" } })}</div>`;
         return { title: "Expert view", tab: "feedback", chrome: "none" };
       }
       const a0 = SG.feedbackStore.answer(p.id);
@@ -389,8 +392,7 @@
       const onClick = (e) => {
         const t = e.target && e.target.closest ? e.target.closest('[data-fbx="stance"]') : null;
         if (!t || !root.contains(t)) return;
-        pick = t.getAttribute("data-val");
-        f.selectStance(t);
+        pick = f.toggleStance(t);
       };
       const onSubmit = (e) => {
         const form = e.target && e.target.closest ? e.target.closest("[data-fbx-form]") : null;
@@ -398,10 +400,12 @@
         e.preventDefault();
         const err = form.querySelector("[data-fbx-err]");
         const now = f.request(r.id), pn = now && now.people.find((x) => x.id === p.id);
-        if (!pn || pn.revoked) { err.textContent = "This feedback link was closed."; err.hidden = false; return; }
-        if (!pick) { err.textContent = "Pick how it affects your area first."; err.hidden = false; const s = form.querySelector('[data-fbx="stance"]'); if (s) s.focus(); return; }
+        if (!pn || pn.revoked) { err.textContent = "This feedback link was revoked."; err.hidden = false; return; }
+        /* a stance is optional; a comment alone is a whole-bill answer */
+        const comment = form.querySelector("[data-fbx-c]").value.trim();
+        if (!pick && !comment) { err.textContent = "Pick how it affects your area or write a comment."; err.hidden = false; const c = form.querySelector("[data-fbx-c]"); if (c) c.focus(); return; }
         const was = SG.feedbackStore.answer(p.id) || {};
-        SG.feedbackStore.saveAnswer(p.id, { stance: pick, comment: form.querySelector("[data-fbx-c]").value.trim(), at: f.now(), changed: !!was.stance && (was.stance !== pick) });
+        SG.feedbackStore.saveAnswer(p.id, { stance: pick || null, comment, at: f.now(), changed: !!was.stance && (was.stance !== pick) });
         paint();
         const ok = root.querySelector(".fb-x-ok");
         if (ok) { try { ok.scrollIntoView({ block: "nearest" }); } catch (x) { /* gone */ } }

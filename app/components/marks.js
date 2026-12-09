@@ -11,6 +11,9 @@
      cm  a comment (thread)   {kind, bill, ver, a, b, q, text}
      re  a reply              {kind, bill, of, text}
      st  resolved or not      {kind, bill, of, done}   one per person per thread; the latest one counts
+   W106M: a comment on the whole bill (or document) has no place in the text: {kind: "cm", scope: "bill", a: null, b: null,
+   q: ""}. It syncs, replies, resolves, edits and deletes like any other thread, leads the Comments list, and paints no
+   words.
    Every record carries by {id, name} and at; an edit adds ed. A line is the printed "page-line" ("2-14"); the offset
    counts characters into that line's text. q is the marked words, so a mark whose words are no longer at its place
    (the version's text was replaced) is listed, never painted on the wrong words.
@@ -42,9 +45,15 @@
     const w = WS(), me = w && w.me();
     return { id: me ? `u:${me.user_id}` : "me", name: (SG.account && SG.account.name) || "You" };
   };
-  M.canWrite = () => { const w = WS(); return !w || w.canWrite(); };
+  M.canWrite = () => { const w = WS(); return !w || w.canWrite() || (typeof w.canMarkup === "function" && w.canMarkup()); };
   M.orgName = () => { const w = WS(); return w ? w.orgName() : ""; };
-  const initialsOf = (name) => String(name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?";
+  /* W106H: from the name, else an email's part before the @ only (never its domain), the same as feedback.js F.initials */
+  const initialsOf = (name) => {
+    const pick = (w) => (String(w).match(/[\p{L}\p{N}]/u) || [""])[0];
+    const nm = String(name || "").trim();
+    const ws = (nm.includes("@") ? nm.split("@")[0].split(/[._+-]+/) : nm.replace(/\(.*?\)/g, " ").split(/\s+/)).map(pick).filter(Boolean);
+    return (ws.length > 1 ? ws[0] + ws[ws.length - 1] : ws[0] || "?").toUpperCase();
+  };
   const isMe = (by) => !!by && (by.id === M.me().id || by.id === "me");
 
   /* ---------- the records ---------- */
@@ -53,9 +62,28 @@
   const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const byAt = (x, y) => Date.parse(x.at || 0) - Date.parse(y.at || 0);
   const pn = (at) => String(at || "").split("-").map(Number);
+  /* a thread on the whole bill: no anchor in the text */
+  const whole = (r) => !!r && (r.scope === "bill" || !Array.isArray(r.a) || !Array.isArray(r.b));
+  M.isWhole = whole;
   const byPlace = (x, y) => {
-    const a = pn(x.a && x.a[0]), b = pn(y.a && y.a[0]);
-    return (a[0] - b[0]) || (a[1] - b[1]) || ((x.a && x.a[1]) - (y.a && y.a[1])) || byAt(x, y);
+    const wx = whole(x), wy = whole(y);
+    if (wx || wy) return (wx ? 0 : 1) - (wy ? 0 : 1) || byAt(x, y);
+    const a = pn(x.a[0]), b = pn(y.a[0]);
+    return (a[0] - b[0]) || (a[1] - b[1]) || (x.a[1] - y.a[1]) || byAt(x, y);
+  };
+  /* a place in words: "Line 14", "Page 2, line 14", "Lines 23-26", or the whole bill */
+  const lnWords = (at, low) => {
+    const m = /^(\d+)-(\d+)$/.exec(String(at)), L = low ? "line" : "Line";
+    if (!m) return /^\d+$/.test(String(at)) ? `${L} ${at}` : `${low ? "this" : "This"} line`;
+    return +m[1] > 1 ? `${low ? "page" : "Page"} ${m[1]}, line ${m[2]}` : `${L} ${m[2]}`;
+  };
+  M.anchorWords = (t, wholeWord = "Whole bill") => {
+    if (whole(t)) return wholeWord;
+    const a = String(t.a[0]), b = String(t.b[0]);
+    if (a === b) return lnWords(a);
+    const ma = /^(\d+)-(\d+)$/.exec(a), mb = /^(\d+)-(\d+)$/.exec(b);
+    if (ma && mb && ma[1] === mb[1]) return `${+ma[1] > 1 ? `Page ${ma[1]}, lines` : "Lines"} ${ma[2]}-${mb[2]}`;
+    return `${lnWords(a)} to ${lnWords(b, true)}`;
   };
   M.records = (ref) => [
     ...Object.values(mine()).map((r) => ({ ...r, mine: true })),
@@ -174,8 +202,9 @@
   /* a thread as a card. o.quote shows the marked words (lists and sheets); o.where names a thread not in this text */
   M.card = (t, o = {}) => {
     const w = M.canWrite();
-    return `<article class="mk-card" data-thread="${esc(t.id)}"${o.on ? " data-on" : ""}${t.done ? " data-done" : ""} tabindex="-1">` +
-      (o.quote || o.where ? `<button class="mk-q" type="button" data-mk-act="go" data-val="${esc(t.id)}"><span data-src="${SRC}">${esc(clip(t.q || "", 160))}</span>${o.where ? `<span class="mk-q-w" data-ui>${esc(o.where)}</span>` : ""}</button>` : "") +
+    const place = whole(t) ? `<p class="mk-at mk-at--whole" data-ui>${ui.icon("doc")}<span>On the ${esc((o.wholeWord || "Whole bill").toLowerCase())}</span></p>`
+      : o.quote || o.where ? `<button class="mk-q" type="button" data-mk-act="go" data-val="${esc(t.id)}">${o.words ? `<span class="mk-q-w mk-q-at" data-ui>${esc(M.anchorWords(t))}</span>` : ""}<span data-src="${SRC}">${esc(clip(t.q || "", 160))}</span>${o.where ? `<span class="mk-q-w" data-ui>${esc(o.where)}</span>` : ""}</button>` : "";
+    return `<article class="mk-card${whole(t) ? " mk-card--whole" : ""}" data-thread="${esc(t.id)}"${o.on ? " data-on" : ""}${t.done ? " data-done" : ""} tabindex="-1">` + place +
       one(t, { lead: t.id, canResolve: w, done: t.done }) +
       t.replies.map((r) => one(r)).join("") +
       (t.done ? `<p class="mk-done" data-src="${SRC}">Resolved by ${esc(person(t.doneBy).name)}</p>`
@@ -222,17 +251,22 @@
   M.extCard = (x, o = {}) => {
     const st = STANCE[x.stance], src = srcAttr(x.src), where = M.extWhere(x);
     const face = ui.initials({ id: `x:${x.who}`, initials: initialsOf(x.who), src: [] }, { cls: "mk-face mk-face--ext" });
-    const place = x.anchor === "line" || x.anchor === "section"
+    const lined = x.anchor === "line" || x.anchor === "section";
+    const place = lined
       ? `<button class="mk-q mk-q--ext" type="button" data-mk-act="go" data-val="${esc(x.id)}" aria-label="${esc(`Show ${where} in the text`)}"><span class="mk-q-w"${src}>${esc(where)}${o.where ? `<span data-ui>, ${esc(o.where)}</span>` : ""}</span>` +
         (x.quote ? `<span class="mk-q-t" data-verbatim${src}>${esc(clip(String(x.quote).trim(), 240))}</span>` : "") + `</button>`
-      : `<p class="mk-x-whole"${src}>${esc(where)}</p>`;
+      : "";
+    const body = String(x.body || "").trim();
+    /* W106M: who and when, then one line of what they are (Outside reviewer), their stance and where (the whole bill as a
+       chip), then their words in full; a stance with no words says so in the stance alone */
     return `<article class="mk-card mk-card--ext" data-thread="${esc(x.id)}" data-ext-card data-mark-scope${o.on ? " data-on" : ""} tabindex="-1">` +
       `<div class="mk-c-h">${face}<span class="mk-c-w"><span class="mk-c-n"${src}>${esc(x.who)}</span>` +
       `<span class="mk-c-t"${src}>${esc(whenMs(x.at))}</span></span></div>` +
       `<p class="mk-x-k"><span class="mk-x-b" data-ui>Outside reviewer</span>` +
       (st ? `<span class="sg-status-dot sg-status-dot--${st[1]} mk-x-st"${src}>${esc(st[0])}</span>` : "") +
+      (lined ? "" : `<span class="mk-at mk-at--whole mk-x-whole"${src}>${esc(where)}</span>`) +
       (x.demo ? ui.flag("demo", { inline: true }) : "") + `</p>` + place +
-      (x.body ? `<p class="mk-c-b"${src}>${esc(x.body)}</p>` : "") + `</article>`;
+      (body ? `<p class="mk-c-b mk-x-body"${src}>${esc(body)}</p>` : "") + `</article>`;
   };
 
   /* ---------- marks on a document: M.attach(target, key, o) ----------
@@ -248,6 +282,11 @@
        o.verName    fn(ver) -> a version's name, for a thread on another version
        o.onVer      fn(ver): show that version (a thread on it was opened)
        o.outside    fn() -> outside reviewers' comments (default M.outside(key)); false for none
+       o.compose    W106M: a composer leads the Comments panel, ready on the whole bill; a selection's Comment or a line's
+                    + anchors it to those words or that line (with an x back to the whole bill). Cmd/Ctrl+Enter posts
+       o.gutter     W106M: a + in the gutter beside the line under the pointer: a comment on that line
+       o.top        fn() -> HTML at the top of the Comments panel (the reader's view switch and position)
+       o.wholeWord  what the whole document is called ("Whole bill")
      Returns {key, panel, paint, refresh, setVer, comment, focus, focusAt, total, layout, destroy}. paint() again after the canvas
      text is redrawn (setText, showDiff(null)). */
   const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
@@ -263,16 +302,17 @@
     const canvas = shell ? shell.canvas : target;
     if (!canvas || !key) return null;
     const ro = !!o.readOnly || !shell;
-    const st = { ver: o.ver || "latest", on: null, draft: null, showDone: false, gone: new Set(), dirty: false, body: null, T: 0, base: 0, raf: 0, pin: null, want: null };
+    const st = { ver: o.ver || "latest", on: null, draft: null, showDone: false, gone: new Set(), dirty: false, body: null, T: 0, base: 0, raf: 0, pin: null, want: null, compose: "", focusCompose: false };
+    const WW = o.wholeWord || "Whole bill";
     const host = shell ? shell.el : canvas.el;
     host.setAttribute("data-mk-key", key);
     const root = () => canvas.lines;
     const main = () => (shell ? shell.el.querySelector("[data-doc-scroll]") : null);
     const canW = () => !ro && M.canWrite();
     const ver = (r) => r.ver || "latest";
-    const here = (t) => ver(t) === st.ver && !st.gone.has(t.id);
-    const whereOf = (t) => (ver(t) !== st.ver ? `On ${(o.verName && o.verName(ver(t))) || "another version"}` : st.gone.has(t.id) ? "Not in this text now" : "");
-    const wide = () => !!shell && shell.el.clientWidth >= 1176;
+    const here = (t) => whole(t) || (ver(t) === st.ver && !st.gone.has(t.id));
+    const whereOf = (t) => (whole(t) ? "" : ver(t) !== st.ver ? `On ${(o.verName && o.verName(ver(t))) || "another version"}` : st.gone.has(t.id) ? "Not in this text now" : "");
+    const wide = () => !!shell && shell.el.clientWidth >= 1176 && shell.el.getAttribute("data-rd-view") !== "pdf";
     const sheet = () => !!shell && shell.el.clientWidth < 700;
     const clearSel = () => { try { const s = getSelection(); if (s && s.rangeCount && root().contains(s.anchorNode)) s.removeAllRanges(); } catch (e) { /* none */ } };
 
@@ -315,7 +355,7 @@
       };
       st.gone = new Set();
       const hs = M.highlights(key).filter((x) => ver(x) === st.ver && fits(x));
-      const open = M.threads(key).filter((t) => ver(t) === st.ver && fits(t) && !t.done);
+      const open = M.threads(key).filter((t) => !whole(t) && ver(t) === st.ver && fits(t) && !t.done);
       [1, 2, 3, 4].forEach((n) => canvas.decorate(`hl-${n}`, hs.filter((x) => (COLOR_N[x.color] || 1) === n)));
       canvas.decorate("comment", open);
       const act = st.draft || (st.on && open.find((t) => t.id === st.on)) || null;
@@ -340,6 +380,7 @@
         if (st.on === x.id) l.setAttribute("data-ext-on", "");
       });
       if (shell) shell.setBadge("comments", total());
+      plusPlace();
     };
     const total = () => M.count(key) + (shell && !ro ? exts().length : 0);
 
@@ -388,23 +429,37 @@
       st.dirty = false;
       shell.panel.refresh("comments");
     };
+    /* W106M: the composer: where the comment goes (the whole bill, or the line or words picked), the box and Post */
+    const composer = () => {
+      if (!o.compose || !canW() || st.showDone) return "";
+      const d = st.draft, words = d ? M.anchorWords(d, WW) : WW;
+      const pill = `<span class="mk-at${d ? "" : " mk-at--whole"}" data-mk-anchor="${d ? "line" : "bill"}">${ui.icon(d ? "comment" : "doc")}<span data-ui>${esc(words)}</span>` +
+        (d && d.q ? `<span class="mk-at-q" data-src="${SRC}">${esc(clip(d.q, 72))}</span>` : "") + `</span>` +
+        (d ? `<button class="mk-ib mk-at-x" type="button" data-mk-act="clear-anchor" aria-label="${esc(`Comment on the ${WW.toLowerCase()} instead`)}" title="${esc(WW)}">${ui.icon("x")}</button>` : "");
+      const aria = d ? `Comment on ${words.charAt(0).toLowerCase()}${words.slice(1)}` : `Comment on the ${WW.toLowerCase()}`;
+      return `<form class="mk-new mk-compose" data-mk-new data-mk-compose aria-label="New comment"><div class="mk-compose-at">${pill}</div>` +
+        `<textarea class="mk-ta" rows="2" maxlength="2000" placeholder="${esc(aria)}" aria-label="${esc(aria)}">${esc(st.compose)}</textarea>` +
+        `<div class="mk-form-b">${ui.button("Post", { kind: "primary", size: "s", cls: "sg-clip", type: "submit", attrs: `title="Post (${MAC ? "Cmd" : "Ctrl"}+Enter)"${st.compose.trim() ? "" : " disabled"}` })}</div></form>`;
+    };
     const render = (body) => {
       st.body = body;
       const ts = M.threads(key), done = ts.filter((t) => t.done).length, W = wide() && !st.showDone;
       const show = ts.filter((t) => t.done === st.showDone);
-      const draft = st.draft && !st.showDone ? M.draftCard(st.draft, { quote: !W }) : "";
+      const draft = st.draft && !st.showDone && !o.compose ? M.draftCard(st.draft, { quote: !W }) : "";
       /* members' threads and outside reviewers' comments in the order of the text; a comment on the whole bill leads */
       const xs = st.showDone ? [] : exts();
       const ix = new Map(linesOf(root()).map((l, i) => [l.getAttribute("data-ln"), i]));
-      const placeOf = (c) => (c.ext ? (c.at == null ? -1 : ix.has(c.at) ? ix.get(c.at) : 1e9) : (here(c.t) && ix.has(String(c.t.a && c.t.a[0])) ? ix.get(String(c.t.a[0])) : 1e9));
+      const placeOf = (c) => (c.ext ? (c.at == null ? -1 : ix.has(c.at) ? ix.get(c.at) : 1e9) : whole(c.t) ? -1 : (here(c.t) && ix.has(String(c.t.a && c.t.a[0])) ? ix.get(String(c.t.a[0])) : 1e9));
       const all = [...show.map((t) => ({ t })), ...xs.map((x) => ({ x, ext: true, at: x.anchor === "line" || x.anchor === "section" ? extAt(x) || "gone" : null }))]
         .map((c, i) => ({ ...c, i, p: placeOf(c) })).sort((a, b) => a.p - b.p || a.i - b.i);
       const cards = all.map((c) => (c.ext ? M.extCard(c.x, { on: st.on === c.x.id, where: c.at === "gone" ? "not in this text now" : "" })
-        : M.card(c.t, { on: st.on === c.t.id, quote: !W || !here(c.t), where: W && here(c.t) ? "" : whereOf(c.t) }))).join("");
+        : M.card(c.t, { on: st.on === c.t.id, quote: !W || !here(c.t), where: W && here(c.t) ? "" : whereOf(c.t), words: !!o.compose, wholeWord: WW }))).join("");
       const tog = done || st.showDone ? `<div class="mk-ph"><button class="sg-btn sg-btn--quiet sg-btn--s sg-clip mk-done-t" type="button" data-mk-act="show-done" aria-pressed="${st.showDone}"><span data-ui>${st.showDone ? "Open" : `Resolved ${done}`}</span></button></div>` : "";
-      const empty = draft || cards ? "" : `<p class="mk-empty" data-ui>${st.showDone ? "No resolved comments" : canW() ? "Select words in the text to comment." : "No comments yet."}</p>`;
+      const empty = draft || cards ? "" : `<p class="mk-empty" data-ui>${st.showDone ? "No resolved comments" : canW() && !o.compose ? "Select words in the text to comment." : "No comments yet"}</p>`;
       const track = W && !!(draft || cards);
-      body.innerHTML = tog + (track ? `<div class="mk-track" data-mk-track>${draft}${cards}</div>` : `<div class="mk-list">${draft}${cards}</div>`) + empty;
+      let top = "";
+      try { top = typeof o.top === "function" ? o.top() || "" : ""; } catch (e) { top = ""; }
+      body.innerHTML = `<div class="mk-head">${top}${composer()}${tog}</div>` + (track ? `<div class="mk-viewport"><div class="mk-track" data-mk-track>${draft}${cards}</div></div>` : `<div class="mk-list">${draft}${cards}</div>`) + empty;
       shell.panel.el.toggleAttribute("data-mk-track", track);
       if (!track) { shell.panel.el.removeAttribute("data-mk-track"); canvas.el.style.marginBottom = ""; }
       clipAll(body);
@@ -415,10 +470,11 @@
         if (c) requestAnimationFrame(() => { try { c.scrollIntoView({ block: "nearest" }); } catch (e) { /* gone */ } });
       }
       st.reveal = false;
-      if (st.draft && st.draft.focus) {
-        st.draft.focus = false;
-        const ta = body.querySelector(".mk-new textarea");
-        if (ta) requestAnimationFrame(() => { try { ta.focus({ preventScroll: true }); } catch (e) { ta.focus(); } });
+      if ((st.draft && st.draft.focus) || st.focusCompose) {
+        if (st.draft) st.draft.focus = false;
+        st.focusCompose = false;
+        const ta = body.querySelector("[data-mk-new] textarea");
+        if (ta) requestAnimationFrame(() => { try { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) { ta.focus(); } });
       }
     };
     const panel = { id: "comments", label: "Comments", icon: "comment", badge: () => total(), render };
@@ -429,18 +485,22 @@
       if (!tr || !sc) return;
       shell.panel.el.scrollTop = 0;
       const mt = sc.getBoundingClientRect().top, GAP = 10;
+      /* W106M: nothing starts above the track itself (under the panel's head and the composer) */
+      tr.style.transform = "";
+      const floor = Math.max(0, Math.round(tr.getBoundingClientRect().top - mt));
       const cards = [...tr.children].map((el, i) => ({ el, i, id: el.getAttribute("data-thread"), h: el.offsetHeight }));
       const all = M.threads(key);
       cards.forEach((c) => {
         const ex = c.el.hasAttribute("data-ext-card") ? extById(c.id) : null;
         if (ex) {
           /* an outside comment rides level with its line; one on the whole bill sits at the top of the text */
-          if (!(ex.anchor === "line" || ex.anchor === "section")) { c.want = 0; c.soft = true; return; }
+          if (!(ex.anchor === "line" || ex.anchor === "section")) { c.want = floor; c.soft = true; return; }
           const l = lineAt(extAt(ex));
           c.want = l ? l.getBoundingClientRect().top - mt + sc.scrollTop : null;
           return;
         }
         const x = c.id === "draft" ? st.draft : all.find((t) => t.id === c.id);
+        if (x && c.id !== "draft" && whole(x)) { c.want = floor; c.soft = true; return; }
         const top = x && (c.id === "draft" || here(x)) ? M.topOf(root(), x) : null;
         c.want = top == null ? null : top - mt + sc.scrollTop;
       });
@@ -457,23 +517,25 @@
       }
       const pos = new Map();
       if (k < 0) {
-        let y = 0;
+        let y = floor;
         placed.forEach((c) => { const v = Math.max(c.want, y); pos.set(c, v); y = v + c.h + GAP; });
       } else {
         pos.set(placed[k], placed[k].want);
         for (let i = k + 1; i < placed.length; i++) { const p = placed[i - 1]; pos.set(placed[i], Math.max(placed[i].want, pos.get(p) + p.h + GAP)); }
         for (let i = k - 1; i >= 0; i--) { const n = placed[i + 1]; pos.set(placed[i], Math.min(placed[i].want, pos.get(n) - placed[i].h - GAP)); }
       }
-      const low = placed.length ? Math.min(...placed.map((c) => pos.get(c))) : 0;
-      if (low < 0) placed.forEach((c) => pos.set(c, pos.get(c) - low));
+      /* never slide above the composer/header floor */
+      const base0 = floor;
+      const low = placed.length ? Math.min(...placed.map((c) => pos.get(c))) : base0;
+      if (low < base0) placed.forEach((c) => pos.set(c, pos.get(c) + base0 - low));
       if (soft.length) {
         const room = placed.length ? Math.min(...placed.map((c) => pos.get(c))) : Infinity;
-        let y = 0;
+        let y = floor;
         const over = [];
         soft.forEach((c) => { if (y + c.h + GAP <= room) { pos.set(c, y); y += c.h + GAP; } else over.push(c); });
         rest.unshift(...over);
       }
-      let end = [...placed, ...soft.filter((c) => pos.has(c))].reduce((m, c) => Math.max(m, pos.get(c) + c.h + GAP), 0);
+      let end = [...placed, ...soft.filter((c) => pos.has(c))].reduce((m, c) => Math.max(m, pos.get(c) + c.h + GAP), floor);
       rest.forEach((c) => { pos.set(c, end); end += c.h + GAP; });
       cards.forEach((c) => { c.el.style.top = `${Math.round(pos.get(c))}px`; c.el.toggleAttribute("data-on", c.id === st.on || c.id === "draft"); });
       tr.style.height = `${Math.round(end)}px`;
@@ -529,7 +591,7 @@
       if (ex) { focusExt(ex, x); return; }
       const t = M.threads(key).find((y) => y.id === id);
       if (!t) return;
-      if (ver(t) !== st.ver && typeof o.onVer === "function") o.onVer(ver(t));
+      if (!whole(t) && ver(t) !== st.ver && typeof o.onVer === "function") o.onVer(ver(t));
       st.on = id;
       st.reveal = true;
       st.draft = null;
@@ -537,7 +599,7 @@
       paint();
       if (x.jump && sheet() && shell) shell.panel.close();
       else openPanel();
-      if (x.jump && here(t)) canvas.scrollTo(t.a);
+      if (x.jump && here(t) && !whole(t)) canvas.scrollTo(t.a);
     };
     const pinAt = (cx, cy) => {
       if (st.pin) st.pin.remove();
@@ -578,7 +640,7 @@
       try { const g = document.createRange(); g.setStart(ln, 0); g.setEnd(node, off); return [ln.getAttribute("data-ln"), g.toString().length]; } catch (e) { return null; }
     };
     const onCanvasClick = (e) => {
-      if (!e.target.closest || e.target.closest(".doc-bubble, .mk-pin") || root().hasAttribute("data-diff")) return;
+      if (!e.target.closest || e.target.closest(".doc-bubble, .mk-pin, .mk-plus") || root().hasAttribute("data-diff")) return;
       const s = getSelection();
       if (s && !s.isCollapsed) return;
       const p = caretAt(e.clientX, e.clientY);
@@ -586,7 +648,7 @@
       const idx = new Map(linesOf(root()).map((l, i) => [l.getAttribute("data-ln"), i]));
       const cmp = (x, y) => (idx.get(String(x[0])) - idx.get(String(y[0]))) || (x[1] - y[1]);
       const inside = (x) => idx.has(String(x.a[0])) && idx.has(String(x.b[0])) && cmp(x.a, p) <= 0 && cmp(p, x.b) <= 0;
-      const t = M.threads(key).find((y) => !y.done && here(y) && inside(y));
+      const t = M.threads(key).find((y) => !y.done && !whole(y) && here(y) && inside(y));
       if (t) {
         if (shell) { e.preventDefault(); focus(t.id); } else if (typeof o.onThread === "function") o.onThread(t.id);
         return;
@@ -602,6 +664,15 @@
     };
     const cancelForm = (el) => {
       const f = el.closest("form"), ta = f && f.querySelector("textarea");
+      /* Esc in the composer cancels it: the words go, and a line's anchor goes back to the whole bill */
+      if (f && f.matches("[data-mk-compose]")) {
+        st.compose = "";
+        if (ta) { ta.value = ""; fit(ta); }
+        const go = f.querySelector('[type="submit"]');
+        if (go) go.disabled = true;
+        if (st.draft) { st.draft = null; st.focusCompose = true; paint(); refresh(true); } else if (ta) ta.blur();
+        return;
+      }
       if (f && f.matches("[data-mk-new]")) { if (ta) ta.value = ""; st.draft = null; paint(); refresh(true); return; }
       if (f && f.matches("[data-mk-edit]")) { if (ta) ta.value = ""; refresh(true); return; }
       if (ta) { ta.value = ""; fit(ta); ta.blur(); const go = f.querySelector('[type="submit"]'); if (go) go.disabled = true; }
@@ -645,22 +716,28 @@
         else if (act === "cancel") cancelForm(b);
         else if (act === "show-done") { st.showDone = !st.showDone; st.on = null; paint(); refresh(true); }
         else if (act === "go") focus(val, { jump: true });
+        else if (act === "clear-anchor") { st.draft = null; st.focusCompose = true; paint(); refresh(true); }
         return;
       }
       const card = x.closest(".mk-card");
-      if (card && !x.closest("textarea, button, form, a")) {
+      if (card && !x.closest("textarea, button, form, a") && !card.closest("[data-mk-compose]")) {
         const id = card.getAttribute("data-thread");
         if (id !== "draft" && id !== st.on) { st.on = id; paint(); refresh(true); }
       }
     };
     const onPanelSubmit = (e) => {
       const f = e.target;
-      if (!f || !f.matches || !f.closest(".mk-card") || !inComments(f)) return;
+      if (!f || !f.matches || !f.closest(".mk-card, [data-mk-compose]") || !inComments(f)) return;
       e.preventDefault();
       const ta = f.querySelector("textarea"), text = ta ? ta.value.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim().slice(0, 2000) : "";
-      if (!text) return;
+      if (!text || !canW()) return;
       ta.value = "";
-      if (f.matches("[data-mk-new]") && st.draft) {
+      if (f.matches("[data-mk-compose]")) {
+        const d = st.draft;
+        st.draft = null;
+        st.compose = "";
+        st.on = M.add(d ? { kind: "cm", bill: key, ver: d.ver, a: d.a, b: d.b, q: d.q, text } : { kind: "cm", bill: key, ver: st.ver, scope: "bill", a: null, b: null, q: "", text }).id;
+      } else if (f.matches("[data-mk-new]") && st.draft) {
         const d = st.draft;
         st.draft = null;
         st.on = M.add({ kind: "cm", bill: key, ver: d.ver, a: d.a, b: d.b, q: d.q, text }).id;
@@ -671,7 +748,8 @@
     };
     const onPanelInput = (e) => {
       const ta = e.target;
-      if (!ta || ta.tagName !== "TEXTAREA" || !ta.closest(".mk-card") || !inComments(ta)) return;
+      if (!ta || ta.tagName !== "TEXTAREA" || !ta.closest(".mk-card, [data-mk-compose]") || !inComments(ta)) return;
+      if (ta.closest("[data-mk-compose]")) st.compose = ta.value;
       fit(ta);
       const f = ta.closest("form"), go = f && f.querySelector('[type="submit"]');
       if (go) go.disabled = !ta.value.trim();
@@ -679,7 +757,7 @@
     };
     const onPanelKey = (e) => {
       const ta = e.target;
-      if (!ta || ta.tagName !== "TEXTAREA" || !ta.closest(".mk-card") || !inComments(ta)) return;
+      if (!ta || ta.tagName !== "TEXTAREA" || !ta.closest(".mk-card, [data-mk-compose]") || !inComments(ta)) return;
       if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); const f = ta.closest("form"); if (f) f.requestSubmit(); }
       else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancelForm(ta); }
     };
@@ -696,7 +774,7 @@
       }
       if (e.altKey && !e.metaKey && !e.ctrlKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && !(t && /^(TEXTAREA|INPUT|SELECT)$/.test(t.tagName))) {
         const ix = new Map(linesOf(root()).map((l, i) => [l.getAttribute("data-ln"), i]));
-        const ts = [...M.threads(key).filter((x) => !x.done && here(x)).map((x) => ({ id: x.id, p: ix.get(String(x.a[0])) })),
+        const ts = [...M.threads(key).filter((x) => !x.done && !whole(x) && here(x)).map((x) => ({ id: x.id, p: ix.get(String(x.a[0])) })),
           ...exts().map((x) => ({ id: x.id, p: ix.get(extAt(x)) })).filter((x) => x.p != null)].sort((a, b) => a.p - b.p);
         if (!ts.length) return;
         e.preventDefault();
@@ -718,6 +796,56 @@
       if (w !== lastWide) { lastWide = w; refresh(); } else layout();
     };
     const onScroll = () => { if (!st.raf) st.raf = requestAnimationFrame(() => { st.raf = 0; slide(); }); };
+
+    /* ---------- W106M: the + beside a line (o.gutter): a comment on that whole line ----------
+       One button rides beside the line under the pointer (or the finger), left of its number, so every line shows it
+       can take a comment. Its words never enter the line, so quotes and offsets stay the text's own */
+    let plus = null, plusAt = null;
+    const gutterOn = () => !!(o.gutter && shell && canW());
+    const plusHide = () => { if (plus && !plus.contains(document.activeElement)) { plus.hidden = true; plusAt = null; } };
+    const plusShow = (ln) => {
+      const r = root();
+      if (!gutterOn() || !ln || !r || r.hasAttribute("data-diff") || !ln.textContent.trim() || canvas.el.hidden) { plusHide(); return; }
+      if (!plus) {
+        plus = document.createElement("button");
+        plus.type = "button";
+        plus.className = "mk-plus";
+        plus.setAttribute("data-mk-plus", "");
+        plus.innerHTML = ui.icon("plus");
+        plus.addEventListener("click", onPlus);
+        canvas.el.appendChild(plus);
+      }
+      plusAt = ln.getAttribute("data-ln");
+      const words = `Comment on ${lnWords(plusAt, true)}`;
+      plus.setAttribute("aria-label", words);
+      plus.title = words;
+      plus.hidden = false;
+      const pr = canvas.el.getBoundingClientRect(), lr = ln.getBoundingClientRect(), rr = r.getBoundingClientRect();
+      const lh = parseFloat(getComputedStyle(ln).lineHeight) || 24, size = plus.offsetHeight || 24;
+      plus.style.top = `${Math.round(lr.top - pr.top + Math.max(0, (Math.min(lh, lr.height) - size) / 2))}px`;
+      plus.style.left = `${Math.max(0, Math.round(rr.left - pr.left - size - 4))}px`;
+    };
+    const plusPlace = () => { if (plus && plusAt && !plus.hidden) plusShow(lineAt(plusAt)); };
+    const lineOf = (el) => { const r = root(); let x = el && el.nodeType === 3 ? el.parentNode : el; while (x && x.parentNode !== r) x = x.parentNode; return x && x.hasAttribute && x.hasAttribute("data-ln") ? x : null; };
+    const onPlusMove = (e) => {
+      if (!gutterOn() || (plus && (e.target === plus || plus.contains(e.target)))) return;
+      const ln = lineOf(e.target) || (e.target === root() ? linesOf(root()).find((l) => { const b = l.getBoundingClientRect(); return e.clientY >= b.top && e.clientY < b.bottom; }) : null);
+      if (ln) { if (ln.getAttribute("data-ln") !== plusAt || !plus || plus.hidden) plusShow(ln); }
+    };
+    /* a finger lifts off the glass and "leaves": the + stays where it was tapped */
+    const onPlusLeave = (e) => { if (e.pointerType !== "touch" && !(e.relatedTarget && canvas.el.contains(e.relatedTarget))) plusHide(); };
+    function onPlus(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      const ln = plusAt && lineAt(plusAt);
+      if (!ln || !canW()) return;
+      comment({ a: [plusAt, 0], b: [plusAt, ln.textContent.length] });
+    }
+    if (o.gutter && shell) {
+      canvas.el.addEventListener("pointermove", onPlusMove);
+      canvas.el.addEventListener("pointerdown", onPlusMove);
+      canvas.el.addEventListener("pointerleave", onPlusLeave);
+    }
 
     /* outside comments arrive with the review list (components/college.js) and the feedback store */
     const onOutside = (e) => { if (o.outside === false || (e && e.what && !/^(reviews|feedback|answers|pull|doc)$/.test(e.what))) return; paint(); refresh(); retry(); };
@@ -750,12 +878,22 @@
       layout,
       setVer(v) { st.ver = v || "latest"; st.draft = null; paint(); refresh(); },
       comment,
+      /* W106M: open the composer, on the whole bill or (at) a line */
+      compose(at) {
+        const ln = at && lineAt(at);
+        if (ln && ln.textContent.trim()) { comment({ a: [String(at), 0], b: [String(at), ln.textContent.length] }); return; }
+        st.draft = null;
+        st.showDone = false;
+        st.focusCompose = true;
+        paint();
+        openPanel();
+      },
       focus,
       /* the comment on a line key, an outside one first, made the active one: for a deep link (?read=1&line=) */
       focusAt(at, x = {}) {
         st.want = { at: String(at), x, until: Date.now() + 15e3 };
         const ex = exts().find((y) => extAt(y) === String(at));
-        const t = !ex && M.threads(key).find((y) => !y.done && here(y) && String(y.a && y.a[0]) === String(at));
+        const t = !ex && M.threads(key).find((y) => !y.done && !whole(y) && here(y) && String(y.a && y.a[0]) === String(at));
         if (ex || t || Date.now() > st.want.until) st.want = null;
         if (ex) { focusExt(ex, { stay: !!x.stay }); return ex.id; }
         if (t) { st.on = t.id; paint(); refresh(true); return t.id; }
@@ -766,6 +904,10 @@
       destroy() {
         offs.forEach((u) => { try { if (typeof u === "function") u(); } catch (e) { /* gone */ } });
         canvas.el.removeEventListener("click", onCanvasClick);
+        canvas.el.removeEventListener("pointermove", onPlusMove);
+        canvas.el.removeEventListener("pointerdown", onPlusMove);
+        canvas.el.removeEventListener("pointerleave", onPlusLeave);
+        if (plus) { plus.remove(); plus = null; }
         if (shell) {
           const p = shell.panel.el;
           p.removeEventListener("click", onPanelClick);

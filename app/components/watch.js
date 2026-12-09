@@ -102,7 +102,18 @@
     if (m && +m.slate_end_s > 0) return Math.round(+m.slate_end_s * 1000);
     return L.SLATE[L.short(m && m.id)] || 0;
   };
+  /* W106H: the moment's own still from the recording, cut by the media API (W106E thumbnail_url: a stable path on the
+     media API, null while the hearing has no playable recording). Watch, Today and a member's Ready to clip prefer it */
+  const MEDIA_ORIGIN = (() => { try { const u = (window.SG_CONFIG || {}).mediaApi; return u ? new URL(u).origin : ""; } catch (e) { return ""; } })();
+  L.keyframe = (m) => {
+    const u = String((m && (m.thumbnail_url || m.thumbnailUrl || (m.frame && m.frame.thumbnail_url))) || "").trim();
+    if (!u) return "";
+    if (/^https:\/\/[^\s"'<>]+$/i.test(u)) return u;
+    return /^\/api\/modules\/media\/[^\s"'<>?#]+$/.test(u) && MEDIA_ORIGIN ? MEDIA_ORIGIN + u : "";
+  };
   L.poster = (m) => {
+    const kf = L.keyframe(m);
+    if (kf) return { file: kf, alt: "", src: ids(m.poster_src || m.id), still: !!(m && m.pointer), keyframe: true };
     /* a pointer has no recording: its picture is the room's still Watch shows for it (Today's grow lands on it) */
     if (m && m.pointer) { const s = L.pointerStill(m); return { file: s ? s.file : null, alt: s ? s.alt || "" : "", src: s ? s.src : null, still: true }; }
     const own = { file: m.poster, alt: "", src: m.poster_src, still: false };
@@ -173,11 +184,11 @@
      scripts/build_feed.py (each pointer's prov entry states its rule); a clip takes the kind of its own segment. */
   L.KIND_WEIGHT = {
     "vote": 100,             /* the roll call: the question put, the machine, the tally */
-    "amendment": 90,         /* an amendment offered, explained or adopted */
     "presenting": 80,        /* the sponsor presents the bill */
     "sponsor question": 70,  /* a member questions the sponsor */
     "debate": 60,            /* for or against, after questions */
     "testimony": 50,         /* a witness at the table */
+    "amendment": 48,         /* lowered so incidental amendment mentions do not outrank real testimony/debate */
     "question": 45,          /* a member's question to a witness */
     "remarks": 30,           /* said outside any bill or agenda item */
     "routine motion": 20,    /* do pass, adopt, the motion and second */
@@ -186,7 +197,7 @@
   L.RECENCY = { points: 25, half_life_hours: 12 };
   L.KIND_SHARE = 0.6;      /* kind counts at 60%, so what was said (salience, up to 45) can lift a debate past a dull amendment */
   L.CONFIRMED_BONUS = 5;
-  L.KIND_LABEL = { "vote": "Vote", "amendment": "Amendment", "presenting": "Bill presented", "sponsor question": "Question to the sponsor",
+  L.KIND_LABEL = { "vote": "Vote", "amendment": "Amendment", "presenting": "Presenting", "sponsor question": "Question to the sponsor",
     "debate": "Debate", "testimony": "Testimony", "question": "Question", "remarks": "Remarks", "routine motion": "Motion", "procedure": "Procedure" };
   L.kindOf = (m) => {
     if (!m) return "remarks";
@@ -581,335 +592,41 @@
     return [...days.values()].map((d) => ({ ...d, src: ids(d.src) }));
   };
 
-  /* ---------- markup ---------- */
-  /* sound and mute are not in the shared sprite yet (shared_requests); same 24 grid and stroke as ui.icon */
-  /* the shared set draws sound and mute; the aliases stay for callers outside this file */
+  /* ---------- thumbnails & stills (shared with Today and Clip) ---------- */
   L.iconSound = () => ui.icon("sound");
   L.iconMute = () => ui.icon("mute");
 
-  /* OWN-O74 (rule 23): words that begin inside a sentence open with the cut mark, never as if the speaker began there */
-  const capLead = (m) => {
-    const w0 = L.words(m)[0] || "";
-    const cut = /^\s*(?:\.\.\.|…)/.test(String((m && m.excerpt) || "")) || /^[a-z]/.test(w0);
-    return cut ? `<span class="watch-cut" data-ui aria-hidden="true">…</span>` : "";
-  };
-  const capMarkup = (m, said) => L.words(m).map((w, i) => `<span class="watch-w${i < said ? " is-said" : ""}">${esc(w)}</span>`).join(" ");
-  const followBtn = (sp) => {
-    if (!sp || !sp.id) return "";
-    const on = following(sp.id);
-    return ui.button(on ? "Following" : "Follow", {
-      kind: "secondary", size: "s", icon: on ? "check" : "plus", cls: "watch-follow",
-      aria: `${on ? "Following" : "Follow"} ${sp.display_name || sp.name}`,
-      attrs: `data-watch-follow="${esc(sp.id)}" aria-pressed="${on}"`,
-    });
-  };
-  L.followBtn = followBtn;
-  const reasonRow = (m, r, o) => {
-    /* every speaker block names the room (whoBlock), so a reason that is only the room's name is not said again up here */
-    const reason = r && r.text && !r.roomOnly ? ui.reason(r.text, { src: r.src }) : "";
-    const why = r && r.bill ? linkOr(db(() => SG.db.route(r.bill), "#/today"), ` class="watch-why"`, reason) : `<span class="watch-why">${reason}</span>`;
-    const chipHref = r && r.billRef ? db(() => SG.db.route(r.billRef), null) : null;
-    const chip = r && !r.bill && r.billRef ? ui.chip(billLabel(r.billRef), { href: allow(chipHref) ? chipHref : null, src: ids(r.billRef, m.bill_src) }) : "";
-    const time = `<button class="watch-time" type="button" data-act="sources" data-ids="${esc(L.allSrc(m).join(" "))}" title="Sources">${say("moment-time", m, { cls: "sg-time", start: true }) || ui.time(m.at, { src: L.atSrc(m) })}</button>`;
-    /* the viewer's follows are demo state: the phone card carries its own Demo mark, desktop leans on the page's */
-    const flag = r && r.demo && o.layout !== "desk" && o.flag !== false ? ui.flag("demo") : "";
-    /* rule 49, phone: the transcript end mark closes the meta line after the time ("9:12 AM · Uncorrected transcript"),
-       one quiet no-wrap group like ui.quote's .sg-quote-end, so it wraps whole and never leaves a dot or a row of its own */
-    const mark = o.layout !== "desk" && ui.machineLabel && fromSeg(m) ? ui.machineLabel({ field: true }) : "";
-    const when = mark ? `<span class="watch-when">${time}<span class="watch-when-sep" aria-hidden="true">·</span>${mark}</span>` : time;
-    return `<div class="watch-top">${why}${chip}${flag}${when}</div>`;
-  };
-  const fromSeg = (m) => !!m && ids(m.caption_src, m.excerpt_src, m.quote_line && m.quote_line.src).some((i) => /^seg:/.test(String(i)));
-  const whoBlock = (m, r, room, layout) => {
-    const sp = m.speaker || {};
-    /* rule 49: the transcript end mark closes the meta line (seat · room · Uncorrected transcript), never a line of its own;
-       on the phone it rides the time in the top row instead (reasonRow), clear of the narrow seat column */
-    const mark = layout === "desk" && ui.machineLabel && fromSeg(m) ? ui.machineLabel({ lead: "sep" }) : "";
-    const seatTxt = `<span${srcAttr(sp.src || sp.id)}>${esc(sp.district_label || sp.chamber_name || "")}</span>`;
-    const roomA = linkOr(room.route || "#/hearings", tagOf(room.src), room.html);
-    /* rule 58 (OWN-O79): on desktop the meta line takes ui.quote's no-wrap groups (.sg-quote-seat, .sg-quote-end): each
-       separator rides the group after it and slides off the clipped left edge when that group starts a line, so
-       "Senate District 15 ·" never ends a line */
-    /* watch-deep: every speaker block names the room in one form ("Senate District 15 · Senate floor"), Rose's as Love's */
-    const seat = layout === "desk"
-      ? seatTxt + `<b class="sg-quote-end"><span class="sg-quote-at"><span class="sg-quote-sep" aria-hidden="true">·</span>${roomA}</span>${mark}</b>`
-      : seatTxt + `<span aria-hidden="true">·</span><span class="watch-seat-end">${roomA}</span>`;
-    return `<div class="watch-who">${ui.portrait(sp, { size: "m", alt: "" })}` +
-      linkOr(sp.route || db(() => SG.db.route(sp.id), "#/today"), ` class="watch-name"${srcAttr(sp.src || sp.id)}`, esc(sp.display_name || sp.name || "")) +
-      followBtn(sp) + `<span class="watch-seat${layout === "desk" ? " sg-quote-seat" : ""}">${seat}</span></div>`;
-  };
-  const roomFigure = (m, o, room) => {
-    const pic = L.poster(m), slate = L.slate(m);
-    /* FC4 (OWN-O51): a room frame is not known to show the speaker (it can show the dais or the witness table), so its alt
-       names the room and time, as the hearing's stills and the committee page's cards do; the article's aria-label and the
-       name link say who is speaking */
-    const alt = pic.still ? pic.alt || room.short : `${room.short}, ${SG.time.date(m.at)}, ${SG.time.clock(m.at)}`;
-    const full = L.fullHref(m);
-    return `<figure class="watch-room${room.kind === "committee" ? " watch-room--cmte" : ""}" data-watch-room>` +
-      `<img class="watch-poster" src="${esc(pic.file)}" alt="${esc(alt)}" decoding="async"${o.lazy ? ' loading="lazy"' : ""}${srcAttr(pic.src)}>` +
-      L.videoTag(m.video, { slate, src: m.video_src }) +
-      `<span class="watch-prog" aria-hidden="true"><i></i></span>` +
-      `<button class="watch-play" type="button" data-watch-play aria-label="Play">${ui.icon("play")}</button>` +
-      /* sound and Full hearing ride bottom right, clear of the broadcast nameplate at bottom left */
-      `<span class="watch-ctl"><button class="watch-sound" type="button" data-watch-sound aria-pressed="false" aria-label="Sound"><span class="watch-off">${ui.icon("mute")}</span><span class="watch-on">${ui.icon("sound")}</span></button>` +
-      (o.layout !== "desk" && full ? `<a class="watch-full" href="${esc(full)}" data-watch-full data-ui>${ui.icon("hearings")}<span>Full hearing</span></a>` : "") +
-      `</span></figure>`;
-  };
-  /* the room's video element: muted and inline (iOS plays inline only with playsinline), nothing fetched until it is
-     the moment in view. off/end (ms into the file) mark a passage inside a longer recording */
-  L.videoTag = (file, o = {}) => `<video class="watch-video" data-file="${esc(file)}"${o.slate ? ` data-slate="${o.slate}"` : ""}` +
-    `${o.off ? ` data-off="${Math.max(0, Math.round(o.off))}"` : ""}${o.end ? ` data-end="${Math.round(o.end)}"` : ""}` +
-    ` muted playsinline webkit-playsinline preload="none" aria-hidden="true" tabindex="-1"${srcAttr(o.src)}></video>`;
-  const ambient = (still, lazy) => (still && still.file
-    ? `<div class="watch-amb" aria-hidden="true"><img src="${esc(still.file)}" alt="" decoding="async"${lazy ? ' loading="lazy"' : ""}></div>` : "");
-
-  ui.watchStage = (m, o = {}) => {
-    if (!m) return "";
-    const layout = o.layout === "desk" ? "desk" : "phone";
-    if (o.notYet) return notYetStage(m, o, layout);
-    if (m.pointer) return pointerStage(m, o, layout);
-    const r = o.reason || L.reason(m);
-    const room = o.room || L.room(m);
-    const sp = m.speaker || {};
-    const n = L.words(m).length;
-    const said = o.word != null ? Math.max(0, Math.min(n, Math.floor(o.word))) : o.static ? n : 0;
-    const cls = layout === "desk" ? "watch-stage" : "watch-slot sg-field sg-field--photo";
-    const big = layout === "desk" ? undefined : "lg";
-    const acts = (L.clipHref(m) ? ui.button("Clip this moment", { kind: "clip", size: big, icon: "clip", href: L.clipHref(m), cls: "watch-clip" }) : "") +
-      (layout === "desk" && L.fullHref(m) ? ui.button("Full hearing", { kind: "secondary", icon: "hearings", href: L.fullHref(m), attrs: "data-watch-full" }) : "") +
-      ui.moreBtn(m.id, { kind: "secondary", size: big, follow: sp.id || undefined });
-    const scope = r && r.demo && layout === "phone" && o.flag !== false ? " data-mark-scope" : "";
-    return `<article class="${cls}${o.static ? " is-static" : ""}${o.arriving ? " is-arriving" : ""}" data-item data-ref="${esc(m.id)}" data-watch-id="${esc(L.short(m.id))}"${scope}` +
-      ` aria-label="${esc(`${sp.display_name || sp.name || ""}, ${room.short}`)}">` +
-      (layout === "phone" ? ambient(o.still || L.still(m), o.lazy) : "") +
-      `<div class="watch-in">${o.bar || ""}${roomFigure(m, { layout, lazy: o.lazy }, room)}` +
-      `<div class="watch-body">${reasonRow(m, r, { ...o, layout })}` +
-      `<blockquote class="watch-cap" data-quote${srcAttr(m.id, m.caption_src, m.timing_src, m.speaker_src)}><p class="watch-cap-in">${capLead(m)}${capMarkup(m, said)}</p></blockquote>` +
-      whoBlock(m, r, room, layout) +
-      `<div class="watch-act">${acts}</div></div></div></article>`;
-  };
-  /* a pointer moment: the room's latest real frame at or before the passage ends (never a portrait: no speaker is
-     named), the kind and the bill, the verbatim transcript words, and a quiet Full hearing that opens the hearing at
-     the passage's first second. No clip, so no play, no sound and no progress */
+  const isBrokenPresentFrame = (file) => /^\/?media\/frames\/present\//i.test(String(file || "").trim());
+  const isImageUrl = (u) => /^https?:\/\/.+\.(?:jpe?g|png|webp|avif)(?:\?|$)/i.test(String(u || "").trim());
   L.pointerStill = (m) => {
-    /* Present: the pointer's own frame of the recording (what the camera showed while the words were said) */
-    if (m && m.frame && m.frame.file) return { file: m.frame.file, alt: "", src: ids(m.frame.src), pos: m.frame.pos || "50% 30%", own: true };
+    const kf = L.keyframe(m);
+    if (kf) return { file: kf, alt: "", src: ids((m.frame && m.frame.src) || m.id), pos: (m.frame && m.frame.pos) || "50% 30%", own: true };
+    /* Prefer persisted media-api / R2 keyframe URLs; skip broken gitignored local media/frames/present/*.jpg */
+    if (m && m.frame) {
+      const remote = isImageUrl(m.frame.url) ? m.frame.url : (isImageUrl(m.frame.file) ? m.frame.file : null);
+      if (remote) return { file: remote, alt: "", src: ids(m.frame.src), pos: m.frame.pos || "50% 30%", own: true };
+      if (m.frame.file && !isBrokenPresentFrame(m.frame.file)) {
+        return { file: m.frame.file, alt: "", src: ids(m.frame.src), pos: m.frame.pos || "50% 30%", own: true };
+      }
+    }
     const room = L.room(m);
-    return L.still(m) || (room.kind === "floor" ? db(() => SG.db.roomStill(room.chamber), null) : null) || db(() => SG.db.hearingStill(m.hearing_id), null);
+    const s = L.still(m) || (room.kind === "floor" ? db(() => SG.db.roomStill(room.chamber), null) : null) || db(() => SG.db.hearingStill(m.hearing_id), null);
+    return s && s.file && !isBrokenPresentFrame(s.file) ? s : null;
   };
   L.pointerSrc = (m) => ids(m.id, m.caption_src, m.bill_src, `derived:t0-${String(m.hearing_id).slice(0, 8)}`);
-  /* ---------- Speaker ID's guess on a pointer, and the viewer's answer (phone; the desk has its own layout) ----------
-     m.voice is the Speaker ID name of the passage's first turn: a guess no person has confirmed. Watch says so in
-     words ("We think this is ...") and asks. The answer is kept on this device (SG.store "speaker_answers", the key
-     the desk uses too); nothing is sent anywhere yet. */
-  const AKEY = "speaker_answers";
-  L.answers = () => (SG.store && SG.store.get(AKEY, null)) || {};
-  L.setAnswer = (id, a) => { const all = L.answers(); if (a) all[id] = a; else delete all[id]; if (SG.store) SG.store.set(AKEY, all); };
-  /* what the reader sees after answering: where the answer is now */
-  L.answerNote = (a) => {
-    if (!a) return "";
-    if (a.sent) return ({ accepted: "Accepted by our team", not_accepted: "Not accepted" })[a.sent.status] || "Sent for review";
-    return a.note || "";
-  };
-  /* the answer can still go to review: it names someone, it has not been sent, and review is open to this page */
-  L.canSend = (a) => !!(a && !a.sent && !a.blocked && (a.state === "yes" || a.state === "other") && SG.auth && SG.auth.available());
-  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  /* send the answer to the Speaker ID review queue as the signed-in reader's proposal (core/auth.js). o.signIn opens
-     the sign-in page; without it nothing is asked and a reader who is not signed in keeps the device copy only.
-     The answer names one passage of one hearing; staff accept it before anyone else sees it */
-  L.sendAnswer = async (m, o, done) => {
-    const A = SG.auth, a = L.answers()[m.id], v = m.voice || {};
-    if (!A || !L.canSend(a) || v.seg == null) return;
-    const name = a.state === "other" ? a.name : v.name, leg = a.state === "other" ? a.leg : v.leg;
-    if (!name) return;
-    let r = null, note = null;
-    try {
-      if (o && o.signIn) await A.signIn(); else if (!(await A.ready())) return;
-      r = await A.propose({ hearing_id: m.hearing_id, segments: [v.seg], scope: "segment", name, legislator_id: leg && UUID.test(leg) ? leg : null });
-    } catch (e) { note = "Could not send."; }
-    const cur = L.answers()[m.id];
-    const same = cur && cur.state === a.state && (cur.name || null) === (a.name || null);
-    if (r && (r.status === 201 || r.status === 202) && r.body && r.body.id) {
-      if (!same) { try { await A.withdraw(r.body.id); } catch (e) { /* the queue keeps a tip nobody stands behind; staff reject it */ } return; }
-      cur.sent = { id: r.body.id, status: r.body.status || "pending" }; delete cur.note;
-    } else if (!same) return;
-    else if (r && r.status === 403) { cur.blocked = true; cur.note = "Review is open to firm accounts."; }
-    else if (r && r.status === 429) cur.note = "Daily limit reached.";
-    else if (r && r.status === 401) cur.note = null;
-    else cur.note = note || "Could not send.";
-    if (cur.note == null) delete cur.note;
-    L.setAnswer(m.id, cur);
-    if (done) done();
-  };
-  /* Undo: the device copy goes, and so does the proposal if one was sent and is still waiting */
-  L.clearAnswer = (m) => {
-    const a = L.answers()[m.id];
-    L.setAnswer(m.id, null);
-    if (a && a.sent && a.sent.id && a.sent.status !== "accepted" && SG.auth) SG.auth.withdraw(a.sent.id).catch(() => {});
-  };
-  /* a signed-in reader's sent answers for this hearing, as the queue has them now (Accepted, Not accepted) */
-  const SYNCED = new Map();
-  L.syncAnswers = async (hid, done) => {
-    const A = SG.auth, now = Date.now();
-    if (!A || !A.available() || (SYNCED.get(hid) || 0) > now - 60000) return;
-    const all = L.answers();
-    const mine = Object.keys(all).filter((id) => all[id] && all[id].sent && id.indexOf(String(hid).slice(0, 8)) >= 0);
-    if (!mine.length) return;
-    SYNCED.set(hid, now);
-    try {
-      if (!(await A.ready())) return;
-      const r = await A.proposals(hid);
-      const by = new Map(((r.body && r.body.proposals) || []).map((p) => [p.id, p.status]));
-      let changed = false;
-      mine.forEach((id) => { const a = L.answers()[id], st = a && a.sent && by.get(a.sent.id); if (st && st !== a.sent.status) { a.sent.status = st; L.setAnswer(id, a); changed = true; } });
-      if (changed && done) done();
-    } catch (e) { /* the device copy stands */ }
-  };
-  L.heardIn = (hid) => {
-    const n = new Map();
-    ((db(() => SG.db.transcript(hid), null) || {}).segments || []).forEach((sg) => {
-      if (!sg.voice || !sg.voice.name) return;
-      const k = sg.voice.name, x = n.get(k) || { name: k, leg: (sg.voice.speaker || {}).id || null, n: 0 };
-      x.n += 1; n.set(k, x);
-    });
-    return [...n.values()].sort((a, b) => b.n - a.n);
-  };
-  L.guessHTML = (m, room) => {
-    const v = m.voice;
-    if (!v || !v.name) return "";
-    const prov = window.__PROV__ || {};
-    const a = L.answers()[m.id] || null;
-    const name = a && a.name ? a.name : v.name;
-    const leg = a && a.name ? a.leg || null : v.leg || null;
-    const sp = leg ? db(() => SG.db.person(leg), null) : null;
-    const shown = (sp && (sp.display_name || sp.name)) || name;
-    const src = ids(m.id, `speakerid:${m.hearing_id}`, leg ? `leg:${leg}` : null).filter((i) => prov[i]);
-    const roomA = linkOr(room.route || "#/hearings", tagOf(room.src), room.html || esc(room.short));
-    const undo = (L.canSend(a) ? ui.button("Sign in to send", { kind: "secondary", size: "s", attrs: `data-watch-ans="signin"` }) : "") +
-      (a && a.sent && a.sent.status === "accepted" ? "" : ui.button("Undo", { kind: "quiet", size: "s", attrs: `data-watch-ans="undo"` }));
-    if (a && a.state === "no") {
-      const opts = L.heardIn(m.hearing_id).filter((x) => x.name !== v.name).map((x) => `<option value="${esc(x.name)}" data-leg="${esc(x.leg || "")}">${esc(x.name)}</option>`).join("");
-      return `<div class="watch-who watch-who--room watch-guess" data-watch-guess><span class="watch-name" data-ui>Who is speaking?</span>` +
-        `<span class="watch-seat">${roomA}</span>` +
-        `<span class="watch-guess-acts"><select class="watch-guess-sel" data-watch-ans-pick aria-label="Who is speaking?"><option value="">Pick a name heard in this meeting</option>${opts}</select>${undo}</span></div>`;
-    }
-    const lead = a && a.state === "yes" ? "You confirmed" : a && a.state === "other" ? "You said this is" : "We think this is";
-    const acts = a ? undo : ui.button("Confirm", { kind: "secondary", size: "s", icon: "check", attrs: `data-watch-ans="yes"` }) +
-      ui.button("Someone else", { kind: "quiet", size: "s", attrs: `data-watch-ans="no"` });
-    return `<div class="watch-who watch-who--room watch-guess" data-watch-guess>` +
-      `<span class="watch-guess-n"><span class="watch-guess-lead" data-ui>${lead}</span> <span class="watch-name"${srcAttr(...src)}>${esc(shown)}</span></span>` +
-      `<span class="watch-seat">${roomA}${a ? (L.answerNote(a) ? `<span aria-hidden="true">·</span><span data-ui>${esc(L.answerNote(a))}</span>` : "") : `<span aria-hidden="true">·</span><span class="sg-machine" data-ui>Speaker ID</span>`}</span>` +
-      `<span class="watch-guess-acts">${acts}</span></div>`;
-  };
-  const pointerStage = (m, o, layout) => {
-    const room = o.room || L.room(m);
-    const still = o.still || L.pointerStill(m);
-    const kl = L.kindLabel(L.kindOf(m));
-    const bill = (m.bills || [])[0] || null;
-    const billHref = bill ? db(() => SG.db.route(bill), null) : null;
-    const chip = bill ? ui.chip(billLabel(bill), { href: allow(billHref) ? billHref : null, src: ids(bill, m.bill_src) }) : "";
-    const full = allow(m.route) ? m.route : "";
-    const time = `<button class="watch-time" type="button" data-act="sources" data-ids="${esc(L.pointerSrc(m).join(" "))}" title="Sources">${ui.time(m.at, { src: ids(m.id, `derived:t0-${String(m.hearing_id).slice(0, 8)}`) })}</button>`;
-    const mark = ui.machineLabel ? ui.machineLabel(layout === "desk" ? { lead: "sep" } : { field: true }) : "";
-    const playable = !!L.fullVideo(m);
-    const cls = (layout === "desk" ? "watch-stage watch-stage--pt" : "watch-slot watch-slot--pt sg-field sg-field--photo") + (playable && !o.static ? "" : " is-static") + (o.arriving ? " is-arriving" : "");
-    const big = layout === "desk" ? undefined : "lg";
-    const alt = `${room.short}, ${SG.time.date(m.at)}, ${SG.time.clock(m.at)}`;
-    const pic = still && still.file ? `<img class="watch-poster" src="${esc(still.file)}" alt="${esc(alt)}" decoding="async"${o.lazy ? ' loading="lazy"' : ""}${srcAttr(still.src)}>` : "";
-    const fv = L.fullVideo(m);
-    /* with the recording, the room plays the passage in place (poster, video, play, sound); without it, it opens the hearing */
-    const roomEl = fv
-      ? `<figure class="watch-room watch-room--pt${room.kind === "committee" ? " watch-room--cmte" : ""}" data-watch-room>${pic}` +
-        L.videoTag(fv.url, { off: m.start_ms, end: m.end_ms, src: fv.src }) +
-        `<span class="watch-prog" aria-hidden="true"><i></i></span>` +
-        `<button class="watch-play" type="button" data-watch-play aria-label="Play">${ui.icon("play")}</button>` +
-        `<span class="watch-ctl"><button class="watch-sound" type="button" data-watch-sound aria-pressed="false" aria-label="Sound"><span class="watch-off">${ui.icon("mute")}</span><span class="watch-on">${ui.icon("sound")}</span></button>` +
-        /* Tal, Nov 11: on the phone Full hearing rides the video beside the sound, as on a clip, so the card fits the screen */
-        (layout !== "desk" && full ? `<a class="watch-full" href="${esc(full)}" data-watch-full data-ui>${ui.icon("hearings")}<span>Full hearing</span></a>` : "") + `</span></figure>`
-      : full ? `<a class="watch-room watch-room--pt${room.kind === "committee" ? " watch-room--cmte" : ""}" href="${esc(full)}" data-watch-full data-ui aria-label="${esc(`Full hearing, ${room.short} at ${SG.time.clock(m.at)}`)}">${pic}</a>`
-      : `<span class="watch-room watch-room--pt${room.kind === "committee" ? " watch-room--cmte" : ""}" data-ui>${pic}</span>`;
-    /* phone: a scrubber under the room, where the passage is and how long it runs (the desk adds its own) */
-    const durMs = m.end_ms != null && m.start_ms != null ? m.end_ms - m.start_ms : m.dur_ms || 0;
-    const scrub = layout === "phone" && fv && durMs > 0
-      ? `<div class="watch-scrub" data-ui><span class="watch-scrub-t" data-watch-pos>0:00</span>` +
-        `<input class="watch-scrub-r" type="range" min="0" max="${Math.round(durMs)}" step="250" value="0" data-watch-scrub aria-label="Position in this moment">` +
-        `<span class="watch-scrub-t" data-watch-dur>${esc(SG.time.mmss(durMs))}</span></div>` : "";
-    return `<article class="${cls}" data-item data-ref="${esc(m.id)}" data-watch-id="${esc(m.id)}" data-watch-pt aria-label="${esc(`${kl}, ${room.short}`)}">` +
-      (layout === "phone" ? ambient(still, o.lazy) : "") +
-      `<div class="watch-in">${o.bar || ""}${roomEl}${scrub}` +
-      `<div class="watch-body"><div class="watch-top"><span class="watch-kind"${srcAttr(m.id)}>${esc(kl)}</span>${chip}<span class="watch-when">${time}</span></div>` +
-      `<div class="watch-cap watch-cap--pt"${srcAttr(m.id, m.caption_src)}><p class="watch-cap-in" data-verbatim>${capLead(m)}${esc(m.caption)}</p></div>` +
-      (layout === "phone" && L.guessHTML(m, room) ||
-      `<div class="watch-who watch-who--room">${linkOr(room.route || "#/hearings", ` class="watch-name"${tagOf(room.src)}`, room.html)}` +
-      `<span class="watch-seat">${bill ? `<span${srcAttr(bill, m.bill_src)}>${esc(billLabel(bill))}</span><span aria-hidden="true">·</span>` : ""}<span class="watch-seat-end">${mark}</span></span></div>`) +
-      /* Clip this moment stays on both layouts. The desk keeps Full hearing under the passage; a phone card with no
-         recording keeps a small one there (its room opens the hearing too). With a recording, the phone's rides the video */
-      (L.liveClipHref(m) || (full && (layout === "desk" || !fv))
-        ? `<div class="watch-act">${L.liveClipHref(m) ? ui.button("Clip this moment", { kind: "clip", size: big, icon: "clip", href: L.liveClipHref(m), cls: "watch-clip" }) : ""}` +
-          `${full && (layout === "desk" || !fv) ? ui.button("Full hearing", { kind: "quiet", size: layout === "desk" ? big : "s", icon: "hearings", href: full, cls: "watch-pt-full", attrs: "data-watch-full" }) : ""}</div>`
-        : "") +
-      `</div></div></article>`;
-  };
-  const notYetStage = (m, o, layout) => {
-    const room = o.room || L.room(m);
-    /* the room at the clock minute: the floor's latest real frame (or this meeting's), with its own caption and time */
-    const still = o.still || db(() => SG.db.hearingStill(m.hearing_id), null) || db(() => (room.kind === "floor" ? SG.db.roomStill(room.chamber) : null), null);
-    const lb = o.live ? (db(() => SG.db.live(), {}) || {}).bill_live : null;
-    const started = SG.clock.isPast(m.at);
-    const nb = (t) => String(t).replace(/ (AM|PM)\b/g, "\u00a0$1");
-    const head = lb && lb.bill ? { text: `${lb.bill} is up.`, src: ids(lb.src, lb.bill_ref) } : null;
-    /* to the second: at 9:12 the moment that starts at 9:12:07 has not started (OWN-E29) */
-    const line = lb && lb.since ? `${String(lb.text || "On the floor").replace(/\s+now$/i, "")} since ${nb(SG.time.clock(lb.since))}`
-      : started ? "This moment is still under way." : `This moment starts at ${nb(L.clockS(m.at))}.`;
-    const lineSrc = lb && lb.since ? ids(lb.src) : L.atSrc(m);
-    /* live, the line under the still names the room and the minute ("On the Senate floor since 9:11 AM"), so the still
-       carries no caption; before the moment the caption names the room and the frame's minute, and no chip repeats it */
-    const cap = still && still.caption && !lb ? `<span class="sg-photo-cap sg-still-cap"${srcAttr(still.src)}>${esc(nb(still.caption))}</span>` : "";
-    const board = still && (still.shows === "board" || /^board/.test(still.kind || ""));
-    const capRoom = !!cap && !!room.short && String(still.caption).toLowerCase().startsWith(String(room.short).toLowerCase());
-    const cls = layout === "desk" ? "watch-stage watch-stage--notyet" : "watch-slot watch-slot--notyet sg-field sg-field--photo";
-    return `<article class="${cls}" data-item data-watch-id="${esc(L.short(m.id))}" data-watch-notyet aria-label="${esc(head ? head.text : "Not yet")}">` +
-      (layout === "phone" ? ambient(still) : "") +
-      `<div class="watch-in">${o.bar || ""}<figure class="watch-room${board ? " watch-room--board" : ""}${lb ? " is-now" : ""}">${still ? `<img class="watch-poster" src="${esc(still.file)}" alt="${esc(still.alt || "")}" decoding="async"${srcAttr(still.src)}>` : ""}${cap}</figure>` +
-      /* live, the line names the room ("On the Senate floor since 9:11 AM"), so the kind chip would say it twice */
-      /* the still's caption already names the room ("Senate floor · 9:11 AM"): the chip would say it a second time */
-      `<div class="watch-body watch-ny">${lb || capRoom ? "" : `<div class="watch-top">${ui.kind(room.short, { src: room.src })}</div>`}` +
-      (head ? `<h2 class="watch-ny-h"${srcAttr(head.src)}>${esc(head.text)}</h2>` : `<h2 class="watch-ny-h" data-ui>Not yet.</h2>`) +
-      `<p class="watch-ny-p"${tagOf(lineSrc)}>${esc(line)}</p>` +
-      `<div class="watch-act">${liveActs(m, !lb && !started, layout)}</div>` +
-      (layout === "phone" ? upNextBand(o.next) : "") +
-      `</div></div></article>`;
-  };
-  /* "Watch live" opens the live hearing at the clock's second (L.liveHref; the tick keeps the href on the clock). With
-     nothing live there is no button: the moment opens here when it is on the record */
-  const liveActs = (m, before, layout) => {
-    const href = allow(L.liveHref()) ? L.liveHref() : null;
-    if (!href) return "";
-    return ui.button("Watch live", { kind: "spruce", size: "lg", live: true, href, cls: "watch-live", attrs: "data-watch-live" });
-  };
-  /* rule 48 (OWN-O10): on the phone the room's empty band under the button holds the first Up next rows, the same rows the
-     desktop rail lists (a row opens that moment); rows that do not fit leave whole, never cut in half */
-  const upNextBand = (list) => {
-    const rows = (list || []).map((x) => L.nextRow(x)).join("");
-    return rows ? `<section class="watch-band" data-theme="dark" aria-label="Up next"><h3 class="watch-band-h" data-ui>Up next</h3>` +
-      `<ol class="sg-next watch-next watch-band-l">${rows}</ol></section>` : "";
-  };
 
-  /* Rail thumbnail. The row prints the speaker's name, and a room frame is not known to show that speaker
-     (FC3, OWN-O51: 80bcc764-261329's frame at 1.0 s is the dais, not Rep. Rose), so a row with a known speaker shows
-     their public portrait; the clip's own frame only when the record has no portrait. */
+  /* Rail thumbnail. The row prints the speaker's name, and a room frame is not known to show that speaker,
+     so a row with a known speaker shows their public portrait; the clip's own frame only when no portrait exists. */
   L.railThumb = (m) => {
     if (m && m.pointer) { const s = L.pointerStill(m); return { file: s && s.file, src: s && s.src, crop: s && s.own ? 0 : "room", pos: s && s.own ? s.pos : "50% 0" }; }
     const sp = (m && m.speaker) || {};
     const p = sp.id ? db(() => SG.db.portrait(sp, "thumb"), null) : null;
     if (p && p.file) return { file: p.file, src: p.src || sp.src, crop: 0, pos: "50% 24%" };
     const pic = L.poster(m);
-    return { file: pic.file, src: pic.src, crop: "room", pos: "50% 0" }; /* the broadcast lower third sits under the fold */
+    return { file: pic.file, src: pic.src, crop: "room", pos: "50% 0" };
   };
 
-  /* SG.lane.watch.thumb(row | m): {still, caption, label, href} for a card, plus the rail fields {file, src, crop, pos}
-     so it passes straight to ui.still. A clip: the speaker's public portrait for the rail, the clip's own frame as still,
-     the speaker's name as label. A pointer: the room's real frame, the kind and room as label, the hearing at its second */
+  /* SG.lane.watch.thumb(row | m): {still, caption, label, href} for a card, plus the rail fields {file, src, crop, pos} */
   L.thumb = (a) => {
     const m = a && a.m ? a.m : a;
     if (!m) return null;
@@ -924,85 +641,4 @@
     return { ...rail, still: pic && pic.file ? { file: pic.file, alt: "", src: pic.src } : null, caption: m.caption,
       label: sp.display_name || sp.name || room.short, href: L.link(m.id) };
   };
-
-  /* two moments from one speaker in the same minute read as one row twice: those rows carry the second */
-  /* rule 6: lists keep minute precision ("Tue 9:12 AM"); seconds live in transcripts only */
-  L.nextWhen = (m) => SG.time.when(m.at);
-  /* Up next (desktop rail): the shared next-list rows, one moment each */
-  L.nextRow = (x, o = {}) => {
-    const m = x.m, sp = m.speaker || {}, room = x.room || L.room(m), th = L.railThumb(m);
-    const bill = (m.bills || [])[0];
-    const sub =`${bill ? `<span${srcAttr(bill, m.bill_src)}>${esc(billLabel(bill))}</span><span aria-hidden="true"> · </span>` : ""}<span${tagOf(room.src)}>${room.html}</span>`;
-    return `<li class="sg-next-i watch-next-i${o.fresh ? " is-soon" : ""}${o.current ? " is-cur" : ""}" data-watch-go="${esc(L.short(m.id))}" data-ref="${esc(m.id)}">` +
-      `<a class="sg-next-t" href="${esc(L.link(m.id))}"${o.current ? ' aria-current="true"' : ""}><span class="sg-next-when">${m.pointer ? `<span${tagOf(ids(m.id))}>${esc(L.nextWhen(m))}</span>` : say("moment-time", m, { start: true }) || `<span${tagOf(L.atSrc(m))}>${esc(L.nextWhen(m))}</span>`}</span>` +
-      (m.pointer ? `<span class="sg-next-what"${srcAttr(m.id)}>${esc(L.kindLabel(L.kindOf(m)))}</span>` : `<span class="sg-next-what"${srcAttr(sp.src || sp.id)}>${esc(sp.display_name || sp.name || "")}</span>`) +
-      `<span class="sg-next-sub">${sub}</span></a>` +
-      `${ui.still(th, { crop: th.crop, pos: th.pos, cls: "sg-next-th", alt: "", lazy: true })}</li>`;
-  };
-  ui.watchNext = (list = [], o = {}) => {
-    const fresh = new Set((o.isNew || []).map(L.full));
-    const rows = list.map((x) => L.nextRow(x, { fresh: fresh.has(x.m.id) })).join("");
-    /* no method sentence (critic r4): the rows carry their own order */
-    const body = `<ol class="sg-next watch-next">${rows}</ol>`;
-    const end = `<p class="watch-next-end" data-ui>${rows ? "That's every moment so far." : o.filtered ? "No moments match." : "Nothing after this one yet."}</p>`;
-    return ui.panel({ title: o.title || "Up next", cls: "watch-panel watch-upnext", body: (o.filters || "") + body + end });
-  };
-
-  /* Full hearings: stills by day. Grid on the phone (after the caught-up card), next-list rows in the rail */
-  ui.watchShelf = (groups = [], o = {}) => {
-    /* the Full hearings shelf opens hearing pages only */
-    if (!can("hearings")) return "";
-    const rail = o.layout === "rail";
-    const img = (it) => (it.still && it.still.file
-      ? `<img src="${esc(it.still.file)}" alt="${esc(it.still.alt || "")}" decoding="async" loading="lazy"${srcAttr(it.still.src)}>` : ui.icon("hearings"));
-    const media = (it, tag, cls, extra = "") => `<${tag} class="${cls} ${it.still && it.still.file ? "sg-photo" : "sg-field sg-field--ink"}" style="--crop:${it.still && it.still.file ? "var(--crop-room);--pos:50% 0" : "0"}"${extra}>${img(it)}</${tag}>`;
-    /* the rail row is tight: the record's short label ("met until 8:37 AM", "last action 10:31 AM") */
-    const when = (it) => (it.met ? `<span class="${rail ? "sg-next-when" : "watch-hc-when"}">${rail && it.live ? ui.dot() : ""}${it.met}</span>` : rail && it.whenShort
-      ? `<span class="sg-next-when"${tagOf(it.shortSrc)}>${esc(it.whenShort)}</span>`
-      : `<span class="${rail ? "sg-next-when" : "watch-hc-when"}"${tagOf(it.whenSrc)}>${rail && it.live ? ui.dot() : ""}${esc(it.when)}</span>`);
-    const card = (it) => `<li><a class="watch-hc${it.live ? " is-live" : ""}" href="${esc(it.route || "#/hearings")}">${media(it, "span", "watch-hc-still")}` +
-      `<span class="watch-hc-t"${tagOf(it.src)}>${it.live ? ui.dot() : ""}${esc(it.title).replace(/ &amp; /g, " &amp; ").replace(/ (\S+)$/, " $1")}</span>${when(it)}</a></li>`;
-    const row = (it) => `<li class="sg-next-i watch-hrow${it.live ? " is-live" : ""}">` +
-      `<a class="sg-next-t" href="${esc(it.route || "#/hearings")}">${when(it)}<span class="sg-next-what"${tagOf(it.src)}>${esc(it.title)}</span></a>` +
-      media(it, "a", "sg-next-th", ` href="${esc(it.route || "#/hearings")}" tabindex="-1" aria-hidden="true"`) + `</li>`;
-    const days = groups.map((d) => `<div class="watch-day"><h3 class="watch-day-h"${tagOf(d.src)}>${esc(d.label)}</h3>` +
-      (rail ? `<ol class="sg-next watch-shelf-l">${d.items.map(row).join("")}</ol>` : `<ul class="watch-shelf-l">${d.items.map(card).join("")}</ul>`) + `</div>`).join("");
-    const body = days || ui.empty({ icon: "hearings", title: "No hearings yet" });
-    if (rail) return ui.panel({ title: "Full hearings", cls: "watch-panel watch-shelf watch-shelf--rail", link: { label: "All", href: "#/hearings" }, body });
-    return `<section class="watch-shelf watch-shelf--grid sg-field sg-field--ink" aria-label="Full hearings"><h2 class="watch-shelf-h" data-ui>Full hearings</h2>${body}</section>`;
-  };
-
-  /* ---------- the master component sheet ---------- */
-  const kit = SG.kit;
-  if (kit && typeof kit.add === "function") {
-    const phone = (html, ctx) => {
-      const own = !(ctx && ctx.frame === "phone");
-      const box = own ? "width:min(100%,var(--kit-phone));height:var(--frame-phone);border-radius:var(--r-hero);box-shadow:var(--shadow-lift)" : "width:100%;height:100%;min-height:var(--frame-phone)";
-      return `<div style="position:relative;${box};overflow:hidden;contain:paint;background:var(--field-photo)"><div style="position:absolute;inset:0;container-type:size">${html}</div></div>`;
-    };
-    const desk = (html, ctx) => (ctx && ctx.frame === "desktop" ? html : `<div style="width:100%;max-width:var(--page-max)">${html}</div>`);
-    const narrow = (html, w = "var(--rail-w)") => `<div style="width:min(100%,${w})">${html}</div>`;
-    const none = (what) => ui.empty({ icon: "x", title: `${what} is not in the data`, body: "This specimen needs the bundle." });
-    const entry = (id) => L.entry(id);
-    [
-      { id: "watch-stage-phone", group: "Blocks", name: "Watch moment, phone", helper: "SG.ui.watchStage(m, {layout: 'phone', reason, still, word})",
-        variants: ["room video at its own aspect", "caption word by word", "reason, time opens Sources", "speaker, follow", "clip this moment"], frame: "phone", panes: "one",
-        demo: (host, ctx) => { const x = entry("moment:c82dcf93-1170320"); return x ? phone(`<div class="watch watch--phone watch--kit">${ui.watchStage(x.m, { reason: x.reason, room: x.room, word: 24 })}</div>`, ctx) : none("The Eaves moment"); } },
-      { id: "watch-stage-desk", group: "Blocks", name: "Watch moment, desktop", helper: "SG.ui.watchStage(m, {layout: 'desk'})",
-        variants: ["16:9 room video on paper", "caption under the video", "full hearing at this point"], frame: "desktop",
-        demo: (host, ctx) => { const x = entry("moment:80bcc764-577340"); return x ? desk(`<div class="watch watch--desk watch--kit">${ui.watchStage(x.m, { layout: "desk", reason: x.reason, room: x.room, word: 30 })}</div>`, ctx) : none("The Rose moment"); } },
-      { id: "watch-stage-notyet", group: "Blocks", name: "Watch moment, not yet", helper: "SG.ui.watchStage(m, {notYet: true})",
-        variants: ["named moment that has not ended", "start time, no speaker, no words", "opens when it is on the record"], frame: "phone", panes: "one",
-        demo: (host, ctx) => {
-          const m = db(() => SG.db.moments({ pastOnly: false }), []).find((x) => x.id === "moment:a7a8e837-949760");
-          if (!m) return none("The Love moment");
-          return SG.clock.isPast(m.ends_at) ? ui.empty({ icon: "check", title: "This moment has ended", body: "It is on the record now." }) : phone(`<div class="watch watch--phone watch--kit">${ui.watchStage(m, { notYet: true })}</div>`, ctx);
-        } },
-      { id: "watch-next", group: "Blocks", name: "Up next", helper: "SG.ui.watchNext(list, {isNew})", variants: ["ranked moments", "new arrival in brass", "caught up line"],
-        demo: () => { const l = L.list({ filters: {} }); return l.length ? narrow(ui.watchNext(l.slice(1, 5), { isNew: [l[1].m.id] })) : none("Moments"); } },
-      { id: "watch-shelf", group: "Blocks", name: "Full hearings shelf", helper: "SG.ui.watchShelf(groups, {layout: 'grid' | 'rail'})", variants: ["stills by day", "live since", "rail rows"],
-        demo: () => { const g = L.shelf(); return `<div class="watch watch--kit" style="display:grid;gap:var(--s-5);grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));align-items:start;width:100%">` +
-          `${narrow(ui.watchShelf(g.slice(0, 2), { layout: "grid" }), "390px")}${narrow(ui.watchShelf(g.slice(0, 2), { layout: "rail" }))}</div>`; } },
-    ].forEach((e) => kit.add(e));
-  }
 })();

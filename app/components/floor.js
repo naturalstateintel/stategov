@@ -119,7 +119,7 @@
     const status = d < today() || (at && SG.time.ms(at) <= now) ? "done" : "upcoming";
     return {
       kind: "floor", ref: src, title: F.TITLE[t], long: F.LONG[t], chamber: F.CHAMBER[t], cids: [], status, where: null,
-      posted: { label: tm || "Time not posted", at, unknown: !tm, src: [src] },
+      posted: { label: tm || "", at, unknown: !tm, src: [src] },
       sort: at ? SG.time.ms(at) : Infinity, route: `#/calendar?date=${d}&bills=${encodeURIComponent(src)}`, src: [src], votes: [], list: src,
     };
   };

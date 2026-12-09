@@ -283,7 +283,7 @@
       const cap1 = (t) => String(t).charAt(0).toUpperCase() + String(t).slice(1);
       /* rule 25 and 35: data's one wording for a meeting's state (SG.say "met"), the local fallback only without the phrasebook */
       const said = SG.say && SG.say.of ? db(() => SG.say.of("met", h), null) : null;
-      const line = said && said.text ? said.text : met ? (today ? cap1(met) : `${SG.time.day(h.started_at)}, ${met}`) : (x.start_label || h.start_label || "Time not posted");
+      const line = said && said.text ? said.text : met ? (today ? cap1(met) : `${SG.time.day(h.started_at)}, ${met}`) : (x.start_label || h.start_label || "");
       add({ ref: c.id, group: "Committees", tags: ["committees", ...campus(c)], level: "Major", name: c.short,
         title: c.short, titleSrc: c.src, line: line.replace(/(\d) (AM|PM)/g, "$1\u00a0$2"), lineSrc: said && said.text ? ui.ids(said.src, h.src) : ui.ids(met ? metSrc : x.src, h.src), room: committeeRoom(h) });
     });
@@ -451,7 +451,7 @@
     const max = o.max || rows.length;
     const li = (b) => {
       const n = b.next, day = SG.time.date(n.starts_at || `${n.date}T12:00:00-05:00`);
-      const time = n.starts_at ? SG.time.clock(n.starts_at) : n.time_text || "Time not posted";
+      const time = n.starts_at ? SG.time.clock(n.starts_at) : n.time_text || "";
       /* an agenda with no posting date carries the record's note behind its source mark (FC40), as Local does (L.postSrc) */
       const pSrc = SG.lane && SG.lane.local && SG.lane.local.postSrc ? SG.lane.local.postSrc(n) : [n.src, n.posting_unknown && n.posting_src];
       return `<li class="ob-place-i"${srcAttr(pSrc, b.src)}><span class="ob-place-w"><span>${esc(day)}</span><span class="ob-place-c">${esc(time)}</span></span>` +

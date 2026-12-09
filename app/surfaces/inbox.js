@@ -17,6 +17,12 @@
   "use strict";
   const SG = window.SG;
   const ui = SG.ui;
+  /* W106J: the alert tiles' new kinds and the page's rhythm live in styles/alerts.css, linked once */
+  if (!document.querySelector('link[href="styles/alerts.css"]')) {
+    const l = document.createElement("link");
+    l.rel = "stylesheet"; l.href = "styles/alerts.css";
+    document.head.appendChild(l);
+  }
   const esc = (s) => SG.esc(s);
   const can = (k) => (SG.can ? SG.can(k) : true);
   const allow = (h) => !h || !(SG.features && SG.features.routeAllowed) || SG.features.routeAllowed(h);
@@ -50,9 +56,22 @@
     hearing_scheduled: "Hearing set", status_changed: "Status", fiscal_impact_posted: "Fiscal impact", amendment_filed: "Amendment filed", agenda_amendment: "Amendment on an agenda",
     amendment_status_changed: "Amendment", vote_recorded: "Roll call", topic_match: "New bill", action_added: "Action", important_action: "Action",
     document_added: "Meeting document", document_removed: "Meeting document", document_revised: "Meeting document",
-    review_comment: "Review reply", sponsor_changed: "Sponsor", version_added: "New version", committee_referred: "Referred", recommended_for_study: "Interim study",
+    review_comment: "Review reply", guest_review_comment: "Review reply", sponsor_changed: "Sponsor", version_added: "New version", committee_referred: "Referred", recommended_for_study: "Interim study",
   };
   const kindOf = (a) => KIND[a.event_type] || String(a.event_type || "Update").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  /* Distinct at-a-glance icon & semantic category per alert type: Review reply, New bill, Meeting document, Agenda,
+     Hearing, Amendment, Bill move. W106J: a new bill and a meeting document (exhibit) each get their own tile, by
+     colour and by shape (styles/alerts.css) */
+  const categoryOf = (a) => {
+    const t = String((a && a.event_type) || "");
+    if (/review|feedback|nudge/.test(t)) return { cat: "review", icon: "comment", label: "Review reply" };
+    if (/^topic_match$|^bill_filed$|^new_bill/.test(t)) return { cat: "new", icon: "plus", label: "New bill" };
+    if (/^document_|exhibit/.test(t)) return { cat: "doc", icon: "doc", label: "Meeting document" };
+    if (/^hearing_/.test(t)) return { cat: "hearing", icon: "record", label: "Hearing" };
+    if (/agenda/.test(t)) return { cat: "agenda", icon: "calendar", label: "Agenda" };
+    if (/amend|version_added/.test(t)) return { cat: "amend", icon: "amend", label: "Amendment" };
+    return { cat: "bill", icon: "count", label: "Bill move" };
+  };
   const register = (a) => put(`platform:alert:${a.id}`, {
     kind: "record", title: `${kindOf(a)}: an alert on your account, from the StateGov platform`, tool: "platform-api /me/alerts",
     url: `${SG.platform.base()}/me/alerts`, pulled_at: a.pulled_at || new Date().toISOString(),
@@ -95,7 +114,12 @@
     }
     return rows.concat([...amendments.values()]).sort((a, b) => SG.time.ms(b.created_at) - SG.time.ms(a.created_at));
   };
-  const stateOf = (a) => (AS() ? AS().state(markId(a), !!a.read) : a.read ? "seen" : "new");
+  const optimisticSeen = new Set();
+  const stateOf = (a) => {
+    const mid = markId(a);
+    const base = AS() ? AS().state(mid, !!a.read) : a.read ? "seen" : "new";
+    return base === "new" && optimisticSeen.has(mid) ? "seen" : base;
+  };
   IB.stateOf = stateOf;
   const visible = (a) => AS().inApp(AS().eventId(a.event_type));
   const unread = () => (items || []).filter((a) => visible(a) && stateOf(a) === "new").length;
@@ -297,13 +321,13 @@
   const row = (a) => {
     const src = sampleAccount() ? a.src : `platform:alert:${a.id}`;
     const href = reach(sampleAccount() ? a.href : routeOf(a)), st = stateOf(a), id = markId(a);
-    const event = AS().events.find(e => e.id === AS().eventId(a.event_type));
+    const cat = categoryOf(a);
     const title = headline(a);
     const triage = a.triage || a.payload?.triage;
     const action = (label, value, icon) => ui.button(label, { kind: "quiet", size: "s", icon,
       attrs: `data-ib-mark="${value}" data-al-id="${esc(id)}" aria-label="${esc(label + ": " + title)}"` });
     const body = `<span class="ib-dot${st === "new" ? " ib-dot--new" : ""}" aria-hidden="true"></span>` +
-      `<span class="ib-tile" aria-hidden="true">${ui.icon(event.icon)}</span><span class="ib-txt">` +
+      `<span class="ib-tile ib-tile--${cat.cat}" data-ib-cat="${cat.cat}" title="${esc(cat.label)}" aria-hidden="true">${ui.icon(cat.icon)}</span><span class="ib-txt">` +
       `<span class="ib-headline">${a.bill_id ? `<b class="ib-subj">${esc(a.bill_id)}</b>` : ""}<span class="ib-name">${esc(title)}</span></span>` +
       `<span class="ib-kind"${triage?.label ? ` data-print-triage="${esc(triage.label)}"` : ""}>${esc([...a.groups, kindOf(a), SG.time.clock(a.created_at)].join(" · "))}` +
       `<span class="vh" data-ui> ${st === "new" ? "New" : st === "done" ? "Done" : "Read"}</span></span></span>`;
@@ -378,6 +402,14 @@
       const q = route.query || {};
       let show = AS() && AS().filterOk(q.show) ? q.show : "all";
       let last = "", category = "all", lastShow = show, query = "", timer, dead = false;
+      let pendingSeenCommit = null;
+      const flushPendingSeen = () => {
+        if (!pendingSeenCommit) return;
+        const job = pendingSeenCommit;
+        pendingSeenCommit = null;
+        clearTimeout(job.timer);
+        job.commit();
+      };
       const revealChip = (chip) => {
         const strip = chip && chip.closest(".ib-filters");
         if (!strip || strip.scrollWidth <= strip.clientWidth) return;
@@ -448,9 +480,41 @@
         if (!t || !root.contains(t)) return;
         e.preventDefault();
         if (t.getAttribute("data-ib-act") === "seen") {
-          if (sampleAccount()) AS().see(sampleAlerts().filter((a) => stateOf(a) === "new").map(markId));
-          else IB.markSeen();
-          if (ui.toast) ui.toast("Marked all seen", { from: t });
+          const isDemo = sampleAccount();
+          const currentList = (isDemo ? sampleAlerts() : (items || [])).filter(visible);
+          const unseenIds = currentList.filter((a) => stateOf(a) === "new").map(markId);
+          if (!unseenIds.length) return;
+          flushPendingSeen();
+          unseenIds.forEach((mid) => optimisticSeen.add(mid));
+          paintCounts();
+          paint();
+          const commit = () => {
+            unseenIds.forEach((mid) => optimisticSeen.delete(mid));
+            if (isDemo) AS().see(unseenIds);
+            else IB.markSeen();
+          };
+          const commitTimer = setTimeout(() => {
+            if (pendingSeenCommit && pendingSeenCommit.timer === commitTimer) {
+              pendingSeenCommit = null;
+              commit();
+            }
+          }, 6000);
+          pendingSeenCommit = { timer: commitTimer, commit };
+          if (ui.toast) {
+            ui.toast("Marked all seen", {
+              icon: "check",
+              from: t,
+              undo: () => {
+                if (pendingSeenCommit && pendingSeenCommit.timer === commitTimer) {
+                  clearTimeout(commitTimer);
+                  pendingSeenCommit = null;
+                }
+                unseenIds.forEach((mid) => optimisticSeen.delete(mid));
+                paintCounts();
+                paint();
+              },
+            });
+          }
           return;
         }
         if (t.dataset.ibMark === "read") { AS().see(t.dataset.alId); return; }
@@ -464,7 +528,7 @@
       paint();
       if (on()) IB.refresh().then(paint);
       const offs = [SG.on("seg", onSeg), SG.on("inbox", paint), SG.on("alert-marks", () => { paintCounts(); paint(); })];
-      return { title: "Alerts", tab: "alerts", cleanup: () => { dead = true; clearTimeout(timer); root.removeEventListener("input", onInput); root.removeEventListener("click", onClick); offs.forEach((off) => off()); if (SG.shell.rail) SG.shell.rail(null); } };
+      return { title: "Alerts", tab: "alerts", cleanup: () => { flushPendingSeen(); dead = true; clearTimeout(timer); root.removeEventListener("input", onInput); root.removeEventListener("click", onClick); offs.forEach((off) => off()); if (SG.shell.rail) SG.shell.rail(null); } };
     },
   });
 

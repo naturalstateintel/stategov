@@ -78,19 +78,8 @@
 .dir-face { flex: none; width: 32px; height: 32px; }
 .dir-row-main { min-width: 0; display: grid; gap: 1px; }
 .dir-row-t { font-size: var(--t-15); line-height: var(--lh-snug); color: var(--ink); overflow-wrap: break-word; }
-.dir-row--p .dir-row-t { font-weight: var(--w-medium); }
 .dir-row-s { font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); }
 .dir-row-r { color: var(--ink2); }
-.dir-row--vac .dir-row-t { color: var(--ink3); }
-.dir-row--vac .dir-face { box-shadow: inset 0 0 0 var(--line) var(--rule-strong); background: none; }
-
-/* a member: seat, top gavel with the next meeting they lead, committee count */
-.dir-row--p { grid-template-columns: 32px minmax(0, 15em) minmax(0, 1fr) 7em; }
-.dir-row-g { min-width: 0; font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2); }
-.dir-plus { color: var(--ink3); }
-.dir-row-next { display: block; font-size: var(--t-12); color: var(--ink3); }
-.dir-row-e { text-align: right; }
-.dir-row-more { font-size: var(--t-13); color: var(--ink3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* a committee: the chamber tag, the name with its leaders and member count, the meeting at the end */
 .dir-row--c { grid-template-columns: 4.6em minmax(0, 1fr) 13em; align-items: baseline; }
@@ -160,11 +149,6 @@
 
 /* below the desktop: rows stack, the phone folds long lists */
 @container shell (max-width: 1023px) {
-  .dir-row--p { grid-template-columns: 40px minmax(0, 1fr) auto; row-gap: 2px; column-gap: var(--s-3); align-items: start; }
-  .dir-row--p .dir-face { width: 40px; height: 40px; grid-row: 1 / span 2; }
-  .dir-row--p .dir-row-main { grid-area: 1 / 2; }
-  .dir-row--p .dir-row-g { grid-area: 2 / 2 / auto / span 2; font-size: var(--t-13); }
-  .dir-row--p .dir-row-e { grid-area: 1 / 3; }
   .dir-row--c { grid-template-columns: 4.4em minmax(0, 1fr); row-gap: 2px; column-gap: var(--s-2h, 10px); }
   .dir-row--c .dir-row-m { grid-area: 2 / 2; text-align: left; }
   .dir-sub .dir-row--c { grid-template-columns: minmax(0, 1fr); padding-left: calc(var(--s-3) + var(--s-4)); }
@@ -209,9 +193,6 @@
   .dir-now + .dir-path .dir-path-when { grid-column: 2; text-align: start; }
 }
 @container shell (min-width: 1024px) and (max-width: 1199px) {
-  .dir-row--p { grid-template-columns: 32px minmax(0, 1fr) auto; }
-  .dir-row--p .dir-row-g { grid-column: 2 / -1; text-wrap: balance; }
-  .dir-row--p .dir-row-e { grid-area: 1 / 3; }
   .dir-row--c { grid-template-columns: 4.6em minmax(0, 1fr); }
   .dir-row--c .dir-row-m { grid-column: 2; text-align: start; }
   .dir-sub .dir-row--c { grid-template-columns: minmax(0, 1fr); }
@@ -261,28 +242,248 @@
   .dir--cm :is(.dir-jump-i, .sg-seg button) { min-width: var(--hit); }
 }
 
+/* ---------- People (W106D): one tight filter bar over one roster ----------
+   The bar is one 32px row on a desk: search, chamber, party (when the record carries one), every committee, Following,
+   then the sort and the List or Map switch at the far end. It wraps to a second row before anything is cut, and on the
+   phone it is three rows: search and the view, the switches, the two menus. */
+.dir-tools--p { flex-wrap: wrap; gap: var(--s-1h); }
+.dir-tools--p .dir-q-w { flex: 1 1 150px; max-width: 224px; }
+.dir-tools--p .sg-seg { flex: none; }
+.dir-tools--p .dir-sel select { max-width: 170px; }
+.dir-tools-sp { flex: 1 1 0; min-width: 0; }
+.dir-tog {
+  flex: none; display: inline-flex; align-items: center; gap: var(--s-1h); height: 32px; padding: 0 var(--s-3) 0 var(--s-2h); border: 0; border-radius: var(--r-chip);
+  background: var(--raised); box-shadow: var(--edge-input); font: inherit; font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink2); cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+.dir-tog .sg-i { width: var(--icon-sm); height: var(--icon-sm); }
+.dir-tog:hover { color: var(--ink); background: var(--hover); }
+.dir-tog[aria-pressed="true"] { background: var(--ink); color: var(--ground); box-shadow: none; }
+.dir-tog:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.dir-count { margin: var(--s-4) 0 var(--s-2); font-size: var(--t-12); color: var(--ink3); font-variant-numeric: tabular-nums; }
+
+/* the roster: follow, the member, leadership and seats, bills sponsored, latest activity */
+.dir-roster { --ro-cols: 40px minmax(170px, 1.15fr) minmax(150px, 1.1fr) 44px minmax(170px, 1.25fr) 14px; min-width: 0; }
+.dir-ro-head {
+  display: grid; grid-template-columns: var(--ro-cols); column-gap: var(--s-3); align-items: center; padding: 0 var(--s-4) var(--s-1h) calc(var(--s-1h) + 40px);
+  font-size: var(--t-11); font-weight: var(--w-medium); letter-spacing: var(--track-caps); text-transform: uppercase; color: var(--ink3);
+}
+.dir-ro-head > :first-child { grid-column: 1 / span 2; }
+.dir-ro-head > :nth-child(3) { text-align: right; }
+.dir-ro { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; padding-left: var(--s-1h); transition: background-color var(--dur-1) var(--ease-out); }
+.dir-ro:hover { background: var(--hover); }
+.dir-ro-a {
+  display: grid; grid-template-columns: var(--ro-cols); align-items: center; column-gap: var(--s-3); min-width: 0; min-height: 56px;
+  padding: var(--s-2) var(--s-4) var(--s-2) 0; color: var(--ink); text-decoration: none;
+}
+.dir-ro-a:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); }
+.dir-ro .dir-face { width: 40px; height: 40px; }
+.dir-fol {
+  display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--r-chip); background: none; color: var(--ink3); cursor: pointer;
+  transition: color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-spring);
+}
+.dir-fol .sg-i { width: var(--icon-md); height: var(--icon-md); }
+.dir-fol:hover { background: var(--pressed); color: var(--ink); }
+.dir-fol:active { transform: scale(.9); }
+.dir-fol[aria-pressed="true"] { color: var(--ink); }
+.dir-fol:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.dir-ro-who { min-width: 0; display: grid; gap: 1px; }
+.dir-ro-n { font-size: var(--t-15); font-weight: var(--w-medium); line-height: var(--lh-snug); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dir-ro-s { display: flex; align-items: baseline; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); white-space: nowrap; }
+.dir-ro-s .people-party::before { content: "·"; margin: 0 var(--s-1h); font-weight: var(--w-regular); color: var(--ink3); }
+.dir-ro-role { min-width: 0; display: grid; gap: 1px; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink2); }
+.dir-ro-r { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dir-ro-r.is-lead { color: var(--ink); font-weight: var(--w-medium); }
+.dir-ro-role small, .dir-ro-act small { font-size: var(--t-12); color: var(--ink3); font-variant-numeric: tabular-nums; }
+.dir-ro-bills { text-align: right; font-size: var(--t-15); font-weight: var(--w-semi); letter-spacing: var(--track-tight); font-variant-numeric: tabular-nums; }
+.dir-ro-act { min-width: 0; display: grid; gap: 1px; font-size: var(--t-13); line-height: var(--lh-snug); }
+.dir-ro-act-t { display: flex; align-items: center; gap: var(--s-1h); min-width: 0; }
+.dir-ro-act-t > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dir-new { flex: none; width: 6px; height: 6px; border-radius: var(--r-round); background: var(--brass); /* brass: new */ }
+.dir-ro-chev { width: 14px; height: 14px; color: var(--ink3); }
+.dir-ro--vac .dir-ro-n { color: var(--ink3); font-weight: var(--w-regular); }
+.dir-ro--vac .dir-face { box-shadow: inset 0 0 0 var(--line) var(--rule-strong); background: none; }
+.dir-ro--vac:hover { background: none; }
+
+/* below the desk the row is the member and their latest activity; the columns' heads go */
+@container shell (max-width: 1023px) {
+  .dir-ro-head { display: none; }
+  .dir-roster { --ro-cols: 40px minmax(0, 1fr) 14px; }
+  .dir-ro-a { row-gap: 2px; align-items: start; }
+  .dir-ro .dir-face { grid-row: 1 / span 2; }
+  .dir-ro-who { grid-area: 1 / 2; }
+  .dir-ro-role, .dir-ro-bills { display: none; }
+  .dir-ro-act { grid-area: 2 / 2; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s-2); font-size: var(--t-12); color: var(--ink2); }
+  .dir-ro-chev { grid-area: 1 / 3 / span 2; align-self: center; }
+}
+@container shell (max-width: 719px) {
+  /* three rows: search and the view, the switches and Following, the two menus */
+  .dir-tools--p .dir-q-w { order: 1; flex: 1 1 55%; max-width: none; height: var(--hit); }
+  .dir-tools--p [data-seg="people-view"] { order: 2; }
+  .dir-tools--p [data-seg="chamber"] { order: 3; flex: 1 1 55%; }
+  .dir-tools--p [data-seg="party"] { order: 4; }
+  .dir-tools--p .dir-tog { order: 5; height: var(--hit); }
+  .dir-tools--p .dir-sel { order: 6; flex: 1 1 40%; }
+  .dir-tools--p .dir-sel select { width: 100%; max-width: none; min-width: 0; height: var(--hit); }
+  .dir-tools-sp { display: none; }
+  .dir-fol { width: var(--hit); height: var(--hit); }
+  .dir-ro { grid-template-columns: var(--hit) minmax(0, 1fr); padding-left: 0; }
+  .dir-count { margin-top: var(--s-3); }
+}
 @media (max-width: 767px), (pointer: coarse) {
   .dir--people :is(.dir-q, .dir-sel select) { font-size: var(--t-16); }
 }
 @media (pointer: coarse) {
   .dir--people { --dir-tools-h: calc(var(--hit) + var(--s-1) + 2 * var(--s-2)); }
-  .dir--people :is(.dir-q-w, .dir-sel select, .dir-jump-i, .dir-more-b, .dir-path-t a) { min-height: var(--hit); }
-  .dir--people :is(.dir-jump-i, .sg-seg button) { min-width: var(--hit); }
-}
-@container shell (min-width: 1024px) {
-  .dir--people .dir-jump + .dir-grid .dir-rail { top: calc(var(--dir-tools-h) + var(--hit)); }
-}
-
-.dir--people [data-seg="people-view"] { margin-inline-start: auto; flex: none; }
-@container shell (max-width: 719px) {
-  .dir--people .dir-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-  .dir--people .dir-q-w { grid-area: 1 / 1; }
-  .dir--people [data-seg="people-view"] { grid-area: 1 / 2; }
-  .dir--people .dir-filts { grid-column: 1 / -1; }
-  .dir--people .dir-filts .sg-seg, .dir--people .dir-sel { flex: 1 1 0; }
-  .dir--people .dir-sel select { min-width: 0; }
+  .dir--people :is(.dir-q-w, .dir-sel select, .dir-tog) { min-height: var(--hit); }
+  .dir--people .dir-fol { min-width: var(--hit); min-height: var(--hit); }
 }
 @media (max-width: 719px), (pointer: coarse) {
   .dir--people .sg-seg { height: auto; }
   .dir--people .sg-seg button { min-height: var(--hit); min-width: var(--hit); }
+}
+@media print {
+  .dir-fol, .dir-ro-chev { display: none; }
+}
+
+/* ---------- W106J-C: Legislator Profile Hub polish (unified Follow+Alerts split pill, Studio Slate clip cards,
+   horizontal carousel fade mask + smooth scroll snap). Tokens only; no shared component restyling. ---------- */
+.people-page--hub .leg-fol--split {
+  display: inline-flex; align-items: stretch; gap: 0; max-width: 100%; height: var(--btn-h-sm);
+  border-radius: var(--r-pill); background: var(--raised);
+  box-shadow: inset 0 0 0 var(--line) var(--rule-strong), var(--shadow-object);
+  overflow: hidden;
+}
+.people-page--hub .leg-fol-part {
+  display: inline-flex; align-items: center; gap: var(--s-1h); flex: none;
+  height: 100%; padding: 0 var(--s-2h) 0 var(--s-3); border: 0; background: transparent;
+  font: inherit; font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink);
+  white-space: nowrap; cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+.people-page--hub .leg-fol-part:hover { background: var(--hover); }
+.people-page--hub .leg-fol-part:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); border-radius: var(--r-pill) 0 0 var(--r-pill); }
+.people-page--hub .leg-fol-part svg { width: var(--icon-xs); height: var(--icon-xs); color: var(--ink); }
+.people-page--hub .leg-fol-sep {
+  flex: none; align-self: center; width: var(--line); height: 16px; background: var(--rule-strong);
+}
+.people-page--hub .leg-fol-pick {
+  position: relative; display: inline-flex; align-items: center; min-width: 0; height: 100%;
+}
+.people-page--hub .leg-fol-sel {
+  appearance: none; -webkit-appearance: none; height: 100%; max-width: 176px;
+  padding: 0 26px 0 var(--s-2h); border: 0; background: transparent;
+  font: inherit; font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink2);
+  text-overflow: ellipsis; cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+.people-page--hub .leg-fol-sel:hover { background: var(--hover); color: var(--ink); }
+.people-page--hub .leg-fol-sel:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); border-radius: 0 var(--r-pill) var(--r-pill) 0; }
+.people-page--hub .leg-fol-chev {
+  position: absolute; right: var(--s-2); width: var(--icon-xs); height: var(--icon-xs);
+  color: var(--ink3); pointer-events: none;
+}
+
+/* Ready to clip: horizontal carousel smooth scroll snap + subtle edge fade when scrollable */
+.people-page--hub .leg-reel-nav[hidden] { display: none; }
+.people-page--hub .leg-reel-row {
+  scroll-snap-type: x mandatory; scroll-behavior: smooth;
+  padding-bottom: var(--s-2h);
+}
+@media (prefers-reduced-motion: reduce) {
+  .people-page--hub .leg-reel-row { scroll-behavior: auto; }
+}
+.people-page--hub .leg-reel-row[data-fade="right"] {
+  -webkit-mask-image: linear-gradient(to right, var(--mask-show) 0%, var(--mask-show) calc(100% - 64px), transparent 100%);
+  mask-image: linear-gradient(to right, var(--mask-show) 0%, var(--mask-show) calc(100% - 64px), transparent 100%);
+}
+.people-page--hub .leg-reel-row[data-fade="both"] {
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, var(--mask-show) 28px, var(--mask-show) calc(100% - 64px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, var(--mask-show) 28px, var(--mask-show) calc(100% - 64px), transparent 100%);
+}
+.people-page--hub .leg-reel-row[data-fade="left"] {
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, var(--mask-show) 28px, var(--mask-show) 100%);
+  mask-image: linear-gradient(to right, transparent 0%, var(--mask-show) 28px, var(--mask-show) 100%);
+}
+.people-page--hub .leg-reel-row[data-fade="right"],
+.people-page--hub .leg-reel-row[data-fade="both"] {
+  padding-right: var(--s-6);
+}
+
+/* Ready to clip cards: crisp 16:9 still OR tasteful dark studio slate frame (never stretched face behind white text) */
+.people-page--hub .leg-clipc {
+  box-shadow: var(--shadow-panel), var(--edge-object);
+}
+.people-page--hub .leg-clipc-th--still::after {
+  inset: 34% 0 0; background: var(--scrim);
+}
+.people-page--hub .leg-clipc-th--slate {
+  display: flex; flex-direction: column; justify-content: space-between;
+  padding: var(--s-3); background: var(--field-photo);
+}
+.people-page--hub .leg-clipc-th--slate::after { display: none; }
+.people-page--hub .leg-clipc-th--slate .leg-clipc-slide {
+  background: var(--field-sheen), var(--field-slate);
+  box-shadow: inset 0 0 0 var(--line) var(--on-field-rule);
+}
+.people-page--hub .leg-clipc-top--slate {
+  position: relative; inset: auto; z-index: 1;
+  display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-2); width: 100%;
+}
+.people-page--hub .leg-clipc-who {
+  display: flex; align-items: center; gap: var(--s-2); min-width: 0; flex: 1 1 auto;
+}
+.people-page--hub .leg-clipc-av {
+  flex: none; width: 28px; height: 28px; border-radius: var(--r-round);
+  object-fit: cover; object-position: 50% 20%;
+  background: var(--field-photo); box-shadow: inset 0 0 0 var(--line) var(--on-field-rule);
+}
+.people-page--hub .leg-clipc-av--i {
+  display: inline-grid; place-items: center;
+  background: var(--on-field-glass); color: var(--on-field);
+  font-size: var(--t-11); font-weight: var(--w-semi); letter-spacing: var(--track-meta);
+}
+.people-page--hub .leg-clipc-meta {
+  min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+}
+.people-page--hub .leg-clipc-cm {
+  display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--t-11); font-weight: var(--w-medium); line-height: var(--lh-tight); color: var(--on-field-2);
+}
+.people-page--hub .leg-clipc-date {
+  font-size: var(--t-11); line-height: var(--lh-tight); color: var(--on-field-2); font-variant-numeric: tabular-nums;
+}
+.people-page--hub .leg-clipc-th--slate .leg-clipc-badge {
+  height: 16px; padding: 0 var(--s-1); margin-right: 0;
+  background: var(--on-field-glass); color: var(--on-field); font-size: var(--t-11);
+}
+.people-page--hub .leg-clipc-end {
+  flex: none; display: inline-flex; align-items: center; gap: var(--s-1h);
+}
+.people-page--hub .leg-clipc-th--slate .leg-clipc-dur {
+  height: 22px; background: var(--on-field-glass); color: var(--on-field);
+}
+.people-page--hub .leg-clipc-th--slate .leg-clipc-play {
+  position: static; left: auto; top: auto; margin: 0;
+  width: 28px; height: 28px; flex: none;
+  background: var(--on-field-glass-2); color: var(--on-field);
+  box-shadow: inset 0 0 0 var(--line) var(--on-field-rule);
+}
+.people-page--hub .leg-clipc-th--slate .leg-clipc-play svg { width: 14px; height: 14px; margin-left: 1px; }
+.people-page--hub .leg-clipc-th--slate .leg-clipc-q {
+  position: relative; inset: auto; z-index: 1; margin-top: auto;
+  font-family: var(--display-font); font-size: var(--t-14); font-weight: var(--w-medium);
+  line-height: var(--lh-snug); letter-spacing: var(--track-tight); color: var(--on-field);
+  text-shadow: none; -webkit-line-clamp: 3;
+}
+.people-page--hub .leg-clipc-f {
+  padding: var(--s-2h) var(--s-3) var(--s-3);
+}
+
+@container shell (max-width: 719px) {
+  .people-page--hub .leg-fol--split {
+    flex: 0 1 auto; width: fit-content; max-width: 100%; height: var(--hit);
+  }
+  .people-page--hub .leg-fol-part { padding: 0 var(--s-3); }
+  .people-page--hub .leg-fol-sel { max-width: 184px; font-size: var(--t-14); }
 }

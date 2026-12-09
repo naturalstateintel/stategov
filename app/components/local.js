@@ -64,12 +64,12 @@
   /* a date in the one format, with its year only when it is not the replay's year ("Thu, Apr 16"; "Tue, Nov 18, 2025") */
   L.date = (d) => { const iso = /T/.test(String(d)) ? d : noon(d); const y = String(d).slice(0, 4), ry = SG.time.ymd(SG.clock.now()).slice(0, 4); return whole(y === ry ? SG.time.date(iso) : SG.time.long(iso)); };
   /* no starts_at: a posted clock joins the date with a comma (the one date-with-time form, "Thu, May 7, 5:30 PM");
-     " · " stays only before words ("Thu, May 7 · Time not posted") */
+     " · " stays only before words ("Thu, May 7 · 15 min after adjournment"); no time posted: the date alone */
   L.when = (m) => {
     if (m.starts_at) return whole(SG.time.dateTime(m.starts_at));
-    const t = String(m.time_note || m.time_text || "Time not posted").replace(/\.$/, "").trim();
+    const t = String(m.time_note || m.time_text || "").replace(/\.$/, "").trim();
     const isClock = /^\d{1,2}:\d{2}[\s\u00a0\u202f]?[AP]M$/i.test(t);
-    return whole(`${SG.time.date(noon(m.date))}${isClock ? ", " : " \u00b7 "}${t.replace(/ /g, "\u00a0")}`);
+    return whole(`${SG.time.date(noon(m.date))}${t ? `${isClock ? ", " : " \u00b7 "}${t.replace(/ /g, "\u00a0")}` : ""}`);
   };
   /* rule 49: "Next" is a label (SG.say.label), and a timed meeting's date prints through SG.say date ("Thu, May 7, 5:30 PM") */
   const nextK = () => `<span class="local-next-k" data-ui>${esc((SG.say && SG.say.label && SG.say.label("next")) || "Next")}</span>`;
@@ -77,7 +77,7 @@
     ? `${nextK()} ${SG.say("date", m.starts_at, { time: true, src: ui.ids(m.src, m.time_src) })}`
     /* no posted clock: the date after the label, and the gap on its own quiet line, so no line ends on a dot (rule 28) */
     : m.date && !/^\d{1,2}:\d{2}[\s\u00a0\u202f]?[AP]M$/i.test(String(m.time_note || m.time_text || "").trim())
-      ? `${nextK()} <span${o.src === false ? "" : ` data-src="${esc(ui.ids(m.src, m.time_src).join(" "))}"`}>${esc(L.date(m.date))}</span><span class="local-next-post">${ui.unknown(String(m.time_note || m.time_text || "Time not posted").replace(/\.$/, ""), { src: ui.ids(m.src).join(" ") })}</span>`
+      ? `${nextK()} <span${o.src === false ? "" : ` data-src="${esc(ui.ids(m.src, m.time_src).join(" "))}"`}>${esc(L.date(m.date))}</span><span class="local-next-post">${ui.unknown(String(m.time_note || m.time_text || "").replace(/\.$/, ""), { src: ui.ids(m.src).join(" ") })}</span>`
       : `${nextK()} <span${o.src === false ? "" : ` data-src="${esc(ui.ids(m.src, m.time_src).join(" "))}"`}>${esc(L.when(m))}</span>`);
   L.clockOf = (m) => (m && m.starts_at ? clk(m.starts_at) : null);
   L.public = PUBLIC;
@@ -318,7 +318,7 @@
     if (k === "utility") return "City Corporation board meeting";
     return `${L.short(m)} meeting`;
   };
-  L.timeText = (m) => (m.starts_at ? clk(m.starts_at) : m.time_note || m.time_text || "Time not posted");
+  L.timeText = (m) => (m.starts_at ? clk(m.starts_at) : m.time_note || m.time_text || "");
 
   /* ---------- the hero: this week in one honest sentence ---------- */
   const andList = (xs) => (xs.length < 2 ? xs.join("") : xs.length === 2 ? `${xs[0]} and ${xs[1]}` : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
@@ -473,7 +473,7 @@
     else lines.push(`DTSTART;VALUE=DATE:${m.date.replace(/-/g, "")}`, `DTEND;VALUE=DATE:${SG.time.ymd(ms(noon(m.date)) + 864e5).replace(/-/g, "")}`);
     lines.push(`SUMMARY:${e(L.meetingName(m))}`);
     if (m.location) lines.push(`LOCATION:${e(m.location)}`);
-    const desc = [m.starts_at ? null : m.time_note || "Time not posted", PUBLIC(m.agenda_url) ? `Agenda: ${m.agenda_url}` : null].filter(Boolean).join("\n");
+    const desc = [m.starts_at ? null : m.time_note || null, PUBLIC(m.agenda_url) ? `Agenda: ${m.agenda_url}` : null].filter(Boolean).join("\n");
     if (desc) lines.push(`DESCRIPTION:${e(desc)}`);
     lines.push("END:VEVENT", "END:VCALENDAR");
     return lines.join("\r\n") + "\r\n";
@@ -518,7 +518,7 @@
       /* meetings at the same time share one time label: the glyphs sit side by side above it */
       const groups = new Map();
       for (const m of d.meetings) {
-        const k = m.starts_at ? SG.time.clock(m.starts_at).replace(/:00(?= )/, "") : "Time not posted";
+        const k = m.starts_at ? SG.time.clock(m.starts_at).replace(/:00(?= )/, "") : "";
         if (!groups.has(k)) groups.set(k, []);
         groups.get(k).push(m);
       }
@@ -554,9 +554,10 @@
     /* rule 26: local dates read "Thu, May 7" (with the time beside them), so every Next carries its date */
     const when = m.date === today ? "Tonight" : `${SG.time.day(noon(m.date))}, ${md(noon(m.date))}`.replace(/ /g, "\u00a0");
     /* rule 49: the date and time read as one ("Thu, May 7, 5:30 PM"); the time stacks under the date. An unknown time
-       ("Time not posted") goes with the place in the main column, so the date column keeps one width (OWN-O42) */
+       (when one is) goes with the place in the main column, so the date column keeps one width (OWN-O42) */
     const time = m.starts_at ? `<span class="vh">, </span><time class="local-mrow-c" datetime="${esc(new Date(ms(m.starts_at)).toISOString())}">${esc(clk(m.starts_at))}</time>` : "";
-    const noTime = m.starts_at ? "" : `<span class="local-mrow-p">${ui.unknown(String(m.time_note || m.time_text || "Time not posted").replace(/\.$/, ""), { src: m.src })}</span>`;
+    const noTxt = m.starts_at ? "" : String(m.time_note || m.time_text || "").replace(/\.$/, "");
+    const noTime = noTxt ? `<span class="local-mrow-p">${ui.unknown(noTxt, { src: m.src })}</span>` : "";
     const journalOnly = !!(m.future && m.items_from === "journal");
     const count = journalOnly ? null : m.items ? m.items.length : m.counts ? m.counts.items : null;
     const nItems = count != null && m.detail !== false
@@ -841,7 +842,7 @@
     if (pc) steps.push(`<span${tagA(rec(pc.src))}>The agenda lists ${esc((pc.title_as_posted || pc.title || "").toLowerCase())}${pc.number ? ` as item ${esc(pc.number)}` : ""}.</span>`);
     /* OWN-O41, rule 61: facts only. A missing public comment item is said; how to sign up is not in the record, so
        nothing is said about it (exact or absent) */
-    const gaps = [m.starts_at || o.place === false ? null : "Time not posted.", m.location || o.place === false ? null : "Place not posted.", pc ? null : noAgenda ? "Agenda not posted." : "No public comment item on the agenda."].filter(Boolean);
+    const gaps = [m.location || o.place === false ? null : "Place not posted.", pc ? null : noAgenda ? "Agenda not posted." : "No public comment item on the agenda."].filter(Boolean);
     const list = steps.length > 1
       ? `<ol class="local-take-l">${steps.map((x, i) => `<li class="local-take-i"><span class="local-take-n" aria-hidden="true">${i + 1}</span>${x}</li>`).join("")}</ol>`
       : steps.length ? `<p class="local-take-one">${steps[0]}</p>` : "";

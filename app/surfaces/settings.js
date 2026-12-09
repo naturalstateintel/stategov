@@ -7,6 +7,12 @@
 (function () {
   "use strict";
   const SG = window.SG, ui = SG.ui;
+  /* W106J: the Alerts tab's even rhythm lives in styles/settings.css, linked once */
+  if (!document.querySelector('link[href="styles/settings.css"]')) {
+    const l = document.createElement("link");
+    l.rel = "stylesheet"; l.href = "styles/settings.css";
+    document.head.appendChild(l);
+  }
   const can = (k) => (SG.can ? SG.can(k) : true);
   /* email and text alerts ride Pro: a locked channel opens the upgrade offer; a channel already on can still be turned off */
   const PLAN_CH = { email: "alerts_email", sms: "alerts_sms" };
@@ -337,10 +343,10 @@
     const C = college();
     const mine = C ? C.lists().filter((l) => l.mine) : [];
     if (!mine.length) return "";
-    return `<p class="st-sub-h" data-ui>Per-watch-list overrides</p><div class="st-rows">` + mine.map((l) =>
+    return `<div class="st-al-sec"><h3 class="st-sub-h" data-ui>Per-watch-list overrides</h3><div class="st-rows">` + mine.map((l) =>
       SR({ icon: "list", label: l.name, labelSrc: l.src, sub: C.alertText(l.id), subAttrs: `data-ob-list-note${tag(l.src)}`, attrs: `data-ob-list="${esc(l.id)}"`,
         /* an organization's lists alert as the organization set them: a viewer reads the level, an editor changes it */
-        seg: SG.canWrite() ? ui.seg([{ value: "All", label: "All" }, { value: "Major", label: "Major" }, { value: "Off", label: "Off" }], listLevel(C, l.id), { name: `list-alerts:${l.id}`, aria: `Alerts for ${l.name}`, wide: true }) : "" })).join("") + `</div>`;
+        seg: SG.canWrite() ? ui.seg([{ value: "All", label: "All" }, { value: "Major", label: "Major" }, { value: "Off", label: "Off" }], listLevel(C, l.id), { name: `list-alerts:${l.id}`, aria: `Alerts for ${l.name}`, wide: true }) : "" })).join("") + `</div></div>`;
   };
   const SYNC_LINE = {
     offline: "No connection.",
@@ -454,12 +460,12 @@
     if (!can("alerts")) return "";
     const hot = SG.store.hotBills;
     if (chLocked("sms") && al?.me?.model?.readiness?.sms?.state !== "ok" && !hot.list().length)
-      return `<section class="st-hot" aria-labelledby="st-hot-h"><h3 id="st-hot-h" data-ui>Alert track (Hot bills)</h3><div class="st-hot-phone" data-hot-phone>${hotPhone() || upBtn("alerts_sms", "Text alerts with Pro", ":hot")}</div></section>`;
-    return `<section class="st-hot" aria-labelledby="st-hot-h"><h3 id="st-hot-h" data-ui>Alert track (Hot bills)</h3>` +
+      return `<div class="st-al-sec"><h3 class="st-sub-h" id="st-hot-h" data-ui>Alert track (Hot bills)</h3><div class="st-rows"><section class="st-hot" aria-labelledby="st-hot-h"><div class="st-hot-phone" data-hot-phone>${hotPhone() || upBtn("alerts_sms", "Text alerts with Pro", ":hot")}</div></section></div></div>`;
+    return `<div class="st-al-sec"><h3 class="st-sub-h" id="st-hot-h" data-ui>Alert track (Hot bills)</h3><div class="st-rows"><section class="st-hot" aria-labelledby="st-hot-h">` +
       SR({ label: "Text only Hot bills", sw: true, seg: ui.switch({ aria: "Text only Hot bills", on: hot.only(), manual: true, attrs: "data-hot-only" }) }) +
       `<div class="st-hot-phone" data-hot-phone>${hotPhone()}</div><ul class="st-hot-pins" data-hot-pins>${hotPins()}</ul>` +
       `<label class="st-hot-field"><span data-ui>Add a hot bill</span><input type="search" class="sg-input" data-hot-search placeholder="Bill number or title" autocomplete="off"></label>` +
-      `<ul class="st-hot-results" data-hot-results></ul><span class="st-r-s" role="status" data-hot-status data-ui>${esc(hot.error())}</span></section>`;
+      `<ul class="st-hot-results" data-hot-results></ul><span class="st-r-s" role="status" data-hot-status data-ui>${esc(hot.error())}</span></section></div></div>`;
   };
   const aiSwitch = (name, label) => SR({ label, sw: true,
     seg: ui.switch({ aria: label, on: !!SG.aiPolicy[name](), manual: true, disabled: !SG.aiPolicy.canEdit(), attrs: `data-ai-control="${name}"` }) });
@@ -580,8 +586,8 @@
       : app ? "" : SR({ icon: "bell", label: "Alerts go to", value: "In the app", flag: "demo", ob: "push" });
     const alerts = SEC("alerts", "Alerts",
       `<div class="st-prefs" data-mark-scope><div class="st-al" data-al-root>${alRoot()}</div><div class="st-al-mine" data-al-mine${alTabNow() !== "my" ? " hidden" : ""}>` +
-      (delivery ? `<h3 class="st-sub-h" data-ui>Delivery schedule</h3><div class="st-rows">${delivery}</div>` : "") +
-      (can("alerts") ? `<div class="st-rows">${hotTrack()}</div>` : "") +
+      (delivery ? `<div class="st-al-sec"><h3 class="st-sub-h" data-ui>Delivery schedule</h3><div class="st-rows">${delivery}</div></div>` : "") +
+      (can("alerts") ? hotTrack() : "") +
       (can("watch_lists") ? `<div data-ob-lists>${listRows()}</div>` : "") +
       (acctOn() ? `<p class="st-note" data-ob-sync data-ui${syncLine() ? "" : " hidden"}>${esc(syncLine())}</p>` : "") + `</div></div>`);
     /* Your seat: the seat (or the legislator), the ask, Local when there are local records, and setup again */

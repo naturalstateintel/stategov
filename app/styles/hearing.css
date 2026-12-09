@@ -140,6 +140,7 @@
   border-radius: var(--r-bar); background: var(--on-field-2);
 }
 .hearing-bar-tick[data-kind="vote"] { top: calc(-1 * var(--s-1h)); bottom: calc(-1 * var(--s-1h)); background: var(--on-field); }
+.hearing-bar-tick[data-kind="chapter"] { top: calc(-1 * var(--s-0)); bottom: calc(-1 * var(--s-0)); background: var(--on-field-2); }
 .hearing-bar-head {
   position: absolute; left: var(--p); top: 50%; z-index: var(--z-raise); width: var(--s-3); height: var(--s-3);
   margin: calc(var(--s-3) / -2) 0 0 calc(var(--s-3) / -2); border-radius: var(--r-pill);
@@ -376,7 +377,7 @@
   font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3);
 }
 .hearing-tail-t { flex: 1; min-width: 0; }
-/* rule 49: the panel foot, said once: "Uncorrected transcript through 9:11:57 AM", quiet like the Generated mark */
+/* the transcript panel foot: its time, quiet like the Generated mark */
 .hearing-tail-t { font-size: var(--t-15); font-variant-numeric: tabular-nums; }
 .hearing-tail-n { font-size: .8em; font-weight: var(--w-medium); color: var(--ink2); white-space: nowrap; }
 .hearing-tail .hearing-link { flex: none; margin-left: auto; font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink2); white-space: nowrap; }
@@ -384,11 +385,6 @@
 
 /* not on air yet */
 /* a room not on air yet: paper, not walnut (walnut is Local's field; OWN-E39) */
-.hearing-up { display: flex; flex-direction: column; gap: var(--s-2); margin: var(--s-4) 0; padding: var(--s-5); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); color: var(--ink); }
-.hearing-up-k { margin: 0; font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink2); }
-.hearing-up-k + .hearing-up-t { margin-top: calc(-1 * var(--s-1)); }
-.hearing-up-t { margin: 0; font-size: var(--t-40); font-family: var(--display-font); font-stretch: var(--display-stretch); font-weight: var(--display-weight); letter-spacing: var(--display-track); line-height: var(--lh-display); color: var(--ink); font-variant-numeric: tabular-nums; }
-.hearing-up-s { margin: 0; font-size: var(--t-15); color: var(--ink2); }
 .hearing-await { display: flex; flex-direction: column; gap: var(--s-1); margin: 0 0 var(--s-1); }
 .hearing-await > li { display: flex; align-items: center; gap: var(--s-2); font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink); }
 .hearing-await > li::before { content: ""; flex: none; width: 3px; height: var(--s-3); border-radius: var(--r-bar); background: var(--ink3); }
@@ -477,7 +473,7 @@
 .hearing-cal-when { padding-top: var(--s-0); font-size: var(--t-14); font-weight: var(--w-semi); line-height: var(--lh-snug); color: var(--ink); font-variant-numeric: tabular-nums; }
 .hearing-cal-when .sg-unknown { align-items: flex-start; }
 .hearing-cal-i[data-status="done"] .hearing-cal-when { color: var(--ink3); }
-/* a posted label that is not a clock time ("Upon adjournment", "Time not posted") reads as a line above the title */
+/* a posted label that is not a clock time ("Upon adjournment") reads as a line above the title */
 .hearing-cal-i[data-when="text"] > .hearing-cal-when { grid-column: 2; grid-row: 1; padding-top: 0; padding-bottom: var(--s-1); font-size: var(--t-13); color: var(--ink2); }
 .hearing-cal-i[data-when="text"] > .hearing-cal-what { grid-column: 2; grid-row: 2; }
 .hearing-cal-what { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; }
@@ -567,7 +563,6 @@
   .hearing-head .hearing-title { font-size: var(--t-22); }
   .hearing-jump { padding-left: var(--s-2); }
   .hearing-jump-x { display: none; }
-  .hearing-up-t { font-size: var(--t-30); }
   .hearing-cal-l { --hearing-when: calc(var(--s-7) + var(--s-4)); }
 }
 
@@ -593,8 +588,6 @@
   .hearing-play { width: var(--btn-h); height: var(--btn-h); }
   .hearing-seg .sg-more { opacity: 0; transition: opacity var(--dur-1) var(--ease-out); }
   .hearing-seg:hover .sg-more, .hearing-seg:focus-within .sg-more, .hearing-seg[data-active] .sg-more, .hearing-seg[data-cite] .sg-more { opacity: 1; }
-  .hearing-page[data-status="upcoming"] { max-width: none; }
-  .hearing-up { padding: var(--s-6); }
 
   .hearing-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4); }
 
@@ -651,20 +644,10 @@
   .hearing-week { min-height: calc(100dvh - var(--s-8) * 4); }
   /* the week line stands over the grid, so the grid gives up its height and still ends at the foot of the window */
   .hearing-cal-wl:not([hidden]) ~ .hearing-week { min-height: calc(100dvh - var(--s-8) * 4 - var(--wl-head) - var(--wl-lane) * 3 - var(--wl-axis) - var(--s-5) - var(--s-3) + var(--s-5)); }
-  .hearing-page[data-status="upcoming"] { max-width: var(--page-max); }
-  .hearing-upg {
-    display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 38%, 420px); grid-template-areas: "main air" "last air";
-    grid-template-rows: auto 1fr; column-gap: var(--s-6); align-items: start;
-  }
-  .hearing-upg > .hearing-main { grid-area: main; }
-  .hearing-up-side { display: contents; }
-  .hearing-up-side > [data-up="air"] { grid-area: air; margin-top: 0; }
-  .hearing-up-side > [data-up="last"] { grid-area: last; }
-  .hearing-up-side > [data-up="last"]:only-child { grid-area: air; margin-top: 0; }
   .hearing-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* Instrument Sans draws a narrow space at semibold and display stretch: open it on headlines and names (critic item 5) */
-.hearing-title, .hearing-up-t, .hearing-live-t, .hearing-card-t, .hearing-cal-t, .hearing-off-t { word-spacing: normal; }
+.hearing-title, .hearing-live-t, .hearing-card-t, .hearing-cal-t, .hearing-off-t { word-spacing: normal; }
 
 /* phone: the passage time and its menu sit above the words, so the words get the full width (hearing-cite@390) */
 @container shell (width < 1024px) {
@@ -734,13 +717,29 @@
 .hearing-follow[aria-pressed="true"] { background: var(--pressed); color: var(--ink); box-shadow: none; }
 .hearing-follow:active { transform: scale(var(--press-btn)); }
 /* the Exhibits tab: each exhibit one ruled row to its PDF */
+/* W106J: an exhibit row (the Exhibits tab and the upcoming brief): a file tile, the key over the name, the way out */
 .hearing-exs { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .hearing-exs > li + li { box-shadow: var(--hair-t); }
-.hearing-ex { display: flex; align-items: baseline; gap: var(--s-2); padding: var(--s-2) 0; font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink); text-decoration: none; }
+.hearing-ex {
+  display: grid; grid-template-columns: 32px minmax(0, 1fr) var(--icon-sm); align-items: center; gap: var(--s-3);
+  min-height: var(--hit); padding: var(--s-2h) 0; color: var(--ink); text-decoration: none;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
 .hearing-ex:hover .hearing-ex-t { text-decoration: underline; text-underline-offset: 2px; }
-.hearing-ex-k { flex: none; min-width: var(--s-5); font-weight: var(--w-semi); }
-.hearing-ex-t { flex: 1; min-width: 0; }
-.hearing-ex-f { flex: none; font-size: var(--t-12, var(--t-13)); color: var(--ink3); }
+.hearing-ex:hover .hearing-ex-go { color: var(--ink); }
+.hearing-ex-ic {
+  position: relative; display: grid; place-items: center; width: 32px; height: 40px; border-radius: var(--r-small);
+  background: var(--raised2); box-shadow: var(--ring); color: var(--ink3);
+}
+.hearing-ex-ic > .sg-i, .hearing-ex-ic > svg { width: var(--icon-sm); height: var(--icon-sm); margin-top: calc(-1 * var(--s-2)); }
+.hearing-ex-ic > b {
+  position: absolute; left: 50%; bottom: 3px; transform: translateX(-50%); font-size: 9px; font-weight: var(--w-bold);
+  letter-spacing: var(--track-caps); line-height: 1; color: var(--ink2);
+}
+.hearing-ex-b { display: grid; gap: 1px; min-width: 0; }
+.hearing-ex-k { font-size: var(--t-12); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink3); font-variant-numeric: tabular-nums; }
+.hearing-ex-t { font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink); overflow-wrap: anywhere; }
+.hearing-ex-go { width: var(--icon-sm); height: var(--icon-sm); color: var(--ink3); transition: color var(--dur-1) var(--ease-out); }
 .hearing-head > .hearing-by { grid-column: 1 / -1; grid-row: 4; }
 .hearing-by { display: flex; align-items: center; gap: var(--s-2); margin: var(--s-2) 0 0; font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2); }
 .hearing-by-f { display: inline-flex; flex: none; }
@@ -1183,8 +1182,182 @@
 }
 
 @media (pointer: coarse) {
-  .hearing-page[data-y] :is(.hearing-seg-t, a.hearing-who, .hearing-fix, .hearing-find) { min-height: var(--hit); }
+  .hearing-page[data-y] :is(.hearing-seg-t, a.hearing-who, .hearing-fix, .hearing-find, .hearing-ch-chip) { min-height: var(--hit); }
   .hearing-fix { min-width: var(--hit); }
+}
+
+/* Video chapter jump strip under the player */
+.hearing-ch-strip { display: flex; gap: var(--s-1h); margin: var(--s-2) 0 var(--s-3); padding-block: var(--s-0); }
+.hearing-ch-chip {
+  display: inline-flex; align-items: center; gap: var(--s-1h); min-height: 30px; max-width: 240px; padding: var(--s-1) var(--s-2h);
+  border: 0; border-radius: var(--r-pill); background: var(--raised); box-shadow: var(--ring); color: var(--ink2);
+  font: inherit; font-size: var(--t-12); cursor: pointer; text-align: left;
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+.hearing-ch-chip:hover { background: var(--hover); color: var(--ink); }
+.hearing-ch-chip[data-ch-on] { background: var(--raised); color: var(--ink); font-weight: var(--w-semi); box-shadow: inset 0 0 0 var(--line-mid) var(--ink); }
+.hearing-ch-chip-t { flex: none; font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--ink3); }
+.hearing-ch-chip[data-ch-on] .hearing-ch-chip-t { color: var(--ink); }
+.hearing-ch-chip-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- a meeting that has not met yet (W106I): one editorial head, then the brief in two columns ----------
+   The head carries the facts once (chamber, day, time, room over the room's name), who chairs it and one row of
+   actions. Below it, the agenda (or one hairline when nothing is posted) and the committee's last recorded meeting,
+   beside a rail with the roster and the committee's other dates. */
+.hearing-upx { --upx-gap: var(--s-7); max-width: 1200px; padding-bottom: var(--s-8); }
+.hearing-upx-head { display: grid; gap: var(--s-2); padding-bottom: var(--s-5); box-shadow: var(--hair-b); }
+.hearing-upx-kick { margin-block: 0; }
+.hearing-upx .hearing-upx-title { margin: 0; font-size: var(--t-40); line-height: var(--lh-head); letter-spacing: var(--track-big); text-wrap: balance; }
+.hearing-upx-posted { margin: 0; font-size: var(--t-15); line-height: var(--lh-snug); color: var(--ink2); }
+.hearing-upx-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3) var(--s-5); margin-top: var(--s-3); }
+.hearing-upx-by { display: flex; align-items: center; gap: var(--s-2h); min-width: 0; margin: 0; font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink2); }
+.hearing-upx-by .hearing-by-f > * { width: var(--s-6); height: var(--s-6); }
+.hearing-upx-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+
+/* the two columns */
+.hearing-upx-grid { display: grid; gap: var(--s-6); margin-top: var(--s-6); }
+.hearing-upx-main, .hearing-upx-side { display: grid; align-content: start; gap: var(--s-6); min-width: 0; }
+
+/* section heads: one quiet heading, a count or a link at its end */
+.hearing-upx-sh { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); margin-bottom: var(--s-3); }
+.hearing-upx-h { margin: 0; font-size: var(--t-17); font-weight: var(--w-semi); line-height: var(--lh-snug); letter-spacing: var(--track-tight); color: var(--ink); }
+.hearing-upx-cnt { font-size: var(--t-13); color: var(--ink3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hearing-upx-more { display: inline-flex; align-items: center; gap: var(--s-1h); margin-left: auto; font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); text-decoration: none; }
+.hearing-upx-more:hover { text-decoration: underline; text-underline-offset: 2px; }
+.hearing-upx-more .sg-icon, .hearing-upx-more svg { width: var(--icon-sm); height: var(--icon-sm); }
+.hearing-upx-sub { margin: var(--s-5) 0 var(--s-2); font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink2); }
+.hearing-upx-q { margin: 0; font-size: var(--t-15); color: var(--ink2); }
+
+/* no agenda yet: one hairline row, not a box */
+.hearing-upx-none { display: flex; align-items: baseline; gap: var(--s-3); padding: var(--s-3) 0; box-shadow: var(--hair-b); }
+.hearing-upx-nk { margin: 0; font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); }
+.hearing-upx-nv { font-size: var(--t-14); color: var(--ink3); }
+
+/* lists that read as one raised sheet with hairlines between rows: the agenda, its exhibits, expected business */
+.hearing-upx-ag, .hearing-upx-exs, .hearing-upx-aw {
+  list-style: none; margin: 0; padding: 0; border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); overflow: hidden;
+}
+.hearing-upx-ag > li + li, .hearing-upx-exs > li + li, .hearing-upx-aw > li + li { box-shadow: var(--hair-t); }
+.hearing-upx-aw > li { padding: var(--s-3) var(--s-4); font-size: var(--t-14); line-height: var(--lh-snug); }
+.hearing-upx-ar {
+  display: grid; grid-template-columns: var(--s-5) auto minmax(0, 1fr) var(--icon-sm); align-items: center; gap: var(--s-3);
+  min-height: var(--hit); padding: var(--s-3) var(--s-4); color: var(--ink); text-decoration: none;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+.hearing-upx-ar:not(.hearing-upx-ar--bill) { grid-template-columns: var(--s-5) minmax(0, 1fr); align-items: baseline; }
+.hearing-upx-ar--plain { grid-template-columns: auto minmax(0, 1fr) var(--icon-sm); }
+a.hearing-upx-ar:hover { background: var(--hover); }
+.hearing-upx-n { font-size: var(--t-13); color: var(--ink3); font-variant-numeric: tabular-nums; text-align: right; }
+.hearing-upx-at { font-size: var(--t-15); line-height: var(--lh-snug); }
+.hearing-upx-bid { display: inline-flex; align-items: center; gap: var(--s-1h); font-family: var(--mono); font-size: var(--t-13); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hearing-upx-bid > b { padding: var(--s-0) var(--s-1h); border-radius: var(--r-small); background: var(--raised2); color: var(--ink); font-weight: var(--w-semi); }
+.hearing-upx-bt { display: grid; gap: 2px; min-width: 0; }
+.hearing-upx-bt > span { font-size: var(--t-15); line-height: var(--lh-snug); color: var(--ink); overflow-wrap: break-word; }
+.hearing-upx-bt > small { font-size: var(--t-12); color: var(--ink3); }
+.hearing-upx-chev { width: var(--icon-sm); height: var(--icon-sm); color: var(--ink3); }
+.hearing-upx-exw { scroll-margin-top: var(--s-6); }
+.hearing-upx-exs .hearing-upx-ex { padding: var(--s-2h) var(--s-4); }
+.hearing-upx-exs .hearing-upx-ex:hover { background: var(--hover); }
+.hearing-upx-exs .hearing-ex-t { font-size: var(--t-15); }
+
+/* the previous meeting (W106J): one compact dated card, the frame beside the name, never a list of its moments */
+.hearing-upx-hd { font-weight: var(--w-regular); color: var(--ink3); font-variant-numeric: tabular-nums; }
+.hearing-upx-hd > i { font-style: normal; }
+/* the last recorded meeting: its picture (or the dark field and the play mark) beside its name, day and the way in */
+.hearing-upx-rec {
+  display: grid; grid-template-columns: minmax(0, 1fr); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object);
+  overflow: hidden; color: var(--ink); text-decoration: none; transition: box-shadow var(--dur-1) var(--ease-out);
+}
+a.hearing-upx-rec:hover { box-shadow: var(--edge-object), var(--shadow-lift); }
+a.hearing-upx-rec:hover .hearing-upx-go { text-decoration: underline; text-underline-offset: 2px; }
+.hearing-upx-th { position: relative; display: block; aspect-ratio: 16 / 9; background: var(--field-photo); overflow: hidden; }
+.hearing-upx-th::after { content: ""; position: absolute; inset: 0; background: var(--scrim); opacity: .55; pointer-events: none; }
+.hearing-upx-img, .hearing-upx-vid { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.hearing-upx-vid { opacity: 0; transition: opacity var(--dur-2) var(--ease-out); }
+.hearing-upx-th[data-frame] .hearing-upx-vid { opacity: 1; }
+.hearing-upx-play {
+  position: absolute; z-index: 1; left: 50%; top: 50%; display: grid; place-items: center; width: var(--btn-h); height: var(--btn-h); transform: translate(-50%, -50%);
+  border-radius: 50%; background: var(--cream-btn); color: var(--cream-btn-ink); box-shadow: var(--shadow-float);
+}
+.hearing-upx-play svg, .hearing-upx-play .sg-icon { width: 18px; height: 18px; margin-left: 2px; }
+.hearing-upx-dur {
+  position: absolute; z-index: 1; right: var(--s-2); bottom: var(--s-2); padding: 2px var(--s-1h); border-radius: var(--r-small);
+  background: var(--capsule-glass); color: var(--on-field); font-size: var(--t-12); font-weight: var(--w-semi); font-variant-numeric: tabular-nums;
+}
+.hearing-upx-rb { display: flex; flex-direction: column; gap: var(--s-1h); min-width: 0; padding: var(--s-4) var(--s-5); }
+.hearing-upx-rt { font-size: var(--t-17); font-weight: var(--w-semi); line-height: var(--lh-snug); letter-spacing: var(--track-tight); text-wrap: balance; }
+.hearing-upx-rm { font-size: var(--t-13); color: var(--ink2); }
+.hearing-upx-go { display: inline-flex; align-items: center; gap: var(--s-1); margin-top: auto; padding-top: var(--s-2); font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); }
+.hearing-upx-go svg, .hearing-upx-go .sg-icon { width: var(--icon-sm); height: var(--icon-sm); }
+
+
+/* the rail's cards */
+.hearing-upx-card { padding: var(--s-5); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); }
+.hearing-upx-card .hearing-upx-sh { margin-bottom: var(--s-4); }
+.hearing-upx-leads, .hearing-upx-mems, .hearing-upx-cal { list-style: none; margin: 0; padding: 0; }
+.hearing-upx-leads { display: grid; gap: var(--s-1); }
+.hearing-upx-lead {
+  display: grid; grid-template-columns: 40px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: var(--s-3); align-items: center;
+  margin: 0 calc(-1 * var(--s-2)); padding: var(--s-1h) var(--s-2); border-radius: var(--r-row); color: var(--ink); text-decoration: none;
+}
+.hearing-upx-lead > .hearing-upx-face { grid-row: 1 / span 2; width: 40px; height: 40px; }
+.hearing-upx-lead > .hearing-upx-pn { align-self: end; font-size: var(--t-15); font-weight: var(--w-semi); line-height: var(--lh-snug); }
+.hearing-upx-lead > .hearing-upx-pr { align-self: start; font-size: var(--t-12); color: var(--ink3); }
+.hearing-upx-mems { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-0) var(--s-2); margin-top: var(--s-3); padding-top: var(--s-3); box-shadow: var(--hair-t); }
+.hearing-upx-mem {
+  display: flex; align-items: center; gap: var(--s-2); min-height: 40px; margin: 0 calc(-1 * var(--s-1h)); padding: var(--s-1) var(--s-1h);
+  border-radius: var(--r-row); color: var(--ink); text-decoration: none; font-size: var(--t-13); line-height: var(--lh-snug);
+}
+.hearing-upx-mem > .hearing-upx-face { flex: none; width: 28px; height: 28px; }
+.hearing-upx-mem > .hearing-upx-pn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+a:is(.hearing-upx-lead, .hearing-upx-mem):hover { background: var(--hover); }
+.hearing-upx-face { display: block; border-radius: 50%; object-fit: cover; object-position: 50% 20%; background: var(--raised2); overflow: hidden; }
+.hearing-upx-ini { display: grid; place-items: center; font-size: var(--t-12); font-weight: var(--w-semi); color: var(--ink2); }
+.hearing-upx-mem > .hearing-upx-ini { font-size: var(--t-11); }
+.hearing-upx-foot {
+  display: flex; align-items: center; justify-content: space-between; min-height: var(--hit); margin: var(--s-3) 0 calc(-1 * var(--s-2)); padding-top: var(--s-1);
+  box-shadow: var(--hair-t); font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); text-decoration: none;
+}
+.hearing-upx-foot svg, .hearing-upx-foot .sg-icon { width: var(--icon-sm); height: var(--icon-sm); color: var(--ink3); }
+a.hearing-upx-foot:hover > span { text-decoration: underline; text-underline-offset: 2px; }
+
+/* the committee's other dates: a small calendar tile, the day and time, the room */
+.hearing-upx-cal { display: grid; }
+.hearing-upx-cal > li + li { box-shadow: var(--hair-t); }
+.hearing-upx-day { display: grid; grid-template-columns: 44px minmax(0, 1fr) var(--icon-sm); align-items: center; gap: var(--s-3); padding: var(--s-2h) 0; color: var(--ink); text-decoration: none; }
+a.hearing-upx-day:hover .hearing-upx-dt > :first-child { text-decoration: underline; text-underline-offset: 2px; }
+.hearing-upx-tile { display: grid; justify-items: center; align-content: center; width: 44px; height: 44px; border-radius: var(--r-chip); background: var(--raised2); box-shadow: var(--ring); }
+.hearing-upx-mo { font-size: var(--t-11); font-weight: var(--w-semi); letter-spacing: var(--track-caps); text-transform: uppercase; color: var(--ink3); line-height: 1.1; }
+.hearing-upx-dn { font-size: var(--t-17); font-weight: var(--w-semi); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.hearing-upx-db { display: grid; gap: 2px; min-width: 0; }
+.hearing-upx-dt { display: flex; flex-wrap: wrap; gap: 0 var(--s-2); font-size: var(--t-14); font-weight: var(--w-semi); }
+.hearing-upx-dtm { font-weight: var(--w-regular); color: var(--ink2); }
+.hearing-upx-dr { font-size: var(--t-13); color: var(--ink3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* wide: the brief and its rail side by side; the recording's picture beside its name */
+@container shell (width >= 1024px) {
+  .hearing-upx-grid { grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr); column-gap: var(--upx-gap); }
+  .hearing-upx-rec { grid-template-columns: 240px minmax(0, 1fr); }
+}
+/* the card stays one compact row at every width: a smaller frame on narrow screens */
+.hearing-upx-prev .hearing-upx-rec { grid-template-columns: clamp(120px, 34%, 240px) minmax(0, 1fr); }
+.hearing-upx-prev .hearing-upx-th { aspect-ratio: auto; height: 100%; min-height: 112px; }
+.hearing-upx-prev .hearing-upx-rb { justify-content: center; gap: var(--s-1); padding: var(--s-3) var(--s-4); }
+.hearing-upx-prev .hearing-upx-rt { font-size: var(--t-15); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.hearing-upx-prev .hearing-upx-go { margin-top: var(--s-1); padding-top: 0; }
+.hearing-upx-prev .hearing-upx-play { width: 32px; height: 32px; }
+.hearing-upx-prev .hearing-upx-play svg, .hearing-upx-prev .hearing-upx-play .sg-icon { width: 14px; height: 14px; }
+@container shell (width < 720px) {
+  .hearing-upx .hearing-upx-title { font-size: var(--t-30); }
+  .hearing-upx-row { flex-direction: column; align-items: stretch; }
+  .hearing-upx-acts > :first-child { flex: 1; }
+  .hearing-upx-grid { margin-top: var(--s-5); gap: var(--s-6); }
+  .hearing-upx-ar--bill { grid-template-columns: var(--s-5) minmax(0, 1fr) var(--icon-sm); row-gap: var(--s-1); }
+  .hearing-upx-ar--bill > .hearing-upx-bid { grid-column: 2; }
+  .hearing-upx-ar--bill > .hearing-upx-bt { grid-column: 2; }
+  .hearing-upx-ar--bill > .hearing-upx-chev { grid-column: 3; grid-row: 1 / span 2; }
+  .hearing-upx-ar--plain > .hearing-upx-bid, .hearing-upx-ar--plain > .hearing-upx-bt { grid-column: 1 / 3; }
+  .hearing-upx-card { padding: var(--s-4); }
 }
 /* At high zoom the video scrolls away so matches have room below the search bar. */
 @media (max-width: 719px) and (max-height: 520px) {
@@ -1215,7 +1388,7 @@
       .hearing-strip, .hearing-sub:has(+ .hearing-strip)) { display: none !important; }
     & :is(.hearing-stick, .hearing-y-side) { position: static; }
     & :is(.hearing-y, .hearing-y-main, .hearing-y-panes, .hearing-y-side, .hearing-pane, .hearing-tx-scroll, .hearing-tx-l,
-      .hearing-exs, .hearing-arc-tx, .hearing-upg) { display: block !important; }
+      .hearing-exs, .hearing-arc-tx, .hearing-upx-grid) { display: block !important; }
     & :is(.hearing-pane, .hearing-tx-scroll) { padding: 0; height: auto; overflow: visible; border-radius: 0; box-shadow: none; mask-image: none !important; }
     & .hearing-pane::before { display: block; margin: var(--s-4) 0 var(--s-2); font-weight: var(--w-semi); break-after: avoid; }
     & [data-pane="chapters"]::before { content: "Agenda"; }

@@ -114,7 +114,7 @@
         { k: "Your sign-in account", src: "Clerk, United States", v: "Name, email, organization membership and sign-in sessions.", a: "SOC 2 Type II", href: "https://clerk.com/security" },
         { k: "The app", src: "Vercel", v: "The app's pages and the public record they show.", more: "No account data.", a: "SOC 2, ISO 27001", href: "https://vercel.com/security" },
         { k: "Hearing video", src: "bunny.net", v: "The Legislature's public video.", more: "No account data.", a: "ISO 27001", href: "https://trust.bunny.net" },
-        { k: "Bill summaries", src: "Claude, through OpenRouter", v: "Written from the public bill text only. Your lists, notes and positions are never sent to an AI model.", more: "\"Ask your AI\" on a watch list opens your own Claude or ChatGPT, and you choose what to send.", a: "Public text" },
+        { k: "Bill summaries", src: "Claude, through OpenRouter", v: "Written from the public bill text only. Your lists, notes and positions are never sent to an AI model.", a: "Public text" },
         { k: "Each device you use", src: "Working copy", v: "A copy so the app opens fast.", more: "Signing out erases your account's copy, including your organization's work, from the browser.", a: "Your device" },
         { k: "Ads and tracking", v: "No ads, no analytics and no tracking scripts.", a: "None" },
       ],

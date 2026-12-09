@@ -1,0 +1,12 @@
+/* #/alerts (surfaces/inbox.js), W106J: the two tile kinds the base sheet (inbox.css) does not draw. Each kind reads at a
+   glance by colour and by shape: a new bill is a round teal tile with a plus, a meeting document a square neutral tile
+   with a dashed edge and the page icon. The other kinds keep inbox.css's tiles */
+.ib-tile--new {
+  border-radius: var(--r-round); background: color-mix(in oklab, var(--teal) 12%, var(--raised)); color: var(--teal);
+  box-shadow: inset 0 0 0 var(--line) color-mix(in oklab, var(--teal) 30%, transparent);
+}
+.ib-tile--doc {
+  border-radius: var(--r-small); background: var(--raised); color: var(--ink2);
+  box-shadow: none; outline: var(--line) dashed var(--rule-strong); outline-offset: calc(-1 * var(--line));
+}
+.ib-tile--review { border-radius: var(--r-pill); }

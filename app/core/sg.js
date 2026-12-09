@@ -114,6 +114,39 @@
   SG.pastSessions = () => SG.store.get("past_sessions", !SG.account) !== false;
   SG.hidingPast = () => !!SG.liveSession() && !SG.pastSessions();
   SG.hidesSession = (code) => SG.hidingPast() && !!code && code !== SG.liveSession();
+  /* W106H: bills an operator hid on the platform (a test bill such as an engrossing check). The platform's lists already
+     leave them out; the published data and this browser's own copies (lists, tracked bills) do not, so every list the
+     app draws asks here. The refs come from the workspace and follows payloads (hidden_bills; SG.loadHiddenBills reads
+     GET /bills/hidden on demand), and are kept on this device so a reload never shows one again before the platform
+     answers. The published data drops them at build (scripts/build_present.py). A bill link still opens. */
+  const HIDDEN_KEY = "sg1:hidden_bills";
+  const hiddenKey = (r) => String(r || "").trim().replace(/^bill:/i, "").toUpperCase();
+  let hidden = (() => { try { const v = JSON.parse(localStorage.getItem(HIDDEN_KEY) || "null"); return new Set(Array.isArray(v) ? v.map(hiddenKey).filter(Boolean) : []); } catch (e) { return new Set(); } })();
+  SG.isHiddenBill = (x) => {
+    if (!hidden.size || !x) return false;
+    const k = typeof x === "object" ? (x.key || (x.session && x.id ? `${x.session}:${x.id}` : "")) : x;
+    return !!k && hidden.has(hiddenKey(k));
+  };
+  SG.hiddenBills = () => [...hidden];
+  /* the platform's whole list replaces what this device held */
+  SG.setHiddenBills = (refs) => {
+    if (!Array.isArray(refs)) return;
+    const next = new Set(refs.map(hiddenKey).filter((k) => /^[0-9]{4}[A-Z0-9]{0,4}:[A-Z]{1,4}[0-9]{1,5}$/.test(k)));
+    if (next.size === hidden.size && [...next].every((k) => hidden.has(k))) return;
+    hidden = next;
+    try { localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden])); } catch (e) { /* storage blocked */ }
+    SG.emit("hidden-bills", { refs: [...hidden] });
+  };
+  let hiddenAt = 0;
+  SG.loadHiddenBills = () => {
+    const P = SG.platform;
+    if (!P || !P.base || !P.base() || Date.now() - hiddenAt < 60000) return Promise.resolve(SG.hiddenBills());
+    hiddenAt = Date.now();
+    return P.get("/bills/hidden", { anonymous: true, timeout: 8000 }).then((r) => {
+      if (r && r.ok && r.body && Array.isArray(r.body.refs)) SG.setHiddenBills(r.body.refs);
+      return SG.hiddenBills();
+    }, () => SG.hiddenBills());
+  };
   /* one session vocabulary for every Session picker (W106A: Bills, Amendments, Hearings; SG.ui.sessionSelect draws it).
      code(raw): "2025R" from "2025R", "2025r", "2025 regular", "2025-regular" or "2025 Regular Session"; "2026F" from
        "2026 fiscal"; "2026S1" from "2026 extraordinary" or "2026s1"; "2026I" from "2026 interim"; "" when it names none.
@@ -255,9 +288,37 @@
     try { history.replaceState(null, "", to); } catch (e) { location.replace(to); return; }
     if (SG.parse() && F.routeAllowed(SG.parse().path)) SG.render();
   };
+  /* W106D: an address that moved still opens. It is replaced in place by the page that holds it now, its query riding
+     along, so a bookmark, a link in a sent email and Back all keep working.
+       #/person/:id   the member's profile (#/legislator/:slug takes an id, a slug or an ArkLeg number)
+       #/clips        Watch's clips tab, where the reader's clips and the plan's lock both live
+       #/team/clips   the same: the list of card images this browser used to keep is retired (the clips themselves stay
+                      in storage untouched); every clip is an MP4 the clip service lists
+       #/hearings     Watch's live and recent tab, once the Watch surface says it holds the hearings list
+                      (surfaces.watch.hosts includes "hearings"); until then Hearings keeps its own page */
+  const hosts = (k) => { const w = surfaces.watch; return !!(w && Array.isArray(w.hosts) && w.hosts.includes(k)); };
+  const ALIASES = [
+    [/^\/person\/([^/?]+)$/, (m) => `/legislator/${m[1]}`],
+    [/^\/clips\/?$/, () => "/watch?tab=clips"],
+    [/^\/team\/clips\/?$/, () => "/watch?tab=clips"],
+    [/^\/hearings\/?$/, () => "/watch?tab=live", () => hosts("hearings")],
+  ];
+  SG.alias = (hash) => {
+    const raw = String(hash || "").replace(/^#/, ""), i = raw.indexOf("?");
+    const path = i < 0 ? raw : raw.slice(0, i), qs = i < 0 ? "" : raw.slice(i + 1);
+    for (const [re, to, when] of ALIASES) {
+      const m = re.exec(path);
+      if (!m || (when && !when())) continue;
+      const t = to(m);
+      return `#${t}${qs ? (t.includes("?") ? "&" : "?") + qs : ""}`;
+    }
+    return null;
+  };
   SG.render = () => {
     const root = document.getElementById("view");
     const sc = document.querySelector("[data-scroll-root]");
+    const moved = SG.alias(location.hash);
+    if (moved) { try { history.replaceState(history.state, "", moved); } catch (e) { location.replace(moved); return; } }
     const route = SG.parse();
     /* the data bundle did not load, even on a second try (index.html): one plain error with a reload, never an old day */
     if (window.__SG_TIME__ && window.__SG_TIME__.bundleFailed) {
@@ -324,5 +385,10 @@
       SG.render();
     } finally { featuring = false; }
   });
-  SG.start = () => { if (!location.hash) location.replace("#/today"); SG.render(); };
+  SG.start = () => {
+    if (!location.hash) location.replace("#/today");
+    SG.render();
+    /* W106H: the platform's hidden bills; a change redraws the page so a hidden bill leaves every list at once */
+    SG.on("hidden-bills", () => { if (typeof SG.render === "function") SG.render(); });
+  };
 })();

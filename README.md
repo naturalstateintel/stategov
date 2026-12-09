@@ -188,7 +188,7 @@ Please report vulnerabilities privately to **security@naturalstateintel.com**. S
 
 ## License and trademark
 
-StateGov is licensed under the [GNU Affero General Public License v3.0](LICENSE). Vendored libraries keep their own licenses: Geist (OFL-1.1), hls.js (Apache-2.0), pdf.js (Apache-2.0) and modern-screenshot (MIT).
+StateGov is licensed under the [GNU Affero General Public License v3.0](LICENSE). Vendored libraries keep their own licenses: Geist (OFL-1.1), hls.js (Apache-2.0), pdf.js (Apache-2.0), mp4-muxer (MIT) and modern-screenshot (MIT).
 
 "StateGov", the wordmark and the Capitol-diamond emblem are trademarks of Natural State Intelligence. Forks and hosted derivatives need their own name and branding. See [TRADEMARK.md](TRADEMARK.md).
 

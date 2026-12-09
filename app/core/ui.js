@@ -237,7 +237,8 @@
 
   /* ---------- small parts ---------- */
   ui.time = (at, o = {}) => {
-    if (o.unknown || at == null || at === "") return ui.unknown(o.text || (typeof o.unknown === "string" ? o.unknown : "Time not posted"), { src: o.src });
+    /* W106K-A: a time not posted is left out, never shouted */
+    if (o.unknown || at == null || at === "") { const t = o.text || (typeof o.unknown === "string" ? o.unknown : ""); return t ? ui.unknown(t, { src: o.src }) : ""; }
     const t = SG.time.ms(at);
     const f = o.fmt || "when";
     const label = ui.nbTime(o.text || (f === "clock" ? SG.time.clock(t) : f === "date" ? SG.time.date(t) : f === "day" ? (SG.time.dateTime ? SG.time.dateTime(t) : `${SG.time.date(t)}, ${SG.time.clock(t)}`) : SG.time.when(t)));
@@ -322,19 +323,9 @@
   };
   /* SG.ui.genMark(): the one quiet Generated mark, inline at the end of a generated text or in its Sources line (rule 40) */
   ui.genMark = (o = {}) => ui.flag("generated", { ...o, inline: true });
-  /* SG.ui.machineLabel(o): the transcript end mark (rule 49), "Uncorrected transcript", one wording, in the Generated mark's
-     type and colour and never a chip or its own line: it ends a quote's meta or Sources line (o.lead puts "· " before it).
-     The panel-foot form of a running transcript takes its one time, o.through ("9:11:57 AM") or o.at (an instant, printed with
-     seconds), with o.src behind the time: "Uncorrected transcript through 9:11:57 AM". o.field: on a photo or a dark field. */
-  const fSecs = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit", second: "2-digit" });
-  ui.machineLabel = (o = {}) => {
-    const thru = o.through != null && o.through !== "" ? String(o.through) : o.at != null ? db(() => fSecs.format(new Date(SG.time.ms(o.at))), "") : "";
-    const t = thru ? ` <span class="sg-machine-t"${tagOf(o.src)}>through ${esc(ui.nbTime(thru))}</span>` : "";
-    return `<span class="sg-machine${o.field ? " sg-machine--field" : ""}${thru ? " sg-machine--foot" : ""}" data-ui>` +
-      `${o.lead === "sep" ? '<span class="sg-quote-sep" aria-hidden="true">·</span>' : o.lead ? '<span aria-hidden="true">· </span>' : ""}Uncorrected transcript${t}</span>`;
-  };
-  /* is this moment's text from a machine transcript (its words cite transcript segments)? */
-  const fromTranscript = (m) => !!m && ui.ids(m.caption_src, m.excerpt_src, m.quote_line && m.quote_line.src).some((i) => /^seg:/.test(String(i)));
+  /* SG.ui.machineLabel(): retired (W106K-A). The transcript end mark no longer renders anywhere; kept as a no-op so an old
+     caller prints nothing. */
+  ui.machineLabel = () => "";
   /* a lit badge: a small round object lit like a lamp (gradient, top highlight, soft glow), for a finished state ("Clip ready") */
   ui.badge = (icon = "check", o = {}) =>
     `<span class="sg-badge${o.tone === "brass" ? " sg-badge--brass" : ""}${o.size === "s" ? " sg-badge--s" : ""}${o.cls ? " " + esc(o.cls) : ""}" aria-hidden="true">${ui.icon(icon)}</span>`;
@@ -347,7 +338,7 @@
     return HUES[i % HUES.length];
   };
   ui.initials = (m, o = {}) => (m ? `<span class="sg-initials${o.size ? ` sg-initials--${esc(o.size)}` : ""} sg-hue--${ui.teamHue(m)}${o.cls ? " " + esc(o.cls) : ""}"${tagOf(m.src)}>${esc(m.initials || "")}</span>` : "");
-  ui.unknown = (text = "Not known yet", o = {}) => `<span class="sg-unknown"${tagOf(o.src)}>${esc(text)}</span>`;
+  ui.unknown = (text = "Not known yet", o = {}) => (text ? `<span class="sg-unknown"${tagOf(o.src)}>${esc(text)}</span>` : "");
 
   /* day bars: one 16 x 5 bar per weekday, brass when something happened */
   ui.bars = (days = [], o = {}) => {
@@ -486,18 +477,13 @@
     /* times are exact or absent: a clock uncertain by a minute or more is left off, never "about" */
     const unsure = !ql && !!o.about;
     const when = unsure ? "" : ui.time(at, ql && ql.src ? { src: ql.src } : {});
-    /* rule 49: a transcript quote ends its meta with the quiet end mark "Uncorrected transcript" (on by default; o.mark: false
-       leaves it off, where the panel foot already says it) */
-    const endMark = o.mark !== false && fromTranscript(m) ? ui.machineLabel({ lead: "sep", field: o.field }) : "";
-    /* the seat line wraps by parts, and a part that starts a line drops its dot (components.css .sg-quote-sep); the time and
-       the end mark wrap as one nowrap group (.sg-quote-end, a b so today.css's span rule leaves it), so the mark never stands
-       on a line of its own (rule 49; team-report@1440, ask-answered@390) */
+    /* the seat line wraps by parts, and a part that starts a line drops its dot (components.css .sg-quote-sep) */
     const seatTxt = sp.district_label || sp.chamber_name || "";
     return `<figure class="${cls}" data-quote${src.length ? ` data-src="${esc(src.join(" "))}"` : ""}>` +
       `<blockquote class="sg-quote-text">${ui.prose(text)}</blockquote>` +
       ui.portrait(sp, { size: o.size === "l" ? "l" : "m", alt: "" }) +
       `<figcaption class="sg-quote-by"><span class="sg-quote-name">${esc(sp.display_name)}</span>` +
-      `<span class="sg-quote-seat">${seatTxt ? `<span>${esc(seatTxt)}</span>` : ""}${when && endMark ? '<b class="sg-quote-end">' : ""}${when ? `<span class="sg-quote-at"><span class="sg-quote-sep" aria-hidden="true">·</span>${when}</span>` : ""}${endMark}${when && endMark ? "</b>" : ""}</span></figcaption></figure>`;
+      `<span class="sg-quote-seat">${seatTxt ? `<span>${esc(seatTxt)}</span>` : ""}${when ? `<span class="sg-quote-at"><span class="sg-quote-sep" aria-hidden="true">·</span>${when}</span>` : ""}</span></figcaption></figure>`;
   };
 
   /* ---------- count strip: expected against needed, on the card ---------- */
@@ -1820,7 +1806,7 @@
       /* no clock: the posted schedule said plainly ("15 min after both chambers adjourn"), not its short basis */
       const posted = !it.at && it.hearing && it.hearing.posted_text ? it.hearing.posted_text : null;
       const tt = posted || it.time_text;
-      const when = it.at ? `<span class="sg-next-when">${esc(ui.nbTime(it.time_text || SG.time.clock(it.at)))}</span>` : `<span class="sg-next-when">${!posted && (it.basis === "Time not posted" || !tt) ? ui.unknown(tt || "Time not posted") : esc(keepTail(tt))}</span>`;
+      const when = it.at ? `<span class="sg-next-when">${esc(ui.nbTime(it.time_text || SG.time.clock(it.at)))}</span>` : (!posted && !tt ? "" : `<span class="sg-next-when">${esc(keepTail(tt))}</span>`);
       const sub = (it.awaiting && it.awaiting[0] && it.awaiting[0].text) || (it.hearing && it.hearing.location) || "";
       /* rule 68 (today@1440 rail): a time in words runs the row's full width above the title, on one line when it is short */
       const words = !it.at && !!posted, one = words && String(posted).length <= 40;
@@ -1840,10 +1826,10 @@
     /* FC2, FC41 (rule 57): an upcoming agenda with no posting date cites its posting note beside its own ids, so Sources carries it; nothing changes on screen */
     const post = (mt) => (mt && mt.posting_unknown ? mt.posting_src : null);
     const also = (o.also || []).filter((b) => b && b.next).map((b) =>
-      `<span${srcAttr(b.src, b.next.src, post(b.next))}>${esc(b.name)}, ${esc(SG.time.date(`${b.next.date}T12:00:00-05:00`).replace(/^\w+, /, ""))}</span>${b.next.starts_at ? ui.time(b.next.starts_at, { fmt: "clock" }) : ui.unknown(b.next.time_text || "Time not posted", { src: [b.next.src, post(b.next)] })}`).join("");
+      `<span${srcAttr(b.src, b.next.src, post(b.next))}>${esc(b.name)}, ${esc(SG.time.date(`${b.next.date}T12:00:00-05:00`).replace(/^\w+, /, ""))}</span>${b.next.starts_at ? ui.time(b.next.starts_at, { fmt: "clock" }) : ui.unknown(b.next.time_text || "", { src: [b.next.src, post(b.next)] })}`).join("");
     const main = m
       ? `<a class="sg-local" href="${esc(m.route || body.route)}"${srcAttr(body.src, m.src, post(m))}>${ui.tile({ kind: "date", tone: "walnut", at: m.starts_at || `${m.date}T12:00:00-05:00`, src: m.src })}` +
-        `<span class="sg-local-t"><span class="sg-local-what">${esc(body.name)}</span><span class="sg-local-when">${m.starts_at ? esc(ui.nbTime(SG.time.clock(m.starts_at))) : /^\d{1,2}:\d{2}/.test(m.time_text || "") ? esc(ui.nbTime(m.time_text)) : ui.unknown(m.time_text || "Time not posted")}</span></span></a>`
+        `<span class="sg-local-t"><span class="sg-local-what">${esc(body.name)}</span><span class="sg-local-when">${m.starts_at ? esc(ui.nbTime(SG.time.clock(m.starts_at))) : /^\d{1,2}:\d{2}/.test(m.time_text || "") ? esc(ui.nbTime(m.time_text)) : ui.unknown(m.time_text || "")}</span></span></a>`
       : ui.empty({ icon: "rooms", title: "No meeting posted" });
     return ui.panel({ title: o.title || "Local", link: { label: "All places", href: "#/local" }, body: main + (also ? `<div class="sg-local-also">${also}</div>` : "") });
   };
@@ -1982,389 +1968,34 @@
       get: () => wrapped,
       set: (fn) => {
         raw = typeof fn === "function" ? fn : null;
-        wrapped = raw ? (text, o = {}) => { const t = raw(text, o); if (o && o.persist && t && t.el) t.el.setAttribute("data-persist", ""); return t; } : fn;
+        wrapped = raw ? (text, o = {}) => {
+          const t = raw(text, o);
+          if (o && o.persist && t && t.el) t.el.setAttribute("data-persist", "");
+          if (o && typeof o.undo === "function" && o.undoLabel && t && t.el) {
+            const b = t.el.querySelector("[data-act=undo]");
+            if (b) b.textContent = String(o.undoLabel);
+          }
+          return t;
+        } : fn;
       },
     });
   }
   /* a toast about a Demo record carries the Demo mark beside its words */
   ui.toastBox = (text, o = {}) =>
     `<div class="sg-toast" role="status">${ui.icon(o.icon || "check")}<span${tagOf(o.src)}>${esc(text)}${[].concat(o.src || []).some((x) => /^demo:/.test(String(x))) ? ` ${ui.flag("demo", { inline: true })}` : ""}</span>${o.undo ? `<button class="sg-toast-undo" type="button" data-act="undo" data-ui>Undo</button>` : ""}</div>`;
-  /* SG.ui.toastPlace(el, o): rule 50, a toast never covers what it confirms or the page's primary action. el: the toast, already
-     in its host (.sg-toasts), at rest; o.near: the element it confirms (each lane passes it; else o.from's panel, card, row or
-     section); o.primary: the page's primary action (else the first [data-primary] or .sg-btn--primary in view).
-     The toast keeps its place above the tab capsule (phone) or at the foot of the reading column (desktop), and the page
-     scrolls just enough to keep the confirmed element, with the primary action, in view above it. Only when the page cannot
-     scroll that far does the toast move under the page head (.is-top), and only to a clear spot. On desktop a spot that
-     sits on words gives way to one beside the confirmed block over empty space (the rail's foot, or the column side that
-     block leaves free), the host's left and right carrying it. Returns "bottom", "top" or "side". */
-  const toastPlace1 = (el, o = {}, S = {}) => {
+  /* SG.ui.toastPlace(el): standardized global toast anchor. Every toast rests at the same consistent
+     corner (bottom-right on desktop, bottom-center above the tab capsule on mobile via components.css),
+     never floating mid-screen over content rows. */
+  ui.toastPlace = (el) => {
     const host = el && el.isConnected ? el.parentElement : null;
-    if (!host) return "bottom";
-    host.classList.remove("is-top");
-    host.style.left = host.style.right = host.style.bottom = "";
-    const live = (x) => (x && x.isConnected && x.getBoundingClientRect ? x : null);
-    const box = (x) => { const r = x && x.getBoundingClientRect(); return r && r.width > 0 && r.height > 0 ? r : null; };
-    const shell = el.closest(".sg-shell") || document;
-    /* the action often redraws what it confirms before the toast is placed (Bill's "Start a count" panel becomes the House
-       count): a detached element is found again as the one that took its place, by its block's own class, then data-ref */
-    const PANEL = ".sg-panel, .sg-card, .sg-row, section";
-    const relocate = (x) => {
-      if (!x || !x.closest || x.isConnected) return live(x);
-      const old = x.closest(PANEL) || x;
-      /* its own class names it (a lane's bill-count, the kit's sg-rail-count), never a generic block or state class */
-      for (const c of [...(old.classList || [])].filter((k) => !/^(sg-(panel|card|row|sec|glass|field)(--.*)?|is-.*|has-.*)$/.test(k))) {
-        const hit = [...shell.querySelectorAll(`.${CSS.escape(c)}`)].find((h) => box(h));
-        if (hit) return hit;
-      }
-      const ref = x.getAttribute && (x.getAttribute("data-ref") || old.getAttribute("data-ref"));
-      const hit = ref ? [...shell.querySelectorAll(`[data-ref="${CSS.escape(ref)}"]`)].find((h) => box(h)) : null;
-      if (hit) return hit.closest(PANEL) || hit;
-      /* else the block that now stands where the confirmed one stood on the first pass */
-      const at = o.at && typeof document.elementsFromPoint === "function" ? document.elementsFromPoint(o.at.x, o.at.y).find((h) => !host.contains(h)) : null;
-      return at ? at.closest(PANEL) : null;
-    };
-    const from = relocate(o.from);
-    const near = relocate(o.near) || (from && from.closest ? from.closest(PANEL) || from : null);
-    const vh = window.innerHeight || document.documentElement.clientHeight;
-    const inView = (r) => r && r.bottom > 0 && r.top < vh;
-    const view = shell.querySelector("#view, .sg-view");
-    const prim = live(o.primary) || (view ? [...view.querySelectorAll("[data-primary], .sg-btn--primary")].find((b) => !el.contains(b) && inView(box(b))) : null);
-    const nb0 = box(near);
-    if (nb0) S.at = { x: (nb0.left + nb0.right) / 2, y: Math.min((nb0.top + nb0.bottom) / 2, nb0.top + 24) };
-    const t0 = box(el);
-    if (!t0) return "bottom";
-    /* measure the toast where it comes to rest, not where its entrance has it this frame */
-    const tm = getComputedStyle(el).transform;
-    const ty = tm && tm !== "none" && typeof DOMMatrixReadOnly === "function" ? new DOMMatrixReadOnly(tm).m42 : 0;
-    const t = { top: t0.top - ty, bottom: t0.bottom - ty, left: t0.left, right: t0.right, height: t0.height };
-    const rects = [near, prim].map(box).filter((r) => inView(r));
-    const gap = parseFloat(ui.motion("s-3")) || 12;
-    const hit = (a, b, dy = 0) => a.top - dy < b.bottom && a.bottom - dy > b.top && a.left < b.right && a.right > b.left;
-    /* P1-4, a phone (under 700 wide): a toast never covers a control on the page, whatever it confirms. Every visible
-       button in the view (Watch and View count on Today's live card) is a rect the toast's spot must clear, so where the
-       foot would sit on one the toast takes the spot under the page head instead */
-    const sw = (shell.getBoundingClientRect ? shell.getBoundingClientRect().width : 0) || window.innerWidth || 0;
-    const guards = sw && sw < 700 && view ? [...view.querySelectorAll(".sg-btn, [data-primary]")]
-      .filter((b) => !el.contains(b) && !b.closest("[hidden], [aria-hidden=true]")).map(box).filter((r) => r && r.width && r.height && inView(r)) : [];
-    const clear = (spot, dy) => rects.every((r) => !hit(r, spot, dy)) && guards.every((r) => !hit(r, spot, dy));
-    /* the page's scroller (never a snapping deck, where a scroll is a different card) and the bottom of its head */
-    const sc0 = near || prim || view;
-    const sc = sc0 && sc0.closest ? sc0.closest("[data-scroll-root], .sg-col") : null;
-    if (sc && S.st == null) { S.sc = sc; S.st = sc.scrollTop; }
-    const snap = sc ? getComputedStyle(sc).scrollSnapType : "";
-    const heads = [...shell.querySelectorAll(".sg-phead, .sg-top")].map(box).filter(Boolean).map((r) => r.bottom);
-    const topEdge = Math.max(0, sc ? sc.getBoundingClientRect().top : 0, ...heads);
-    let dy = 0;
-    if (sc && (!snap || snap === "none")) {
-      const needBottom = Math.max(...rects.map((r) => r.bottom)), needTop = Math.min(...rects.map((r) => r.top));
-      const room = Math.max(0, sc.scrollHeight - sc.clientHeight - sc.scrollTop);
-      dy = Math.min(needBottom - (t.top - gap), needTop - (topEdge + gap), room);
-      dy = Math.max(0, dy);
+    if (host) {
+      host.classList.remove("is-top");
+      host.style.left = "";
+      host.style.right = "";
+      host.style.top = "";
+      host.style.bottom = "";
     }
-    const reduce = !ui.motion("dur-2");
-    const go = () => { if (dy > 0) { S.scrolled = sc; sc.scrollBy({ top: dy, behavior: reduce ? "auto" : "smooth" }); } };
-    /* the spot under the page head */
-    const top = { top: topEdge + gap, bottom: topEdge + gap + t.height, left: t.left, right: t.right };
-    /* desktop: a spot clear of what the toast confirms can still sit on a row's words (onboarding-today@1440: the column
-       foot fell on the Since row's title). Words under a spot are text whose own boxes meet it, sampled across the spot;
-       when the foot has words and the spot under the page head has none, the toast rests under the head, page unmoved */
-    const words = (spot) => {
-      if (typeof document.elementsFromPoint !== "function" || typeof document.createRange !== "function") return false;
-      const rg = document.createRange(), seen = new Set();
-      for (const fy of [0.2, 0.5, 0.8]) for (const fx of [0.04, 0.27, 0.5, 0.73, 0.96]) {
-        const x = spot.left + (spot.right - spot.left) * fx, y = spot.top + (spot.bottom - spot.top) * fy;
-        for (const h of document.elementsFromPoint(x, y)) {
-          if (seen.has(h) || host.contains(h)) continue;
-          seen.add(h);
-          for (const n of h.childNodes) {
-            if (n.nodeType !== 3 || !n.data.trim()) continue;
-            rg.selectNodeContents(n);
-            if ([...rg.getClientRects()].some((q) => q.width > 0 && q.top < spot.bottom && q.bottom > spot.top && q.left < spot.right && q.right > spot.left)) return true;
-          }
-        }
-      }
-      return false;
-    };
-    const desk = !!(SG.shell && SG.shell.isDesk && SG.shell.isDesk(el));
-    /* rule 63: the toast rests wholly on one surface and on no words. Every box in the shell that paints (a background, an
-       image, a drawing, a seat) and every run of words is read once. A spot rests on one surface when every painted box it
-       meets holds the whole spot: never across a card's foot (bill-start-count@1440, the Roll calls card; @1100, the Next card), a photo's edge (onboarding-today@1440, the
-       hero's top) or a row of seats. d: the scroll the page is about to make; boxes inside the scroller then stand d higher. */
-    const edgeR = Math.max(0, ...heads);
-    const ink = (() => {
-      const items = [], texts = [], stick = [];
-      const root = shell === document ? document.body : shell;
-      if (!root || typeof root.querySelectorAll !== "function") return null;
-      const lo = -60, hi = vh + 480;
-      const moves = (e) => !!(sc && sc.contains(e) && !stick.some((k) => k.contains(e)));
-      for (const e of root.querySelectorAll("*")) {
-        if (host.contains(e)) continue;
-        const r = e.getBoundingClientRect();
-        if (!(r.width > 0 && r.height > 0) || r.bottom <= lo || r.top >= hi) continue;
-        const cs = getComputedStyle(e);
-        if (cs.position === "sticky" || cs.position === "fixed") stick.push(e);
-        if (cs.visibility === "hidden") continue;
-        const tag = String(e.tagName).toLowerCase();
-        const paints = tag === "img" || tag === "video" || tag === "canvas" || tag === "svg" || cs.backgroundImage !== "none" ||
-          !/^(transparent|rgba\([^)]*,\s*0\))$/.test(cs.backgroundColor);
-        if (paints) items.push({ e, r, mv: moves(e) });
-      }
-      if (typeof document.createTreeWalker === "function" && typeof document.createRange === "function") {
-        const w = document.createTreeWalker(root, 4), rg = document.createRange();
-        for (let n = w.nextNode(); n; n = w.nextNode()) {
-          if (!n.data.trim() || host.contains(n) || !n.parentElement) continue;
-          rg.selectNodeContents(n);
-          const mv = moves(n.parentElement);
-          for (const q of rg.getClientRects()) if (q.width > 1 && q.height > 1 && q.bottom > lo && q.top < hi) texts.push({ e: n.parentElement, r: q, mv });
-        }
-      }
-      /* only what paints: a closed details keeps its rows' boxes (Bill's "All 30 sponsors" list), an entering block its own */
-      const seenC = new Map();
-      const seen = (p) => {
-        if (seenC.has(p)) return seenC.get(p);
-        const dt = p.closest("details:not([open])"), sm = dt && dt.querySelector(":scope > summary");
-        const v = !(dt && !(sm && sm.contains(p))) && (typeof p.checkVisibility !== "function" || p.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
-        seenC.set(p, v);
-        return v;
-      };
-      const at = (x, d) => (x.mv && d ? { top: x.r.top - d, bottom: x.r.bottom - d, left: x.r.left, right: x.r.right } : x.r);
-      const meets = (a, s) => a.top < s.bottom && a.bottom > s.top && a.left < s.right && a.right > s.left;
-      const holds = (a, s) => a.top <= s.top + 0.5 && a.bottom >= s.bottom - 0.5 && a.left <= s.left + 0.5 && a.right >= s.right - 0.5;
-      const met = (s, d) => items.filter((x) => meets(at(x, d), s) && seen(x.e));
-      return {
-        /* every painted box the spot meets holds the whole spot: no card foot, seat, photo edge or icon inside it */
-        one: (s, d = 0) => met(s, d).every((x) => holds(at(x, d), s)),
-        words: (s, d = 0) => texts.some((x) => meets(at(x, d), s) && seen(x.e)),
-        /* the top of the first box or words that move with the page, at or below y, across the spot's width */
-        next: (y, s) => Math.min(Infinity, ...[...items, ...texts].filter((x) => x.mv && x.r.top >= y - 0.5 && x.r.left < s.right && x.r.right > s.left && seen(x.e)).map((x) => x.r.top)),
-        /* the scroll that carries every box and word crossing the spot (and moving with the page) clear above it */
-        lift: (s, d = 0) => {
-          let need = 0;
-          for (const x of met(s, d)) { const a = at(x, d); if (x.mv && !holds(a, s)) need = Math.max(need, a.bottom - s.top + gap); }
-          for (const x of texts) { const a = at(x, d); if (x.mv && meets(a, s) && seen(x.e)) need = Math.max(need, a.bottom - s.top + gap); }
-          return need;
-        },
-      };
-    })();
-    /* round 6 (rule 63): the toast keeps at least --s-2 (8 px) from any glyph on every side, and from a card's top or foot edge
-       above and below it (bill-start-count@1100 between two cards; people-note@1440 and @1100 under a line of words) */
-    const M8 = parseFloat(ui.motion("s-2")) || 8;
-    const padS = (s, x, y) => ({ ...s, top: s.top - y, bottom: s.bottom + y, left: s.left - x, right: s.right + x });
-    const fits = (s, d = 0) => s.top >= edgeR + gap - 1 && s.bottom <= vh - 1 && clear(s, d) && (!ink || (ink.one(padS(s, 0, M8), d) && !ink.words(padS(s, M8, M8), d)));
-    /* the same line lifted up the column, first spot that rests (never more than about half a screen from the foot) */
-    const slide = (s, d = 0) => {
-      if (!ink) return null;
-      const h = s.bottom - s.top, lim = Math.max(edgeR + gap, s.top - vh * 0.45);
-      for (let y = s.top - 4; y >= lim; y -= 4) { const q = { ...s, top: y, bottom: y + h }; if (fits(q, d)) return q; }
-      return null;
-    };
-    const lift = (px) => { host.style.bottom = `${(parseFloat(getComputedStyle(host).bottom) || 0) + px}px`; };
-    /* desktop, rule 50: when the column foot and the spot under the head both sit on words (people-note@1440: the foot on
-       "10 measures in the 2026 fiscal session"; bill-start-count@1100: the head spot on the first sponsor's name), the toast
-       keeps the foot line and moves beside what it confirms, over empty space: the foot of the rail when the rail stands
-       as its own column, else the side of the reading column the confirmed block leaves free, aligned to the block that
-       stands there. The host's own left and right carry it (cleared above on every pass); never a spot with words. */
-    /* text under a spot read from the text's own boxes, as it will stand once the page has scrolled by d (a spot below the
-       fold has nothing for elementsFromPoint to find) */
-    const wordsIn = (spot, d = 0) => {
-      if (!d) return words(spot);
-      const root = sc || view;
-      if (!root || typeof document.createTreeWalker !== "function") return true;
-      const w = document.createTreeWalker(root, 4), rg = document.createRange(), y0 = spot.top + d, y1 = spot.bottom + d;
-      /* only words that paint: a closed details keeps its rows' boxes (Bill's "All 30 sponsors" list lies under the Next card) */
-      const shown = (p) => {
-        if (!p) return false;
-        const dt = p.closest("details:not([open])"), sm = dt && dt.querySelector(":scope > summary");
-        if (dt && !(sm && sm.contains(p))) return false;
-        return typeof p.checkVisibility !== "function" || p.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-      };
-      for (let n = w.nextNode(); n; n = w.nextNode()) {
-        if (!n.data.trim() || host.contains(n)) continue;
-        rg.selectNodeContents(n);
-        if ([...rg.getClientRects()].some((q) => q.width > 0 && q.top < y1 && q.bottom > y0 && q.left < spot.right && q.right > spot.left) && shown(n.parentElement)) return true;
-      }
-      return false;
-    };
-    /* d: the scroll the page is about to make (the confirmed block then stands d higher) */
-    const side = (d = 0) => {
-      const op = host.offsetParent;
-      if (!desk || !op) return null;
-      const hs = getComputedStyle(host), hb = host.getBoundingClientRect(), ob = op.getBoundingClientRect();
-      const padL = parseFloat(hs.paddingLeft) || 0, padR = parseFloat(hs.paddingRight) || 0;
-      const L0 = hb.left + padL, R0 = hb.right - padR, MIN = 280;
-      const band = { top: t.top, bottom: t.bottom };
-      const spots = [];
-      const rail = d ? null : [...shell.querySelectorAll(".sg-rail:not([hidden])")].find((x) => { const r = box(x); return r && r.left >= R0 - 1; });
-      if (rail) {
-        const rs = getComputedStyle(rail), r = rail.getBoundingClientRect();
-        spots.push({ ...band, left: r.left + (parseFloat(rs.paddingLeft) || 0), right: r.right - (parseFloat(rs.paddingRight) || 0) });
-      }
-      const n0 = box(near), n = n0 && { top: n0.top - d, bottom: n0.bottom - d, left: n0.left, right: n0.right };
-      if (n && n.top >= topEdge && n.bottom <= vh && n.top < band.bottom + gap && n.bottom > band.top - gap) {
-        const free = [{ left: n.right + gap, right: R0 }, { left: L0, right: n.left - gap }].filter((s) => s.right - s.left >= MIN);
-        for (const s of free.sort((a, b) => (b.right - b.left) - (a.right - a.left))) {
-          /* the block standing in that free side at the foot line (Bill's Next card beside the House count) sets the edges */
-          const y = (band.top + band.bottom) / 2 + d;
-          const blk = [...(sc || shell).querySelectorAll(".sg-panel, .sg-card")].map(box)
-            .filter((r) => r && r.top <= y && r.bottom >= y && r.left >= s.left - 1 && r.right <= s.right + 1 && r.right - r.left >= MIN)
-            .sort((a, b) => (b.right - b.left) - (a.right - a.left))[0];
-          spots.push(blk ? { ...band, left: blk.left, right: blk.right } : { ...band, ...s });
-        }
-      }
-      for (const s of spots) {
-        if (s.right - s.left < MIN || !clear(s, d) || wordsIn(padS(s, M8, M8), d)) continue;
-        host.style.left = `${s.left - padL - ob.left - op.clientLeft}px`;
-        host.style.right = `${ob.left + op.clientLeft + op.clientWidth - s.right - padR}px`;
-        /* the toast may wrap in a narrower spot: test where it now rests, and step back when that sits on anything */
-        const b = box(el);
-        const now = b ? { top: b.top - ty, bottom: b.bottom - ty, left: b.left, right: b.right } : null;
-        if (now && now.bottom <= vh && clear(now, d) && !wordsIn(padS(now, M8, M8), d) && (!ink || ink.one(padS(now, 0, M8), d))) {
-          if (d > 0 && sc) { S.scrolled = sc; sc.scrollBy({ top: d, behavior: reduce ? "auto" : "smooth" }); }
-          return "side";
-        }
-        /* the foot line crosses a card's foot there (bill-start-count@1100: the Next card): the toast rises inside it */
-        const up = now && !d ? slide(now) : null;
-        if (up) { lift(now.top - up.top); return "side"; }
-        host.style.left = host.style.right = host.style.bottom = "";
-      }
-      return null;
-    };
-    /* rule 63, one place per kind at every width: the column foot when it rests there; else the same line lifted up the
-       column to the first spot that rests (onboarding-today: the hero's foot beside Watch, at 1440 as at 1100); else, on
-       desktop, beside what it confirms; else under the page head; else the page scrolls the edge the foot crosses past it */
-    /* a room this toast opened under the confirmed block on its first pass (below): it rests there again */
-    const R = el.__sgRoom;
-    if (R && R.near.isConnected && box(R.near)) { lift(t.top - (box(R.near).bottom + gap)); return "room"; }
-    if (fits(t)) {
-      /* rule 63 (r6pre, bill-start-count@1440): on desktop, when the column foot rests but what the toast confirms stands
-         in another column (the House count in the rail), the toast rests beside it: on the first line of its own column,
-         from the block's top down and within its height, that rests (one surface, no words) */
-      const nb = box(near);
-      if (desk && nb && nb.top >= edgeR && nb.bottom <= vh && (nb.right <= t.left || nb.left >= t.right) && (t.top < nb.top || t.bottom > nb.bottom)) {
-        for (let y = Math.max(nb.top, edgeR + gap); y + t.height <= nb.bottom; y += 4) {
-          const q = { ...t, top: y, bottom: y + t.height };
-          if (q.top < t.top && fits(q)) { lift(t.top - q.top); return "bottom"; }
-        }
-      }
-      return "bottom";
-    }
-    /* rule 63 (OWN-O80), one place per kind at every desktop width: when the foot does not rest and what the toast confirms
-       stands in view, the toast rests on the line just above it, on its own surface and on no words (onboarding-today: over
-       the hero's "You follow HB1001", under the photo, at 1440 as at 1100); it only rises, never drops below the foot */
-    if (desk) {
-      const nb = box(near);
-      if (nb && nb.top >= edgeR && nb.bottom <= vh) {
-        const q = { ...t, top: nb.top - gap - t.height, bottom: nb.top - gap };
-        if (q.top < t.top && fits(q)) { lift(t.top - q.top); return "bottom"; }
-      }
-    }
-    const up = slide(t);
-    if (up) { lift(t.top - up.top); return "bottom"; }
-    if (desk && side(0)) return "side";
-    if (fits(top)) { host.classList.add("is-top"); return "top"; }
-    if (ink && sc && (!snap || snap === "none")) {
-      const room = Math.max(0, sc.scrollHeight - sc.clientHeight - sc.scrollTop);
-      let d = 0;
-      for (let k = 0; k < 4; k++) { const n = ink.lift(t, d); if (n <= 0) break; d += n; }
-      const nb = box(near), keeps = !nb || !sc.contains(near) || nb.top - d >= edgeR;
-      if (d > 0 && d <= room && keeps && fits(t, d)) { S.scrolled = sc; sc.scrollBy({ top: d, behavior: reduce ? "auto" : "smooth" }); return "bottom"; }
-    }
-    /* rule 63 (r6pre, people-note@390): on a phone, when no line in view rests (the Team notes run under the whole screen),
-       the confirmed block makes room for the toast: the space under it opens over --dur-2 to the toast's height and a gap
-       on each side, and the toast rests there, on the block's own surface, just under what it confirms; ui.toast closes
-       the space again as the toast leaves */
-    if (!desk && ink && near && sc && sc.contains(near) && typeof near.animate === "function") {
-      const nb = box(near);
-      const q = nb && { ...t, top: nb.bottom + gap, bottom: nb.bottom + gap + t.height };
-      /* when the room would open below the foot (bill-start-count@390: the House count ends under the toast), the page
-         first scrolls it up into view, as far as the page can scroll and while the block's top stays under the head */
-      const free = !snap || snap === "none" ? Math.max(0, sc.scrollHeight - sc.clientHeight - sc.scrollTop) : 0;
-      const d = q ? Math.max(0, Math.ceil(q.bottom - t.bottom)) : 0;
-      if (q && nb.top - d >= edgeR && d <= free && ink.one({ ...q, top: nb.bottom + 0.5, bottom: nb.bottom + 1.5 })) {
-        const g0 = Math.min(ink.next(nb.bottom, q), q.bottom + gap) - nb.bottom;
-        const mb = parseFloat(getComputedStyle(near).marginBottom) || 0, to = mb + Math.max(0, t.height + 2 * gap - g0);
-        const dur = ui.motion("dur-2") || 1, ease = ui.motion("ease-out") || "linear";
-        const a = near.animate([{ marginBottom: `${mb}px` }, { marginBottom: `${to}px` }], { duration: dur, easing: ease, fill: "forwards" });
-        el.__sgRoom = {
-          near,
-          close() {
-            if (!near.isConnected) { a.cancel(); return; }
-            const b = near.animate([{ marginBottom: getComputedStyle(near).marginBottom }, { marginBottom: `${mb}px` }], { duration: dur, easing: ease, fill: "forwards" });
-            b.finished.then(() => { a.cancel(); b.cancel(); }, () => {});
-          },
-        };
-        if (d > 0) { S.scrolled = sc; sc.scrollBy({ top: d, behavior: reduce ? "auto" : "smooth" }); }
-        lift(t.top - (q.top - d));
-        return "room";
-      }
-    }
-    if (!rects.length && !guards.length) return "bottom";
-    if (clear(t, 0)) {
-      if (desk && clear(top, 0) && words(t) && !words(top)) { host.classList.add("is-top"); return "top"; }
-      if (desk && words(t) && side(0)) return "side";
-      return "bottom";
-    }
-    if (dy > 0 && clear(t, dy)) { go(); return "bottom"; }
-    /* under the head, the confirmed block still comes into view: the page scrolls within the room it has left so the block
-       ends above the fold (where the toast would have sat), never under the toast at the top (bill-start-count@1100: the
-       House count ran 160 px past the fold with 209 px of room left) */
-    const topD = () => {
-      const nb = box(near);
-      let d = 0;
-      if (nb && sc && (!snap || snap === "none")) {
-        const room = Math.max(0, sc.scrollHeight - sc.clientHeight - sc.scrollTop);
-        d = Math.max(0, Math.min(room, nb.bottom - (t.bottom - gap), nb.top - (top.bottom + gap)));
-        if (d > 0 && !clear(top, d)) d = 0;
-      }
-      return d;
-    };
-    const toTop = () => {
-      const d = topD();
-      host.classList.add("is-top");
-      if (d > 0) { S.scrolled = sc; sc.scrollBy({ top: d, behavior: reduce ? "auto" : "smooth" }); }
-      return "top";
-    };
-    /* desktop: the spot under the head is judged where the page will stand after that scroll (bill-start-count@1100: the
-       House count scrolls up 197 px and the head spot then lies on the first sponsor's name), and a clear side spot wins */
-    if (clear(top, 0)) { const d = desk ? topD() : 0; return desk && wordsIn(top, d) && side(d) ? "side" : toTop(); }
-    /* neither spot clears both: what the toast confirms comes first */
-    const nr = box(near);
-    if (nr && inView(nr) && !hit(nr, top, 0) && !(dy > 0 && !hit(nr, t, dy))) return toTop();
-    go();
     return "bottom";
-  };
-  ui.toastPlace = (el, o = {}) => {
-    const S = {};
-    const first = toastPlace1(el, o, S);
-    /* rule 63: the toast enters once, from the edge it rests on (bill-start-count@1100 entered from above for two frames,
-       then moved to the foot): it stays unseen until the second pass below has its place, then rises from the foot or
-       drops from under the head */
-    const raf = typeof requestAnimationFrame === "function";
-    if (raf && el.style) el.style.visibility = "hidden";
-    const enter = () => {
-      el.style.visibility = "";
-      if (!el.isConnected || !el.parentElement) return;
-      const dy = el.parentElement.classList.contains("is-top") ? -1 : 1;
-      if (typeof el.getAnimations === "function") el.getAnimations().forEach((a) => { try { a.cancel(); } catch (e) {} });
-      ui.anim(el, [{ opacity: 0, transform: `translateY(${14 * dy}px) scale(.98)` }, { opacity: 1, transform: "none" }], { dur: "dur-3" });
-    };
-    /* the action often redraws what it confirms a beat after the toast (Bill's "Start a count" panel becomes the taller
-       House count, under the toast at 390, and the page grows at 1100): place again once the redraw has landed, two
-       frames on, while the toast is still entering; a scroll already under way is left alone */
-    const again = () => { try { if (el.isConnected) toastPlace1(el, { ...o, at: S.at }, {}); } finally { enter(); } };
-    const later = () => {
-      /* the page may still be scrolling what it confirms into view (people-note@360: the note scrolls in as the toast is
-         placed): that scroll is under way too, and the toast is placed again once it ends */
-      if (!S.scrolled && S.sc && Math.abs(S.sc.scrollTop - S.st) > 1) S.scrolled = S.sc;
-      if (!S.scrolled) return again();
-      /* the first pass is scrolling: look again once that scroll has ended (scrollend, or 600 ms at most) */
-      let done = false;
-      const fin = () => { if (!done) { done = true; again(); } };
-      S.scrolled.addEventListener("scrollend", fin, { once: true });
-      setTimeout(fin, 600);
-    };
-    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(later));
-    return first;
   };
   /* o.text names the arrival ("Sen. Love on HB1001"), with o.src behind it; otherwise "2 new above" */
   ui.landed = (n = 1, o = {}) => (o.text && +n === 1
@@ -2418,7 +2049,10 @@
      select, o.cls on the wrapper. The page keeps the pick in its address as ?session=<code>. */
   ui.sessionSelect = (counts = {}, value = "all", o = {}) => {
     const S = SG.sessions, n = (x) => Number(x || 0).toLocaleString("en-US");
-    const codes = S.order(Object.keys(counts).filter((c) => counts[c] > 0 || c === value));
+    /* W106H: o.alwaysIncludeLive keeps the live session in the picker with 0 (#/amendments before the first is filed) */
+    const live = o.alwaysIncludeLive && typeof SG.liveSession === "function" ? SG.liveSession() : "";
+    if (live && !(live in counts)) counts = { ...counts, [live]: 0 };
+    const codes = S.order(Object.keys(counts).filter((c) => counts[c] > 0 || c === value || c === live));
     const opts = [{ value: "all", label: o.all == null ? "All sessions" : `All sessions (${n(o.all)})` }]
       .concat(codes.map((c) => ({ value: c, label: `${S.label(c)} (${n(counts[c])})` })));
     return ui.select(opts, codes.includes(value) ? value : "all", { label: "Session", cls: `sg-select--session${o.cls ? " " + o.cls : ""}`, attrs: `data-session-select${o.attrs ? " " + o.attrs : ""}` });
@@ -2450,7 +2084,7 @@
       return { ref: x.ref, src: x.src, at: x.starts_at, href: x.route, tone: "walnut",
         kicker: { text: "Local", tick: "walnut", src: x.src },
         title: { text: `${x.body} meets ${dayWord(when)}`, src: [x.src, bodyRef] },
-        dek: { text: ui.nbTime(`${SG.time.date(when)}${/^\d{1,2}:\d{2}/.test(x.time_text || "") ? ", " : " · "}${x.time_text || "Time not posted"}${items ? ` · ${items} items posted` : ""}`), src: x.src },
+        dek: { text: ui.nbTime(`${SG.time.date(when)}${x.time_text ? `${/^\d{1,2}:\d{2}/.test(x.time_text) ? ", " : " · "}${x.time_text}` : ""}${items ? ` · ${items} items posted` : ""}`), src: x.src },
         reason: followed(bodyRef) ? { text: x.body ? `You follow ${x.body}` : "You follow this", src: follow(bodyRef) } : null,
         tile: { kind: "date", at: when, tone: "walnut", src: x.src },
         action: agenda ? { label: "Open agenda", icon: "list", href: x.route } : { label: "Open the meeting", icon: "calendar", href: x.route } };
@@ -2747,15 +2381,12 @@
       demo: () => flex(ui.back("#/today") + ui.back("#/week", { label: "Week" }), "gap:var(--s-5)") },
     { id: "kbd", group: "Atoms", name: "Key hints", helper: "SG.ui.kbd", variants: ["⌘K", "/", "j and k", "Esc"],
       demo: () => flex([["⌘K", "Search"], ["/", "Search"], ["J", "Next item"], ["K", "Previous item"], ["Esc", "Close"]].map(([k, l]) => `<span style="display:inline-flex;align-items:center;gap:var(--s-2)">${ui.kbd(k)}${note(l)}</span>`).join(""), "gap:var(--s-5)") },
-    { id: "flag", group: "Atoms", name: "Marks", helper: "SG.ui.flag(kind, {inline}) · SG.ui.genMark() · SG.ui.machineLabel({lead, through, at, src, field})", variants: ["generated: neutral ink with a dashed edge, apart from brass", "genMark: the quiet inline Generated mark at the end of a generated text or in its Sources line", "demo", "machineLabel: the end mark \"Uncorrected transcript\" in the Generated mark's type and colour, no edge, at the end of a quote's meta (ui.quote adds it) or a Sources line", "machineLabel({through}): the panel-foot form, \"Uncorrected transcript through 9:11:57 AM\", once per running transcript"],
+    { id: "flag", group: "Atoms", name: "Marks", helper: "SG.ui.flag(kind, {inline}) · SG.ui.genMark()", variants: ["generated: neutral ink with a dashed edge, apart from brass", "genMark: the quiet inline Generated mark at the end of a generated text or in its Sources line", "demo"],
       demo: () => {
         const k = kd(), th = k.hb;
         const gen = th ? `<p style="margin:0;max-width:44ch;font-size:var(--t-15)"${srcAttr(th.src || th.ref)}>A short summary written from the bill text.${ui.genMark()}</p>` : "";
-        const lv = k.eaves, seg = lv ? ui.ids(lv.caption_src)[0] : null;
-        const meta = `<p style="margin:0;font-size:var(--t-13);color:var(--ink2)"${srcAttr(lv && lv.src)}>${lv ? esc(ui.nbTime(SG.time.clock(lv.at))) : ""} ${ui.machineLabel({ lead: true })}</p>`;
-        const foot = `<p style="margin:0;font-size:var(--t-13)">${ui.machineLabel({ through: lv ? fSecs.format(new Date(SG.time.ms(lv.ends_at || lv.at))) : "", src: seg ? [seg, lv.src] : null })}</p>`;
-        return stack(flex(ui.flag("generated") + ui.flag("demo")) + gen + meta + foot +
-          fieldBox("slate", stack(flex(ui.flag("generated") + ui.flag("demo")) + `<p style="margin:0;font-size:var(--t-13)">${ui.machineLabel({ field: true })}</p>`)));
+        return stack(flex(ui.flag("generated") + ui.flag("demo")) + gen +
+          fieldBox("slate", flex(ui.flag("generated") + ui.flag("demo"))));
       } },
     { id: "badge", group: "Atoms", name: "Lit badge", helper: "SG.ui.badge(icon, {tone, size})", variants: ["spruce: a finished clip state (Clip ready); yea green is for votes only", "brass", "size s: 24"],
       demo: () => stack(flex(ui.badge("check") + ui.badge("check", { tone: "brass" }) + ui.badge("check", { size: "s" })) + fieldBox("slate", flex(ui.badge("check") + ui.badge("check", { tone: "brass" })))) },
@@ -3003,10 +2634,10 @@
         const ids = ui.ids(b && b.src[0], "derived:clock-calibration", k.countS && k.countS.src, k.countS && k.countS.threshold.src, k.voteSI && k.voteSI.ref, k.tucker && k.tucker.topic_src, "demo:follows", k.live && k.live.still && k.live.still.src);
         return `<div class="sg-dialog sg-glass" style="width:100%;max-width:var(--dialog-w)"><div class="sg-sheet-h"><h3 class="sg-sheet-t" data-ui>Sources</h3>${ui.button("Close", { kind: "quiet", icon: "x", iconOnly: true })}</div>${ui.sourcesList(ids)}</div>`;
       } },
-    { id: "meta-row", group: "Blocks", name: "Meta row", helper: "SG.ui.metaRow(parts, {cls})", variants: ["wraps by whole parts (rule 58): each part on one line, never cut at the edge", "the dot sits in the gap and is clipped at a line start, so it never ends or starts a line", "the quote's seat row works the same way: at 360 the time keeps its line and Uncorrected transcript takes the next"], frame: "phone",
+    { id: "meta-row", group: "Blocks", name: "Meta row", helper: "SG.ui.metaRow(parts, {cls})", variants: ["wraps by whole parts (rule 58): each part on one line, never cut at the edge", "the dot sits in the gap and is clipped at a line start, so it never ends or starts a line"], frame: "phone",
       demo: () => {
         const k = kd(), m = k.tucker || k.eaves, sp = (m && m.speaker) || {};
-        const row = m ? ui.metaRow([{ text: sp.district_label || sp.chamber_name, src: sp.src }, { html: ui.time(m.at, { src: m.id }) }, { html: ui.machineLabel() }]) : "";
+        const row = m ? ui.metaRow([{ text: sp.district_label || sp.chamber_name, src: sp.src }, { html: ui.time(m.at, { src: m.id }) }]) : "";
         return stack(narrow(row, "320px") + narrow(row, "180px") + (m ? narrow(ui.quote(m, { paper: true }), "300px") : ""));
       } },
     { id: "collapse", group: "Blocks", name: "Collapse and reveal", helper: "SG.ui.collapse(el, {fade, close, delay, remove}) · SG.ui.reveal(el, {open, delay})", variants: ["collapse (rule 60): the content fades to 0 over --dur-lamp, then the box closes over --dur-1 (height, padding, border and the gap it takes), then it is hidden or removed: no glyph is sliced and nothing snaps", "reveal (rule 68): the box opens over --dur-2 (Today's row: --dur-tick), soft at the start so no empty band passes about 24 px; its words come in from 30 percent of the open; the box's own dot rides with it, never clipped at the side; words resolves when the words start", "for a collapsing pill (Bill's Watch live), a folding block (Count's Team marks) and an arriving row (Today's feed)"], frame: "phone",

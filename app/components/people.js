@@ -62,7 +62,7 @@
   /* SG-65: a roll-call score ("29-6") is one word: it never breaks at its hyphen ("Passed Senate 29-" / "6") */
   const scoreHTML = (t) => esc(t).replace(/\b(\d+-\d+(?:-\d+)?)\b/g, '<span class="people-score">$1</span>');
   const voteLine = (v) => { const f = SG.lane && SG.lane.bill && SG.lane.bill.voteLine; return (typeof f === "function" && v ? f(v) : (v && v.label)) || ""; };
-  const posted = (x) => (x && (x.posted_text || (x.h && x.h.posted_text))) || (x && x.scheduled && x.scheduled.text ? calm(x.scheduled.text) : "Time not posted");
+  const posted = (x) => (x && (x.posted_text || (x.h && x.h.posted_text))) || (x && x.scheduled && x.scheduled.text ? calm(x.scheduled.text) : "");
 
   /* ---------- the viewer's demo team layer, kept in the browser ---------- */
   const store = {
@@ -296,8 +296,86 @@
     const counts = L.countsOf(p);
     return {
       p, committees: cms, votes: L.votesOf(p), moments: L.momentsOf(p), counts,
-      assignee: L.assignee(p), notes: L.notesOf(p, counts), sponsored: L.sponsoredOf(p), now: L.nowOf(p, cms),
+      assignee: L.assignee(p), notes: L.notesOf(p, counts), sponsored: L.sponsoredOf(p), sponsorship: L.sponsorship(p), now: L.nowOf(p, cms),
     };
+  };
+
+  /* ---------- W106D: one roster, one profile ----------
+     The party is one quiet ink letter (R, D, I), read from the record when it carries one. Sponsored bills are grouped by
+     session: the record's own sponsor rows, then the bills the catalog names the member on as sponsor (the live session's
+     pre-filed bills). The latest activity is the newest thing the record dates for the member: a roll call, a move on a
+     bill they sponsor, a confirmed moment on video. */
+  const PARTY = { r: ["R", "Republican"], d: ["D", "Democrat"], i: ["I", "Independent"], l: ["L", "Libertarian"], g: ["G", "Green"] };
+  L.partyOf = (rec) => {
+    const s = rec && typeof rec.party === "string" ? rec.party.trim() : "";
+    const hit = s ? PARTY[s.charAt(0).toLowerCase()] : null;
+    return hit ? { letter: hit[0], name: hit[1], src: ids(rec.party_src, rec.src) } : null;
+  };
+  ui.peopleParty = (rec) => { const x = L.partyOf(rec); return x ? `<abbr class="people-party" title="${esc(x.name)}"${tag(x.src)}>${x.letter}</abbr>` : ""; };
+  const BB = () => (SG.lane && SG.lane.bills) || null;
+  const plainName = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/[^a-z ]/g, "").replace(/\s+/g, " ").trim();
+  const liveCode = () => (typeof SG.liveSession === "function" ? db(() => SG.liveSession(), "") : "") || "";
+  const sponsorMemo = new Map();
+  L.sponsorship = (p) => {
+    if (!p || !p.legislator_id) return { sessions: [], by: {}, total: 0, live: liveCode() };
+    const key = `${p.legislator_id}|${Math.floor(now() / 60000)}`;
+    if (sponsorMemo.has(key)) return sponsorMemo.get(key);
+    const B = BB(), by = {}, seen = new Set();
+    const add = (code, row) => { if (!code || seen.has(row.key)) return; seen.add(row.key); (by[code] = by[code] || []).push(row); };
+    for (const i of ((p.sponsored || {}).items) || []) {
+      const k = `${i.session_code}:${i.bill_id}`;
+      const moved = i.status_at && past(i.status_at);
+      add(i.session_code, { key: k, id: i.bill_id, b: B && B.get ? db(() => B.get(k), null) : null, title: i.title, primary: i.sponsor_type === "primary",
+        status: moved ? i.status : null, at: moved ? i.status_at : null, url: i.url || null, src: ids(i.src) });
+    }
+    const mine = new Set([p.full_name, p.plain_name, p.name].map(plainName).filter(Boolean));
+    for (const b of B && B.catalog ? db(() => B.catalog(), []) || [] : []) {
+      if (!b || !b.key || !b.sponsor || !mine.has(plainName(b.sponsor))) continue;
+      const moved = b.last_at && past(b.last_at);
+      add(b.session, { key: b.key, id: b.id, b, title: b.title, primary: true, status: moved ? b.stage || "Filed" : "Filed", at: moved ? b.last_at : b.filed ? `${b.filed}T12:00:00-06:00` : null, url: null, src: ids(b.src) });
+    }
+    const live = liveCode();
+    const codes = Object.keys(by);
+    if (live && !codes.includes(live)) codes.push(live);
+    const sessions = SG.sessions && SG.sessions.order ? SG.sessions.order(codes) : codes;
+    for (const c of sessions) (by[c] = by[c] || []).sort((a, b) => Number(b.primary) - Number(a.primary) || msOf(b.at || 0) - msOf(a.at || 0) || String(a.id).localeCompare(String(b.id), "en", { numeric: true }));
+    const out = { sessions, by, total: seen.size, live };
+    if (sponsorMemo.size > 400) sponsorMemo.clear();
+    sponsorMemo.set(key, out);
+    return out;
+  };
+  L.activityOf = (p, sp) => {
+    if (!p) return null;
+    const out = [];
+    const v = (p.votes || []).filter((x) => x && past(x.at)).sort((a, b) => msOf(b.at) - msOf(a.at))[0];
+    if (v) out.push({ at: v.at, kind: "vote", text: v.pos === "yes" ? "Voted Yea" : v.pos === "no" ? "Voted Nay" : posWord(v.pos), what: v.bill_id || "", src: ids(v.src) });
+    let top = null;
+    for (const rows of Object.values((sp || L.sponsorship(p)).by)) for (const r of rows) if (r.at && (!top || msOf(r.at) > msOf(top.at))) top = r;
+    if (top) out.push({ at: top.at, kind: "bill", text: top.id, what: top.status || "", src: top.src });
+    const m = L.momentsOf(p)[0];
+    if (m) out.push({ at: m.at, kind: "spoke", text: "Spoke", what: m.hearing_title || "", src: ids(m.id, m.speaker_src) });
+    out.sort((a, b) => msOf(b.at) - msOf(a.at));
+    return out.length ? { ...out[0], all: out } : null;
+  };
+  /* what the reader last saw of a followed record ("sg1:follow_seen", ref to the clock time it was opened): the brass
+     dot beside it shows only for what moved after that, and opening its page clears it (core/shell.js writes it) */
+  const SEEN = "follow_seen";
+  L.seenAt = (ref) => { const m = SG.store.get(SEEN, {}) || {}; const t = Number(m[ref]); return Number.isFinite(t) && t > 0 ? t : (SG.clock && SG.clock.lastChecked) || 0; };
+  L.isNew = (ref, at) => { const l = db(() => SG.db.followLevel(ref), null); return !!at && (l === "All" || l === "Major") && msOf(at) > L.seenAt(ref) && past(at); };
+  /* the roll call on video: the chamber's own meeting whose recording covers the vote's time, opened at that second */
+  L.voteMoment = (v) => {
+    const at = v && v.at ? msOf(v.at) : NaN, ch = v && v.vote && v.vote.chamber;
+    if (!Number.isFinite(at) || !ch) return null;
+    for (const h of db(() => SG.db.hearings(), []) || []) {
+      if (h.chamber !== ch || h.status !== "done" || (h.committees || []).length) continue;
+      const full = db(() => SG.db.hearing(h.hearing_id), null);
+      const t0 = full && full.t0 && full.t0.at ? msOf(full.t0.at) : NaN;
+      const end = msOf(h.ended_at || (full && full.end && full.end.at) || 0);
+      if (!full || !full.video_url || !Number.isFinite(t0) || !(at >= t0 && at <= (end || t0 + (full.duration_ms || 0)))) continue;
+      /* the tally is read out before the clerk records it: open a few seconds ahead of the stamp */
+      return { route: `#/hearing/${h.hearing_id}?t=${Math.max(0, Math.floor((at - t0) / 1000) - 20)}`, title: h.short || h.title || "", src: ids(h.src) };
+    }
+    return null;
   };
 
   /* ---------- committee ---------- */
@@ -533,7 +611,6 @@
       `</div>` + board +
       `<div class="people-head-act" data-follow="${esc(p.id)}">` +
       `<span class="people-follow-l" data-ui>Follow</span>${ui.seg(["All", "Major", "Off"], level, { name: "follow", aria: `Follow level for ${p.display_name || p.name}` })}` +
-      `${ui.button("Sources", { kind: "quiet", size: "s", icon: "sources", act: "sources", cls: "people-src-btn", attrs: `data-ids="${esc(ids(p.src, p.portrait && p.portrait.src).join(" "))}"` })}` +
       `</div></header>`;
   };
 
@@ -590,7 +667,7 @@
         nowAct(h.route || "#/watch") + `</div></section>`;
     }
     const it = n.item || {};
-    const when = it.at ? clockOf(it.at) : it.time_text || "Time not posted";
+    const when = it.at ? clockOf(it.at) : it.time_text || "";
     const day = it.at && !sameDay(it.at, now()) ? `${SG.time.date(it.at)}, ` : "";
     const where = it.hearing && it.hearing.location ? place(it.hearing.location) : "";
     const nxH = it.route || "#/calendar", nxA = allow(nxH);
@@ -645,7 +722,7 @@
       `<span class="people-mo-ph">${poster}${!usePoster ? roomBg : ""}${billMark}<span class="people-mo-face">${ui.portrait(sp, { size: !usePoster && roomBg ? "xl" : "l", alt: "" })}</span>` +
       `<span class="people-mo-dur"${tag(m.src && noGen(m.src))}>${ui.icon("play")}${esc(SG.time.mmss(m.dur_ms || 0))}</span></span>` +
       `<span class="people-mo-b">` +
-      `<span class="people-mo-k">${ui.kind(room, { tick: "spruce", src: noGen(m.hearing_ref, m.src) })}<span class="people-mo-tm">${ui.time(at, { src: noGen(m.src) })}${ui.machineLabel && o.machine !== false ? ui.machineLabel({ lead: true }) : ""}</span></span>` +
+      `<span class="people-mo-k">${ui.kind(room, { tick: "spruce", src: noGen(m.hearing_ref, m.src) })}<span class="people-mo-tm">${ui.time(at, { src: noGen(m.src) })}</span></span>` +
       (o.speaker ? `<span class="people-mo-by"${tag(sp.src)}>${esc(sp.display_name || m.speaker_name || "")}</span>` : "") +
       `<blockquote class="people-mo-q"${srcAttr(m.caption_src)}>${esc(m.excerpt)}</blockquote>` +
       `</span></a>`;
@@ -930,7 +1007,7 @@
       (leadLine ? `<p class="people-seat people-lead">${leadLine}</p>` : "") +
       `</div><div class="people-head-act" data-follow="${esc(c.id)}"><span class="people-follow-l" data-ui>Follow</span>` +
       `${ui.seg(["All", "Major", "Off"], level, { name: "follow", aria: `Follow level for ${c.short || c.name}` })}` +
-      `${ui.button("Sources", { kind: "quiet", size: "s", icon: "sources", act: "sources", cls: "people-src-btn", attrs: `data-ids="${esc(ids(c.src).join(" "))}"` })}</div></header>`;
+      `</div></header>`;
   };
 
   /* the latest past still among the committee's own meetings that names who is in it (a person's frame) or shows
@@ -1201,7 +1278,7 @@
       for (const s of t.segments) {
         const v = s.voice;
         if (!v || v.verified || !v.speaker || v.speaker.slug !== p.slug || s.future || !s.text) continue;
-        out.push({ id: s.id, at: s.at, start_ms: s.start_ms, text: s.text, route: s.route, hearing: h, src: ids(s.src, v.src) });
+        out.push({ id: s.id, at: s.at, start_ms: s.start_ms, end_ms: s.end_ms, text: s.text, route: s.route, hearing: h, src: ids(s.src, v.src) });
       }
     }
     out.sort((a, b) => msOf(b.at) - msOf(a.at));
@@ -1210,9 +1287,18 @@
     return out;
   };
   const LEG_CUT = 5;
+  /* W106D: Follow and its alert level are one control: the Follow button, and once following, the alert level beside
+     it in the same cluster. One click follows (all alerts); the level narrows it to major moves */
+  ui.legFollow = (p) => {
+    const level = db(() => SG.db.followLevel(p.id), null) || "Off";
+    const on = level === "All" || level === "Major";
+    const name = p.display_name || p.name || "";
+    return `<div class="leg-fol${on ? " is-on" : ""}" data-leg-follow="${esc(p.id)}">` +
+      `<button type="button" class="sg-btn sg-btn--${on ? "secondary" : "primary"} sg-btn--s leg-fol-b" data-leg-fol aria-pressed="${on}" aria-label="${esc(on ? `Following ${name}` : `Follow ${name}`)}" data-ui>${ui.icon(on ? "check" : "plus")}<span>${on ? "Following" : "Follow"}</span></button>` +
+      (on ? ui.select([{ value: "All", label: "Alerts: all moves" }, { value: "Major", label: "Alerts: major only" }], level, { label: `Alerts for ${name}`, cls: "leg-fol-s", attrs: "data-leg-alerts" }) : "") + `</div>`;
+  };
   ui.legHead = (v) => {
     const p = v.p;
-    const level = db(() => SG.db.followLevel(p.id), null) || "Off";
     const seat = p.role_title || (p.chamber === "S" ? "Senator" : p.chamber === "H" ? "Representative" : "");
     const cms = v.committees || [];
     const leads = cms.filter((c) => c.role === "chair" || c.role === "co_chair");
@@ -1220,31 +1306,30 @@
     const chairs = leads.filter((c) => c.role === "chair"), co = leads.filter((c) => c.role === "co_chair");
     const join = (l) => (l.length < 3 ? l.map(lead).join(" and ") : `${l.slice(0, -1).map(lead).join(", ")} and ${lead(l[l.length - 1])}`);
     const by = [chairs.length ? `<span data-ui>Chairs</span> ${join(chairs)}` : "", co.length ? `<span data-ui>${chairs.length ? "co-chairs" : "Co-chairs"}</span> ${join(co)}` : ""].filter(Boolean).join("<span data-ui>, </span>");
+    const party = ui.peopleParty(p);
     const kick = [
       seat ? `<span class="leg-kick-n"${tag(p.src)}>${esc(seat)}</span>` : "",
       p.district_label ? `<span class="leg-dot"${tag(p.src)}>${esc(String(p.district_label).replace(/^(Senate|House) /, ""))}</span>` : "",
-      cms.length ? `<span class="leg-dot"${tag(cms.map((c) => c.src))}>${esc(cms.length === 1 ? "1 committee" : `${cms.length} committees`)}</span>` : "",
+      party ? `<span class="leg-dot">${party}</span>` : "",
     ].join("");
     return `<header class="leg-head" data-ref="${esc(p.id)}">` +
       `<div class="leg-who"><div class="leg-face">${ui.portrait(p, { size: "l", square: true, cls: "leg-face-p", alt: (p.portrait && p.portrait.alt) || "" })}</div>` +
       `<div><p class="leg-kick">${kick}</p><h1 class="leg-title"${navT()}${tag(p.src)}>${esc(bare(p) || p.name || p.full_name)}</h1></div></div>` +
       `<div class="leg-byline">${by ? `<p class="leg-chairs">${by}</p>` : ""}` +
-      /* W32C: one action row under the head: Follow and its level, the ArkLeg page, Sources, Print (W86A), all 32 high on a desk */
-      `<div class="leg-acts" data-follow="${esc(p.id)}"><span class="leg-follow-l" data-ui>Follow</span>${ui.seg(["All", "Major", "Off"], level, { name: "follow", aria: `Follow level for ${p.display_name || p.name}` })}<span class="leg-acts-b">` +
-      (p.arkleg_url ? `<a class="sg-btn sg-btn--secondary sg-btn--s leg-ark" href="${esc(p.arkleg_url)}" target="_blank" rel="noopener noreferrer"${tag(p.src)}>${ui.icon("link")}<span>ArkLeg page</span></a>` : "") +
-      `${ui.button("Sources", { kind: "quiet", size: "s", icon: "sources", act: "sources", attrs: `data-ids="${esc(ids(p.src, p.portrait && p.portrait.src).join(" "))}"` })}` +
+      `<div class="leg-acts">${ui.legFollow(p)}<span class="leg-acts-b">` +
+      (p.arkleg_url ? `<a class="sg-btn sg-btn--quiet sg-btn--s leg-ark" href="${esc(p.arkleg_url)}" target="_blank" rel="noopener noreferrer"${tag(p.src)}>${ui.icon("link")}<span>ArkLeg page</span></a>` : "") +
       ui.button("Print", { kind: "quiet", size: "s", icon: "doc", attrs: "data-leg-print" }) +
       `</span></div></div></header>`;
   };
   ui.legJump = (v, said) => {
     const n = (v.committees || []).length;
     const items = [
-      said ? ["said", "What they've said"] : null,
-      ["votes", "How they vote"],
+      said ? ["clips", "Ready to clip"] : null,
+      ["bills", "Bills sponsored"],
+      ["votes", "Recent votes"],
       can("whip") ? ["team", "Team call"] : null,
       n ? ["committees", "Committees", n] : null,
     ].filter(Boolean);
-    /* W32C: an underline tab bar; the first section is current on load and a click moves aria-current (surfaces/legislator.js) */
     return `<nav class="leg-jump" aria-label="On this page">${items.map(([id, t, c], i) =>
       `<button type="button" class="leg-jump-i" data-leg-jump="${id}"${i ? "" : ' aria-current="true"'} data-ui>${esc(t)}${c ? `<span class="leg-jump-n">${c}</span>` : ""}</button>`).join("")}</nav>`;
   };
@@ -1262,7 +1347,8 @@
     const all = !!open.said;
     const unconf = rows.some((r) => !r.confirmed);
     const C = SG.clipapi, lid = v.p && v.p.legislator_id;
-    const clips = lid && C && C.available() && can("clips") && can("watch") ? `<a class="leg-aside" href="#/watch/member/${esc(encodeURIComponent(lid))}" data-ui>Clips of ${esc(bare(v.p))}</a>` : "";
+    /* W106K-A: the member's clips are the profile's own Ready to clip reel (one Watch, no separate member engine) */
+    const clips = lid && C && C.available() && can("clips") && can("watch") ? `<button type="button" class="leg-aside" data-leg-jump="clips" data-ui>Clips of ${esc(bare(v.p))}</button>` : "";
     const body = rows.map((r, i) => {
       const isOpen = open.row === r.id;
       return `<div class="leg-row${i >= LEG_CUT && !all ? " leg-cut" : ""}"${isOpen ? " data-open" : ""}>` +
@@ -1277,12 +1363,143 @@
     const more = rows.length > LEG_CUT ? `<div class="leg-more"><button type="button" class="leg-more-b" data-leg-said aria-expanded="${all}" data-ui>${esc(all ? "Show fewer" : `Show all ${rows.length}`)}</button></div>` : "";
     return legSecH("What they've said", (unconf ? `<span class="leg-tag-q" data-ui>Voice match unconfirmed</span>` : "") + clips) + `<div class="leg-rows">${body}${more}</div>`;
   };
+  /* ---------- W106D: the profile hub ----------
+     Four summary tiles (bills sponsored in the picked session, recent votes, committees, ready to clip), each a jump to
+     its section and each a numeral with no sentence under it. Then the moments as frames in one sideways row per
+     committee, the sponsored bills as the Bills list draws a bill (SG.ui.billsRow) under the one Session picker, and the
+     roll calls with every part a link: the vote opens the roll call on video (or on the bill's record), the number the bill. */
+  const sesWords = (c) => { const t = SG.sessions && SG.sessions.label ? SG.sessions.label(c) : String(c || ""); return t.charAt(0).toUpperCase() + t.slice(1); };
+  L.sessionOf = (sp, want) => (want === "all" || (want && sp.sessions.includes(want)) ? want : sp.live || sp.sessions[0] || "all");
+  const billRows = (sp, code) => (code === "all" ? sp.sessions.flatMap((c) => sp.by[c] || []) : sp.by[code] || []);
+  /* the moments a clip can be cut from, as one list: the clip service's passages for the member when it answered (o.api),
+     else the record's confirmed moments and the passages the speaker ID matched to their voice (badged Voice match) */
+  const stillAt = (hid, t) => {
+    const ss = (db(() => SG.db.stills(hid), []) || []).filter((x) => x && x.file && (x.t_ms == null || x.t_ms <= t) && (!x.at || past(x.at)));
+    const st = ss.length ? ss[ss.length - 1] : null;
+    return st && !st.pre_roll ? st : null;
+  };
+  const clipBack = () => encodeURIComponent(location.hash || "#/people");
+  L.clipReady = (v, api) => {
+    const p = v.p, out = [];
+    if (api && api.length) {
+      const C = SG.clipapi;
+      for (const mo of api) {
+        if (!mo || !mo.hearingId) continue;
+        const st = String((mo.speaker && mo.speaker.status) || "");
+        const hs = C.hearingSrc(mo.hearingId), mid = C.momentSrc(mo.hearingId, mo.startMs);
+        const q = `?s=${Math.round(mo.startMs)}&e=${Math.round(mo.endMs)}&back=${clipBack()}`;
+        out.push({ key: `${mo.hearingId}:${Math.round(mo.startMs)}`, group: C.title(mo.hearingTitle) || "Hearing", gsrc: [hs], at: mo.hearingDate ? `${String(mo.hearingDate).slice(0, 10)}T12:00:00-06:00` : null,
+          dur: Math.max(0, mo.endMs - mo.startMs), text: mo.quote || "", confirmed: /^confirmed/i.test(st), still: kfOf(mo) || mo.stillUrl || null, ssrc: [hs], src: [mid],
+          /* W106K-A: play opens the meeting itself at the moment (#/hearing/:id?t=), not the old member engine */
+          play: `#/hearing/${encodeURIComponent(mo.hearingId)}?t=${Math.max(0, Math.floor(mo.startMs / 1000))}`, clip: `#/clip/live/${encodeURIComponent(mo.hearingId)}${q}` });
+      }
+      return out;
+    }
+    for (const m of v.moments || []) {
+      const room = m.poster && (!m.poster_kind || m.poster_kind === "room");
+      out.push({ key: m.id, group: m.hearing_title || roomOf(m) || "Hearing", gsrc: ids(m.hearing_ref), at: m.at, dur: m.dur_ms || 0, text: m.caption || m.excerpt || "", confirmed: true,
+        still: kfOf(m) || (room ? m.poster : null), ssrc: ids(m.poster_src), src: noGen(m.id, m.caption_src, m.speaker_src),
+        play: m.route || `#/watch?m=${String(m.id).replace(/^moment:/, "")}`, clip: `#/clip/${encodeURIComponent(String(m.id).replace(/^moment:/, ""))}` });
+    }
+    /* a voice-matched passage is worth a clip when it runs long enough to say something: eight seconds or more, the
+       strongest first (the Watch lane's salience), twelve to a committee. Its frame is the recording's own only when
+       the record holds one from inside the passage; otherwise the card shows the member's portrait */
+    const W = SG.lane && SG.lane.watch;
+    const frames = W && W.pointers ? db(() => W.pointers(), []) || [] : [];
+    const frameIn = (hid, a, b) => { const x = frames.find((f) => f.hearing_id === hid && f.frame && f.frame.file && f.start_ms >= a - 5000 && f.start_ms <= b); return x ? x.frame : null; };
+    const score = (s) => (W && W.salienceOf ? db(() => W.salienceOf(s.text, s.end_ms - s.start_ms), 0) : (s.end_ms - s.start_ms) / 1000);
+    const per = new Map();
+    for (const s of (v.voice || []).filter((x) => x.hearing && x.hearing.hearing_id && x.end_ms - x.start_ms >= 8000).map((x) => ({ x, n: score(x) })).sort((a, b) => b.n - a.n)) {
+      const h = s.x.hearing, hid = h.hearing_id, x = s.x;
+      const n = per.get(hid) || 0;
+      if (n >= 12) continue;
+      per.set(hid, n + 1);
+      const st = stillAt(hid, x.start_ms) || frameIn(hid, x.start_ms, x.end_ms);
+      out.push({ key: x.id, group: legShortH(h) || "Hearing", gsrc: ids(h.src), at: x.at, dur: x.end_ms - x.start_ms, text: x.text, confirmed: false,
+        still: kfOf(x) || (st ? st.file : null), ssrc: st ? ids(st.src || st.id) : [], src: x.src, play: x.route || h.route,
+        clip: `#/clip/live/${encodeURIComponent(hid)}?s=${Math.round(x.start_ms)}&e=${Math.round(x.end_ms)}&back=${clipBack()}` });
+    }
+    return out;
+  };
+  const clipGroups = (items) => {
+    const by = new Map();
+    for (const it of items) { if (!by.has(it.group)) by.set(it.group, { name: it.group, src: it.gsrc, items: [] }); by.get(it.group).items.push(it); }
+    return [...by.values()];
+  };
+  ui.legTiles = (v, o = {}) => {
+    const sp = v.sponsorship || L.sponsorship(v.p), code = L.sessionOf(sp, o.session);
+    const bills = billRows(sp, code), votes = v.votes || [], cms = v.committees || [], clips = o.clips || [];
+    const leads = cms.filter((c) => c.role === "chair" || c.role === "co_chair").length;
+    const lamps = votes.slice(0, 8).map((x) => `<i class="leg-lamp ${POS_CLS[x.pos] || "is-other"}"></i>`).join("");
+    const tile = (key, icon, label, n, src, extra) =>
+      `<button type="button" class="leg-tile" data-leg-jump="${key}"><span class="leg-tile-l">${ui.icon(icon)}<span data-ui>${label}</span></span>` +
+      `<span class="leg-tile-n"${tag(src)}>${n}</span>${extra ? `<span class="leg-tile-x">${extra}</span>` : ""}</button>`;
+    return `<div class="leg-tiles">` +
+      tile("bills", "doc", "Bills sponsored", bills.length, bills.map((r) => r.src), `<span data-ui>${esc(code === "all" ? "All sessions" : sesWords(code))}</span>`) +
+      tile("votes", "count", "Recent votes", votes.length, votes.map((x) => x.src), lamps ? `<span class="leg-lamps" aria-hidden="true">${lamps}</span>` : "") +
+      tile("committees", "committee", "Committees", cms.length, cms.map((c) => c.src), leads ? `<span data-ui>${leads === 1 ? "1 gavel" : `${leads} gavels`}</span>` : "") +
+      (can("watch") ? tile("clips", "clip", "Ready to clip", clips.length, clips.map((c) => c.src), "") : "") + `</div>`;
+  };
+  /* W106H: the media API's still of a moment (SG.lane.watch.keyframe), before any local frame */
+  const kfOf = (x) => { const W = SG.lane && SG.lane.watch; return W && W.keyframe ? W.keyframe(x) : ""; };
+  const clipCard = (it, p) => {
+    const quote = legExcerpt(it.text, 96);
+    const when = it.at ? legDay(it.at) : "";
+    const frame = it.still
+      ? `<img class="leg-clipc-img" src="${esc(it.still)}" alt="" loading="lazy" decoding="async"${srcAttr(it.ssrc)}>`
+      : p.portrait && (p.portrait.full || p.portrait.file)
+        ? `<img class="leg-clipc-img leg-clipc-img--face" src="${esc(p.portrait.full || p.portrait.file)}" alt="" loading="lazy" decoding="async"${srcAttr(p.portrait.src)}>`
+        : `<span class="leg-clipc-slide" aria-hidden="true"></span>`;
+    return `<li class="leg-clipc" data-clip-key="${esc(it.key)}"><a class="leg-clipc-th" href="${esc(it.play || it.clip)}">${frame}` +
+      `<span class="leg-clipc-top">${it.confirmed ? "" : `<span class="leg-clipc-badge" data-ui>Voice match</span>`}<span class="leg-clipc-dur"${tag(it.src)}>${esc(SG.time.mmss(it.dur))}</span></span>` +
+      `<span class="leg-clipc-play" aria-hidden="true">${ui.icon("play")}</span>` +
+      (quote ? `<q class="leg-clipc-q" data-verbatim${tag(it.src)}>${esc(quote)}</q>` : "") + `</a>` +
+      `<div class="leg-clipc-f"><span class="leg-clipc-when"${tag(it.src)}>${esc(when)}</span>` +
+      (can("clips") && allow(it.clip) ? `<a class="sg-btn sg-btn--clip sg-btn--s" href="${esc(it.clip)}" data-ui>${ui.icon("clip")}<span>Clip</span></a>`
+        : `<a class="sg-btn sg-btn--secondary sg-btn--s" href="${esc(it.play || it.clip)}" data-ui>${ui.icon("play")}<span>Watch</span></a>`) + `</div></li>`;
+  };
+  ui.legClips = (v, o = {}) => {
+    if (!can("watch")) return "";
+    const items = o.clips || [];
+    const head = legSecH("Ready to clip", items.length ? `<span class="leg-count"${tag(items.map((i) => i.src))}>${items.length}</span>` : "");
+    if (!items.length) return head + quiet(o.loading ? "Loading moments" : "No moments on video yet.");
+    return head + clipGroups(items).map((g, gi) =>
+      `<section class="leg-reel" aria-label="${esc(g.name)}"><div class="leg-reel-h"><h3${tag(g.src)}>${esc(g.name)}</h3><span class="leg-reel-n"${tag(g.items.map((i) => i.src))}>${g.items.length}</span>` +
+      `<span class="leg-reel-nav"><button type="button" class="sg-btn sg-btn--quiet sg-btn--icon sg-btn--s" data-leg-reel="-1" aria-label="${esc(`Earlier moments, ${g.name}`)}">${ui.icon("back")}</button>` +
+      `<button type="button" class="sg-btn sg-btn--quiet sg-btn--icon sg-btn--s" data-leg-reel="1" aria-label="${esc(`More moments, ${g.name}`)}">${ui.icon("chev-r")}</button></span></div>` +
+      `<ol class="leg-reel-row" role="list" data-leg-reel-row="${gi}">${g.items.map((it) => clipCard(it, v.p)).join("")}</ol></section>`).join("");
+  };
+  ui.legBills = (v, o = {}) => {
+    const sp = v.sponsorship || L.sponsorship(v.p), code = L.sessionOf(sp, o.session);
+    const rows = billRows(sp, code);
+    const counts = Object.fromEntries(sp.sessions.map((c) => [c, (sp.by[c] || []).length]));
+    const pick = typeof ui.sessionSelect === "function" ? ui.sessionSelect(counts, code, { all: sp.total, cls: "leg-ses", attrs: "data-leg-session" }) : "";
+    const plain = (r) => `<div class="bl-row-w"><a class="bl-row" href="${esc(r.url || "#/bills")}"${r.url ? ' target="_blank" rel="noopener noreferrer"' : ""}${tag(r.src)}><span class="bl-row-id"${tag(r.src)}>${esc(r.id)}</span>` +
+      `<span class="bl-row-sp" data-ui></span><span class="bl-verb sg-status-dot"${tag(r.src)}>${esc(r.status || "Filed")}</span><span class="bl-row-main"><span class="bl-row-t"${tag(r.src)}>${esc(r.title || "")}</span></span>${ui.icon("chev", "bl-row-chev")}</a></div>`;
+    const body = rows.length
+      ? `<div class="bl-list sg-list leg-bills">${rows.map((r) => (r.b && typeof ui.billsRow === "function" ? ui.billsRow(r.b) : plain(r))).join("")}</div>`
+      : quiet(code === "all" ? "No sponsored bills on the record." : `No bills sponsored in the ${SG.sessions.label(code)} session.`);
+    return legSecH("Bills sponsored", `<span class="leg-sec-tools">${pick}</span>`) + body;
+  };
   ui.legVotes = (v, o = {}) => {
-    const s = v.sponsored || {};
-    const nCo = (s.other || []).reduce((n, x) => n + (x.cosponsor || 0), 0) + (s.cur || []).filter((b) => b.role === "Cosponsor").length;
-    return legSecH("How they vote") +
-      `<div class="leg-grp"><div class="leg-grp-h"><h3 data-ui>Roll calls</h3>${v.votes.length ? `<span${tag(v.votes.map((x) => x.src))}>${v.votes.length}</span>` : ""}</div>${ui.peopleVotes(v.votes, { landed: o.landed })}</div>` +
-      `<div class="leg-grp"><div class="leg-grp-h"><h3 data-ui>Bills sponsored</h3>${nCo ? `<span${tag(s.src)}>${nCo} as cosponsor</span>` : ""}</div>${ui.peopleBills(s)}</div>`;
+    const votes = v.votes || [];
+    const head = legSecH("Recent votes", votes.length ? `<span class="leg-count"${tag(votes.map((x) => x.src))}>${votes.length}</span>` : "");
+    if (!votes.length) return head + quiet("No roll calls for this member on the record.");
+    const WORD = { yes: "Yea", no: "Nay" };
+    return head + `<div class="sg-list leg-vts">${votes.map((x) => {
+      const mo = can("watch") ? L.voteMoment(x) : null;
+      const billHref = String(x.route || "").replace(/\?.*$/, "");
+      const to = mo && allow(mo.route) ? mo.route : x.route;
+      const isNew = o.landed && o.landed.has(x.ref);
+      const word = WORD[x.pos] || posWord(x.pos);
+      const ch = (x.vote && x.vote.chamber_name) || "";
+      return `<div class="sg-list-i leg-vt${isNew ? " is-landed" : ""}" data-ref="${esc(x.ref)}">` +
+        `<a class="leg-vt-pos ${POS_CLS[x.pos] || "is-other"}" href="${esc(to)}" aria-label="${esc(`${word} on ${x.bill}: ${mo ? "watch the roll call" : "open the roll call"}`)}"${tag(x.src)}>` +
+        `<i class="leg-lamp ${POS_CLS[x.pos] || "is-other"}" aria-hidden="true"></i><b>${esc(word)}</b>${mo ? ui.icon("play", "leg-vt-play") : ""}</a>` +
+        `<a class="leg-vt-bill" href="${esc(billHref || x.route)}"${tag(x.src)}>${esc(x.bill)}</a>` +
+        `<span class="leg-vt-ctx">${x.title ? `<span class="leg-vt-t"${tag(x.src)}>${esc(x.title)}</span>` : ""}<small${tag(x.vote && x.vote.src, x.src)}>${scoreHTML(voteLine(x.vote) || (x.vote && x.vote.label) || `${ch} vote`)}</small></span>` +
+        `<time class="leg-vt-at"${tag(x.src)}>${esc(legDay(x.at))}</time></div>`;
+    }).join("")}</div>`;
   };
   const LEG_GRP = [["lead", "Gavels"], ["member", "Member"]];
   ui.legCommittees = (v, o = {}) => {
@@ -1337,17 +1554,14 @@
       if (s.total != null) ses.push([s.session_name || s.code, s.total ? `${s.total} sponsored` : "None", s.src]);
       for (const x of s.other || []) ses.push([x.name, x.total ? `${x.total} sponsored` : "None", x.src]);
     }
-    const said = o.said || 0;
     const facts = [
       p.district_label ? ["Seat", esc(p.district_label), p.src] : null,
       gav ? ["Gavels", esc(gav), lead.map((c) => c.src)] : null,
       ...ses.map(([k, val, src]) => [esc(k), esc(val), src]),
-      said ? ["On the record", `<button type="button" class="leg-link" data-leg-jump="said">${said} passage${said > 1 ? "s" : ""}</button>`, null] : null,
     ].filter(Boolean);
     const C = SG.clipapi, lid = p.legislator_id;
     const links = [
-      p.arkleg_url ? `<a class="sg-btn sg-btn--secondary sg-btn--s" href="${esc(p.arkleg_url)}" target="_blank" rel="noopener noreferrer" data-ui>${ui.icon("link")}<span>arkleg.gov</span></a>` : "",
-      lid && C && C.available() && can("clips") && can("watch") ? `<a class="sg-btn sg-btn--secondary sg-btn--s" href="#/watch/member/${esc(encodeURIComponent(lid))}" data-ui>${ui.icon("clip")}<span>Clips</span></a>` : "",
+      lid && C && C.available() && can("clips") && can("watch") ? `<button type="button" class="sg-btn sg-btn--secondary sg-btn--s" data-leg-jump="clips" data-ui>${ui.icon("clip")}<span>Clips</span></button>` : "",
     ].join("");
     return (next ? `<div class="leg-card leg-card--next">${next}</div>` : "") +
       /* W32C: the record as flat key and value rows between hairlines (sg-prop-list), as the bill page's Your status reads */
@@ -1875,7 +2089,7 @@
       demo: () => { const v = leg("sen-jimmy-hickey"); return page(v ? ui.legCommittees(v) : ""); } });
     kit.add({ id: "leg-rail", group: "Blocks", name: "Legislator rail", frame: "phone",
       helper: "SG.ui.legRail(view, items, {said}) · SG.lane.people.nextFor(person, committees, hours)",
-      variants: ["next meeting in their rooms, then the path", "chairs marked on the path", "the record: seat, gavels, sessions, passages on the record", "arkleg.gov and Clips"],
+      variants: ["next meeting in their rooms, then the path", "chairs marked on the path", "the record: seat, gavels, sessions", "Clips"],
       demo: () => { const v = leg("rep-frances-cavenaugh"); return page(v ? ui.legRail(v, L.nextFor(v.p, v.committees, 12), { said: (v.moments || []).length + (v.voice || []).length }) : ""); } });
   }
 })();

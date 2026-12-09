@@ -1,0 +1,4 @@
+mp4-muxer 5.2.2, MIT, https://github.com/Vanilagy/mp4-muxer
+mp4-muxer.js is build/mp4-muxer.js (the browser IIFE build, global Mp4Muxer) from the npm package, unchanged.
+sha256 cc4d30bd20b9ffe0b15f59cf0de3e1930626ccd46a5146e36e4d619d7fecf63d
+Loaded by app/index.html for client-side WebCodecs MP4 export in core/clip-render.js.

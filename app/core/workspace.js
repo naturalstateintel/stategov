@@ -53,6 +53,10 @@
   W.role = () => (W.isOrg() ? me.role : null);
   W.canWrite = () => !W.isOrg() || !!me.can_write;
   W.canAdmin = () => !W.isOrg() || !!me.can_admin;
+  /* W106H: the service's team tier (team_roles.py: admin, editor or team_leader) and whether this person marks up bills
+     (an editor, an admin, or a team leader on the lists an admin gave them; the service checks the list) */
+  W.tier = () => (W.isOrg() ? me.tier || (me.role === "admin" || me.role === "owner" ? "admin" : me.role === "editor" ? "editor" : "team_leader") : null);
+  W.canMarkup = () => !W.isOrg() || !!(me.can_markup || me.can_write);
   /* the reader as a person on a list's routing: their account id in an organization, "me" anywhere else */
   W.person = () => (W.isOrg() ? `u:${me.user_id}` : "me");
   W.tenant = () => (W.isOrg() ? me.workspace : null);
@@ -140,7 +144,7 @@
         priority: "priority" in r ? (PRI.includes(r.priority) ? r.priority : null) : priorities()[r.bill_ref] || null } }),
     },
     {
-      name: "notes", need: "editor", event: "bills:review",
+      name: "notes", need: () => (W.canMarkup() ? "viewer" : "editor"), event: "bills:review",
       local: () => {
         const out = {};
         Object.entries(reviews()).forEach(([ref, r]) => {
@@ -174,7 +178,7 @@
     {
       /* highlights and comments on a bill's text (components/marks.js): each of the reader's records is an organization
          note "mk|<user>|<id>" holding the record; everyone else's are read into org_marks */
-      name: "marks", need: "editor", event: "marks",
+      name: "marks", need: () => (W.canMarkup() ? "viewer" : "editor"), event: "marks",
       local: () => {
         const out = {};
         Object.values(obj(SG.store.get("bill_marks", {}))).forEach((r) => {
@@ -435,6 +439,7 @@
     const r = await P().get("/org/workspace");
     if (!r.ok || !r.body) { keep(s); say(r.status === 0 ? "offline" : "error", reason(r)); return; }
     const ws = r.body;
+    if (Array.isArray(ws.hidden_bills) && SG.setHiddenBills) SG.setHiddenBills(ws.hidden_bills);
     if (ws.role && ws.role !== me.role) { me = { ...me, role: ws.role, can_write: RANK[ws.role] >= 1, can_admin: RANK[ws.role] >= 2 }; SG.store.set(ME, me); }
     const first = !s.init;
     const changed = [];

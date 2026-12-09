@@ -4,9 +4,8 @@
    where and since when, the head, the count's line, View count and Watch), then the feed rows at one weight (the new mark
    and the order carry importance), the bills you follow, and caught up. On desktop the rail holds Coming up and Local, plus the
    count when no Now strip carries it (folded under the feed from 1024 to 1279); on the phone Coming up and Local follow the bills.
-   Signatures: the vote lands (the roll call lands on the vote's clock; the head and status roll, the room frame turns to
-   the board, and the vote row arrives above the reader with its brass tile) and the quote opens the room (the Now item's
-   image moves from its rectangle on Today into the player's rectangle on Watch, then Watch continues at that word).
+   Signature: the vote lands (the roll call lands on the vote's clock; the head and status roll, the room frame turns to
+   the board, and the vote row arrives above the reader with its brass tile). A quote or a moment opens Watch at its word.
    Data only through SG.db; every item keeps its source ids. */
 (function () {
   "use strict";
@@ -141,7 +140,9 @@
   const seen = () => new Set(db(() => SG.store.get(SEEN, []), []) || []);
   const markSeen = (ref) => { const s = seen(); if (s.has(ref)) return; s.add(ref); SG.store.set(SEEN, [...s]); };
   /* rule 49: "Next" is a label, never "Next:": the end row prints the label in its own span, then the step, no period */
-  const nextLine = (x) => (x ? `${x.title} ${x.at ? x.time_text || SG.time.clock(x.at) : (x.time_text || "").toLowerCase()}`.trim() : null);
+  /* W106F: a meeting with no posted time says no time at all (never "time not posted") */
+  const postedTime = (t) => (t && !/not\s+posted/i.test(String(t)) ? String(t) : "");
+  const nextLine = (x) => (x ? `${x.title} ${x.at ? postedTime(x.time_text) || SG.time.clock(x.at) : postedTime(x.time_text).toLowerCase()}`.trim() : null);
   const nextLabel = () => esc(db(() => SG.say.label("next"), "Next") || "Next");
   /* a followed bill's next step: the phrasebook's label form ("Next" in its own span, then "House convenes 9:30 AM") */
   const nextP = (th, next) => {
@@ -252,14 +253,6 @@
   const hasNow = (M) => !!(M && M.live && M.live.hearing);
   const liveReason = (M) => (M.live.reason && M.billRef ? { text: M.live.reason, src: followSrc(M.billRef) } : null);
 
-  /* the count on the card: the shared roll-call object. Unlit sockets and "Expected 29 yes, 6 no" before vote.at; it lands by
-     itself when the clock crosses vote.at (lamps in the clerk's call order, tallies, the moved seats), then rests lit */
-  const countHtml = (M, state) => (!can("whip") ? "" : M.vote ? db(() => ui.countStrip(M.count, { vote: M.vote, state }), "") : M.count ? ui.countStrip(M.count) : "");
-  /* Tal, Nov 6: the Now item carries no count line ("Expected 29 yes, 6 no · 18 needed", then the landed tallies): View count
-     beside Watch already opens it, and the head says the result once it lands. With no roll call on the Now item, the landing
-     takes the path for "no roll call on screen" (paint: the head and the day bar change at once) */
-  const NOW_LINE = false;
-  const nowCount = (M, state) => (NOW_LINE ? countHtml(M, state) : "");
 
   /* the reason joins the meta line (one line: where and since when, then why) */
   const metaJoin = (html, M) => {
@@ -288,12 +281,11 @@
       /* the Now card (Nov 5): a compact card in the list, the frame on top, the lines, View count and Watch */
       .replace('<article class="sg-card ', `<article data-td-hero class="td-live td-now sg-card sg-card--inline `)
       .replace('<div class="sg-card-act">', () => { const vc = viewCount(M); return `<div class="sg-card-act">${vc ? ui.button(vc.label, { kind: vc.kind, icon: vc.icon, href: vc.href }) : ""}`; })
-      /* rule 53: the quote and the count line share one cell above Watch (td-swap), which holds the taller one's height from
-         the first frame, so the card keeps its size when one gives way to the other and Watch stays put. The roll call here
-         shows its line only (today.css); it still lands on the vote's clock and says when */
+      /* rule 53: the quote sits in its own cell above Watch (td-swap), which holds its height from the first frame, so the
+         card keeps its size when the quote leaves at the roll call and Watch stays put */
       /* a list card's buttons stand at the page's height (44 px), not the deck's 52 */
       .replace(/ sg-btn--lg/g, "")
-      .replace('<div class="sg-card-foot">', `<div class="sg-card-foot"><div class="td-swap"><div class="td-voice-slot">${quote ? voice(M, "s") : ""}</div><div class="td-count-slot">${quote ? "" : nowCount(M)}</div></div>`);
+      .replace('<div class="sg-card-foot">', `<div class="sg-card-foot"><div class="td-swap"><div class="td-voice-slot">${quote ? voice(M, "s") : ""}</div></div>`);
   };
   const liveHero = (M) => {
     const ph = livePhoto(M, true);
@@ -302,9 +294,8 @@
       ref: M.billRef, src: M.live.src, onair: false,
       photo: ph ? { ...ph, caption: null } : null,
       kicker: liveKicker(M, true), reason: liveReason(M), title: liveTitle(M),
-      /* the Now strip (Nov 5) carries the count's line under its head at every desktop width (the arc stays on the rail and
-         the count page); the roll call still lands on the vote's clock and says when (today.css hides its arc here) */
-      count: NOW_LINE && (M.vote || M.count) ? countHtml(M) || null : null,
+      /* Tal, Nov 6: the Now strip carries no count line; View count opens it and the head says the result once it lands */
+      count: null,
       dek: null, quote: null, actions: [vc, watchAct(M)].filter(Boolean),
     }), M).replace('<article class="sg-hero"', '<article class="sg-hero sg-hero--strip td-now"')
       .replace('<div class="sg-hero-top"><span></span>', `<div class="sg-hero-top">${capTag(M, ph) || "<span></span>"}`);
@@ -380,8 +371,10 @@
   /* a vote from the day (27-6) is the result: its new row's tile is brass (rule 65); an earlier unread result (79-17,
      29-6) keeps its own tile and the calm unread dot */
   const replayDay = (at) => { try { return !!at && SG.time.date(at) === SG.time.date(SG.clock.now()); } catch (e) { return false; } };
-  const endOf = (M, row) => {
-    const n = M.next.find((x) => x.at) || M.next[0];
+  /* W106F: the end never repeats Coming up: with a Coming up block on the page it carries no Next line and no calendar
+     button, and it is never titled "Coming up" itself */
+  const endOf = (M, row, o = {}) => {
+    const n = o.upShown ? null : M.next.find((x) => x.at) || M.next[0];
     /* rule 55: ui.end prints the one "Next" label; Today passes the step only.
        round 5 (optional): the week's results under the title, one line each, its vote as the source
        ("SB1 · Passed Senate 29-6 · Tue 9:21 AM"); db.votes keeps past votes only and the phrase is null before a vote lands */
@@ -390,7 +383,7 @@
       .map((v) => SG.say.of("result", v.vote_id, { bill: true })).filter(Boolean)
       .map((p) => ({ text: p.text, src: p.src })), []);
     if (!n && !results.length) return '<div class="sg-end" hidden></div>';
-    return ui.end({ title: SG.account ? (results.length ? "Recent votes" : "Coming up") : undefined, next: n ? { text: nextLine(n), src: n.src } : null, results, action: can("calendar") ? { label: "Open calendar", icon: "calendar", href: "#/calendar" } : null, row: !!row });
+    return ui.end({ title: SG.account && results.length ? "Recent votes" : undefined, next: n ? { text: nextLine(n), src: n.src } : null, results, action: can("calendar") && !o.upShown ? { label: "Open calendar", icon: "calendar", href: "#/calendar" } : null, row: !!row });
   };
 
   /* ---------- Start here: the first-use guide (Tal, Nov 5, round 2) ---------- */
@@ -719,6 +712,14 @@
     const href = (m.pointer && t && typeof t.href === "string" && /^#\/watch\b/.test(t.href) && t.href) || (W.link ? W.link(m.id, { excerpt: true }) : L.watchHref(m));
     return { pic: pic && pic.file ? pic : null, href };
   };
+  L.moPlayable = (x) => {
+    const W = SG.lane.watch, m = x && x.m;
+    if (!m || !m.id || !W) return false;
+    const r = (typeof W.isPointer === "function" && W.isPointer(m.id) ? db(() => W.pointer(m.id), null) : db(() => SG.db.moment(m.id), null)) || m;
+    if (r.video || m.video) return true;
+    const full = r.pointer && typeof W.fullVideo === "function" ? db(() => W.fullVideo(r), null) : null;
+    return !!(full && full.url);
+  };
   L.moments = (M) => {
     const W = SG.lane.watch;
     /* rule 66, one fact in one place: the quote the Now item carries is not a poster too (as the since list leaves it out) */
@@ -736,6 +737,8 @@
     /* a pointer (a transcript passage with no clip) that holds a clip in the list says the same moment twice: the clip stays */
     const clips = rows.filter((x) => !x.m.pointer);
     rows = rows.filter((x) => !x.m.pointer || !clips.some((c) => c.m.hearing_id === x.m.hearing_id && ms(c.m.at) >= ms(x.m.at) && ms(c.m.at) <= ms(x.m.ends_at || x.m.at)));
+    /* W106F: a moment with nothing to play (no clip, no recording behind a passage) is a dead card: it is not drawn */
+    rows = rows.filter(L.moPlayable);
     const deck = L.moDeck(rows, MO_MAX);
     /* Lead with a confirmed voice when the same lead hearing and bill already have a recorded turn in the deck. */
     const first = deck[0];
@@ -786,17 +789,24 @@
     const roomName = `<span${tagG(room.src)}>${room.html || esc(room.short)}</span>`;
     const when = W.say("moment-time", m) || `<span${tagG(m.id, m.timing_src)}>${esc(nb(SG.time.when(m.at)))}</span>`;
     const badge = bill ? `<span${tagG(bill, m.bill_src)}>${esc(billNo(bill))}</span>` : room.short && roomName;
+    /* W106J: the poster link's name holds the words it shows (the badge and the length), so a voice user can say what
+       they see (axe label-content-name-mismatch) */
+    const plain = (h) => String(h || "").replace(/<[^>]*>/g, "").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+    const phName = ["Watch the moment", bill ? billNo(bill) : room.short ? plain(room.html) || room.short : "the meeting", m.dur_ms > 0 ? SG.time.mmss(m.dur_ms) : ""].filter(Boolean).join(", ");
     const dur = m.dur_ms > 0 ? `<span class="td-mo-duration"${tagG(m.id, m.timing_src)}>${esc(SG.time.mmss(m.dur_ms))}</span>` : "";
     const who = sp ? `<span${tagG(sp.src, m.speaker_src)}>${esc(sp.display_name || sp.name)}</span>` : roomName;
     const face = sp ? ui.portrait(sp, { size: "s", square: true, alt: "" }) : `<span class="td-mo-room" aria-hidden="true">${ui.icon("hearings")}</span>`;
     const why = r?.text && (!r.roomOnly || r.demo) ? `<p class="td-mo-why"${tagG(r.src)}>${esc(r.text)}${r.demo ? " " + ui.flag("demo", { inline: true }) : ""}</p>` : "";
     const clip = can("clips") ? (m.pointer ? W.liveClipHref(m) || `#/clip/live/${encodeURIComponent(m.hearing_id)}?s=${m.start_ms}&e=${m.end_ms}` : W.clipHref(m)) : "";
     return `<li class="td-mo-i"><article class="td-mo" data-mo="${esc(m.id)}" data-ref="${esc(m.id)}">` +
-      `<div class="td-mo-ph">${th.pic ? `<img src="${esc(th.pic.file)}" alt="" decoding="async" loading="lazy"${srcG(th.pic.src)}>` : ""}` +
-      `${badge ? `<span class="td-mo-badge">${badge}</span>` : ""}<span class="td-mo-caption" hidden${tagG(m.caption_src, m.id)}></span>` +
-      `<div class="td-mo-controls"><button class="td-mo-control" type="button" data-mo-play aria-label="Play moment">${ui.icon("play")}</button>` +
-      `<button class="td-mo-control" type="button" data-mo-sound aria-label="Unmute moment" hidden>${ui.icon("mute")}</button>${dur}</div>` +
-      `<span class="td-mo-progress" aria-hidden="true" hidden><i></i></span></div>` +
+      /* W106F: the poster is a link to Watch at the moment (no player on Today). Under the picture sits a quiet panel with
+         the room's mark (and its name, when the badge carries the bill), which shows when the keyframe is missing or does
+         not load (.is-nopic) */
+      `<a class="td-mo-ph${th.pic ? "" : " is-nopic"}" href="${href}" data-mo-watch tabindex="-1" aria-label="${esc(phName)}">` +
+      `<span class="td-mo-fb" aria-hidden="true">${ui.icon("hearings")}${bill && room.short ? `<span class="td-mo-fb-n">${esc(room.short)}</span>` : ""}</span>` +
+      (th.pic ? `<img src="${esc(th.pic.file)}" alt="" decoding="async" loading="lazy"${srcG(th.pic.src)}>` : "") +
+      `${badge ? `<span class="td-mo-badge">${badge}</span> ` : ""}` +
+      `<span class="td-mo-controls"><span class="td-mo-control" aria-hidden="true">${ui.icon("play")}</span>${dur}</span></a>` +
       `<div class="td-mo-body"><a href="${href}" data-mo-watch><q class="td-mo-q" data-quote${tagG(m.excerpt_src, m.caption_src)}>${esc(moCut(m))}</q></a>` +
       `<div class="td-mo-credit"><a href="${href}" data-mo-watch class="td-mo-by">${face}<span><strong>${who}</strong><small>${sp && room.short ? roomName + " · " : ""}${when}</small></span></a>${why}</div></div>` +
       `<footer class="td-mo-actions"><a href="${href}" data-mo-watch data-ui>${ui.icon("play")}Watch</a>` +
@@ -807,8 +817,10 @@
   const momentsSec = (MO, desk) => {
     if (!MO.rows.length) return "";
     const title = MO.scope === "following" ? "Moments you follow" : "Moments";
-    const arrows = desk ? `<span class="td-mo-nav">${ui.button("Earlier moments", { kind: "secondary", size: "s", icon: "back", iconOnly: true, attrs: 'data-td-mo-step="-1" disabled' })}` +
-      `${ui.button("More moments", { kind: "secondary", size: "s", icon: "chev-r", iconOnly: true, attrs: 'data-td-mo-step="1"' })}</span>` : "";
+    /* W106F: the row is a scroller of whole cards (three on a desk, two on a tablet, one on a phone; today.css), stepped by
+       the arrows at every width, so no card rests half cut at the edge */
+    const arrows = `<span class="td-mo-nav">${ui.button("Earlier moments", { kind: "secondary", size: "s", icon: "back", iconOnly: true, attrs: 'data-td-mo-step="-1" disabled' })}` +
+      `${ui.button("More moments", { kind: "secondary", size: "s", icon: "chev-r", iconOnly: true, attrs: `data-td-mo-step="1"${MO.rows.length < 2 ? " disabled" : ""}` })}</span>`;
     return `<section class="td-sec td-mos" data-sec="moments" data-mo-sig="${esc(moSig(MO))}"><header class="td-sec-h"><h2 class="sg-sec" data-ui>${title}</h2>` +
       `<a class="td-mo-all" href="#/watch" data-ui>See all in Watch${ui.icon("chev-r")}</a>${arrows}</header>` +
       `<ol class="td-mo-row" aria-label="${esc(title)}">${MO.rows.map(moCard).join("")}</ol></section>`;
@@ -819,6 +831,9 @@
     if (!row) return;
     const max = row.scrollWidth - row.clientWidth - 2;
     sec.querySelectorAll("[data-td-mo-step]").forEach((b) => { b.disabled = +b.dataset.tdMoStep < 0 ? row.scrollLeft <= 2 : row.scrollLeft >= max; });
+    /* every card in view: no arrows to press */
+    const nav = sec.querySelector(".td-mo-nav");
+    if (nav) nav.hidden = max <= 0;
   };
 
   const moRecord = (card) => {
@@ -845,101 +860,6 @@
     } catch (e) { ui.toast("Could not copy the quote", { icon: "share", from: button, near: button }); }
   };
 
-  /* Keep one decoder for the deck. A new card, replay redraw or navigation releases it. */
-  const momentPlayer = () => {
-    let active = null;
-    const control = (button, label, icon) => {
-      button.setAttribute("aria-label", label);
-      button.innerHTML = ui.icon(icon);
-    };
-    const close = () => {
-      if (!active) return;
-      const { card, video, events } = active;
-      active = null;
-      events.abort();
-      video.pause();
-      video.removeAttribute("src");
-      video.load();
-      video.remove();
-      control(card.querySelector("[data-mo-play]"), "Play moment", "play");
-      card.querySelector("[data-mo-sound]").hidden = true;
-      card.querySelector(".td-mo-caption").hidden = true;
-      card.querySelector(".td-mo-progress").hidden = true;
-    };
-    const toggle = (card) => {
-      if (active?.card === card) {
-        if (active.video.paused) active.play(); else active.video.pause();
-        return;
-      }
-      close();
-      const W = SG.lane.watch, m = moRecord(card);
-      const full = m?.pointer && W.fullVideo(m), file = full?.url || m?.video;
-      const watch = card.querySelector("[data-mo-watch]");
-      if (!file) { growTo(watch, watch.getAttribute("href"), card.dataset.mo); return; }
-      const video = document.createElement("video"), events = new AbortController();
-      const on = (event, handler) => video.addEventListener(event, handler, { signal: events.signal });
-      const button = card.querySelector("[data-mo-play]"), sound = card.querySelector("[data-mo-sound]");
-      const bar = card.querySelector(".td-mo-progress"), caption = card.querySelector(".td-mo-caption");
-      const start = m.pointer ? m.start_ms : Math.max(0, m.start_ms - (m.cut_offset_ms ?? m.start_ms)) || 0;
-      const end = m.dur_ms > 0 ? start + m.dur_ms : Infinity;
-      const words = m.words || [];
-      const entry = m.pointer ? (W.hookStart ? db(() => W.hookStart(m), start) : start) : Math.min(end - 1, Math.max(start, W.slate(m), W.startAt(m, words, { w: W.excerptWord(m) })));
-      video.playsInline = true;
-      video.muted = true;
-      video.setAttribute("aria-hidden", "true");
-      const src = noGen([full?.src || m.video_src]);
-      if (src?.length) video.dataset.src = src.join(" ");
-      const fallback = () => {
-        if (active?.video !== video) return;
-        close();
-        if (card.isConnected) growTo(watch, watch.getAttribute("href"), m.id);
-      };
-      const play = () => video.play().catch((err) => { if (err.name !== "AbortError") fallback(); });
-      active = { card, video, events, play };
-      const update = () => {
-        const at = video.currentTime * 1000;
-        if (at >= end) { close(); return; }
-        const duration = Math.min(end, video.duration * 1000) - start;
-        if (duration > 0) {
-          bar.hidden = false;
-          bar.firstElementChild.style.transform = `scaleX(${Math.max(0, Math.min(1, (at - start) / duration))})`;
-        }
-        let line = "";
-        if (words.length) {
-          const i = W.wordAt(words, at), first = Math.floor(i / 6) * 6;
-          if (i >= 0 && at < words[i].e + 350) line = words.slice(first, first + 6).map((w) => w.w).join(" ");
-        } else if (m.pointer) {
-          const seg = SG.db.segmentAt(m.hearing_id, at);
-          if (seg && !seg.future && at < seg.end_ms) {
-            line = seg.text;
-            caption.dataset.src = seg.id;
-          }
-        }
-        if (caption.textContent !== line) caption.textContent = line;
-        caption.hidden = !line;
-      };
-      on("error", fallback);
-      on("ended", close);
-      on("loadedmetadata", () => { if (entry > 0) video.currentTime = entry / 1000; });
-      on("playing", () => { video.hidden = false; update(); });
-      on("timeupdate", update);
-      on("play", () => control(button, "Pause moment", "pause"));
-      on("pause", () => control(button, "Resume moment", "play"));
-      control(sound, "Unmute moment", "mute");
-      sound.hidden = false;
-      video.hidden = true;
-      card.querySelector(".td-mo-ph").prepend(video);
-      video.src = file + `#t=${entry / 1000}${Number.isFinite(end) ? "," + end / 1000 : ""}`;
-      play();
-    };
-    const mute = (card, button) => {
-      if (active?.card !== card) return;
-      const v = active.video;
-      v.muted = !v.muted;
-      control(button, v.muted ? "Unmute moment" : "Mute moment", v.muted ? "mute" : "sound");
-    };
-    return { toggle, mute, close };
-  };
 
   /* ---------- the feed, at one weight on every width: the guide, the Now item, then the story cards ---------- */
   const sec =(key, title, body, aside = "") => `<section class="td-sec" data-sec="${key}"><header class="td-sec-h">${title}${aside}</header>${body}</section>`;
@@ -952,18 +872,9 @@
     /* B redesign: "What's new", with the since line at its end */
     const sinceH = `<h2 class="sg-sec" data-ui>What’s new</h2>`;
     const newN = lbl ? `<span class="td-sec-aside"${srcA(lastSrc())}>${esc(lbl)}</span>` : "";
-    const anyFollow = (db(() => SG.db.follows(), []) || []).some((f) => f && f.level !== "Off");
-    /* a quiet day: nothing new is one line with its way out, not a full empty state */
-    if (compact && !groups.length) {
-      const message = anyFollow && lbl ? `Nothing new ${lbl.replace(/^Since/, "since")}` : anyFollow ? "No updates on what you follow" : "No bills or committees followed yet";
-      return `<section class="td-sec td-since-q" data-sec="since"><header class="td-sec-h">${sinceH}</header><p class="td-since-l"${anyFollow && lbl ? srcA(lastSrc()) : " data-ui"}>${esc(message)}</p>` +
-        ui.button(anyFollow ? "Edit follows" : "Browse bills", { kind: "quiet", size: "s", href: anyFollow ? "#/following" : "#/bills", icon: anyFollow ? null : "plus" }) + `</section>`;
-    }
-    const body = groups.length
-      ? `<div class="td-stories" role="feed" aria-label="${esc(lbl || "What’s new")}">${groups.map((g, i) => storyCard(M, g, S, phone, open && open.has(g.id), [i + 1, groups.length])).join("")}</div>`
-      : `<div class="td-empty">${ui.empty(anyFollow
-        ? { icon: "check", title: "Nothing new on what you follow", action: { label: "Edit what you follow", href: "#/following" } }
-        : { icon: "plus", title: "No bills or committees followed yet", action: { label: "Browse bills", href: "#/bills", icon: "plus" } })}</div>`;
+    /* W106F: nothing new, no section: an empty slot holds the place, so a row that arrives later opens here (arrivals) */
+    if (!groups.length) return `<section class="td-sec" data-sec="since" hidden></section>`;
+    const body = `<div class="td-stories" role="feed" aria-label="${esc(lbl || "What’s new")}">${groups.map((g, i) => storyCard(M, g, S, phone, open && open.has(g.id), [i + 1, groups.length])).join("")}</div>`;
     return sec("since", sinceH, body, newN);
   };
   /* pre-filing: the next session's bills are filed before it convenes. Tal, Pixel 7 (Dec 1): the bills themselves, not a
@@ -979,21 +890,14 @@
     if (!n || !rows.length) return "";
     const top = rows.slice().sort((a, z) => String(z.filed || "").localeCompare(String(a.filed || "")) || String(z.last_at || "").localeCompare(String(a.last_at || "")) || (z.number || 0) - (a.number || 0))
       .slice(0, phone ? PF_ROWS.phone : PF_ROWS.desk);
-    const ses = BC.session(nx.code);
-    const name = BC.sessionWords(ses || { name: nx.name }, nx.code);
     const all = `#/bills?session=${encodeURIComponent(nx.code)}`;
-    const row = (b) => {
-      const href = db(() => BC.route(b), null);
-      const sp = db(() => BC.sponsor(b), null);
-      const filed = b.filed ? db(() => SG.time.date(BC.filedAt(b)), "") : "";
-      const meta = [filed ? `<span${srcA(b.src)}>${esc(`Filed ${filed}`)}</span>` : "", sp && sp.text ? `<span${srcA(sp.src)}>${esc(sp.text)}</span>` : ""].filter(Boolean).join(" · ");
-      const inner = `<span class="td-pf-n"${srcA(b.src)}>${esc(b.id)}</span><span class="td-pf-b"><span class="td-pf-t"${srcA(b.src)}>${esc(sentence(db(() => BC.title(b), b.title) || b.title || ""))}</span>` +
-        (meta ? `<span class="td-pf-s">${meta}</span>` : "") + `</span>`;
-      return `<li>${href && allow(href) ? `<a class="td-pf-i" href="${esc(href)}">${inner}${ui.icon("chev-r", "td-pf-c")}</a>` : `<div class="td-pf-i">${inner}</div>`}</li>`;
-    };
-    const head = `<h2 class="sg-sec" data-ui>Pre-filed</h2><span class="td-pf-k"${srcA(nx.src)}>${esc(`for the ${name}`)}</span>`;
+    /* W106F: the same row and List button as #/bills (surfaces/bills.js ui.billsPageRow), in the Bills page's own scope */
+    const draw = typeof ui.billsPageRow === "function" ? ui.billsPageRow : ui.billsRow;
+    const rows2 = top.map((b) => db(() => draw(b, { filed: true, sec: "today" }), "")).join("");
+    /* W106F: "Pre-filed", no sentence after it (the page's kicker names the session) */
+    const head = `<h2 class="sg-sec" data-ui>Pre-filed</h2>`;
     const more = allow(all) ? `<a class="td-sec-aside td-sec-link" href="${esc(all)}"${srcA(nx.src)}>${esc(`View all ${n}`)}</a>` : "";
-    return sec("prefile", head, `<ol class="td-pf-l">${top.map(row).join("")}</ol>`, more);
+    return sec("prefile", head, `<div class="bl-b td-pf"><div class="bl-list sg-list td-pf-l" data-td-pf>${rows2}</div></div>`, more);
   };
   /* Tal, Pixel 7 (Dec 1): "I couldn't tell when the next meeting was". On a day with nothing on a floor the page leads with
      the next meeting on the calendar: its day and time large, the committee, the room, and it opens the meeting */
@@ -1019,7 +923,7 @@
     const at = h.scheduled && h.scheduled.at;
     const d = dayWord(h.date);
     const day = `<span class="td-up-d"${d.ui ? " data-ui" : srcA(h.src)}>${esc(d.text)}</span>`;
-    const time = at ? `<span class="td-up-t"${srcA(h.scheduled.src, h.src)}>${esc(nb(SG.time.clock(at)))}</span>` : `<span class="td-up-t td-up-t--none" data-ui>Time not\u00a0posted</span>`;
+    const time = at ? `<span class="td-up-t"${srcA(h.scheduled.src, h.src)}>${esc(nb(SG.time.clock(at)))}</span>` : "";
     const room = h.location || db(() => SG.lane.hearing.place(h.location_record), "");
     const href = cmRoute(h);
     const body = `<span class="td-up-when">${day}${time}</span><span class="td-up-n"${srcA(h.src)}>${esc(h.short || h.title)}</span>` +
@@ -1036,6 +940,12 @@
   /* the lead section (P0-1, W102A for every plan): what moved on your watch lists, as the Lists page draws each list (its
      bills, the amendments in 30 days, the stage bar, what changed since you looked); lists with changes first, then the
      most amendments in 30 days, then the latest moved. Solo and organization readers alike */
+  /* W106J: one list on a desk takes half the row, never the whole width; the other half starts the next list */
+  const newListTile = () => {
+    const C = SG.lane && SG.lane.college;
+    if (!C || typeof C.openNewList !== "function" || !can("watch_lists")) return "";
+    return `<button type="button" class="td-wl-new" data-cd="new-list" aria-haspopup="dialog" data-ui>${ui.icon("plus", "td-wl-new-i")}<span>New watch list</span></button>`;
+  };
   const listsSec = (phone) => {
     const C = SG.lane && SG.lane.college;
     if (!can("watch_lists") || !C || !C.ready || !C.ready() || typeof ui.collegeListCard !== "function") return "";
@@ -1050,7 +960,8 @@
     return `<section class="td-sec td-wl" data-sec="lists" data-wl-sig="${esc(sig)}" aria-labelledby="td-wl-h" data-mark-scope><header class="td-sec-h">` +
       `<h2 class="sg-sec" id="td-wl-h" data-ui>What moved on your lists</h2>${demo}` +
       `<a class="td-sec-aside td-sec-link" href="#/lists" data-ui>${esc(`All ${all.length}`)}</a></header>` +
-      `<div class="td-wl-grid">${top.map((l) => ui.collegeListCard(l)).join("")}</div></section>`;
+      /* W106F: the grid takes as many columns as it has cards (two by two for four), so no card leaves a hole beside it */
+      `<div class="td-wl-grid" data-n="${top.length}">${top.map((l) => ui.collegeListCard(l)).join("")}${top.length === 1 && !phone ? newListTile() : ""}</div></section>`;
   };
   /* ---------- B redesign: the head (date kicker, "Today", new count and Mark all seen), the Latest on video strip and
      the jump tabs (What's new, Coming up, Following, Team) ---------- */
@@ -1061,15 +972,19 @@
     const nx = db(() => SG.db.session.next, null);
     const kick = `<span class="pg-kick-n"${srcA(CLOCK)}>${esc(SG.time.date(SG.clock.now()))}</span>` +
       (nx && nx.name ? `<span class="pg-kick-i"${srcA(nx.src)}>${esc(nx.name)}</span>` : "");
-    const seenAll = fresh.length || alertsNew() ? ui.button("Mark all seen", { kind: "secondary", size: "s", icon: "check", attrs: "data-td-seen-all" }) : "";
-    return { kick, kpis: kpiHtml(M, fresh, lbl), seenAll };
+    /* W106F: Mark all seen sits at the end of the alert summary line, beside what it clears */
+    const seenAll = fresh.length || alertsNew() ? ui.button("Mark all seen", { kind: "quiet", size: "s", icon: "check", cls: "td-seen-all", attrs: "data-td-seen-all" }) : "";
+    return { kick, kpis: kpiHtml(M, fresh, lbl, seenAll), seenAll };
   };
   /* Tal, Pixel 7 (Dec 1): no zero tiles over the fold. The head keeps one quiet line, and only what carries news: the rows
      new since the last visit and the room on air. A quiet day with nothing new says nothing here and the page starts with
      the next meeting */
   /* the account's alerts (surfaces/inbox.js): the same count and "Since <time>" (users.alerts_seen_at) as #/alerts */
   const IBX = () => (SG.inbox && SG.platform && db(() => SG.platform.signedIn(), false) && can("alerts") ? SG.inbox : null);
-  const alertsNew = () => { const I = IBX(); return I ? db(() => I.unread(), 0) : 0; };
+  /* W106J: a Mark all seen waiting out its Undo window holds the account's count at none */
+  let pendingSeen = null;
+  const flushSeen = () => { const p = pendingSeen; pendingSeen = null; if (p) { clearTimeout(p.timer); db(() => p.commit(), null); } };
+  const alertsNew = () => { const I = IBX(); return I && !pendingSeen ? db(() => I.unread(), 0) : 0; };
   const alertsLine = () => {
     const I = IBX();
     if (!I) return "";
@@ -1079,7 +994,7 @@
     return `<a class="td-meta-i td-meta-al" href="#/alerts" data-td-alerts${srcA([db(() => I.countSrc(), null), since ? db(() => I.seenSrc(), null) : null])}>` +
       `${n ? `<span class="td-newdot" aria-hidden="true"></span>` : ""}${esc(words)}</a>`;
   };
-  const kpiHtml = (M, fresh, lbl) => {
+  const kpiHtml = (M, fresh, lbl, seenAll = "") => {
     const out = [];
     if (hasNow(M)) {
       const room = (M.live.hearing && M.live.hearing.short) || "";
@@ -1091,22 +1006,31 @@
     }
     const al = alertsLine();
     if (al) out.push(al);
-    return `<p class="td-kpis td-meta"${out.length ? "" : " hidden"}>${out.join("")}</p>`;
+    return `<p class="td-kpis td-meta"${out.length ? "" : " hidden"}>${out.join("")}${out.length ? seenAll : ""}</p>`;
   };
+  /* Latest on video. W106F: only a hearing on air now wears the live look (teal dot and fill) and opens its live page; a
+     finished one is a plain strip whose Watch opens #/watch */
   const stripSec = (h) => {
-    if (!h || !can("watch") || !allow(h.route)) return "";
-    const met = db(() => SG.say("met", h.hearing_id || h.id, { short: true }), "") || "";
-    return `<section class="td-strip" data-sec="last" aria-label="Latest on video"><span class="td-strip-k" data-ui>${ui.icon("record")}Latest on video</span>` +
+    if (!h || !can("watch")) return "";
+    const onAir = h.status === "live" || !!h.on_air;
+    const href = onAir && h.route && allow(h.route) ? h.route : "#/watch";
+    if (!allow(href)) return "";
+    const met = onAir ? "" : db(() => SG.say("met", h.hearing_id || h.id, { short: true }), "") || "";
+    return `<section class="td-strip${onAir ? " td-strip--live" : ""}" data-sec="last" data-td-strip="${onAir ? "live" : "done"}" aria-label="Latest on video"><span class="td-strip-k" data-ui>${ui.icon("record")}Latest on video</span>` +
       `<span class="td-strip-t"><b${srcA(h.src)}>${esc(h.short || h.title)}</b><span><span${srcA(h.src)}>${esc(SG.time.date(h.started_at))}</span>${met ? ` · ${met}` : ""}</span></span>` +
-      ui.button("Watch", { kind: "live", live: true, href: h.route }) + `</section>`;
+      (onAir ? ui.button("Watch", { kind: "live", live: true, href }) : ui.button("Watch", { kind: "secondary", icon: "play", href, attrs: "data-td-strip-watch" })) + `</section>`;
   };
+
   /* Tal, Pixel 7 (Dec 1): the tabs stay on the page. Each one scrolls Today to its section (Team is in the main nav, so
      it is not a tab here); the first is current until the reader scrolls (render: spy) */
   const jumpHtml = (M, hasNext) => {
     const S = seen();
     const n = L.shown(M).filter((x) => !S.has(x.ref)).length;
     const j = (k, label, c, on) => `<button class="td-jump-i" type="button" data-td-jump="${k}"${on ? ' aria-current="true"' : ""} data-ui>${esc(label)}${c ? `<span class="td-jump-n">${c}</span>` : ""}</button>`;
-    return `<nav class="td-jump" aria-label="On this page">${j("since", "What’s new", n, true)}${hasNext ? j("next", "Coming up") : ""}${M.threads.length ? j("threads", "Following") : ""}</nav>`;
+    /* W106F: What's new is a tab only when it has rows; the first tab shown is current */
+    const tabs = [L.groups(M).length ? ["since", "What’s new", n] : null, hasNext ? ["next", "Coming up"] : null, M.threads.length ? ["threads", "Following"] : null].filter(Boolean);
+    if (tabs.length < 2) return "";
+    return `<nav class="td-jump" aria-label="On this page">${tabs.map((t, i) => j(t[0], t[1], t[2], i === 0)).join("")}</nav>`;
   };
   /* the phone: one scrolling page (no deck), the Now card at the top, rows under it; Coming up and Local follow the bills */
   /* the college desk's Amendments card sits under Coming up (components/college.js) */
@@ -1143,7 +1067,7 @@
   /* ---------- a quiet day on the phone (Tal, Nov 16: "there's nothing here") ----------
      With nothing in session the page still has somewhere to send you: the rest of the week's meetings (each opens its
      committee), the latest meeting on video (Watch), and a way into search. */
-  const WEEK_ROWS = 6;
+  const WEEK_ROWS = 4;
   const cmRoute = (h) => { const c = (h.committees || [])[0]; return [c && c.route, h.route].find((x) => x && allow(x)) || null; };
   L.week = () => {
     const now = SG.clock.now(), out = [];
@@ -1164,6 +1088,8 @@
     }
     return null;
   };
+  /* the week's meetings less the one the Next meeting banner already shows */
+  const upcoming = () => { const up = db(() => L.nextMeeting(), null); return L.week().filter((h) => !up || h !== up && (h.hearing_id || h.id) !== (up.hearing_id || up.id)); };
   const weekSec = (hs) => {
     if (!hs.length) return "";
     const days = [];
@@ -1171,37 +1097,15 @@
     const today = SG.time.ymd(SG.clock.now());
     const row = (h) => {
       const at = h.scheduled && h.scheduled.at;
-      const when = at ? `<span class="td-wk-t"${srcA(h.scheduled.src, h.src)}>${esc(nb(SG.time.clock(at)))}</span>` : `<span class="td-wk-t td-wk-t--none" data-ui>Time not\u00a0posted</span>`;
+      const when = at ? `<span class="td-wk-t"${srcA(h.scheduled.src, h.src)}>${esc(nb(SG.time.clock(at)))}</span>` : `<span class="td-wk-t" aria-hidden="true"></span>`;
       const href = cmRoute(h);
       return href ? `<li><a class="td-wk-i" href="${esc(href)}">${when}<span class="td-wk-n"${srcA(h.src)}>${esc(h.short || h.title)}</span>${ui.icon("chev-r", "td-wk-c")}</a></li>`
         : `<li><div class="td-wk-i">${when}<span class="td-wk-n"${srcA(h.src)}>${esc(h.short || h.title)}</span></div></li>`;
     };
     const body = days.map((d) => `<li class="td-wk-d"><h3 class="td-wk-day"${d.ymd === today ? " data-ui" : srcA(d.hs[0].src)}>${esc(d.ymd === today ? "Today" : SG.time.date(`${d.ymd}T12:00:00-05:00`))}</h3><ul class="td-wk-l">${d.hs.map(row).join("")}</ul></li>`).join("");
-    const more = hs.length > WEEK_ROWS && can("calendar") ? `<a class="td-wk-more" href="#/calendar"${srcA(hs.slice(WEEK_ROWS).map((h) => h.src))}>${hs.length - WEEK_ROWS} more this week</a>` : "";
-    return sec("week", `<h2 class="sg-sec" data-ui>This week</h2>`, `<ol class="td-wk">${body}</ol>${more}`, can("calendar") ? ui.button("Calendar", { kind: "quiet", size: "s", href: "#/calendar" }) : "");
+    /* W106F: one compact upcoming block, Coming up, with the Calendar a click away (the calendar is not drawn twice) */
+    return sec("week", `<h2 class="sg-sec" data-ui>Coming up</h2>`, `<ol class="td-wk">${body}</ol>`, can("calendar") ? `<a class="td-sec-aside td-sec-link" href="#/calendar" data-td-cal${srcA(hs.map((h) => h.src))}>${esc(hs.length > WEEK_ROWS ? `Calendar, ${hs.length - WEEK_ROWS} more` : "Calendar")}</a>` : "");
   };
-  const findHref = (s) => `#/search?s=${encodeURIComponent(s)}`;
-  const lastSec = (h) => {
-    if (!h) return "";
-    const st = (h.stills || []).filter((x) => x && x.file && !x.pre_roll).slice(-1)[0];
-    const name = h.short || h.title;
-    const met = db(() => SG.say("met", h.hearing_id || h.id, { short: true }), "") || "";
-    const day = esc(SG.time.date(h.started_at));
-    const ph = st ? `<div class="sg-photo td-last-ph"><img src="${esc(st.file)}" alt="" decoding="async" loading="lazy"${srcA(st.src)}></div>` : "";
-    return sec("last", `<h2 class="sg-sec" data-ui>Latest on video</h2>`,
-      `<article class="td-last">${ph}<div class="td-last-b"><p class="td-last-n"${srcA(h.src)}>${esc(name)}</p><p class="td-last-s"><span${srcA(h.src)}>${day}</span>${met ? ` · ${met}` : ""}</p>` +
-      (can("watch") && allow(h.route) ? `<div class="td-last-act">${ui.button("Watch", { kind: "live", live: true, href: h.route })}</div>` : "") + `</div></article>`);
-  };
-  /* one way in to search, plus the bill the user follows most: the week's committees are already rows above */
-  const findSec = () => {
-    const thr = (M0 && M0.threads && M0.threads[0] && M0.threads[0].th) || null;
-    const bill = thr && db(() => SG.db.bill(thr.ref), null);
-    const row = bill ? `<li><a class="td-ask-q" href="${esc(findHref(bill.bill_id))}"${srcA(bill.src)}>${ui.icon("search", "td-ask-i")}<span>${esc(bill.bill_id)}</span></a></li>` : "";
-    return sec("find", `<h2 class="sg-sec" data-ui>Search the record</h2>`,
-      `<a class="td-find" href="#/search?scope=all" data-ui>${ui.icon("search", "td-ask-i")}<span>Bills, people, words said</span></a>` +
-      (row ? `<ul class="td-ask">${row}</ul>` : ""));
-  };
-  let M0 = null;
   const quiet = (M) => !hasNow(M);
   /* the moments row draws into its own slot in the paint, so it is on the page from the first frame and a return from
      Watch or a meeting finds it where it was (render: patchMoments) */
@@ -1212,29 +1116,30 @@
      the latest meeting on video and its moments, then what is new, the week and what you follow. A day with a room on:
      the Now card first */
   const phone = (M, open) => {
-    M0 = M;
     if (!quiet(M)) {
       const more = phoneMore(M);
       return `<div class="td td--phone" data-mark-scope>${listsSec(true)}${liveCard(M)}${jumpHtml(M, !!more)}${floorCard()}` +
-        moSlot(M, false) + sinceSec(M, true, open) + prefileSec(true) + guideHtml(M, true) + (more ? `<div class="td-more" data-td-next>${more}</div>` : "") + threadsSec(M) + dayLine(true, true) + endOf(M, true) + `</div>`;
+        moSlot(M, false) + sinceSec(M, true, open) + prefileSec(true) + guideHtml(M, true) + (more ? `<div class="td-more" data-td-next>${more}</div>` : "") + threadsSec(M) + dayLine(true, true) + endOf(M, true, { upShown: !!nextRail(M) }) + `</div>`;
     }
-    const week = L.week(), wk = weekSec(week);
+    const week = upcoming(), wk = weekSec(week);
     return `<div class="td td--phone td--quiet" data-mark-scope>${listsSec(true)}${upSec(L.nextMeeting())}${stripSec(L.lastMet())}${jumpHtml(M, !!wk)}${floorCard()}` +
       prefileSec(true) + moSlot(M, false) + sinceSec(M, true, open, true) + guideHtml(M, true) +
-      repliesCard() + (wk ? `<div data-td-next>${wk}</div>` : "") + threadsSec(M) + collegeCard() + endOf(M, true) + `</div>`;
+      repliesCard() + (wk ? `<div data-td-next>${wk}</div>` : "") + threadsSec(M) + collegeCard() + endOf(M, true, { upShown: !!wk }) + `</div>`;
   };
   const desk = (M, open) => {
-    M0 = M;
     if (quiet(M)) {
-      const wk = weekSec(L.week());
-      return `<div class="td td--desk td--quiet" data-mark-scope>${listsSec(false)}${upSec(L.nextMeeting())}${stripSec(L.lastMet())}${jumpHtml(M, !!wk)}` +
+      /* W106J: a quiet day on a desk reads as two columns: the feed (lists, video, pre-filed, moments, what you follow)
+         and the rail beside it (the next meeting and the week's meetings, quietRail), so nothing stretches across the page.
+         The day by the clock waits for a day with a room on, as it does on the phone (no lone untimed row) */
+      const wk = weekSec(upcoming());
+      return `<div class="td td--desk td--quiet" data-mark-scope>${listsSec(false)}${stripSec(L.lastMet())}${jumpHtml(M, false)}` +
         prefileSec(false) + moSlot(M, true) + sinceSec(M, false, open, true) + guideHtml(M, false) +
-        (wk ? `<div data-td-next>${wk}</div>` : "") + `<div data-rail-fold></div>` + threadsSec(M) + dayLine(false) + endOf(M, true) + `</div>`;
+        `<div data-rail-fold></div>` + threadsSec(M) + endOf(M, true, { upShown: !!wk }) + `</div>`;
     }
     const heroHtml = liveHero(M).replace('<div class="sg-hero-foot"><span></span>', `<div class="sg-hero-foot"><div class="td-voice-slot">${showQuote(M) ? voice(M, "s") : ""}</div>`);
     /* the rail folds under the feed from 1024 to 1279, so the rows start on the first screen there too; "Coming up" is the rail's */
     return `<div class="td td--desk" data-mark-scope>${listsSec(false)}${heroHtml}${jumpHtml(M, true)}` + moSlot(M, true) + sinceSec(M, false, open) + prefileSec(false) +
-      guideHtml(M, false) + `<div data-rail-fold></div>` + threadsSec(M) + dayLine(false) + endOf(M, true) + `</div>`;
+      guideHtml(M, false) + `<div data-rail-fold></div>` + threadsSec(M) + dayLine(false) + endOf(M, true, { upShown: !!nextRail(M) }) + `</div>`;
   };
 
   /* ---------- the rail (desktop): count and the next two hours ---------- */
@@ -1244,262 +1149,13 @@
      carries data-td-rail-count so the folded rail (1024 to 1279) can step it aside. Paint redraws the rail when the strip
      comes or goes (update: hasNow changed). */
   const stripCount = (M) => hasNow(M) && !!(M.vote || M.count);
+  /* W106J: the quiet desk's rail: the next meeting, then Coming up (the Coming up tab lands here), then the cards */
+  const quietRail = () => {
+    const wk = weekSec(upcoming());
+    return `<div class="td td-qrail" data-mark-scope>${upSec(L.nextMeeting())}${wk ? `<div data-td-next>${wk}</div>` : ""}</div>` + amendCard();
+  };
   const railHtml = (M) => (M.count && can("whip") && !stripCount(M) ? ui.railCount(M.count, M.vote ? { vote: M.vote } : {}).replace(/^\s*<([a-z][a-z0-9]*)/i, "<$1 data-td-rail-count") : "") + nextRail(M) + amendCard();
 
-  /* ---------- the quote opens the room ---------- */
-  /* the quote opens the room: the one hero image leaves its rectangle on Today for the player's rectangle on Watch.
-     It rides the shell's stage (over the reading column, under the status bar, nav bar, capsule, sidebar and top bar, so
-     the chrome stays put). It starts as exactly what the card shows: the visible .sg-photo box, the same crop, the same
-     dim. Watch takes it (SG.shell.stage.take) at once and moves it into its player while the dim fades; nothing waits.
-     Today's page leaves as a still copy that fades over dur-1 (the words that sat on the picture over it, the rest under
-     it), so nothing vanishes in one frame and nothing is drawn twice. */
-  const growTo = (fig, href, mid) => {
-    const card = fig.closest(".sg-card, .sg-hero, .td-mo");
-    const ph = card && card.querySelector(":scope > .sg-photo, :scope > .td-mo-ph");
-    const photo = ph && ph.querySelector("img");
-    /* the quote's own moment (a card's room still can be another speaker from another day) */
-    const id = mid || new URLSearchParams(String(href).split("?")[1] || "").get("m") || null;
-    const W = (SG.lane || {}).watch;
-    /* a pointer moment (a transcript passage, no clip) is Watch's own record, not SG.db's */
-    const m = id ? db(() => SG.db.moment(id), null) || (W && W.pointer ? db(() => W.pointer(id), null) : null) : null;
-    /* the frame Watch lands on. A clip whose poster is the chamber's title card keeps the room still the card shows, and
-       the recording's own frame at the quoted word dissolves over it as soon as it decodes (photos may crossfade) */
-    const wp = m && W && W.poster ? db(() => W.poster(m), null) : null;
-    const slate = !!(m && W && W.slate && db(() => W.slate(m), 0) && wp && wp.file === m.poster);
-    const file = wp && wp.file;
-    const qw = new URLSearchParams(String(href).split("?")[1] || "").get("w");
-    const at = slate && m.video && qw != null && Array.isArray(m.words) && m.words[Math.floor(+qw)] ? m.words[Math.floor(+qw)].s : null;
-    const cardSrc = photo && photo.getAttribute("src");
-    const S = SG.shell || {};
-    const staged = typeof S.stage === "function" && typeof S.stage.box === "function";
-    if (reduced() || !file || !ph || !cardSrc) { SG.go(href); return; }
-    card.setAttribute("data-growing", "");
-    /* the visible photo box: the .sg-photo rectangle inside its card and the screen (its img runs taller, cropped) */
-    const vw = window.innerWidth, vh = window.innerHeight;
-    const pr = ph.getBoundingClientRect(), cr = card.getBoundingClientRect();
-    const from = { left: Math.max(pr.left, cr.left, 0), top: Math.max(pr.top, cr.top, 0), right: Math.min(pr.right, cr.right, vw), bottom: Math.min(pr.bottom, cr.bottom, vh) };
-    if (from.right - from.left < 8 || from.bottom - from.top < 8) { SG.go(href); return; }
-    const st = staged ? S.stage() : document.body;
-    /* the stage hides while empty (shell.css .sg-stage:empty), so its box reads 0,0 and a desktop copy would land a
-       sidebar's width off: a placeholder holds it open while the boxes are measured and leaves once the copies are in */
-    const hold = staged && st !== document.body ? st.appendChild(document.createElement("i")) : null;
-    const box = (r) => (staged ? S.stage.box(r) : { left: `${r.left}px`, top: `${r.top}px`, width: `${Math.max(0, r.right - r.left)}px`, height: `${Math.max(0, r.bottom - r.top)}px` });
-    const px = (n) => `${Math.round(n * 100) / 100}px`;
-    const rel = (r) => `left:${px(r.left - from.left)};top:${px(r.top - from.top)};width:${px(r.width)};height:${px(r.height)}`;
-    /* the picture's own geometry in the box, pixel for pixel what the card shows */
-    const ics = getComputedStyle(photo);
-    const geo = `${rel(photo.getBoundingClientRect())};object-fit:${ics.objectFit};object-position:${ics.objectPosition};filter:${ics.filter}`;
-    /* the dim the card lays on the picture (its ::after and the card's scrim), as one layer that fades as the picture moves */
-    const dims = [];
-    const pa = getComputedStyle(ph, "::after");
-    if (pa && pa.content && pa.content !== "none" && pa.backgroundImage && pa.backgroundImage !== "none") {
-      dims.push(`${rel(pr)};background-image:${pa.backgroundImage};background-size:${pa.backgroundSize};background-position:${pa.backgroundPosition};background-repeat:${pa.backgroundRepeat}`);
-    }
-    const scr = card.querySelector(":scope > .td-scrim");
-    if (scr) { const sc = getComputedStyle(scr); if (sc.backgroundImage && sc.backgroundImage !== "none") dims.push(`${rel(scr.getBoundingClientRect())};background-image:${sc.backgroundImage}`); }
-    const radius = getComputedStyle(ph).borderTopLeftRadius !== "0px" ? getComputedStyle(ph).borderTopLeftRadius : getComputedStyle(card).borderTopLeftRadius || "0px";
-    const layer = document.createElement("div");
-    layer.className = "td td-grow";
-    Object.assign(layer.style, box(from), { borderRadius: radius });
-    /* on the stage the page copies above and below it set the order, so it takes no layer of its own */
-    if (staged) layer.style.zIndex = "auto";
-    layer.setAttribute("aria-hidden", "true");
-    /* the hand-off: the landing surface takes the layer with data-handoff=<moment id> (SG.shell.stage.take) */
-    layer.setAttribute("data-handoff", id || "");
-    /* the card's own picture first; Watch's frame, when it differs, dissolves in as it travels */
-    const swap = at == null && file && file !== cardSrc ? file : null;
-    layer.innerHTML = `<img src="${esc(cardSrc)}" alt="" style="${esc(geo)}">` +
-      (swap ? `<img class="td-grow-to" src="${esc(swap)}" alt="" style="${esc(geo)}">` : "") +
-      (at != null ? `<video src="${esc(`${m.video}#t=${(at / 1000).toFixed(2)}`)}" muted playsinline preload="auto" tabindex="-1" style="${esc(geo)}"></video>` : "") +
-      dims.map((d) => `<i class="td-grow-dim" style="${esc(d)}"></i>`).join("");
-    /* Today's page as a still copy on the stage: under the picture the page with the card's words hidden, over it only
-       the words that sat on the picture. Both fade over dur-1 while the route changes under them. */
-    const col = card.closest(".sg-col");
-    const ghosts = [];
-    /* rule 46: the words sit under the still at every width now (rule 47 on desktop), so they stay in the page copy under
-       the moving picture and nothing of the old card draws over it */
-    const hero = card.hasAttribute("data-td-hero") || card.classList.contains("sg-hero");
-    const deskHero = card.classList.contains("sg-hero");
-    /* READY shell-handoff (rule 46, request 119): the shell keeps Today's words as a text-only copy first on the stage, so
-       nothing of the old card draws over the moving picture; the page's own copies stay only as a fallback */
-    /* the desktop hero keeps the page copy: with the shell's copy (kits 20:08, fields kept) the hero's words still sat over
-       Watch's words from +310 to +544 ms and its body read grey (strip quote-opens-room-dense@1440, 20:20 take) */
-    const HO = !deskHero && staged && col && S.handoff && typeof S.handoff.leave === "function" && typeof S.handoff.go === "function" ? S.handoff : null;
-    if (HO) {
-      /* rule 68 (READY handoff-out-on-click): the copy's exit starts on the click, on LEAVE over dur-tick, so the card's words
-         and its Watch button fade together over 200 ms (the r6 strip at 390 cut the button out in one frame at +144) */
-      const hand = HO.leave({ from: col, hide: [ph], outOnClick: true });
-      /* rule 46, no still beat (the r5 strip at 390 showed nothing new for 157 ms after the press while Watch built): the
-         card's words start to leave at the click, to 0.2 and 4 px up over dur-3 on the compositor (the r5 21:57 take at 390
-         still stacked the copy at 0.35 over Watch's words at #14 +477 when they leaned only to 0.4, since Watch's render can
-         hold the copy's exit a frame), on the page and on the
-         shell's copy at once (the same keyframes from the same frame), so the copy takes over at the route swap exactly
-         where the page stood and finishes the exit there (SG.shell.handoff.out) while Watch's words rise */
-      const copy = hand && hand.ghost;
-      if (copy) {
-        const path = (el) => { const p = []; for (let n = el; n && n !== col; n = n.parentElement) p.unshift([...n.parentElement.children].indexOf(n)); return p; };
-        const at = (p) => p.reduce((n, i) => (n ? n.children[i] : null), copy);
-        /* r6pre (rule 46, quote-opens-room-dense@390 #08 +279): one text from the click on. The copy's twin of the card's
-           words shows over the page in place and the page's own words hide in the same frame, so the lean here and the
-           copy's exit at the route swap (SG.shell.handoff.out) are one curve: the words never come back to full strength
-           when the copy takes over (the copy, hidden until the swap, started its own lean late). The lean stays shallow
-           (to 0.6), so Today's words still read until Watch's rise past them. */
-        [...card.children].filter((k) => k !== ph && !k.classList.contains("td-scrim") && !k.classList.contains("td-press-veil")).forEach((k) => {
-          const twin = at(path(k));
-          const lean = [{ opacity: 1, transform: "none" }, { opacity: 0.6, transform: "translateY(-4px)" }];
-          if (!twin) { ui.anim(k, lean, { dur: "dur-3", ease: "ease-out", fill: "forwards" }); return; }
-          twin.style.visibility = "visible";
-          k.style.visibility = "hidden";
-          /* the copy itself leaves from the click (outOnClick), so the twin keeps no lean of its own (it would multiply) */
-          /* a tap that never leaves Today gives the page its words back */
-          setTimeout(() => { if (k.isConnected) k.style.visibility = ""; }, 1600);
-        });
-      }
-    }
-    else if (staged && col) {
-      ph.setAttribute("data-grow-from", "");
-      const make = (over) => {
-        const g = col.cloneNode(true);
-        g.removeAttribute("id"); g.removeAttribute("tabindex"); g.removeAttribute("data-scroll-root");
-        g.querySelectorAll("[id], [data-scroll-root], [data-deck], [data-rc], [data-say]").forEach((n) => { n.removeAttribute("id"); n.removeAttribute("data-scroll-root"); n.removeAttribute("data-deck"); n.removeAttribute("data-rc"); n.removeAttribute("data-say"); });
-        g.setAttribute("data-ghost", ""); g.setAttribute("aria-hidden", "true"); g.inert = true;
-        Object.assign(g.style, box(col.getBoundingClientRect()), { position: "absolute", right: "auto", bottom: "auto", overflow: "hidden", pointerEvents: "none" });
-        const gp = g.querySelector("[data-grow-from]");
-        const gc = gp && gp.parentElement;
-        if (gc) {
-          [...gc.children].forEach((k) => {
-            const pic = k === gp || k.classList.contains("td-scrim");
-            if (over) k.style.visibility = pic ? "hidden" : "visible";
-            else if (k === gp || (!pic && !hero)) k.style.visibility = "hidden";
-          });
-        }
-        if (over) g.style.visibility = "hidden";
-        /* desktop: the place the still leaves shows the page, not the card's fill (no grey band over the move); the
-           rows under the still keep the field their words sit on */
-        if (deskHero && gc && !over) {
-          gc.style.background = "transparent"; gc.style.boxShadow = "none";
-          /* the card's own fill (its computed colour), so the body does not lighten to grey while the picture moves */
-          const fill = getComputedStyle(card).backgroundColor;
-          /* data-ghost-fill: Watch's arrive folds the panel these fills paint up under the picture's bottom edge over dur-1
-             as the words fade, so the dark panel never reads as a grey sheet over Watch's light page (rule 46) */
-          [...gc.children].forEach((k) => { if (k !== gp) { k.style.background = fill && !/^rgba\((?:\d+,\s*){3}0\)$/.test(fill) ? fill : "var(--field-photo)"; k.setAttribute("data-ghost-fill", ""); } });
-        }
-        return g;
-      };
-      /* a hero card's words sit under its still, not on it: they stay in the page copy under the moving picture */
-      ghosts.push(make(false));
-      if (!hero) ghosts.push(make(true));
-      ph.removeAttribute("data-grow-from");
-    }
-    if (ghosts[0]) st.appendChild(ghosts[0]);
-    st.appendChild(layer);
-    if (ghosts[1]) st.appendChild(ghosts[1]);
-    if (hold) hold.remove();
-    /* r6pre (rule 46 and 54, quote-opens-room-dense@1440 #03 to #09): on desktop the picture starts its move at the click
-       (it began about 230 ms after the tap, once Watch had built). Watch's player box is known before Watch renders
-       (SG.lane.watch.roomBox measures Watch's desktop skeleton in this view), so the layer and its picture travel there
-       over dur-3 on ease-out from this frame; Watch's fly keeps this move when its player stands where it was predicted,
-       else it goes on from where the picture is. The hero's words stay whole on their card (the page copy) until Watch's
-       words rise: the card's lower rows then leave in place with their fill (surfaces/watch.js ghostsOut), so no frame is
-       blank and no empty slab or band stays under the picture. */
-    if (deskHero && staged) {
-      const W2 = (SG.lane || {}).watch;
-      const pred = W2 && typeof W2.roomBox === "function" ? db(() => W2.roomBox(document.getElementById("view")), null) : null;
-      if (pred && pred.room && pred.img) {
-        const R = pred.room;
-        layer.setAttribute("data-fly-to", [R.left, R.top, R.width, R.height].map((v) => Math.round(v)).join(","));
-        const opt = { dur: "dur-3", ease: "ease-out", fill: "forwards" };
-        ui.anim(layer, [{ ...box(from), borderRadius: radius }, { ...box({ left: R.left, top: R.top, right: R.left + R.width, bottom: R.top + R.height }), borderRadius: pred.radius || radius }], opt);
-        layer.querySelectorAll(":scope > img, :scope > video").forEach((el) => {
-          const c = getComputedStyle(el);
-          ui.anim(el, [{ left: c.left, top: c.top, width: c.width, height: c.height, objectPosition: c.objectPosition, filter: c.filter }, pred.img], opt);
-        });
-      }
-    }
-    /* r6pre (rule 54, quote-opens-room-dense@1440 #06 to #09): the hero's lower rows, their dark fill and their words as
-       one, leave in place from the click on an ease-in curve over dur-1 (the shell copy's LEAVE: held, 0.45 at four
-       fifths, then a steep drop), so the picture moves alone on the page and no dark slab waits under it for Watch.
-       data-leave-at tells Watch's arrive when they started, and Watch's words rise to cross them (surfaces/watch.js) */
-    if (deskHero && ghosts[0]) {
-      /* rule 68 (quote-opens-room@1440: Today's words fully legible over Watch's at +209): from the click (+92 ms after the
-         press) the rows are at 0.2 by +180 ms and gone by about +250 ms, a straight fall over dur-1 with no held start, so
-         Watch's words rise after them; the Watch button leaves with its row over the whole dur-1 (no one-frame cut) */
-      const LEAVE = [{ opacity: 1 }, { opacity: 0.2, offset: 0.55 }, { opacity: 0 }];
-      const fills = [...ghosts[0].querySelectorAll("[data-ghost-fill]")];
-      if (fills.length) {
-        const at = S.handoff && typeof S.handoff.now === "function" ? S.handoff.now() : performance.now();
-        ghosts[0].setAttribute("data-leave-at", String(at));
-        const back = (a) => { if (a) try { a.startTime = at; } catch (e) { /* as started */ } return a; };
-        const lin = { dur: "dur-1", ease: "ease-linear", fill: "forwards" };
-        /* rule 68 (r6 strip at 1440: white words over a fading dark fill read as cream holes in a grey panel, still legible
-           at +209): the panel's colour and its words leave on the same curve from the click, the words by opacity inside
-           the fading panel, so their contrast falls as the product (about 0.06 at +175 ms); the Watch button is not a word:
-           it fades on its own over dur-tick from the first frame the page can draw (the click's frame is held by Watch's
-           build, so a fade timed from the click read as a cut between +143 and +176) */
-        const words = (el) => [...el.children].forEach((c) => {
-          if (c.matches(".sg-hero-act")) ui.anim(c, [{ opacity: 1 }, { opacity: 0 }], { dur: "dur-tick", ease: "ease-linear", fill: "forwards" });
-          else if (c.querySelector(".sg-hero-act")) words(c);
-          else back(ui.anim(c, LEAVE, lin));
-        });
-        fills.forEach((f) => {
-          const bg = getComputedStyle(f).backgroundColor;
-          if (bg) back(ui.anim(f, [{ backgroundColor: bg }, { backgroundColor: `color-mix(in srgb, ${bg} 20%, transparent)`, offset: 0.55 }, { backgroundColor: "transparent" }], lin));
-          else back(ui.anim(f, LEAVE, lin));
-          words(f);
-        });
-      }
-    }
-    /* rule 54 (OWN-O72): at 1280 and up the rail stands outside the page copy, so the shell's rail hand-off finds no copy
-       to fade with it. Today's rail content leaves here on the hero copy's curve (dur-1 on ease-out: under 0.15 by about
-       60 ms), so it is gone before Watch fills the rail at the route swap and no frame shows two rails. The rail box stays
-       (Watch fills it); a press that never leaves Today brings the old content back. */
-    if (deskHero) {
-      const live = [...document.querySelectorAll(".sg-rail[data-shell-rail]")].find((el) => !el.closest("[data-ghost]") && !(col && col.contains(el)));
-      if (live && !live.hidden && live.getClientRects().length) {
-        const outs = [...live.children].map((k) => ui.anim(k, [{ opacity: 1 }, { opacity: 0 }], { dur: "dur-1", ease: "ease-out", fill: "forwards" })).filter(Boolean);
-        if (outs.length) setTimeout(() => outs.forEach((a) => { const k = a.effect && a.effect.target; if (k && k.isConnected) a.cancel(); }), 1500);
-      }
-    }
-    /* rule 46: the press answered the tap at pointerdown (onDown's veil, the quote's :active scale). At the click the
-       hand-off starts on the compositor, before the route swap: the veil and the card's dim leave the picture over dur-2
-       on ease-out while Watch builds, so the room opens at once and keeps changing through Watch's render (the r5 strip at
-       390 held still for 157 ms after the press peak). Opacity only, so the main thread never holds it; Watch's fly takes
-       the picture, the dim and the veil over where they stand */
-    const press = layer.appendChild(document.createElement("i"));
-    press.className = "td-grow-press";
-    /* the pointerdown veil (onDown) hands over where it stands: same colour, same opacity */
-    const pv = ph.querySelector(":scope > .td-press-veil");
-    const p0 = pv ? +getComputedStyle(pv).opacity || 0 : 0;
-    if (pv) press.style.background = getComputedStyle(pv).backgroundColor;
-    [[press, p0], ...[...layer.querySelectorAll(":scope > .td-grow-dim")].map((el) => [el, 1])]
-      .forEach(([el, o0]) => ui.anim(el, [{ opacity: o0 }, { opacity: 0 }], { dur: "dur-2", ease: "ease-out", fill: "forwards" }));
-    /* the copy holds Today's words over the page change (Watch renders under it) and leaves when Watch starts moving the
-       picture (watch.js arrive fades every [data-ghost] over dur-1, before its own words come in, so no two texts ever
-       stack); a route without a player lets it go after a beat */
-    ghosts.forEach((g) => {
-      g.scrollTop = col.scrollTop;
-      setTimeout(() => {
-        if (!g.isConnected) return;
-        const a = ui.anim(g, [{ opacity: 1 }, { opacity: 0 }], { dur: "dur-1", ease: "ease-out", fill: "forwards" });
-        if (a) a.onfinish = () => g.remove(); else g.remove();
-      }, 1200);
-    });
-    /* the dim holds with the words over it; it fades as the picture starts to travel (watch.js fly), with the words' copy */
-    const fv = layer.querySelector("video");
-    if (fv) {
-      const show = () => fv.classList.add("is-on");
-      fv.addEventListener("loadeddata", show, { once: true });
-      /* some players paint no frame until played: play, then hold the frame */
-      try { const p = fv.play(); if (p && p.then) p.then(() => { fv.pause(); show(); }, () => {}); } catch (e) { /* the card stays */ }
-    }
-    haptic("light");
-    /* rule 46: the press must reach the screen before Watch's render holds the main thread (the r4 strip showed it at
-       +236 ms): go after one painted frame, so the compositor runs the press while Watch builds */
-    const raf = window.requestAnimationFrame || ((f) => setTimeout(f, 16));
-    if (HO) HO.go(href); else raf(() => raf(() => SG.go(href)));
-    /* nothing took it over (a route without a player): let it go after a beat */
-    setTimeout(() => { if (layer.isConnected && !layer.hasAttribute("data-taken")) layer.remove(); }, (+ui.motion("dur-3") || 320) + 700);
-  };
 
   /* ---------- the surface ---------- */
   SG.surface("today", {
@@ -1514,8 +1170,16 @@
       /* B redesign: on a wide desk the head, guide, video strip and tabs run full width and the rail starts beside
          What's new. The rail's offset is the tabs' bottom within the frame, kept current as the top changes height */
       const placeRail = () => {
-        const fr = root.closest(".sg-frame"), j = root.querySelector(".td-jump");
+        const fr = root.closest(".sg-frame");
         if (!fr) return;
+        /* W106J: a quiet desk's rail starts beside the feed's first section, under the page head */
+        const qd = root.querySelector(".td--desk.td--quiet");
+        const j = qd ? null : root.querySelector(".td-jump");
+        if (qd) {
+          const top = qd.getBoundingClientRect().top - fr.getBoundingClientRect().top - (parseFloat(getComputedStyle(fr).paddingTop) || 0);
+          fr.style.setProperty("--td-rail-top", Math.max(0, Math.round(top)) + "px");
+          return;
+        }
         if (!j) { fr.style.removeProperty("--td-rail-top"); return; }
         /* the tabs stick while the page scrolls, so the rail lines up with where the tabs end in the flow: the top of the
            section after them, less the row gap */
@@ -1532,60 +1196,18 @@
       let io = null;
       /* the phone's story cards opened past their first three rows stay open through a redraw */
       const openStories = new Set();
-      /* rule 53 (phone): the cell the quote and the roll call share stands as tall as the taller of them from the first
-         frame. The roll call's height is read once on a hidden twin at the cell's width (before and landed), never shown */
-      /* rule 53 (1024 to 1279): the hero's lamp column stands as tall as its landed state from the first frame (the
-         note under the lamps grows from one line to two at the landing), so the hero keeps one height and Watch stays
-         put. Read once per width on a hidden twin inside the column; at 1280 and up the column is hidden and skipped */
-      let heroHeldW = 0;
-      const holdHero = () => {
-        const box = root.querySelector(".sg-hero .sg-hero-count");
-        if (!NOW_LINE || !box || !box.getClientRects().length || !(M.vote || M.count)) return;
-        const w = Math.round(box.getBoundingClientRect().width);
-        if (!w || w === heroHeldW) return;
-        heroHeldW = w;
-        let need = box.getBoundingClientRect().height;
-        const twin = document.createElement("div");
-        twin.setAttribute("aria-hidden", "true");
-        twin.style.cssText = `position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;width:${w}px`;
-        (M.vote ? ["before", "after"] : [undefined]).forEach((st) => {
-          twin.innerHTML = countHtml(M, st);
-          box.appendChild(twin);
-          need = Math.max(need, twin.getBoundingClientRect().height);
-          twin.remove();
-        });
-        box.style.minHeight = `${Math.ceil(need)}px`;
-      };
+      /* rule 53 (phone): the quote's cell keeps the height it first had, so the card holds its size when the quote leaves */
       const holdSwap = () => {
-        if (isDesk) { if (root.isConnected) holdHero(); return; }
-        if (!root.isConnected) return;
+        if (isDesk || !root.isConnected) return;
         root.querySelectorAll(".td-swap").forEach((cell) => {
-          const w = cell.getBoundingClientRect().width;
-          if (!w) return;
+          if (!cell.getBoundingClientRect().width) return;
           let need = 0;
           [...cell.children].forEach((c) => { need = Math.max(need, c.getBoundingClientRect().height); });
-          const cs = cell.querySelector(".td-count-slot");
-          if (NOW_LINE && (M.vote || M.count) && cs && !cs.querySelector(".sg-rc")) {
-            const twin = document.createElement("div");
-            twin.className = "td-count-slot";
-            twin.setAttribute("aria-hidden", "true");
-            twin.style.cssText = `position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;width:${w}px`;
-            /* "after" is the landed roll call at rest (same rows as "land"); a "land" twin would be played by kit-ui's
-               observer while a landing is in flight */
-            (M.vote ? ["before", "after"] : [undefined]).forEach((st) => {
-              twin.innerHTML = countHtml(M, st);
-              cell.appendChild(twin);
-              need = Math.max(need, twin.getBoundingClientRect().height);
-              twin.remove();
-            });
-          }
           if (need > (parseFloat(cell.style.minHeight) || 0) + 0.5) cell.style.minHeight = `${Math.ceil(need)}px`;
         });
       };
 
-      const player = momentPlayer();
       const paint = () => {
-        player.close();
         holdThreads = false;
         M = L.model();
         isDesk = SG.shell.isDesk(root);
@@ -1596,10 +1218,10 @@
         lastNow = M.now;
         /* the page frame (ui.page): the column beside the rail; the day line is the page's header, so the title is for screen readers */
         const hd = headHtml(M);
-        root.innerHTML = ui.page({ title: "Today", kicker: hd.kick, actions: hd.seenAll || undefined, lead: hd.kpis, cls: "td-pg", body: isDesk ? desk(M, openStories) : phone(M, openStories) });
+        root.innerHTML = ui.page({ title: "Today", kicker: hd.kick, lead: hd.kpis, cls: "td-pg", body: isDesk ? desk(M, openStories) : phone(M, openStories) });
         /* the day line (components/dayline.js) keeps one element and moves it into each new paint */
         if (SG.lane.dayline) SG.lane.dayline.mount(root.querySelector("[data-dl-slot]"));
-        railEl = isDesk ? SG.shell.rail(railHtml(M)) : (SG.shell.rail(null), null);
+        railEl = isDesk ? SG.shell.rail(quiet(M) ? quietRail() : railHtml(M)) : (SG.shell.rail(null), null);
         placeRail();
         ui.wire(root);
         root.querySelectorAll(".td-live .sg-card-top, .sg-hero .sg-hero-kind").forEach((top) => statusOf(top));
@@ -1618,6 +1240,14 @@
         if (!row || row.hasAttribute("data-wired")) return;
         row.setAttribute("data-wired", "");
         row.addEventListener("scroll", () => moArrows(sec), { passive: true });
+        /* W106F: a poster that does not load leaves the card's plain frame, never a broken image */
+        row.addEventListener("error", (e) => {
+          const img = e.target;
+          if (!img || img.tagName !== "IMG" || !img.closest(".td-mo-ph")) return;
+          img.hidden = true;
+          img.closest(".td-mo-ph").classList.add("is-nopic");
+        }, true);
+        row.querySelectorAll(".td-mo-ph > img").forEach((img) => { if (img.complete && !img.naturalWidth && img.currentSrc) { img.hidden = true; img.closest(".td-mo-ph").classList.add("is-nopic"); } });
         moArrows(sec);
       };
       /* Tal, Pixel 7 (Dec 1): the moments and the latest meeting went missing on a return from a meeting or Watch. The row
@@ -1633,7 +1263,6 @@
         const sec = root.querySelector('[data-sec="moments"]');
         const sig = moSig(MO);
         if (sec && sec.getAttribute("data-mo-sig") === sig) { wireMoments(); return; }
-        if (sec) player.close();
         const html = momentsSec(MO, isDesk);
         if (!sec) {
           if (!html || !slot) return;
@@ -1739,15 +1368,7 @@
         if (!M.vote || String(d.rc || "").split("|")[0] !== M.vote.id) return;
         if (d.phase === "turn") turnHead();
         else if (d.phase === "head") flipHead();
-        else if (d.phase === "day" || d.phase === "done") { flipHead(); dayBars(); clearVoice(); }
-      };
-      /* the phone's quote, taken out by the roll call's lead, is emptied once the roll call is done (its leave holds 0) */
-      const leftVoice = [];
-      const clearVoice = () => {
-        leftVoice.splice(0).forEach((vs) => {
-          vs.innerHTML = "";
-          (vs.getAnimations ? vs.getAnimations() : []).forEach((a) => { try { a.cancel(); } catch (e) { /* gone */ } });
-        });
+        else if (d.phase === "day" || d.phase === "done") { flipHead(); dayBars(); }
       };
       document.addEventListener("sg:rollcall", onRoll);
       /* rule 64, desktop: the quote and its speaker row leave in place on LEAVE (ui.collapse leave: at least 200 ms, held
@@ -1759,16 +1380,6 @@
         const c = ui.collapse(slot, { fade: "dur-tick", leave: true, at: 170, close: 130, soft: true });
         const done = () => { c.cancel(); slot.innerHTML = ""; slot.hidden = false; slot.style.display = ""; slot.style.boxSizing = ""; };
         c.finished.then(done, done);
-      };
-      /* one cell, two layers (rule 65, phone): the quote cross-fades into the unlit arc in place over dur-tick, the quote
-         leaving on a straight line (no fast start) while the arc comes in, so the arc is whole by about 200 ms and the
-         lamps light in view */
-      const swapIn = (out, inn) => {
-        if (reduced()) { out.innerHTML = ""; return; }
-        const a = ui.anim(out, [{ opacity: 1 }, { opacity: 0 }], { dur: "dur-tick", ease: "ease-linear", fill: "forwards" });
-        if (inn) ui.anim(inn, [{ opacity: 0 }, { opacity: 1 }], { dur: "dur-tick", ease: "ease-linear", fill: "backwards" });
-        const done = () => { out.innerHTML = ""; if (a) { try { a.cancel(); } catch (e) { /* gone */ } } };
-        if (a && a.finished) a.finished.then(done, done); else done();
       };
       const land = () => {
         if (landed || !M.res) return;
@@ -1783,26 +1394,8 @@
         /* rule 53, desktop: the quote and its speaker row fade where they stand (dur-2, no edge, no clip) and the slot keeps
            its height, so the hero holds its size and Watch stays put through the lamps and the head */
         if (isDesk) root.querySelectorAll(".sg-hero .td-voice-slot").forEach((vs) => closeOut(vs));
-        root.querySelectorAll(".td-count-slot").forEach((slot) => {
-          if (slot.querySelector(".sg-rc")) return;
-          const cell = slot.closest(".td-swap");
-          const vs = cell && cell.querySelector(".td-voice-slot");
-          if (!NOW_LINE) { if (vs && vs.firstElementChild && M.res) closeOut(vs); return; }
-          slot.innerHTML = countHtml(M, "land");
-          /* rule 53, phone: the quote fades in place in the cell it shares with the roll call, then the roll call fades in
-             over the same spot; the cell already holds the taller of the two, so nothing above or below moves */
-          const el = slot.querySelector(".sg-rc");
-          /* rule 65, phone: the roll call's lead takes the quote out while the unlit arc comes in over the same 200 ms, and
-             the first lamp lights only once the arc is whole; the quote's slot is emptied on the roll call's "done" */
-          if (el && typeof ui.rollCallPlay === "function" && !reduced()) {
-            const from = vs && vs.firstElementChild ? [vs] : [];
-            if (from.length) leftVoice.push(vs);
-            if (!db(() => (ui.rollCallPlay(el, { from }), true), false) && vs) vs.innerHTML = "";
-          } else {
-            if (vs && vs.firstElementChild) swapIn(vs, slot);
-            if (el && typeof ui.rollCallPlay === "function") db(() => ui.rollCallPlay(el), null);
-          }
-        });
+        /* rule 53, phone: the quote leaves its held cell in place, so nothing above or below moves */
+        if (!isDesk) root.querySelectorAll(".td-swap .td-voice-slot").forEach((vs) => closeOut(vs));
         holdSwap();
         syncWho();
         /* no roll call on screen to say when: the head and the day bar change at once */
@@ -1950,31 +1543,12 @@
         if (k === vkey) return;
         vkey = k;
         root.querySelectorAll(".td-voice-slot").forEach((slot) => {
-          const phoneSlot = !!slot.closest(".td--phone");
           const q = showQuote(M);
           const html = q ? voice(M, "s") : "";
           if (slot.innerHTML === html) return;
-          /* the count or the quote, never both: the quote takes the count's place until the roll call. On the phone they
-             share one held cell: the count fades where it stands, then the quote fades in over it (rule 53, no move) */
-          const cs = phoneSlot && slot.closest(".sg-card") && slot.closest(".sg-card").querySelector(".td-count-slot");
-          const hadCount = !!(cs && html && cs.firstElementChild);
           slot.innerHTML = html;
           const f = slot.firstElementChild;
-          if (f && hadCount && !reduced()) {
-            const c0 = document.createElement("div");
-            c0.className = "td-count-ghost";
-            c0.setAttribute("aria-hidden", "true");
-            c0.innerHTML = cs.innerHTML;
-            cs.innerHTML = "";
-            swapIn(c0, f);
-            slot.parentElement.insertBefore(c0, slot);
-            const gone = () => c0.remove();
-            setTimeout(gone, (+ui.motion("dur-2") || 280) + 40);
-          } else {
-            if (f) ui.anim(f, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { dur: "dur-3", ease: "ease-out" });
-            if (cs && html) cs.innerHTML = "";
-          }
-          if (cs && !html && !cs.innerHTML && !M.res) cs.innerHTML = nowCount(M);
+          if (f) ui.anim(f, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { dur: "dur-3", ease: "ease-out" });
         });
         holdSwap();
         syncWho();
@@ -2036,7 +1610,7 @@
           if (rn && !nextHtml) rn.remove();
           else if (rn && rn.outerHTML !== nextHtml) { const n = SG.h(nextHtml); rn.replaceWith(n); ui.wire(n); }
         }
-        patchText(".sg-end", endOf(M, true));
+        patchText(".sg-end", endOf(M, true, { upShown: quiet(M) ? !!(root.querySelector('[data-sec="week"]') || (railEl && railEl.querySelector('[data-sec="week"]'))) : !!nextRail(M) }));
       };
       const onTick = () => {
         const wait = 250 - (Date.now() - lastTick);
@@ -2046,29 +1620,6 @@
         else if (!tickT) tickT = setTimeout(() => { tickT = null; update(); }, wait);
       };
 
-      /* rule 46, the press: the still answers the finger on pointerdown, before the click (a veil over the photo over
-         dur-1); growTo's moving layer starts from the same veil, so the press never flickers. A drag or cancel lifts it. */
-      const onDown = (e) => {
-        if (e.button > 0 || reduced() || (e.target.closest("button, a, [data-act]") && !e.target.closest("[data-mo-watch]"))) return;
-        const mo = e.target.closest(".td-mo[data-mo]");
-        const fig = mo || (can("watch") && e.target.closest(".td-voice [data-quote], .sg-card [data-quote]"));
-        const card = fig && (mo || fig.closest(".sg-card, .sg-hero"));
-        const ph = card && card.querySelector(":scope > .sg-photo, :scope > .td-mo-ph");
-        if (!ph) return;
-        let v = ph.querySelector(":scope > .td-press-veil");
-        if (!v) { v = document.createElement("i"); v.className = "td-press-veil"; v.setAttribute("aria-hidden", "true"); ph.appendChild(v); }
-        ui.anim(v, [{ opacity: 0 }, { opacity: 0.5 }], { dur: "dur-1", ease: "ease-out", fill: "forwards" });
-        const up = () => {
-          window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
-          /* the click runs growTo first (same task as pointerup); a tap that never clicks lifts the veil */
-          setTimeout(() => {
-            if (!v.isConnected || card.hasAttribute("data-growing")) return;
-            const a = ui.anim(v, [{ opacity: +getComputedStyle(v).opacity || 0 }, { opacity: 0 }], { dur: "dur-1", ease: "ease-out", fill: "forwards" });
-            if (a) a.onfinish = () => v.remove(); else v.remove();
-          }, 0);
-        };
-        window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
-      };
       /* the tabs: the one for the section under the stuck bar is current. The scroll is read once a frame, passive */
       const scroller = () => root.closest("[data-scroll-root]") || root.closest(".sg-col");
       const tabsFoot = (bar) => (parseFloat(getComputedStyle(bar).top) || 0) + bar.offsetHeight + (parseFloat(getComputedStyle(root).getPropertyValue("--s-3")) || 12);
@@ -2113,10 +1664,23 @@
         /* and, signed in, the account's alerts too: the same POST /me/alerts/seen as #/alerts, so both pages agree */
         if (e.target.closest("[data-td-seen-all]")) {
           e.preventDefault();
+          /* W106J: Mark all seen takes an Undo. The rows' marks clear at once; the account's alerts (POST /me/alerts/seen,
+             the same as #/alerts) go once the toast's Undo window has passed, or when the reader leaves the page */
+          const before = [...seen()];
           const S = seen(); L.shown(M).forEach((x) => S.add(x.ref)); SG.store.set(SEEN, [...S]);
           const I = IBX();
-          if (I && alertsNew()) I.markSeen();
+          flushSeen();
+          if (I && alertsNew()) {
+            const timer = setTimeout(() => { if (pendingSeen && pendingSeen.timer === timer) flushSeen(); }, 6000);
+            pendingSeen = { timer, commit: () => I.markSeen() };
+          }
           paint();
+          const back = root.querySelector(".td-kpis") || root.querySelector(".pg-title");
+          if (ui.toast) ui.toast("Marked all seen", { icon: "check", from: back, undo: () => {
+            if (pendingSeen) { clearTimeout(pendingSeen.timer); pendingSeen = null; }
+            SG.store.set(SEEN, before);
+            paint();
+          } });
           return;
         }
         /* the jump tabs scroll to their section (the hash is the route, so they are buttons) */
@@ -2148,7 +1712,7 @@
           if (next) next.focus({ preventScroll: true });
           return;
         }
-        /* moments: the arrows step the row; a poster opens Watch at its moment, its picture moving into the player */
+        /* moments: the arrows step the row; a card's links open Watch at its moment (plain links, #/watch?m=...&w=...) */
         const step = e.target.closest("[data-td-mo-step]");
         if (step) {
           e.preventDefault();
@@ -2161,20 +1725,16 @@
         const mo = e.target.closest(".td-mo[data-mo]");
         if (mo) {
           const target = e.target.closest("a, button");
-          if (target?.matches("[data-mo-play]")) { player.toggle(mo); return; }
-          if (target?.matches("[data-mo-sound]")) { player.mute(mo, target); return; }
           if (target?.matches("[data-mo-share]")) { shareMoment(mo, target); return; }
           if (target?.matches("[data-mo-upgrade]")) {
             if (SG.ui?.openUpgradeModal) SG.ui.openUpgradeModal("clips");
             else SG.go("#/upgrade?stream=pro&from=clips");
             return;
           }
-          if (target && !target.matches("[data-mo-watch]")) return;
-          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-          const watch = target || mo.querySelector("[data-mo-watch]");
-          e.preventDefault(); e.stopPropagation();
-          player.close();
-          growTo(watch, watch.getAttribute("href"), mo.dataset.mo);
+          /* a tap on the card outside its links opens Watch too */
+          if (target || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          const watch = mo.querySelector("[data-mo-watch]");
+          if (watch) { e.preventDefault(); SG.go(watch.getAttribute("href")); }
           return;
         }
         if (e.target.closest("button, a, [data-act]")) return;
@@ -2187,8 +1747,7 @@
             const m = id ? db(() => SG.db.moment(id), null) : null;
             href = m ? L.watchHref(m) : null;
           }
-          /* the shell's [data-href] row handler would route at once, under the growing still: this tap is ours */
-          if (href) { e.preventDefault(); e.stopPropagation(); growTo(fig, href, id); return; }
+          if (href) { e.preventDefault(); e.stopPropagation(); SG.go(href); return; }
         }
         /* thread and next rows carry data-href: the shell routes them (tap and Enter), once */
       };
@@ -2262,17 +1821,16 @@
       };
       const offCollege = SG.on("college", onCollege);
       root.addEventListener("click", onClick);
-      root.addEventListener("pointerdown", onDown);
       let ro = null;
       const shellEl = root.closest(".sg-shell");
       if (window.ResizeObserver && shellEl) {
-        ro = new ResizeObserver(() => { if (SG.shell.isDesk(root) !== isDesk) paint(); });
+        ro = new ResizeObserver(() => { if (SG.shell.isDesk(root) !== isDesk) paint(); else moArrows(root.querySelector('[data-sec="moments"]')); });
         ro.observe(shellEl);
       }
       return {
         title: "Today", tab: "today",
         cleanup() {
-          player.close();
+          flushSeen();
           offTick && offTick();
           offFollows && offFollows();
           offInbox && offInbox();
@@ -2291,12 +1849,10 @@
           const fr = root.closest(".sg-frame");
           if (fr) fr.style.removeProperty("--td-rail-top");
           root.removeEventListener("click", onClick);
-          root.removeEventListener("pointerdown", onDown);
           if (spyOn) spyOn.removeEventListener("scroll", onScroll);
           if (spyRaf && window.cancelAnimationFrame) cancelAnimationFrame(spyRaf);
           window.removeEventListener("pageshow", onShow);
           document.removeEventListener("visibilitychange", onShow);
-          /* a grow layer still in hand-off belongs to the next surface now; go() clears it if none takes it */
         },
       };
     },

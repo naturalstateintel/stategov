@@ -191,8 +191,11 @@ button.mk-q:hover { background: var(--hover); color: var(--ink); }
 .mk-sheet .mk-card { box-shadow: none; padding: 0; background: none; }
 .mk-sheet .mk-ta { font-size: var(--t-15); }
 
-/* wide: comments level with their words. The panel stops scrolling on its own; the track moves with the page */
+/* wide: comments level with their words. The panel stops scrolling on its own; the track moves with the page inside a clipped viewport under the composer */
 .doc-panel[data-mk-track] { overflow-y: hidden; }
+.doc-panel[data-mk-track] > .doc-panel-b { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.mk-head { flex: none; position: relative; z-index: var(--z-base); }
+.mk-viewport { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; margin: 0 calc(-1 * var(--s-2)); padding: 0 var(--s-2); }
 .mk-track { position: relative; will-change: transform; }
 .mk-track > .mk-card { position: absolute; left: 0; right: 0; transition: top var(--dur-2) var(--ease-out), box-shadow var(--dur-1) var(--ease-out); }
 .mk-track > .mk-card[data-on] { left: calc(-1 * var(--s-1)); right: var(--s-1); }
@@ -205,3 +208,40 @@ button.mk-q:hover { background: var(--hover); color: var(--ink); }
 /* the master sheet */
 .mk-kit { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3); }
 .mk-kit > .mk-bar { position: static; align-self: flex-start; }
+
+/* W106M: the composer at the top of Comments. Ready on the whole bill; a selection's Comment or a line's + anchors it to
+   those words or that line, with an x back to the whole bill */
+.mk-compose {
+  position: relative; z-index: var(--z-base);
+  gap: var(--s-2); margin: 0 0 var(--s-3); padding: var(--s-2h) var(--s-3) var(--s-3); border-radius: var(--r-card);
+  background: var(--raised); box-shadow: var(--shadow-object), var(--edge-object);
+}
+.mk-compose:focus-within { box-shadow: var(--shadow-float), var(--edge-object); }
+.mk-compose-at { display: flex; align-items: center; gap: var(--s-1); min-width: 0; }
+.mk-compose .mk-ta { min-height: 56px; }
+.mk-at {
+  display: inline-flex; align-items: center; gap: var(--s-1h); min-width: 0; max-width: 100%; margin: 0; padding: var(--s-1) var(--s-2);
+  border-radius: var(--r-small); background: var(--ground); box-shadow: var(--edge-object);
+  font-size: var(--t-12); font-weight: var(--w-semi); line-height: var(--lh-snug); color: var(--ink2);
+}
+.mk-at[data-mk-anchor="line"] { color: var(--ink); }
+.mk-at .sg-i { flex: none; width: 14px; height: 14px; }
+.mk-at-q { min-width: 0; font-weight: var(--w-regular); color: var(--ink3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-at-q::before { content: "\201C"; }
+.mk-at-q::after { content: "\201D"; }
+.mk-at-x { width: 24px; height: 24px; }
+.mk-card > .mk-at { align-self: flex-start; }
+.mk-q-at { font-weight: var(--w-semi); color: var(--ink2); }
+.doc-panel[data-mk-track] .mk-compose { box-shadow: var(--shadow-float), var(--edge-object); }
+
+/* W106M: the + beside the line under the pointer (o.gutter), left of its number */
+.mk-plus {
+  position: absolute; z-index: var(--z-base); display: grid; place-items: center;
+  width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--r-round);
+  background: var(--raised); box-shadow: var(--shadow-object), var(--edge-object); color: var(--ink2); cursor: pointer;
+}
+.mk-plus[hidden] { display: none; }
+.mk-plus:hover { background: var(--hover); color: var(--ink); }
+.mk-plus:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.mk-plus .sg-i { width: 14px; height: 14px; }
+@media print { .mk-plus, .mk-compose { display: none; } }

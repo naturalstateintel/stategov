@@ -22,9 +22,22 @@
   L.isEdited = (m, i) => !!(m.edits && m.edits[i] != null && String(m.edits[i]).trim() !== said(m, i));
   L.editedIn = (m, a, b) => { for (let i = a; i <= b; i++) if (L.isEdited(m, i)) return true; return false; };
   /* the render's captionEdits: the changed words inside the selection, keyed as the clip service counts them */
-  L.captionEdits = (m, a, b) => {
+  L.captionEdits = (m, a, b, startMs, endMs) => {
     const out = {};
-    for (let i = a; i <= b; i++) if (L.isEdited(m, i) && m.words[i].k) out[m.words[i].k] = String(m.edits[i]).trim();
+    const hasBounds = startMs != null && endMs != null;
+    for (let i = a; i <= b; i++) {
+      const w = m.words[i];
+      if (!w) continue;
+      if (hasBounds) {
+        if (m.segs && w.seg != null) {
+          const seg = m.segs.get(w.seg);
+          if (seg && !(seg.s < endMs && seg.e > startMs)) continue;
+        }
+        const mid = (w.s + w.e) / 2;
+        if (mid < startMs || mid > endMs) continue;
+      }
+      if (L.isEdited(m, i) && w.k) out[w.k] = String(m.edits[i]).trim();
+    }
     return out;
   };
   /* the longest change the clip service takes for one word */
@@ -370,6 +383,52 @@
     else if (k === "share") { e.preventDefault(); L.shareLink(b, L.absUrl(b.getAttribute("data-url")), b.getAttribute("data-title")); }
   });
 
+  /* ---------- W106D: what the studio and Your clips both do with a finished clip ----------
+     One copy, one save and one share, so the two pages never drift apart. Nothing here publishes: a share hands over the
+     file the reader already holds, else a link that is already on, else the post text. */
+  L.copyText = (text) => {
+    const fallback = () => {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand("copy");
+        ta.remove();
+        return ok;
+      } catch (e) { return false; }
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).then(() => true, () => fallback());
+    return Promise.resolve(fallback());
+  };
+  L.saveFile = (href, name) => {
+    const a = document.createElement("a");
+    a.href = href;
+    if (name) a.download = name;
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  };
+  /* resolves "shared", "link" (the link was copied), "text" (the post text was copied), "blocked" or "" (the reader closed the sheet) */
+  L.shareClip = (o = {}) => {
+    const copy = () => L.copyText(o.url || o.text || "").then((ok) => (ok ? (o.url ? "link" : "text") : "blocked"));
+    const gone = (e) => (e && e.name === "AbortError" ? "" : copy());
+    let fileOk = false;
+    try { fileOk = !!(o.file && typeof navigator.share === "function" && typeof navigator.canShare === "function" && navigator.canShare({ files: [o.file] })); } catch (e) { fileOk = false; }
+    if (fileOk && o.files !== false) return navigator.share({ files: [o.file], title: o.title, text: o.text }).then(() => "shared", gone);
+    if (o.url && typeof navigator.share === "function") return navigator.share({ title: o.title, text: String(o.text || "").replace(o.url, "").trim(), url: o.url }).then(() => "shared", gone);
+    const nat = SG.native;
+    if (nat && nat.available && typeof nat.share === "function") return nat.share({ title: o.title, text: o.text }).then((r) => (r === "copied" ? "text" : "shared"), copy);
+    return copy();
+  };
+  L.SHARE_SAY = { link: "Link copied", text: "Post text copied", blocked: "Copy is blocked in this browser" };
+  /* the frame a finished clip sits in: tall (9:16), wide (16:9) or square (1:1) */
+  L.shapeOf = (api) => L.layoutOf(api);
+
   /* ---------- formats: the card's export size, the clip service's layout name and the PNG width ---------- */
   L.FORMATS = {
     tall: { w: 360, h: 640, api: "9x16", ratio: "9:16", name: "Vertical", png: 1080 },
@@ -382,12 +441,22 @@
   /* 1:1 is always the editorial card; 9:16 and 16:9 take either presentation, broadcast by default */
   L.styleOf = (layout, style) => (layout === "square" || style === "editorial" ? "editorial" : "broadcast");
   L.STYLES = [{ value: "broadcast", label: "Broadcast" }, { value: "editorial", label: "Editorial" }];
+  /* W106D: the three named caption styles. Clean Editorial is the quote card (the editorial engine). Broadcast
+     Lower-Third is the room full bleed with the lower third and running captions. Bold Highlight is the room full
+     bleed with a few large words at a time, the word being said lit. 1:1 is always Clean Editorial. */
+  L.CAPS = [{ value: "clean", label: "Clean Editorial" }, { value: "bold", label: "Bold Highlight" }, { value: "l3", label: "Broadcast Lower-Third" }];
+  L.capOf = (layout, cap) => (layout === "square" ? "clean" : L.CAPS.some((x) => x.value === cap) ? cap : "l3");
+  L.capName = (cap) => (L.CAPS.find((x) => x.value === cap) || L.CAPS[2]).label;
+  L.engineOf = (cap) => (cap === "clean" ? "editorial" : "broadcast");
+  /* a clip the service or an older build made names its engine, not a caption style */
+  L.capFrom = (r) => (r && L.CAPS.some((x) => x.value === r.cap) ? r.cap : r && r.style === "broadcast" ? "l3" : "clean");
 
   /* broadcast captions: the selection's words in short runs sized for the frame, broken at sentence ends and, once a
      run is most of a line, at a comma. [first, last] word index pairs; a word left out of the captions is skipped */
   L.CAP_CHARS = { tall: 24, wide: 46, square: 34 };
-  L.chunks = (m, a, b, layout) => {
-    const max = L.CAP_CHARS[layout] || 24, out = [];
+  L.CAP_CHARS_BOLD = { tall: 13, wide: 20, square: 16 };
+  L.chunks = (m, a, b, layout, cap) => {
+    const max = (cap === "bold" ? L.CAP_CHARS_BOLD : L.CAP_CHARS)[layout] || 24, out = [];
     let s = -1, last = -1, len = 0;
     for (let i = a; i <= b; i++) {
       const w = word(m, i);
@@ -398,7 +467,7 @@
       if (isEnd(m.words[i]) || (/[,;:]["”’)]*$/.test(w) && len > max * 0.55)) { out.push([s, i]); s = -1; }
     }
     if (s >= 0) out.push([s, last]);
-    return out.length ? out : [[a, b]];
+    return out.length ? out : (b >= a ? [[a, b]] : []);
   };
   /* which caption run holds word i: the last run that starts at or before it */
   L.chunkOf = (chunks, i) => { let k = 0; for (let j = 0; j < chunks.length; j++) if (chunks[j][0] <= i) k = j; return k; };
@@ -456,10 +525,14 @@
     const I = L.ids(m), sp = m.speaker || {};
     const sel = o.a != null && o.b != null ? { a: o.a, b: o.b } : L.defaultSel(m);
     const layout = L.FORMATS[o.layout] ? o.layout : "tall";
-    const style = L.styleOf(layout, o.style), bc = style === "broadcast";
+    /* o.cap names the caption style (clean, bold, l3); a caller that still passes o.style gets its engine's own */
+    const cap = o.cap ? L.capOf(layout, o.cap) : L.styleOf(layout, o.style) === "broadcast" ? "l3" : "clean";
+    const style = L.engineOf(cap), bc = style === "broadcast", bold = cap === "bold";
     const look = o.look === "walnut" || o.look === "slate" ? o.look : "paper";
     const video = bc || o.video !== false, brand = o.brand !== false, caps = o.caps !== false;
-    const chunks = bc ? L.chunks(m, sel.a, sel.b, layout) : null;
+    /* the nameplate: only for a speaker a person confirmed, and only while the reader keeps it on */
+    const named = !!(sp.display_name || m.speaker_name) && o.plate !== false;
+    const chunks = bc ? L.chunks(m, sel.a, sel.b, layout, cap) : null;
     const kAt = (i) => (chunks ? L.chunkOf(chunks, i) : 0);
     const kA = (k) => (chunks ? ` data-k="${k}"` : "");
     const on = (k) => (chunks && k === 0 ? " is-k" : "");
@@ -489,27 +562,32 @@
     const brandEl = brand ? `<span class="clip-brand" data-paint-bg>${ui.mark(18).replace('class="sg-mark"', 'class="clip-mark"')}<span data-paint data-ui>StateGov</span></span>` : "";
     /* paper is the light palette and the fields the dark one in either app theme, so the card exports the same */
     const theme = bc || look !== "paper" ? "dark" : "light";
-    const head = `<article class="clip-card" data-layout="${layout}" data-style="${style}" data-look="${look}" data-video="${video ? "on" : "off"}" data-brand="${brand ? "on" : "off"}" data-caps="${caps ? "on" : "off"}" data-theme="${theme}"${srcA(I.moment)} aria-label="Clip preview">`;
+    const head = `<article class="clip-card" data-layout="${layout}" data-style="${style}" data-cap="${cap}" data-plate="${named ? "on" : "off"}" data-look="${look}" data-video="${video ? "on" : "off"}" data-brand="${brand ? "on" : "off"}" data-caps="${caps ? "on" : "off"}" data-theme="${theme}"${srcA(I.moment)} aria-label="Clip preview">`;
     if (bc) {
       const bill = L.billTag(m), day = L.day(m, sel.a);
       const line = [L.place(m), bill || day].filter(Boolean).join(" · ");
+      const src = `<span class="clip-chy-src" data-paint${srcA(ui.ids(I.place, bill ? m.bill_src : []))}>${esc(line)}</span>`;
+      /* with no nameplate the lower third is the source line alone: never an empty portrait beside an empty name */
+      const chy = bold
+        ? (named ? `<div class="clip-plate" data-paint-bg>${name}${dist ? `<span class="clip-plate-d" data-paint${srcA(I.leg)}>${esc(sp.district_label)}</span>` : ""}</div>` : "")
+        : named
+          ? `<div class="clip-chy" data-paint-bg${look === "paper" ? ' data-theme="light"' : ""}>` +
+            `<i class="clip-chy-rule" data-paint-bg aria-hidden="true"></i>` +
+            ui.portrait(sp, { size: "l", cls: "clip-pt", square: true }) +
+            `<span class="clip-chy-t">${name}${dist}${src}</span></div>`
+          : `<div class="clip-chy clip-chy--src" data-paint-bg${look === "paper" ? ' data-theme="light"' : ""}><i class="clip-chy-rule" data-paint-bg aria-hidden="true"></i><span class="clip-chy-t">${src}</span></div>`;
       return head + vid +
         `<i class="clip-scrim" data-paint-bg aria-hidden="true"></i>` +
         `<div class="clip-top">${brandEl}${day ? `<span class="clip-when" data-paint${srcA(I.time)}>${esc(day)}</span>` : ""}</div>` +
         `<div class="clip-low">` +
-          `<div class="clip-cap" data-paint-bg${caps ? "" : " hidden"}>${quote}</div>` +
-          `<div class="clip-chy" data-paint-bg${look === "paper" ? ' data-theme="light"' : ""}>` +
-            `<i class="clip-chy-rule" data-paint-bg aria-hidden="true"></i>` +
-            ui.portrait(sp, { size: "l", cls: "clip-pt", square: true }) +
-            `<span class="clip-chy-t">${name}${dist}<span class="clip-chy-src" data-paint${srcA(ui.ids(I.place, bill ? m.bill_src : []))}>${esc(line)}</span></span>` +
-          `</div>` +
+          `<div class="clip-cap" data-paint-bg${caps ? "" : " hidden"}>${quote}</div>` + chy +
         `</div></article>`;
     }
     return head + vid +
       `<div class="clip-body">` +
         `<div class="clip-qbox"><i class="clip-qbar" data-paint-bg aria-hidden="true"></i>${quote}</div>` +
         /* no speaker row when nobody is named (a transcript passage with an unconfirmed voice), so no empty portrait */
-        (sp.display_name || m.speaker_name ? `<div class="clip-spk">${ui.portrait(sp, { size: "l", cls: "clip-pt" })}<div class="clip-spk-t">${name}${dist}</div></div>` : "") +
+        (named ? `<div class="clip-spk">${ui.portrait(sp, { size: "l", cls: "clip-pt" })}<div class="clip-spk-t">${name}${dist}</div></div>` : "") +
       `</div>` +
       `<footer class="clip-bar"><span class="clip-src"><span class="clip-src-1" data-paint${srcA(I.place)}>${esc(L.hearingName(m))}</span>` +
         `<span class="clip-src-2" data-paint${srcA(I.time)}>${esc(L.stamp(m, sel.a))}</span></span>` +
@@ -531,7 +609,7 @@
         const c = ["clip-w"];
         if (inSel(i)) c.push("is-in");
         if (pend != null && i === pend) c.push("is-a", "is-b", "is-pend");
-        else { if (i === a) c.push("is-a"); if (i === b) c.push("is-b"); }
+        else if (b >= a) { if (i === a) c.push("is-a"); if (i === b) c.push("is-b"); }
         const ed = L.isEdited(m, i), gone = ed && !word(m, i);
         if (ed) c.push(gone ? "is-del" : "is-ed");
         if (i > s) ws.push(`<span class="clip-sp${inSel(i) && inSel(i - 1) ? " is-in" : ""}"> </span>`);
@@ -543,121 +621,159 @@
       return `<p class="clip-para"><time class="clip-para-t"${L.rel(m) ? "" : ` datetime="${esc(new Date(t).toISOString())}"`}${srcA(I.time)}>${esc(tt)}</time>` +
         `<span class="clip-para-w"${srcA(I.words)}>${ws.join("")}</span></p>`;
     }).join("");
-    const top = lo > 0 ? `<button class="clip-more" type="button" data-clip="earlier">${ui.icon("arrow-up")}<span data-ui>Show the words before</span></button>` : `<p class="clip-edge" data-ui>Start of this moment</p>`;
-    const bot = hi < n - 1 ? `<button class="clip-more" type="button" data-clip="later">${ui.icon("arrow-up")}<span data-ui>Show the next words</span></button>` : `<p class="clip-edge" data-ui>End of this moment</p>`;
+    /* W106I: the edges of the moment need no label; only the way to more words shows */
+    const top = lo > 0 ? `<button class="clip-more" type="button" data-clip="earlier">${ui.icon("arrow-up")}<span data-ui>Earlier words</span></button>` : "";
+    const bot = hi < n - 1 ? `<button class="clip-more" type="button" data-clip="later">${ui.icon("arrow-up")}<span data-ui>Later words</span></button>` : "";
     return `<div class="clip-words${o.edit ? " is-editing" : ""}" role="group" aria-label="Words in this moment">${top}${paras}${bot}</div>`;
   };
 
-  /* how long the selection runs, and how much of the 1:30 cap is left */
+  /* how long the selection runs, against the 1:30 cap: one quiet line over the words */
   ui.clipMeter = (m, o = {}) => {
     const I = L.ids(m);
-    /* OWN-O26: a first word picked and no end yet: the header asks for the end word instead of the old length */
+    /* OWN-O26: a first word picked and no end yet: the line asks for the end word instead of the length */
     if (o.pending != null) {
       return `<div class="clip-meter is-pend" role="group" aria-label="Clip length">` +
-        `<p class="clip-meter-t"><span class="clip-meter-pend" data-ui>Pick an end word.</span>` +
-        `<span class="clip-meter-l" data-ui>Up to <span class="clip-num">${L.span(CAP)}</span></span></p>` +
-        `<span class="clip-meter-bar" aria-hidden="true"><i style="width:0%"></i></span></div>`;
+        `<p class="clip-meter-t"><span class="clip-meter-pend" data-ui>Pick an end word</span>` +
+        `<span class="clip-meter-l" data-ui>Up to <span class="clip-num">${L.span(CAP)}</span></span></p></div>`;
     }
-    const used = L.secs(L.dur(m, o.a, o.b)), left = Math.max(0, CAP / 1000 - used);
-    const pct = Math.min(100, (used / (CAP / 1000)) * 100);
+    const durMs = o.startMs != null && o.endMs != null ? Math.max(0, o.endMs - o.startMs) : L.dur(m, o.a, o.b);
+    const used = L.secs(durMs), left = Math.max(0, CAP / 1000 - used);
     return `<div class="clip-meter${left <= 10 ? " is-near" : ""}" role="group" aria-label="Clip length">` +
       `<p class="clip-meter-t"><span${srcA(I.time)}><b class="clip-num">${L.span(used * 1000)}</b><span class="clip-meter-sel"> selected</span></span>` +
-      `<span class="clip-meter-l" data-ui>Up to <span class="clip-num">${L.span(CAP)}</span></span></p>` +
-      `<span class="clip-meter-bar" aria-hidden="true"><i style="width:${pct.toFixed(2)}%"></i></span></div>`;
+      `<span class="clip-meter-l" data-ui>Up to <span class="clip-num">${L.span(CAP)}</span></span></p></div>`;
   };
 
-  /* nudge the start or the end by one word; keys [ ] and { } (or Alt and Shift with the arrows) do the same */
+  /* Fine trim, opened on demand: the start and the end each move 0.5 s or one word at a time (keys [ ] and { }, or Alt and
+     Shift with the arrows, do the same), and the turn's first or last sentence. One stepper per end, never a wall of boxes */
   ui.clipNudge = (o = {}) => {
-    const btn = (end, dir, label, keys) =>
-      `<button class="clip-nb${dir < 0 ? " clip-nb--l" : ""}" type="button" data-clip="nudge" data-end="${end}" data-dir="${dir}" aria-label="${esc(label)}" aria-keyshortcuts="${esc(SG.singleKeys() ? keys : keys.replace(/^\S+ /, ""))}" title="${esc(label)}">${ui.icon("chev-r")}</button>`;
-    const keys = (a, b) => (o.keys === false || !SG.singleKeys() ? "" : `<span class="clip-keys" aria-hidden="true">${ui.kbd(a)}<span class="clip-keys-l" data-ui>earlier</span>${ui.kbd(b)}<span class="clip-keys-l" data-ui>later</span></span>`);
-    return `<div class="clip-nudge" role="group" aria-label="Move the start or end by one word">` +
-      `<div class="clip-nudge-g"><span class="clip-nudge-l" data-ui>Start</span><span class="clip-nudge-r">${btn("a", -1, "Start one word earlier", "[ Alt+ArrowLeft")}${btn("a", 1, "Start one word later", "] Alt+ArrowRight")}${keys("[", "]")}</span></div>` +
-      `<div class="clip-nudge-g"><span class="clip-nudge-l" data-ui>End</span><span class="clip-nudge-r">${btn("b", -1, "End one word earlier", "Shift+[ Shift+ArrowLeft")}${btn("b", 1, "End one word later", "Shift+] Shift+ArrowRight")}${keys("{", "}")}</span></div>` +
-      `</div>`;
+    const keyOf = (keys) => esc(SG.singleKeys() ? keys : keys.replace(/^\S+ /, ""));
+    const word = (end, dir, label, keys) =>
+      `<button class="cs-step-b" type="button" data-clip="nudge" data-end="${end}" data-dir="${dir}" aria-label="${esc(label)}" aria-keyshortcuts="${keyOf(keys)}" title="${esc(label)}">${ui.icon("chev-r", dir < 0 ? "cs-step-flip" : "")}</button>`;
+    const half = (end, msVal, label, text) =>
+      `<button class="cs-step-b cs-step-b--ms" type="button" data-clip="nudge-ms" data-end="${end}" data-ms="${msVal}" aria-label="${esc(`${text}: ${label}`)}" title="${esc(label)}"><span class="clip-num" data-ui>${text}</span></button>`;
+    const row = (end, name, keysA, keysB) => {
+      const lc = name.toLowerCase();
+      return `<div class="cs-fine-row"><span class="cs-fine-l" data-ui>${name}</span>` +
+        `<span class="cs-step" role="group" aria-label="${esc(`Move the ${lc}`)}">` +
+        half(end, -500, `${name} 0.5 seconds earlier`, "-0.5s") +
+        word(end, -1, `${name} one word earlier`, keysA) +
+        word(end, 1, `${name} one word later`, keysB) +
+        half(end, 500, `${name} 0.5 seconds later`, "+0.5s") + `</span></div>`;
+    };
+    const sent = o.sentences === false ? "" : `<div class="cs-fine-row"><span class="cs-fine-l" data-ui>Sentence</span><span class="cs-fine-s">` +
+      `<button class="cs-pill cs-pill--s" type="button" data-clip="trim" data-val="first" aria-label="First sentence"><span data-ui>First</span></button>` +
+      `<button class="cs-pill cs-pill--s" type="button" data-clip="trim" data-val="last" aria-label="Last sentence"><span data-ui>Last</span></button></span></div>`;
+    return `<div class="cs-fine" role="group" aria-label="Fine trim">` +
+      row("a", "Start", "[ Alt+ArrowLeft", "] Alt+ArrowRight") +
+      row("b", "End", "Shift+[ Shift+ArrowLeft", "Shift+] Shift+ArrowRight") +
+      sent + `</div>`;
   };
 
-  /* who is speaking: a compact row that opens the sheet, or the sheet body itself */
+  /* who is speaking: a compact row that opens the sheet, or the sheet body itself.
+     W106D: an unconfirmed name is a voice match, said so with a badge. Confirming it names the speaker on this reader's
+     clips only: the public transcript and the member's record keep what they say (the row carries the action) */
   ui.clipWho = (m, o = {}) => {
     const sp = m.speaker || {}, I = L.ids(m), ok = L.confirmed(m);
-    /* a live moment: the transcript's guess until the reader confirms it as they make the clip */
-    const stLabel = !m.live ? (ok ? "Confirmed speaker" : "Not confirmed")
-      : ok ? "Confirmed speaker" : m.speaker_status === "unverified" ? "Transcript's best guess" : "Speaker not named";
+    const named = !!(sp.display_name || m.speaker_name);
+    /* a live moment: the transcript's guess until the reader confirms it */
+    const stLabel = ok ? "Speaker confirmed" : !m.live ? "Not confirmed" : named ? "Voice match" : "Speaker not named";
+    const badge = ok ? `<span class="clip-whobtn-s is-ok"${srcA(I.moment)}><span class="clip-ic">${ui.icon("check")}</span>${stLabel}</span>`
+      : `<span class="clip-whobtn-s"${srcA(I.moment)}><span class="clip-vm${named && m.live ? " is-vm" : ""}" data-ui>${stLabel}</span></span>`;
     if (!o.sheet) {
-      return `<button class="clip-whobtn" type="button" data-clip="who" aria-haspopup="dialog">` +
-        ui.portrait(sp, { size: "s", alt: "" }) +
-        `<span class="clip-whobtn-t"><span class="clip-whobtn-n"${srcA(I.speaker)}>${esc(sp.display_name || m.speaker_name || (m.live ? "Unnamed speaker" : ""))}</span>` +
-        `<span class="clip-whobtn-s${ok ? " is-ok" : ""}"${srcA(I.moment)}><span class="clip-ic">${ui.icon(ok ? "check" : m.live ? "person" : "x")}</span>${stLabel}</span></span>` +
-        `<span class="clip-whobtn-c">${ui.icon("chev-r")}</span></button>`;
+      /* W106I: the speaker's own row: a face (or their initials), the name and its state, then one quiet action. Confirm
+         (or Edit speaker, once confirmed) names them on this clip only */
+      const act = !m.live || o.confirm === false ? ""
+        : !ok ? ui.button(named ? "Confirm" : "Name speaker", { kind: "secondary", size: "s", cls: "clip-whoc", attrs: `data-clip="confirm"${named ? ' aria-label="Confirm speaker"' : ""}` })
+        : `<button class="clip-textbtn clip-whoe" type="button" data-clip="respeak">Edit speaker</button>`;
+      const nm = sp.display_name || m.speaker_name || "";
+      const ini = nm.replace(/^(Rep|Sen|Gov|Lt|Mr|Mrs|Ms|Dr)\.?\s+/i, "").split(/\s+/).filter(Boolean).map((w) => w[0]).filter((c) => /[a-z]/i.test(c));
+      const face = sp.portrait && (sp.portrait.thumb || sp.portrait.file || sp.portrait.full) ? ui.portrait(sp, { size: "s", alt: "", cls: "clip-whoav" })
+        : `<span class="clip-whoav clip-whoav--i" aria-hidden="true">${ini.length ? esc((ini[0] + (ini.length > 1 ? ini[ini.length - 1] : "")).toUpperCase()) : ui.icon("person")}</span>`;
+      return `<div class="clip-whorow"><button class="clip-whobtn" type="button" data-clip="who" aria-haspopup="dialog">` +
+        face +
+        `<span class="clip-whobtn-t"><span class="clip-whobtn-n"${srcA(I.speaker)}>${esc(nm || (m.live ? "Unnamed speaker" : ""))}</span>${badge}</span>` +
+        `</button>${act}</div>`;
     }
-    const ids = ui.ids(I.speaker, I.leg, I.words);
     return `<div class="clip-who">` +
       `<div class="clip-who-id">${ui.portrait(sp, { size: "l" })}<div class="clip-who-tx">` +
         `<p class="clip-who-n"${srcA(I.speaker)}>${esc(sp.display_name || m.speaker_name || "")}</p>` +
         (sp.district_label ? `<p class="clip-who-d"${srcA(I.leg)}>${esc(sp.district_label)}</p>` : "") +
-        `<p class="clip-who-st${ok ? " is-ok" : ""}"${srcA(I.moment)}><span class="clip-ic">${ui.icon(ok ? "check" : m.live ? "person" : "x")}</span><span>${m.live ? stLabel : ok ? "Confirmed speaker" : "Speaker not confirmed"}</span></p>` +
+        `<p class="clip-who-st${ok ? " is-ok" : ""}"${srcA(I.moment)}><span class="clip-ic">${ui.icon(ok ? "check" : m.live ? "person" : "x")}</span><span>${m.live ? stLabel : ok ? "Speaker confirmed" : "Speaker not confirmed"}</span></p>` +
       `</div></div>` +
-      `<div class="clip-who-acts">${sp.route && allow(sp.route) ? ui.button("Open profile", { kind: "secondary", icon: "person", href: sp.route }) : ""}` +
-        ui.button("Sources", { kind: "quiet", icon: "sources", act: "sources", attrs: `data-ids="${esc(ids.join(" "))}"` }) + `</div>` +
+      `<div class="clip-who-acts">${sp.route && allow(sp.route) ? ui.button("Open profile", { kind: "secondary", icon: "person", href: sp.route }) : ""}</div>` +
       `</div>`;
   };
 
-  /* the Look controls: format, presentation, theme, captions, room video, the source mark and, when the room video is
-     framed, the zoom (1x to 4x) with Reset. Rows for the inspector (o.rows), a compact bar otherwise.
-     Dragging the room itself (or the arrow keys on it) moves it; the surface does that. */
+  /* the Look tab: theme, captions on or off (the two video styles), room video (Clean Editorial) and the source mark.
+     Format, the caption style, the nameplate and the reframe live under the stage (ui.clipFormat). */
   ui.clipStyle = (o = {}) => {
-    const layout = L.FORMATS[o.layout] ? o.layout : "tall", style = L.styleOf(layout, o.style);
+    const layout = L.FORMATS[o.layout] ? o.layout : "tall";
+    const cap = o.cap ? L.capOf(layout, o.cap) : L.styleOf(layout, o.style) === "broadcast" ? "l3" : "clean";
     const look = LOOKS.some((x) => x.value === o.look) ? o.look : "paper";
     const off = (v) => v === "off" || v === false;
-    const video = !off(o.video), brand = !off(o.brand), caps = !off(o.caps), bc = style === "broadcast";
-    const lay = ui.seg(Object.keys(L.FORMATS).map((k) => ({ value: k, label: L.FORMATS[k].ratio, aria: `${L.FORMATS[k].ratio} ${L.FORMATS[k].name}` })), layout, { name: "clip-layout", aria: "Format" });
-    const sty = layout === "square" || o.fixed ? "" : ui.seg(L.STYLES, style, { name: "clip-style", aria: "Presentation" });
+    const video = !off(o.video), brand = !off(o.brand), caps = !off(o.caps), bc = cap !== "clean";
     const sws = `<div class="clip-sws" role="group" aria-label="Theme">` + LOOKS.map((x) =>
       `<button class="clip-sw" type="button" data-clip="look" data-val="${x.value}" aria-pressed="${x.value === look}"${x.value === look ? ' aria-disabled="true"' : ""} aria-label="${x.label}" title="${x.label}"><i data-look="${x.value}"${x.value === "paper" ? ' data-theme="light"' : ""}>${x.value === look ? ui.icon("check") : ""}</i><span data-ui>${x.label}</span></button>`).join("") + `</div>`;
     /* one toggle grammar (OWN-E26): a check when on, no glyph when off */
+    const tog = (act, on, label, aria) => `<button class="clip-tog" type="button" data-clip="${act}" aria-pressed="${on}"${aria ? ` aria-label="${esc(aria)}"` : ""}>${on ? ui.icon("check") : ""}<span data-ui>${label}</span></button>`;
+    const onoff = (name, on, aria) => tog(name, on, on ? "On" : "Off", `${aria}: ${on ? "On" : "Off"}`);
+    const row = (label, html, cls) => `<div class="clip-row${cls ? " " + cls : ""}"><span class="clip-row-l" data-ui>${label}</span>${html}</div>`;
+    return `<div class="clip-style clip-style--rows">` +
+      row("Theme", sws) +
+      (bc ? row("Captions", onoff("caps", caps, "Captions")) : row("Room video", onoff("video", video, "Room video"))) +
+      row("Source mark", onoff("brand", brand, "Source mark")) + `</div>`;
+  };
+
+  /* W106I: the studio dock, one quiet bar under the stage: Format (9:16, 16:9, 1:1), Style (Clean, Bold, Lower-Third, the
+     three named caption styles), the Nameplate switch, then Reframe and More, each opening its popover over the stage
+     only when asked (the room's zoom with Reset; Theme, Captions or Room video, and the source mark). o.frame: the room's
+     framing when the room video is in the clip. o.plate: "on" | "off"; o.plateLock: why the nameplate cannot be on (no
+     confirmed speaker), which disables the switch and says so in its title. o.pop: the popover that is open. */
+  const CAP_SHORT = { clean: "Clean", bold: "Bold", l3: "Lower-Third" };
+  ui.clipFormat = (o = {}) => {
+    const layout = L.FORMATS[o.layout] ? o.layout : "tall";
+    const cap = o.cap ? L.capOf(layout, o.cap) : L.styleOf(layout, o.style) === "broadcast" ? "l3" : "clean";
+    const fmt = Object.keys(L.FORMATS).map((k) => {
+      const f = L.FORMATS[k];
+      return `<button class="cs-seg-b" type="button" data-clip="layout" data-val="${k}" aria-pressed="${k === layout}" aria-label="${esc(`${f.ratio} ${f.name}`)}">` +
+        `<i class="cs-fmt-g" data-shape="${k}" aria-hidden="true"></i><span class="cs-fmt-r" data-ui>${f.ratio}</span></button>`;
+    }).join("");
     const fz = o.frame ? Math.min(Math.max(+o.frame.zoom || 1, 1), 4) : 1;
     const fzt = `${fz % 1 ? fz.toFixed(2).replace(/0$/, "") : fz}x`;
     const plain = !o.frame || (fz === 1 && o.frame.x === 0.5 && o.frame.y === 0);
-    const zoom = o.frame ? `<span class="clip-zoom">` +
-      `<input class="clip-zoom-r" type="range" min="1" max="4" step="0.25" value="${fz}" data-clip-zoom aria-label="Zoom the room video" aria-valuetext="${fzt}">` +
-      `<output class="clip-zoom-v" data-clip-zv aria-hidden="true">${fzt}</output>` +
-      ui.button("Reset", { kind: "quiet", size: "s", attrs: `data-clip="frame-reset" aria-label="Reset the framing"${plain ? " disabled" : ""}` }) + `</span>` : "";
-    const tog = (act, on, label, aria) => `<button class="clip-tog" type="button" data-clip="${act}" aria-pressed="${on}"${aria ? ` aria-label="${esc(aria)}"` : ""}>${on ? ui.icon("check") : ""}<span data-ui>${label}</span></button>`;
-    const onoff = (name, on, aria) => tog(name, on, on ? "On" : "Off", `${aria}: ${on ? "On" : "Off"}`);
-    if (o.rows) {
-      const row = (label, html, cls) => `<div class="clip-row${cls ? " " + cls : ""}"><span class="clip-row-l" data-ui>${label}</span>${html}</div>`;
-      return `<div class="clip-style clip-style--rows">${row("Format", lay)}` +
-        (sty ? row("Presentation", sty) : "") +
-        row("Theme", sws) +
-        (bc ? row("Captions", onoff("caps", caps, "Captions")) : row("Room video", onoff("video", video, "Room video"))) +
-        (zoom ? row("Zoom", zoom, "clip-row--zoom") : "") +
-        row("Source mark", onoff("brand", brand, "Source mark")) + `</div>`;
-    }
-    /* OWN-O14: the compact bar names the theme row as the inspector does, never three unnamed circles */
-    return `<div class="clip-style">${lay}${sty}<div class="clip-look"><span class="clip-look-l" data-ui>Theme</span>${sws}</div>` +
-      `<div class="clip-togs">${bc ? tog("caps", caps, "Captions") : tog("video", video, "Room video")}${tog("brand", brand, "Source mark")}</div>` +
-      (zoom ? `<div class="clip-look clip-look--zoom"><span class="clip-look-l" data-ui>Zoom</span>${zoom}</div>` : "") + `</div>`;
-  };
-
-  /* the format pill that floats over the stage: 9:16 Vertical, 16:9 Widescreen, 1:1 Editorial, then the presentation
-     (Broadcast or Editorial) where the format takes both */
-  ui.clipFormat = (o = {}) => {
-    const layout = L.FORMATS[o.layout] ? o.layout : "tall", style = L.styleOf(layout, o.style);
-    const fmt = Object.keys(L.FORMATS).map((k) => {
-      const f = L.FORMATS[k];
-      return `<button class="cs-fmt-b" type="button" data-clip="layout" data-val="${k}" aria-pressed="${k === layout}" aria-label="${esc(`${f.ratio} ${f.name}`)}">` +
-        `<i class="cs-fmt-g" data-shape="${k}" aria-hidden="true"></i><span class="cs-fmt-r" data-ui>${f.ratio}</span><span class="cs-fmt-n" data-ui>${f.name}</span></button>`;
-    }).join("");
-    const sty = layout === "square" || o.fixed ? "" : `<span class="cs-fmt-sep" aria-hidden="true"></span>` + L.STYLES.map((x) =>
-      `<button class="cs-fmt-b cs-fmt-b--s" type="button" data-clip="style" data-val="${x.value}" aria-pressed="${x.value === style}"><span data-ui>${x.label}</span></button>`).join("");
-    return `<div class="cs-fmt" role="group" aria-label="Format">${fmt}${sty}</div>`;
+    const fixed = layout === "square" || o.fixed;
+    const caps = L.CAPS.map((x) =>
+      `<button class="cs-seg-b" type="button" data-clip="cap" data-val="${x.value}" aria-pressed="${x.value === cap}" aria-label="${esc(x.label)}"${fixed && x.value !== "clean" ? ` disabled title="${o.fixed ? "This passage has no word timing" : "1:1 is Clean Editorial"}"` : ` title="${esc(x.label)}"`}><span data-ui>${CAP_SHORT[x.value]}</span></button>`).join("");
+    const lock = o.plateLock || "";
+    const on = !lock && o.plate !== "off" && o.plate !== false;
+    const plate = `<button class="cs-sw" type="button" role="switch" data-clip="plate" aria-checked="${on}"${lock ? ` disabled title="${esc(lock)}"` : ""}><i aria-hidden="true"></i><span data-ui>Nameplate</span>${lock ? ui.icon("lock", "cs-sw-lock") : ""}</button>`;
+    const pop = o.pop || "";
+    const trig = (k, inner, extra) => `<button class="cs-dock-b${extra || ""}" type="button" data-clip="pop" data-val="${k}" aria-haspopup="dialog" aria-expanded="${pop === k}" aria-controls="cs-pop-${k}"${k === "reframe" && !o.frame ? ' disabled title="Reframe needs the room video"' : ""}>${inner}</button>`;
+    const sep = `<i class="cs-dock-sep" aria-hidden="true"></i>`;
+    const reframe = `<div class="cs-pop cs-pop--frame" id="cs-pop-reframe" data-pop="reframe" data-theme="dark" role="dialog" aria-label="Reframe"${pop === "reframe" ? "" : " hidden"}>` +
+      `<label class="cs-zoom${o.frame ? "" : " is-off"}"><span class="cs-zoom-l" data-ui>Zoom</span>` +
+      `<input class="clip-zoom-r" type="range" min="1" max="4" step="0.25" value="${fz}" data-clip-zoom aria-label="Reframe: zoom the room video" aria-valuetext="${fzt}"${o.frame ? "" : " disabled"}>` +
+      `<output class="clip-zoom-v clip-num" data-clip-zv aria-hidden="true">${fzt}</output></label>` +
+      `<button class="cs-reset" type="button" data-clip="frame-reset" aria-label="Reset the framing"${plain ? " disabled" : ""}><span data-ui>Reset</span></button></div>`;
+    const more = `<div class="cs-pop cs-pop--look" id="cs-pop-look" data-pop="look" data-theme="dark" role="dialog" aria-label="More look options"${pop === "look" ? "" : " hidden"}>` +
+      `<div data-style="rows">${ui.clipStyle(o)}</div></div>`;
+    return `<div class="cs-dock-in" role="group" aria-label="Look">` +
+        `<div class="cs-seg" role="group" aria-label="Format">${fmt}</div>` + sep +
+        `<div class="cs-seg cs-seg--caps" role="group" aria-label="Caption style">${caps}</div>` + sep +
+        plate + sep +
+        trig("reframe", `<span data-ui>Reframe</span>`) +
+        trig("look", `${ui.icon("more")}<span class="vh" data-ui>More look options</span>`, " cs-dock-b--icon") +
+      `</div>` + reframe + more;
   };
 
   /* the deck under the stage: the transport (back 5 s, play, forward 5 s, timecode, speed) over the timeline track
      (speech density, the selection window, In and Out handles, the playhead). o: {a, b, lo, hi, t, playing, speed}.
      L.deckSet moves it in place, so a handle keeps the pointer and focus while it is dragged. */
   const deckO = (m, o) => {
-    const d = L.domain(m, o.lo, o.hi), sa = m.words[o.a].s, eb = m.words[o.b].e;
+    const d0 = L.domain(m, o.lo, o.hi);
+    const sa = o.startMs != null ? o.startMs : m.words[o.a].s;
+    const eb = o.endMs != null ? o.endMs : m.words[o.b].e;
+    const d = { s: Math.min(d0.s, sa), e: Math.max(d0.e, eb) };
     return { d, sa, eb, t: o.t != null ? Math.max(sa, Math.min(eb, o.t)) : sa };
   };
   const tc = (m, o, x) => `${L.span(Math.max(0, x.t - x.sa))} / ${L.span(x.eb - x.sa)}`;
@@ -666,7 +782,6 @@
     const I = L.ids(m), x = deckO(m, o), sp = o.speed || 1;
     const wave = L.wave(m, x.d).map((v) => `<i style="height:${Math.round(14 + v * 86)}%"></i>`).join("");
     const h = (end, at, label) => `<span class="cs-tl-h" data-tl-h="${end}" role="slider" tabindex="0" aria-label="${label}" aria-valuemin="0" aria-valuemax="${L.secs(x.d.e - x.d.s)}" aria-valuenow="${L.secs(at - x.d.s)}" aria-valuetext="${L.span(at - x.d.s)}" style="left:${pctIn(x.d, at).toFixed(3)}%"><i></i></span>`;
-    const len = L.secs(x.eb - x.sa);
     return `<div class="cs-deck-in">` +
       `<div class="cs-tp" role="group" aria-label="Playback">` +
         `<button class="cs-tp-b" type="button" data-clip="back5" aria-label="Back 5 seconds" aria-keyshortcuts="J" title="Back 5 seconds">${ui.icon("undo")}<span class="clip-num" data-ui>5</span></button>` +
@@ -677,13 +792,12 @@
       `</div>` +
       `<div class="cs-tl" role="group" aria-label="Timeline">` +
         `<div class="cs-tl-track" data-tl-track data-key="${x.d.s}-${x.d.e}">` +
-          `<span class="cs-tl-wave" data-tl-wave aria-hidden="true">${wave}</span>` +
-          `<span class="cs-tl-sel" data-tl-sel style="left:${pctIn(x.d, x.sa).toFixed(3)}%;width:${(pctIn(x.d, x.eb) - pctIn(x.d, x.sa)).toFixed(3)}%"></span>` +
+          `<span class="cs-tl-clip" aria-hidden="true"><span class="cs-tl-wave" data-tl-wave>${wave}</span>` +
+          `<span class="cs-tl-sel" data-tl-sel data-start-ms="${Math.round(x.sa)}" data-end-ms="${Math.round(x.eb)}" style="left:${pctIn(x.d, x.sa).toFixed(3)}%;width:${(pctIn(x.d, x.eb) - pctIn(x.d, x.sa)).toFixed(3)}%"></span></span>` +
           `<span class="cs-tl-ph" data-ph aria-hidden="true" style="left:${pctIn(x.d, x.t).toFixed(3)}%"></span>` +
           h("a", x.sa, "Clip start") + h("b", x.eb, "Clip end") +
         `</div>` +
         `<div class="cs-tl-f"${srcA(I.time)}><span><span class="cs-tl-k" data-ui>In</span> <b class="clip-num" data-tl-in>${L.span(x.sa - x.d.s)}</b></span>` +
-          `<span class="cs-tl-len${len >= L.CAP / 1000 - 10 ? " is-near" : ""}" data-tl-len><b class="clip-num">${L.span(len * 1000)}</b><span data-ui> of </span><span class="clip-num">${L.span(L.CAP)}</span></span>` +
           `<span><span class="cs-tl-k" data-ui>Out</span> <b class="clip-num" data-tl-out>${L.span(x.eb - x.d.s)}</b></span></div>` +
       `</div></div>`;
   };
@@ -698,7 +812,7 @@
       if (wv) wv.innerHTML = L.wave(m, x.d).map((v) => `<i style="height:${Math.round(14 + v * 86)}%"></i>`).join("");
     }
     const set = (sel, fn) => { const el = box.querySelector(sel); if (el) fn(el); };
-    set("[data-tl-sel]", (el) => { el.style.left = `${pctIn(x.d, x.sa).toFixed(3)}%`; el.style.width = `${(pctIn(x.d, x.eb) - pctIn(x.d, x.sa)).toFixed(3)}%`; });
+    set("[data-tl-sel]", (el) => { el.dataset.startMs = String(Math.round(x.sa)); el.dataset.endMs = String(Math.round(x.eb)); el.style.left = `${pctIn(x.d, x.sa).toFixed(3)}%`; el.style.width = `${(pctIn(x.d, x.eb) - pctIn(x.d, x.sa)).toFixed(3)}%`; });
     set("[data-ph]", (el) => { el.style.left = `${pctIn(x.d, x.t).toFixed(3)}%`; });
     [["a", x.sa], ["b", x.eb]].forEach(([end, at]) => set(`[data-tl-h="${end}"]`, (el) => {
       el.style.left = `${pctIn(x.d, at).toFixed(3)}%`;
@@ -736,43 +850,6 @@
         `<span class="clip-src-2"${srcA(w.day_src)}>${esc(SG.time.long(at))}</span></span></footer></article>`;
   };
 
-  /* after Make clip: the post as it will read (its text and the card it carries), then share, download and copy */
-  ui.clipDone = (m, o = {}) => {
-    const I = L.ids(m);
-    const used = L.secs(L.dur(m, o.a, o.b));
-    const bc = L.styleOf(o.layout, o.style) === "broadcast";
-    const bits = [L.fmt(o.layout).ratio, bc ? "Broadcast" : lookName(o.look)];
-    if (!bc && (o.video === false || o.video === "off")) bits.push("no room video");
-    const acts = `<div class="clip-done-acts">${ui.button("Share", { kind: "clip", icon: "share", attrs: 'data-clip="share"' })}` +
-      (o.download ? ui.button("Download card", { kind: "secondary", icon: "download", attrs: 'data-clip="download"' }) : "") +
-      ui.button("Copy post text", { kind: "secondary", icon: "doc", attrs: 'data-clip="copy"' }) + `</div>`;
-    const head = (edit) => `<div class="clip-done-h">${ui.badge("check", { cls: "clip-ok" })}<div class="clip-done-ht">` +
-      `<h2 class="clip-done-t" data-ui>Clip ready</h2>` +
-      `<p class="clip-done-m"><span class="clip-num"${srcA(I.time)}>${L.span(used * 1000)}</span><span data-ui> · ${esc(bits.join(" · "))}</span></p></div>` +
-      (edit ? ui.button("Edit words", { kind: "quiet", size: "s", icon: "back", attrs: 'data-clip="edit"' }) : "") + `</div>`;
-    /* compact: the phone's bar under the card, so the card stays the hero; the post text waits in the sheet */
-    if (o.compact) return `<div class="clip-done clip-done--bar" role="status">${head(true)}${acts}</div>`;
-    /* the preview: the post text over the card it carries, so the panel shows what the reader's followers will see */
-    const T = (SG.lane || {}).today;
-    let fr = null;
-    try { fr = T && typeof T.frameOf === "function" ? T.frameOf(m) : null; } catch (e) { fr = null; }
-    const file = fr && fr.file ? fr.file : m.poster;
-    const poster = file ? `<img class="clip-pv-img" src="${esc(file)}" alt="" decoding="async"${fr && fr.pos ? ` style="object-position:${esc(fr.pos)}"` : ""}${srcA(I.video)}>` : "";
-    /* one object: the post's words and the card it carries, drawn as the post will look (no file name on screen) */
-    const att = poster ? `<div class="clip-pv-att"><span class="clip-pv-th" data-shape="${o.layout === "square" ? "square" : "tall"}">${poster}</span></div>` : "";
-    /* FC5: the post's first line is the member's words, marked data-quote like the card's blockquote (ui.js 7); its
-       quotation marks sit outside the mark, and the name and hearing lines under it stay app copy with their own sources.
-       L.postText is unchanged, since Copy and Share send it as plain text */
-    const [postQ, ...postBy] = L.postText(m, o.a, o.b).split("\n");
-    const qm = /^“([\s\S]*)”$/.exec(postQ);
-    const postQuote = qm ? `“<span data-quote${srcA(I.words)}>${pz(qm[1])}</span>”` : `<span data-quote${srcA(I.words)}>${pz(postQ)}</span>`;
-    const post = postQuote + (postBy.length ? `\n<span${srcA(ui.ids(I.speaker, I.leg, I.place, I.time))}>${pz(postBy.join("\n"))}</span>` : "");
-    return `<div class="clip-done" role="status">${head(true)}${acts}` +
-      `<figure class="clip-pv"><figcaption class="clip-pv-h" data-ui>Post preview</figcaption>` +
-      `<p class="clip-post"${srcA(I.post)}>${post}</p>${att}</figure>` +
-      `</div>`;
-  };
-
   /* ---------- a clip the clip service made: its progress, then the MP4's download, share and public link ----------
      r is the service's render (status, progress, shareText, durationMs, layout, theme, publicUrl), o.pub the public
      link once published ({publicUrl, videoUrl, downloadUrl}), o.m the live moment when the clip was just made here.
@@ -790,10 +867,11 @@
   ui.clipReady = (r, o = {}) => {
     if (!r) return "";
     const C = SG.clipapi;
-    const rid = C ? ui.ids(C.renderSrc(r.id)) : [];
+    const rid = r.local ? (o.srcIds || []) : (C ? ui.ids(C.renderSrc(r.id)) : []);
     const pub = o.pub || (r.publicUrl ? { publicUrl: r.publicUrl } : null);
-    const bits = [L.ratioOf(r.layout)];
-    if (RLOOK[r.theme]) bits.push(RLOOK[r.theme]);
+    const cap = L.capFrom(r);
+    const bits = [L.ratioOf(r.layout), L.capName(cap)];
+    if (cap === "clean") { if (RLOOK[r.theme]) bits.push(RLOOK[r.theme]); else if (r.look) bits.push(lookName(r.look)); }
     if (r.roomVideo === false) bits.push("no room video");
     const dur = `<span class="clip-num"${srcA(rid)}>${L.span(r.durationMs || Math.max(0, (r.endMs || 0) - (r.startMs || 0)))}</span>`;
     const edit = o.edit ? ui.button("Edit words", { kind: "quiet", size: "s", icon: "back", attrs: 'data-clip="edit"' }) : "";
@@ -805,46 +883,37 @@
     }
     if (r.status !== "done") {
       const pct = Math.round(Math.max(0, Math.min(1, r.progress || 0)) * 100);
-      const say = r.status === "queued" ? "Waiting its turn" : pct < 8 ? "Cutting the video" : pct < 90 ? "Drawing the captions" : "Finishing the file";
+      const title = r.local ? `Exporting ${pct}%` : "Making your clip";
+      const say = r.local ? (pct < 90 ? "Encoding video" : "Packaging MP4") : (r.status === "queued" ? "Waiting its turn" : pct < 8 ? "Cutting the video" : pct < 90 ? "Drawing the captions" : "Finishing the file");
+      const cancel = r.local ? ui.button("Cancel", { kind: "secondary", size: "s", attrs: 'data-clip="cancel-render"' }) : "";
       return `<div class="clip-ready is-busy" role="status" aria-live="polite"><div class="clip-done-h"><div class="clip-done-ht">` +
-        `<h2 class="clip-done-t" data-ui>Making your clip</h2>` +
-        `<p class="clip-done-m"><span data-ui>${esc(say)}</span><span data-ui> · </span>${dur}<span data-ui> · ${esc(bits.join(" · "))}</span></p></div>` +
-        `<b class="clip-ready-pct clip-num">${pct}%</b></div>` +
-        `<span class="clip-ready-bar" aria-hidden="true"><i style="width:${Math.max(4, pct)}%"></i></span></div>`;
+        `<h2 class="clip-done-t" data-ready-title data-ui>${esc(title)}</h2>` +
+        `<p class="clip-done-m"><span data-ready-say data-ui>${esc(say)}</span><span data-ui> · </span>${dur}<span data-ui> · ${esc(bits.join(" · "))}</span></p></div>` +
+        `<div class="clip-ready-r"><b class="clip-ready-pct clip-num" data-ready-pct>${pct}%</b>${cancel}</div></div>` +
+        `<span class="clip-ready-bar" aria-hidden="true"><i data-ready-bar style="width:${Math.max(4, pct)}%"></i></span></div>`;
     }
     const post = o.post || r.shareText || "";
     const head = `<div class="clip-done-h">${ui.badge("check", { cls: "clip-ok" })}<div class="clip-done-ht">` +
       `<h2 class="clip-done-t" data-ui>Clip ready</h2>` +
       `<p class="clip-done-m">${dur}<span data-ui> · MP4 · ${esc(bits.join(" · "))}</span></p></div>${edit}</div>`;
-    /* one tap each: Share, Download and Copy link (a clip with no public link yet makes one, then copies it) */
-    const acts = `<div class="clip-done-acts${o.compact ? "" : " clip-done-acts--3"}">` +
-      ui.button("Share", { kind: "clip", icon: "share", attrs: 'data-clip="share"' }) +
-      ui.button("Download", { kind: "secondary", icon: "download", attrs: 'data-clip="download"' }) +
-      (o.compact ? "" : ui.button("Copy link", { kind: "secondary", icon: "copy", attrs: 'data-clip="copylink"' })) + `</div>`;
-    /* phone, sheet folded: the public link rides under the buttons, so it is never one gesture away */
-    if (o.compact) {
-      const mini = pub && pub.publicUrl
-        ? `<div class="clip-link-row clip-link-row--bar"><a class="clip-link-u" href="${esc(pub.publicUrl)}" target="_blank" rel="noopener"${srcA(rid)}>${esc(L.shortUrl(pub.publicUrl))}</a>` +
-          ui.button("Copy link", { kind: "quiet", size: "s", icon: "copy", attrs: 'data-clip="copylink"' }) + `</div>`
-        : o.publishing ? `<p class="clip-link-note clip-link-note--bar" data-ui>Making the public link…</p>` : "";
-      return `<div class="clip-done clip-done--bar clip-ready" role="status">${head}${acts}${mini}</div>`;
-    }
-    let link;
-    if (pub && pub.publicUrl) {
-      link = `<div class="clip-link">` +
-        `<p class="clip-link-h" data-ui>Public page</p>` +
-        `<div class="clip-link-row"><a class="clip-link-u" href="${esc(pub.publicUrl)}" target="_blank" rel="noopener"${srcA(rid)}>${esc(L.shortUrl(pub.publicUrl))}</a></div>` +
-        `<p class="clip-link-net"><span class="clip-link-l" data-ui>Post to</span>` +
-          L.socials(pub.publicUrl, post.split("\n")[0]).map((x) => `<a class="clip-net" href="${esc(x.href)}" target="_blank" rel="noopener" data-net="${x.id}" data-ui>${esc(x.label)}</a>`).join("") + `</p>` +
-        `<p class="clip-link-note" data-ui><button class="clip-textbtn" type="button" data-clip="unpublish">Turn off the link</button></p>` +
-        `</div>`;
-    } else if (o.publishing) {
-      link = `<div class="clip-link"><p class="clip-link-h" data-ui>Public page</p><p class="clip-link-note" data-ui>Making the link…</p></div>`;
-    } else {
-      link = `<div class="clip-link"><p class="clip-link-h" data-ui>Public page</p>` +
-        (o.pubError ? `<p class="clip-link-note" data-ui>${esc(o.pubError)}</p>` : "") +
-        `<div class="clip-link-row">${ui.button("Make a public link", { kind: "secondary", size: "s", icon: "link", attrs: 'data-clip="publish"' })}</div></div>`;
-    }
+    const live = !!(pub && pub.publicUrl);
+    /* Download MP4 is the primary action once ready, with Share beside it. A link is only ever copied once it exists */
+    const acts = `<div class="clip-done-acts clip-done-acts--2">` +
+      ui.button("Download MP4", { kind: "clip", icon: "download", attrs: 'data-clip="download"' }) +
+      ui.button("Share", { kind: "secondary", icon: "share", attrs: 'data-clip="share"' }) + `</div>`;
+    /* W106D: the public link is a switch the reader turns on, never a side effect of making the clip. Off: the clip is
+       a file on this device (and in Your clips). On: anyone with the link can watch it, until it is turned off */
+    const canPub = o.canPublish !== false;
+    const sw = canPub ? `<button class="cs-sw cs-sw--ink" type="button" role="switch" data-clip="${live ? "unpublish" : "publish"}" aria-checked="${live}"${o.publishing ? ' aria-busy="true" disabled' : ""}><i aria-hidden="true"></i><span data-ui>Public link</span></button>` : "";
+    const url = live ? `<div class="clip-link-row"><a class="clip-link-u" href="${esc(pub.publicUrl)}" target="_blank" rel="noopener"${srcA(rid)}>${esc(L.shortUrl(pub.publicUrl))}</a>` +
+      ui.button("Copy link", { kind: "secondary", size: "s", icon: "copy", attrs: 'data-clip="copylink"' }) + `</div>` : "";
+    /* the phone's bar under the stage: the two actions and the switch; the panel above it carries the rest */
+    if (o.compact) return `<div class="clip-done clip-done--bar clip-ready" role="group" aria-label="Clip ready">${acts}${canPub ? `<div class="clip-link clip-link--bar">${sw}${url}</div>` : ""}</div>`;
+    const link = canPub ? `<div class="clip-link"><div class="clip-link-top">${sw}<span class="clip-link-st" data-ui>${o.publishing ? "Making the link" : live ? "Anyone with the link can watch" : "Off"}</span></div>` +
+      (o.pubError ? `<p class="clip-link-note" role="alert" data-ui>${esc(o.pubError)}</p>` : "") + url +
+      (live ? `<p class="clip-link-net"><span class="clip-link-l" data-ui>Post to</span>` +
+        L.socials(pub.publicUrl, post.split("\n")[0]).map((x) => `<a class="clip-net" href="${esc(x.href)}" target="_blank" rel="noopener" data-net="${x.id}" data-ui>${esc(x.label)}</a>`).join("") + `</p>` : "") +
+      `</div>` : "";
     const text = post ? `<figure class="clip-pv"><figcaption class="clip-pv-h" data-ui>Post text</figcaption><p class="clip-post"${srcA(rid)}>${pz(post)}</p>` +
       `<div class="clip-pv-acts">${ui.button("Copy post text", { kind: "quiet", size: "s", icon: "doc", attrs: 'data-clip="copy"' })}</div></figure>` : "";
     return `<div class="clip-done clip-ready" role="status">${head}${acts}${link}${text}</div>`;
@@ -1065,8 +1134,8 @@
           fitBox(ui.clipCard(m, { ...s, layout: "wide", style: "editorial", look: "slate", still: true }), "wide", 0.5) +
           fitBox(ui.clipCard(m, { ...s, look: "walnut", layout: "square", brand: false, still: true }), "square", 0.5));
       } });
-    SG.kit.add({ id: "clip-format", group: "Blocks", name: "Clip format pill", helper: "SG.ui.clipFormat", variants: ["9:16 broadcast", "1:1 editorial"],
-      demo: () => `<div class="sg-field sg-field--ink" style="display:grid;gap:var(--s-3);justify-items:center;padding:var(--s-5);border-radius:var(--r-card)">${ui.clipFormat({ layout: "tall", style: "broadcast" })}${ui.clipFormat({ layout: "square" })}</div>` });
+    SG.kit.add({ id: "clip-format", group: "Blocks", name: "Clip format and captions", helper: "SG.ui.clipFormat", variants: ["9:16 Bold Highlight, nameplate on", "1:1 Clean Editorial, nameplate locked"],
+      demo: () => `<div class="sg-field sg-field--photo" style="display:grid;gap:var(--s-5);padding:var(--s-5);border-radius:var(--r-card)"><div class="cs-dock">${ui.clipFormat({ layout: "tall", cap: "bold", plate: "on", frame: { zoom: 1.5, x: 0.4, y: 0 } })}</div><div class="cs-dock">${ui.clipFormat({ layout: "square", plateLock: "Confirm the speaker to add a nameplate" })}</div></div>` });
     SG.kit.add({ id: "clip-deck", group: "Blocks", name: "Clip transport and timeline", helper: "SG.ui.clipDeck", variants: ["paused at the start", "playing at 1.5x"],
       demo: () => {
         const m = kitM();
@@ -1096,28 +1165,30 @@
         const far = L.clamp(m, 0, m.words.length - 1, "a");
         return panel(`<div class="clip-head">${ui.clipMeter(m, s)}${ui.clipMeter(m, far)}</div>`);
       } });
-    SG.kit.add({ id: "clip-nudge", group: "Blocks", name: "Clip nudge", helper: "SG.ui.clipNudge", variants: ["with keys", "touch, no keys"],
-      demo: () => panel(`<div class="clip-foot">${ui.clipNudge()}${ui.clipNudge({ keys: false })}</div>`) });
+    SG.kit.add({ id: "clip-nudge", group: "Blocks", name: "Clip fine trim", helper: "SG.ui.clipNudge", variants: ["start, end and sentence", "start and end only"],
+      demo: () => panel(`<div class="cs-fine-w">${ui.clipNudge()}</div><div class="cs-fine-w">${ui.clipNudge({ sentences: false })}</div>`) });
     SG.kit.add({ id: "clip-who", group: "Blocks", name: "Who is speaking", helper: "SG.ui.clipWho", variants: ["row", "sheet body"],
       demo: () => {
         const m = kitM();
         if (!m) return none("Who is speaking");
         return panel(`<div class="clip-head">${ui.clipWho(m)}</div><div class="clip-pane">${ui.clipWho(m, { sheet: true })}</div>`, 400);
       } });
-    SG.kit.add({ id: "clip-style", group: "Blocks", name: "Clip style", helper: "SG.ui.clipStyle", variants: ["compact bar", "inspector rows, broadcast with zoom", "inspector rows, 1:1 editorial"],
-      demo: () => `<div style="display:grid;gap:var(--s-4);justify-items:start">${ui.clipStyle({ layout: "tall", look: "walnut", video: "on", brand: "on" })}${panel(`<div class="clip-pane">${ui.clipStyle({ layout: "tall", style: "broadcast", look: "paper", caps: "on", brand: "on", rows: true, frame: { zoom: 1.5, x: 0.4, y: 0 } })}</div>`)}${panel(`<div class="clip-pane">${ui.clipStyle({ layout: "square", look: "paper", video: "off", brand: "on", rows: true })}</div>`)}</div>` });
+    SG.kit.add({ id: "clip-style", group: "Blocks", name: "Clip look", helper: "SG.ui.clipStyle", variants: ["a video style: theme, captions, source mark", "Clean Editorial: theme, room video, source mark"],
+      demo: () => `<div style="display:grid;gap:var(--s-4);justify-items:start">${panel(`<div class="clip-pane">${ui.clipStyle({ layout: "tall", cap: "l3", look: "paper", caps: "on", brand: "on" })}</div>`)}${panel(`<div class="clip-pane">${ui.clipStyle({ layout: "square", look: "walnut", video: "off", brand: "on" })}</div>`)}</div>` });
     SG.kit.add({ id: "clip-notyet", group: "Blocks", name: "Clip, not yet", helper: "SG.ui.clipNotYet", variants: ["before it starts"], panes: "one",
       demo: () => {
         const g = L.get("a7a8e837-949760");
         if (!g.wait) return none("The wait card");
         return row(fitBox(ui.clipNotYet(g.wait), "tall", 0.5));
       } });
-    SG.kit.add({ id: "clip-done", group: "Blocks", name: "Clip ready", helper: "SG.ui.clipDone", variants: ["share, download, copy", "phone bar under the card"],
+    SG.kit.add({ id: "clip-done", group: "Blocks", name: "Clip ready", helper: "SG.ui.clipReady", variants: ["ready, public link off", "ready, public link on", "exporting", "phone bar under the card"],
       demo: () => {
         const m = kitM();
         if (!m) return none("The ready panel");
-        const s = L.defaultSel(m), o = { ...s, layout: "tall", look: "paper", video: "on", download: true };
-        return row(panel(`<div class="clip-pane">${ui.clipDone(m, o)}</div>`, 400) + panel(`<div class="clip-pane">${ui.clipDone(m, { ...o, compact: true })}</div>`, 390));
+        const r = { id: "kit", local: true, status: "done", layout: "9x16", cap: "l3", durationMs: 24000 }, srcIds = L.ids(m).video;
+        const pub = { publicUrl: "https://app.stategov.io/c/example" };
+        return row(panel(`<div class="clip-pane">${ui.clipReady(r, { srcIds, edit: true })}</div>`, 400) + panel(`<div class="clip-pane">${ui.clipReady(r, { srcIds, pub })}</div>`, 400) +
+          panel(`<div class="clip-pane">${ui.clipReady({ ...r, status: "rendering", progress: 0.4 }, { srcIds })}</div>`, 400) + panel(`<div class="clip-pane">${ui.clipReady(r, { srcIds, compact: true })}</div>`, 390));
       } });
   }
 })();

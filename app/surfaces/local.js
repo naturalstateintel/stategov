@@ -266,7 +266,7 @@
       `<p class="local-kick"${at(m.src, CLOCK)}>${esc(ahead ? (m.date === SG.time.ymd(nowMs) ? "Tonight" : "Upcoming meeting") : "Past meeting")}</p>` +
       `<h1 class="local-h1" data-nav-title${at(m.src)}>${esc(L().keep(L().meetingName(m)))}</h1>` +
       `<p class="local-say"${at(m.src, m.time_src)}>${m.starts_at && SG.say && SG.say.of ? SG.say("date", m.starts_at, { time: true, src: ids(m.src, m.time_src) }) : esc(m.starts_at ? L().when(m) : L().date(m.date))}</p>` +
-      (when ? "" : `<p class="local-say">${ui.unknown(m.time_note || m.time_text || "Time not posted", { src: m.src })}</p>`) +
+      (when || !(m.time_note || m.time_text) ? "" : `<p class="local-say">${ui.unknown(m.time_note || m.time_text, { src: m.src })}</p>`) +
       `<div class="local-next">${ui.localMeetRow(m, { glass: true, facts: true, count: !items.length })}</div>` +
       `<div class="local-acts local-acts--field">` +
       (ahead ? ui.button("Add to calendar", { kind: "primary", icon: "calendar", act: "local-ics", attrs: `data-id="${esc(m.id)}"`, cls: "local-btn-field" }) : "") +

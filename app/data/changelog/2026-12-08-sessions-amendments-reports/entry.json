@@ -1,0 +1,57 @@
+{
+  "date": "2026-12-08",
+  "title": "Session picker, faster amendment triage and flexible reports",
+  "kind": "Feature",
+  "summary": "Filter Bills, Amendments and Hearings with one Session picker, focus on substantive amendments, and pick any set of watch lists in Reports.",
+  "hero": "amendments-session",
+  "items": [
+    {
+      "lead": "One Session picker everywhere.",
+      "text": "Bills, Amendments and Hearings now share the same newest-first Session picker with counts. Picking a past session on Amendments automatically widens the time window to All so older filings always appear.",
+      "shots": [
+        "amendments-session"
+      ]
+    },
+    {
+      "lead": "Actionable amendment triage.",
+      "text": "Amendment rows clearly distinguish pending filings from adopted ones and label cosponsor-only changes as Co-sponsor / cosmetic. Hide cosmetic stays in the page link and shows how many cosmetic amendments are hidden, with a one-click Show them button."
+    },
+    {
+      "lead": "Multi-list reports and inline edits.",
+      "text": "In Reports, pick any combination of watch lists instead of just one or all, and sponsors are included by default. Writers can change a bill's Position and Priority directly in the report table and see the report regroup live."
+    }
+  ],
+  "shots": {
+    "amendments-session": {
+      "alt": "Amendments page filtered to the 2026 fiscal session with the Session picker, Hide cosmetic toggle and amendment rows",
+      "width": 1440,
+      "height": 960,
+      "route": "#/amendments?session=2026F",
+      "steps": [
+        {
+          "theme": "light"
+        },
+        {
+          "waitFor": ".am-sel--session"
+        },
+        {
+          "waitFor": ".cd-amg"
+        },
+        {
+          "blur": true
+        }
+      ],
+      "callout": {
+        "sel": ".am-sel--session",
+        "side": "above",
+        "len": 56
+      },
+      "clip": [
+        ".am-all",
+        ".cl-callout-box"
+      ],
+      "pad": 24,
+      "maxH": 760
+    }
+  }
+}

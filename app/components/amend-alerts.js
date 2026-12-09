@@ -155,24 +155,6 @@
     const who = [me ? "You" : null, others.length ? (others.length === 1 ? others[0].name : `${others.length} people`) : null].filter(Boolean).join(" and ");
     return `${who}: ${g.label.toLowerCase()}`;
   }).join(". ") + ".";
-  /* AA.hearsPanel(lists, o): the Amendments rail's "Who gets alerts" (P2-5). The routing most lists share is said
-     once; each list is a row that opens its routing sheet, and only a list that differs carries its own line. */
-  AA.hearsPanel = (lists, o = {}) => {
-    if (!lists || !lists.length) return "";
-    const line = new Map(lists.map((l) => [l.id, AA.routeLine(l.id)]));
-    const tally = new Map();
-    line.forEach((v) => tally.set(v, (tally.get(v) || 0) + 1));
-    const common = [...tally.entries()].sort((a, b) => b[1] - a[1])[0][0];
-    const all = tally.get(common) === lists.length;
-    const head = `<p class="aa-hears-all"><span class="aa-hears-k" data-ui>${all ? (lists.length === 1 ? "This list" : `All ${lists.length} lists`) : "Most lists"}</span> <span data-src="setting:college">${esc(common)}</span></p>`;
-    const rows = lists.map((l) => {
-      const own = line.get(l.id) !== common;
-      return `<li><button class="aa-hears-b" type="button" data-aa-open="${esc(l.id)}" aria-haspopup="dialog" aria-label="${esc(`Who gets alerts for ${l.name}`)}"><span class="aa-hears-t"><b${tag(l.src)}>${esc(l.name)}</b>` +
-        (own ? `<small data-src="setting:college">${esc(line.get(l.id))}</small>` : "") + `</span>${ui.icon("chev", "aa-hears-i")}</button></li>`;
-    }).join("");
-    return ui.panel({ title: "Who gets alerts", cls: "aa-hears", flag: o.demo ? "demo" : null, body: head + `<ul class="aa-hears-l">${rows}</ul>` });
-  };
-
   /* ---------- which lists alert on amendments ---------- */
   AA.amendOn = (id) => {
     const c = C(); if (!c) return false;

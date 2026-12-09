@@ -466,12 +466,10 @@
         ui.sheet(ui.countRule(M), { title: "Votes needed", as: width() >= bp.desk ? "dialog" : "sheet", from });
       };
       const openMore = (from) => {
-        const ids = ui.ids(M.c.src, M.th.src, M.c.basis && M.c.basis.src).join(" ");
         ui.popover(from, `<div class="count count-menu" role="menu">` +
           `<button type="button" role="menuitem" data-act="count-share" data-ui>${ui.icon("share")}<span>Share summary</span></button>` +
           `<button type="button" role="menuitem" data-act="count-rule" data-ui>${ui.icon("count")}<span>Votes needed</span></button>` +
-          `<button type="button" role="menuitem" data-act="count-print" data-ui>${ui.icon("report")}<span>Print whip sheet</span></button>` +
-          `<button type="button" role="menuitem" data-act="sources" data-ids="${SG.esc(ids)}" data-ui>${ui.icon("sources")}<span>Sources</span></button></div>`);
+          `<button type="button" role="menuitem" data-act="count-print" data-ui>${ui.icon("report")}<span>Print whip sheet</span></button></div>`);
       };
       const start = (from) => {
         const box = root.querySelector("[data-count-carry]");

@@ -29,9 +29,15 @@ body { background: var(--ground); color: var(--ink); }
 .rv-mode { display: inline-flex; align-items: center; min-height: var(--chip-h); padding: 0 var(--s-2h); border-radius: var(--r-pill); background: var(--ink); color: var(--ground);
   font-size: var(--t-12); font-weight: var(--w-semi); white-space: nowrap; }
 .rv-mode[hidden] { display: none; }
+/* the organization that sent the link: a plain outlined tag beside the mark, cut short when the bar is tight */
+.rv-org { display: inline-flex; align-items: center; min-width: 0; max-width: 32ch; min-height: var(--chip-h); padding: 0 var(--s-2h); border-radius: var(--r-pill); box-shadow: var(--ring);
+  font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rv-org[hidden] { display: none; }
+/* the phone's two panes: hidden until the one-column width below */
+.rv-panes { display: none; }
+.rv-done-acts { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.rv-done-b { color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 .rv-bar-end { display: inline-flex; align-items: center; gap: var(--s-2); margin-left: auto; }
-.rv-noacct { display: inline-flex; align-items: center; min-height: var(--chip-h); padding: 0 var(--s-2h); border-radius: var(--r-pill); box-shadow: var(--ring);
-  font-size: var(--t-12); font-weight: var(--w-medium); color: var(--ink2); white-space: nowrap; }
 .rv-theme { display: inline-grid; place-items: center; width: var(--btn-h); height: var(--btn-h); padding: 0; border: 0; border-radius: var(--r-pill); background: none; color: var(--ink2); cursor: pointer; }
 .rv-theme:hover { background: var(--hover); color: var(--ink); }
 .rv-theme:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: 1px; }
@@ -39,7 +45,7 @@ body { background: var(--ground); color: var(--ink); }
 .rv-theme .rv-theme-sun, .rv-theme[aria-pressed="true"] .rv-theme-moon { visibility: hidden; }
 .rv-theme[aria-pressed="true"] .rv-theme-sun { visibility: visible; }
 
-.rv-main { width: 100%; max-width: 1240px; margin: 0 auto; padding: var(--s-6) var(--gutter) var(--s-8); flex: 1; }
+.rv-main { width: 100%; max-width: 1400px; margin: 0 auto; padding: var(--s-6) var(--gutter) var(--s-8); flex: 1; }
 .rv-main:focus { outline: none; }
 .rv-line { max-width: var(--col-max); margin: var(--s-6) auto; font-size: var(--t-17); line-height: var(--lh-snug); color: var(--ink2); }
 .rv-line--soft { margin: var(--s-5) 0 0; font-size: var(--t-15); }
@@ -55,10 +61,14 @@ body { background: var(--ground); color: var(--ink); }
 .rv-link:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: 2px; border-radius: var(--r-small); }
 
 /* ---------- the frame ---------- */
-.rv-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); gap: var(--s-7); align-items: start; }
+.rv-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 392px); gap: var(--s-7); align-items: start; }
 .rv-doc { min-width: 0; grid-column: 1; grid-row: 1; }
 .rv-rail { grid-column: 2; grid-row: 1; position: sticky; top: var(--s-5); max-height: calc(100dvh - var(--s-5) * 2); overflow-y: auto; overscroll-behavior: contain;
-  display: flex; flex-direction: column; gap: var(--s-5); margin: 0 calc(-1 * var(--s-2)); padding: var(--s-1) var(--s-2) var(--s-4); scrollbar-width: thin; }
+  display: flex; flex-direction: column; gap: 0; padding: var(--s-5); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--ring), var(--shadow-object);
+  scrollbar-width: thin; }
+/* inside the rail the ask and the answer are one surface: the ask on top, a hairline, then the answer */
+.rv-rail > .rv-ask, .rv-rail > .rv-answer { padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.rv-rail > .rv-ask + .rv-answer { margin-top: var(--s-5); padding-top: var(--s-5); box-shadow: var(--hair-t); }
 /* ---------- the ask: who, the question, the day ---------- */
 .rv-ask { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-4); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--ring); }
 /* the copy above the bill is for one column only; it follows .rv-ask so a wide screen never shows it twice */
@@ -66,8 +76,8 @@ body { background: var(--ground); color: var(--ink); }
 .rv-ask-who { font-size: var(--t-14); font-weight: var(--w-regular); line-height: var(--lh-snug); color: var(--ink2); }
 .rv-ask-who b { font-weight: var(--w-semi); color: var(--ink); }
 .rv-ask-q { font-size: var(--t-19); line-height: var(--lh-quote); letter-spacing: var(--track-tight); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; }
-.rv-ask-note { font-size: var(--t-15); line-height: var(--lh-body); color: var(--ink2); white-space: pre-wrap; overflow-wrap: anywhere; }
-.rv-due { display: flex; align-items: baseline; gap: var(--s-2); margin-top: var(--s-1); padding-top: var(--s-3); box-shadow: var(--hair-t); font-size: var(--t-14); line-height: var(--lh-snug); }
+.rv-ask-note { font-size: var(--t-15); line-height: var(--lh-body); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rv-due { display: flex; align-items: baseline; gap: var(--s-2); margin-top: var(--s-1); font-size: var(--t-14); line-height: var(--lh-snug); }
 .rv-due-l { color: var(--ink3); }
 .rv-due b { font-weight: var(--w-semi); color: var(--ink); }
 .rv-ask-go { margin-top: var(--s-2); }
@@ -88,14 +98,33 @@ body { background: var(--ground); color: var(--ink); }
 .rv-pill:hover { background: var(--hover); }
 .rv-pill:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: 2px; }
 .rv-pill--off { cursor: default; color: var(--ink2); }
-.rv-pdf { display: inline-flex; align-items: center; min-height: var(--btn-h-sm); border-radius: var(--r-small); font-size: var(--t-14); font-weight: var(--w-medium);
-  text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rule-strong); }
-.rv-pdf:hover { text-decoration-color: currentColor; }
+.rv-pdf { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--btn-h-sm); border-radius: var(--r-small); font-size: var(--t-14); font-weight: var(--w-medium);
+  text-decoration: none; color: var(--ink); }
+.rv-pdf-t { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rule-strong); }
+.rv-pdf:hover .rv-pdf-t { text-decoration-color: currentColor; }
 
 .rv-h2 { font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink2); }
 .rv-h3 { font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink2); }
 .rv-text { margin-top: var(--s-5); }
-.rv-text > .rv-h2 { margin-bottom: var(--s-3); }
+/* the document bar: Official PDF or Text on the left, the page count and Open official PDF on the right. It stays at the
+   top of the window while the pages scroll under it */
+.rv-text-hd { position: sticky; top: 0; z-index: var(--z-raise); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-4);
+  margin: 0 0 var(--s-3); padding: var(--s-2) 0; background: var(--ground); }
+.rv-text-k { font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink2); }
+.rv-text-end { display: inline-flex; align-items: center; gap: var(--s-4); margin-left: auto; }
+.rv-pages { font-size: var(--t-13); color: var(--ink3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rv-pages[hidden], .rv-views[hidden] { display: none; }
+.rv-views > button { min-width: 72px; padding-inline: var(--s-3); }
+.rv-arrow { color: var(--ink2); }
+.rv-pending { margin-top: 0; }
+.rv-pending[hidden], .rv-pdfv[hidden], .rv-lines[hidden] { display: none; }
+/* the desk the document lies on: a soft well, the official pages (or the printed lines) as paper on it */
+.rv-well { padding: var(--s-5); border-radius: var(--r-card); background: var(--side); }
+.rv-well:has(> .rv-pending:not([hidden])) { padding: 0; background: none; }
+.rv-pdfv { display: flex; flex-direction: column; gap: var(--s-3); }
+.rv-pdfv-box { min-height: 240px; }
+/* on a wide screen the answer sits beside the PDF; the jump to it is for one column */
+.rv-pdfv-acts { display: none; }
 /* the line's number is its button: on a lit row it shows as one */
 .rv-lines .rv-ln-n { padding-inline: var(--s-1); }
 .rv-ln:not(.rv-ln--blank):hover .rv-ln-n, .rv-ln[data-on] .rv-ln-n { background: var(--pressed); }
@@ -109,8 +138,10 @@ body { background: var(--ground); color: var(--ink); }
 
 /* the paper: printed line numbers in the gutter, each one a button. The text reads at the document canvas's size
    and leading (styles/doc.css: 16px, --lh-doc) at every width */
-.rv-lines { --gut: 40px; --ln-pad: var(--s-0); padding: var(--s-4) var(--s-4) var(--s-5) var(--s-2); background: var(--raised); border-radius: var(--r-card); box-shadow: inset 0 0 0 var(--line) var(--rule);
-  font-size: var(--t-16); line-height: var(--lh-doc); }
+.rv-lines { --gut: 40px; --ln-pad: var(--s-0); max-width: var(--doc-page); margin: 0 auto; padding: var(--s-7) var(--s-6) var(--s-7) var(--s-4); background: var(--pdf-paper); color: var(--ink);
+  border-radius: var(--r-small); box-shadow: 0 0 0 var(--line) var(--rule), var(--shadow-lift); font-size: var(--t-16); line-height: var(--lh-doc); }
+:root[data-theme="dark"] .rv-lines { background: var(--raised); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .rv-lines { background: var(--raised); } }
 .rv-cap { padding-left: calc(var(--gut) + var(--s-2)); font-weight: var(--w-semi); }
 .rv-cap + .rv-ln, .rv-cap + .rv-pg { margin-top: var(--s-2); }
 /* the line's padding sits on its two cells, not the row, so the number's button fills the row's full height (44px by touch) */
@@ -147,20 +178,21 @@ body { background: var(--ground); color: var(--ink); }
 .rv-pg::before { flex: 0 0 var(--s-4); }
 
 /* ---------- forms: the answer in the rail, a comment under a line ---------- */
-.rv-answer { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--ring); }
+.rv-answer { display: flex; flex-direction: column; gap: var(--s-4); padding: var(--s-5); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--ring); }
 .rv-answer:focus { outline: none; }
 .rv-answer:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: var(--s-1); border-radius: var(--r-small); }
 .rv-answer .rv-h2 { font-size: var(--t-17); color: var(--ink); letter-spacing: var(--track-tight); }
-.rv-form { display: flex; flex-direction: column; gap: var(--s-3); }
+.rv-form { display: flex; flex-direction: column; gap: var(--s-4); }
 .rv-form[hidden] { display: none; }
 .rv-verdict { margin: 0; padding: 0; border: 0; min-width: 0; }
 .rv-verdict legend { padding: 0; margin-bottom: var(--s-1h); }
 /* the verdicts are pills: a real radio under each one, so the keyboard and a screen reader get a radio group. Picking one
    changes only colours (fill, ring, dot), never weight or size, so nothing around it moves. */
 .rv-vs { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-.rv-v { position: relative; display: inline-flex; align-items: center; gap: var(--s-2); min-height: var(--hit); padding: 0 var(--s-3h) 0 var(--s-3); border-radius: var(--r-pill);
+.rv-v { position: relative; display: inline-flex; align-items: center; gap: var(--s-2); min-height: var(--btn-h-desk); padding: 0 var(--s-3h) 0 var(--s-3); border-radius: var(--r-pill);
   background: var(--raised); box-shadow: var(--ring); font-size: var(--t-15); font-weight: var(--w-medium); color: var(--ink); cursor: pointer; white-space: nowrap; }
 .rv-v:hover { background: var(--hover); }
+@media (pointer: coarse) { .rv-v { min-height: var(--hit); } }
 .rv-v input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .rv-v-dot { flex: none; width: var(--dot); height: var(--dot); border-radius: var(--r-pill); background: var(--ink3); }
 .rv-v--supports .rv-v-dot, .rv-v--amended .rv-v-dot { background: var(--yea); }
@@ -214,11 +246,14 @@ body { background: var(--ground); color: var(--ink); }
   .rv-main { padding-top: var(--s-5); padding-bottom: calc(var(--s-8) + var(--hit)); }
   .rv-page { grid-template-columns: minmax(0, 1fr); gap: var(--s-5); }
   .rv-doc, .rv-rail { grid-column: 1; grid-row: auto; }
-  .rv-rail { position: static; max-height: none; overflow: visible; padding: 0; }
+  .rv-rail { position: static; max-height: none; overflow: visible; padding: 0; margin: 0; background: none; box-shadow: none; border-radius: 0; }
   .rv-rail .rv-ask { display: none; }
+  .rv-rail > .rv-answer { padding: var(--s-5); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--ring); }
+  .rv-rail > .rv-ask + .rv-answer { margin-top: 0; padding-top: var(--s-5); }
   .rv-ask--top { display: flex; }
   .rv-ask--top .rv-ask-q { font-size: var(--t-17); }
   .rv-title { font-size: var(--t-19); line-height: var(--lh-snug); }
+  .rv-pdfv-acts { display: flex; flex-wrap: wrap; gap: var(--s-2); }
   .rv-dock { position: fixed; z-index: var(--z-float); left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--s-3);
     padding: var(--s-2) var(--gutter); padding-bottom: calc(var(--s-2) + env(safe-area-inset-bottom)); background: var(--ground); box-shadow: var(--hair-t);
     transition: transform var(--dur-2) var(--ease-out); }
@@ -227,12 +262,31 @@ body { background: var(--ground); color: var(--ink); }
   .rv-dock-t b { color: var(--ink); font-weight: var(--w-semi); }
   .rv-dock .sg-btn { flex: none; }
 }
+@media (max-width: 600px) {
+  /* one pane at a time, the switch pinned under the bar; it does the answer bar's job */
+  .rv-panes { position: sticky; top: 0; z-index: var(--z-float); display: grid; grid-auto-columns: 1fr; width: 100%; height: auto; margin-bottom: var(--s-3);
+    background: linear-gradient(var(--pressed), var(--pressed)), var(--ground); box-shadow: 0 0 0 var(--s-2) var(--ground); }
+  .rv-panes > button { min-height: var(--btn-h-sm); }
+  .rv-page[data-pane="text"] .rv-rail, .rv-page[data-pane="answer"] :is(.rv-doc, .rv-ask--top) { display: none; }
+  .rv-page[data-pane="answer"] .rv-rail .rv-ask { display: flex; }
+  .rv-page[data-pane="answer"] .rv-rail > .rv-ask + .rv-answer { margin-top: var(--s-4); }
+  /* the official pages run edge to edge on a phone */
+  .rv-well { margin-inline: calc(-1 * var(--gutter)); padding: var(--s-3) var(--s-2); border-radius: 0; }
+  .rv-well:has(> .rv-pending:not([hidden])) { margin-inline: 0; }
+  .rv-pdfv .sg-pdf { gap: var(--s-3); }
+  .rv-lines { padding: var(--s-4) var(--s-3) var(--s-5) 0; }
+  .rv-pages { display: none; }
+  /* Your response, pinned above, does the job of the ask's Answer now */
+  .rv-ask--top .rv-ask-go { display: none; }
+  .rv-dock { display: none; }
+  .rv-org { max-width: 20ch; }
+}
 @media (max-width: 560px) {
   .rv-bar { flex-wrap: wrap; row-gap: 0; padding-block: var(--s-1); }
   .rv-mode { order: 3; margin-bottom: var(--s-2); }
 }
 @media (max-width: 480px) {
-  .rv-lines { --gut: 28px; padding: var(--s-3) var(--s-3) var(--s-4) 0; }
+  .rv-lines { --gut: 28px; }
   .rv-form--inline { margin-left: 0; }
   .rv-ln--asked .rv-ln-t, .rv-ln--focus .rv-ln-t { padding-left: var(--s-2); }
   .rv-flag { display: block; margin: 0; }
@@ -263,7 +317,11 @@ body { background: var(--ground); color: var(--ink); }
     background: var(--rp-paper) !important;
   }
   .sg-skip, .rv :is(.rv-vh, .rv-bar-end, .rv-hp, .rv-send, .rv-dock, .rv-ask-go,
-    .rv-foot, .rv-acts, [data-again], .rv-pdf, .rv-rail .rv-ask) { display: none !important; }
+    .rv-foot, .rv-acts, [data-again], .rv-pdf, .rv-views, .rv-pdfv, .rv-rail .rv-ask) { display: none !important; }
+  .rv .rv-lines[hidden] { display: block !important; }
+  .rv-well { padding: 0; margin: 0; background: none; }
+  .rv-text-hd { position: static; }
+  .rv-lines { max-width: none; padding: 0; background: var(--rp-paper); }
   .rv, .rv-main, .rv-page, .rv-rail { display: block; min-height: 0; margin: 0; padding: 0; }
   .rv-rail { position: static; overflow: visible; max-height: none; }
   .rv :where(*, *::before, *::after) { box-shadow: none !important; outline: none !important; }

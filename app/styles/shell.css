@@ -93,7 +93,7 @@
 html:root :is(nav[aria-label="On this page"] > :is(a, button):not([data-act|="count"]), nav[aria-label="Sections"] > button[data-jump], a[data-ask-scope]) { font-weight: var(--w-medium); }
 .pg-tab { min-height: var(--btn-h-sm); }
 .pg-tab:hover, :root nav[aria-label]:has(> [data-td-jump], > [data-bill-jump], > [data-bills-jump], > [data-fb-jump]) > :hover { background: transparent; color: var(--ink); }
-.pg-tab[aria-selected="true"], .pg-tab[aria-current="page"], :root nav[aria-label]:has(> [data-td-jump], > [data-bill-jump], > [data-bills-jump], > [data-fb-jump]) > :is([aria-current], [data-td-jump]:first-child) {
+.pg-tab[aria-selected="true"], .pg-tab[aria-current="page"], :root nav[aria-label]:has(> [data-td-jump], > [data-bill-jump], > [data-bills-jump], > [data-fb-jump]) > [aria-current] {
   background: transparent; color: var(--ink); font-weight: var(--w-medium); box-shadow: inset 0 calc(-2 * var(--line)) 0 var(--ink);
 }
 .pg-tab:focus-visible, :root nav[aria-label]:has(> [data-td-jump], > [data-bill-jump], > [data-bills-jump], > [data-fb-jump]) > :focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); }
@@ -602,6 +602,36 @@ a[data-skip]:not(:focus):not(:focus-visible) { box-shadow: none; }
   text-wrap: balance; /* "Senate Revenue / & Tax", never "Senate Revenue & / Tax" */
 }
 .sg-nav-i--sub .sg-bars { flex: none; margin-left: auto; --daybar-w: var(--daybar-w-side); }
+/* W106D: a followed member leads with their face; a brass dot marks what moved since their page was last opened */
+.sg-nav-i--person { gap: var(--s-2); }
+.sg-side-face { flex: none; width: 20px; height: 20px; border-radius: var(--r-small); }
+.sg-side-new { flex: none; width: 6px; height: 6px; margin-left: auto; border-radius: var(--r-round); background: var(--brass); /* brass: new */ }
+.sg-side-new + .sg-bars { margin-left: var(--s-2); }
+/* the hover card beside a followed member: one glass card, no controls, never under the pointer */
+.sg-side-pop {
+  position: fixed; z-index: var(--z-float); width: 296px; max-width: calc(100vw - 2 * var(--s-3)); padding: var(--s-3h); display: grid; gap: var(--s-3);
+  border-radius: var(--r-card); background: var(--raised); box-shadow: inset 0 0 0 var(--line) var(--rule-strong), var(--shadow-float); color: var(--ink); pointer-events: none;
+}
+.sg-side-pop[hidden] { display: none; }
+.sg-side-pop-who { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--s-3); }
+.sg-side-pop-face { width: 44px; height: 44px; }
+.sg-side-pop-n { margin: 0; font-size: var(--t-15); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-snug); }
+.sg-side-pop-s { margin: 1px 0 0; display: flex; align-items: baseline; font-size: var(--t-13); color: var(--ink3); }
+.sg-side-pop-party::before { content: "·"; margin: 0 var(--s-1h); }
+.sg-side-pop-l { list-style: none; margin: 0; padding: var(--s-2h) 0 0; display: grid; gap: var(--s-1h); box-shadow: var(--hair-t); }
+.sg-side-pop-l li { display: grid; grid-template-columns: var(--icon-sm) minmax(0, 1fr) auto; align-items: center; gap: var(--s-2); font-size: var(--t-13); line-height: var(--lh-snug); }
+.sg-side-pop-l .sg-i { width: var(--icon-sm); height: var(--icon-sm); color: var(--ink3); }
+.sg-side-pop-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sg-side-pop-l time { font-size: var(--t-12); color: var(--ink3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sg-side-pop-clip { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: var(--s-2h); align-items: center; padding-top: var(--s-2h); box-shadow: var(--hair-t); }
+.sg-side-pop-th { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; border-radius: var(--r-small); overflow: hidden; background: var(--field-slate); box-shadow: inset 0 0 0 var(--line) var(--on-field-rule); color: var(--on-field); }
+.sg-side-pop-th img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sg-side-pop-th .sg-i { width: var(--icon-sm); height: var(--icon-sm); fill: currentColor; }
+.sg-side-pop-q { min-width: 0; display: grid; gap: var(--s-1); }
+.sg-side-pop-q q { quotes: none; font-size: var(--t-12); line-height: var(--lh-snug); color: var(--ink2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.sg-side-pop-q small { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--t-12); font-weight: var(--w-medium); color: var(--ink); font-variant-numeric: tabular-nums; }
+.sg-side-pop-q small .sg-i { width: 12px; height: 12px; color: var(--ink3); }
+@media print { .sg-side-pop { display: none !important; } }
 .sg-nav-i--quiet { color: var(--ink3); }
 .sg-nav-i--quiet .sg-i { width: var(--icon-sm); height: var(--icon-sm); }
 .sg-nav-n {
@@ -997,7 +1027,7 @@ body:not([data-chrome="focus"]) .sg-top[data-own-title] .sg-top-t { display: non
   .sg-toasts { bottom: var(--s-5); left: var(--sidebar-w); }
   .sg-toasts.is-top { top: calc(var(--topbar-h) + var(--s-3)); bottom: auto; }
   .sg-toasts.is-doc, .sg-toasts.is-doc.is-top { top: auto; bottom: var(--s-5); }
-  body[data-doc-route]:not([data-side-open]) .sg-toasts { left: var(--side-strip); }
+  body[data-side-strip] .sg-toasts { left: var(--side-strip); }
 }
 /* with the rail as its own column, the toast centres on the main column and ends before the rail */
 @container shell (min-width: 1280px) {
@@ -1052,7 +1082,10 @@ body:not([data-chrome="focus"]) .sg-top[data-own-title] .sg-top-t { display: non
 /* ---------- a document route (SG.shell.docChrome, SG.doc.focus) ----------
    The document shell brings its own bar, so the app's top bar, phone header and capsule step aside and the view runs
    edge to edge with the shell scrolling its own page. On a desktop the sidebar folds to its 56px icon strip (Search,
-   the places, the account) with a toggle at the top; the toggle or Cmd/Ctrl+\ opens the full sidebar again. */
+   the places, the account) with a toggle at the top; the toggle or Cmd/Ctrl+\ opens the full sidebar again.
+   W106M: every desktop page carries the toggle. body[data-side-strip] (core/shell.js) is the strip on any page: a
+   document route folded, or a page the reader collapsed (kept as sg1:side_collapsed). The strip sets --sidebar-w to
+   --side-strip for everything inside the shell, so the grid, the toasts, the reader pane and the dock follow it. */
 .sg-side-tog, .sg-side-find { display: none; }
 /* the frame a document route's chrome changes in: the column's empty boxes hide while what they hold stays (core/shell.js) */
 [data-doc-hold] { visibility: hidden; }
@@ -1065,34 +1098,36 @@ body[data-doc-route] .sg-frame, body[data-doc-route] .sg-col .sg-frame {
 }
 body[data-doc-route] .sg-view { height: 100%; }
 @container shell (min-width: 1024px) {
-  body[data-doc-route] .sg-app { grid-template-columns: var(--side-strip) minmax(0, 1fr); grid-template-rows: 0 minmax(0, 1fr); }
-  body[data-doc-route][data-side-open] .sg-app { grid-template-columns: var(--sidebar-w) minmax(0, 1fr); }
+  body[data-side-strip] .sg-shell > * { --sidebar-w: var(--side-strip); }
+  body[data-doc-route] .sg-app { grid-template-columns: var(--sidebar-w) minmax(0, 1fr); grid-template-rows: 0 minmax(0, 1fr); }
   body[data-doc-route] .sg-side { visibility: visible; }
   body[data-doc-route] .sg-top { visibility: hidden; overflow: hidden; }
   body[data-doc-route] .sg-frame, body[data-doc-route] .sg-col .sg-frame { padding: 0; }
-  body[data-doc-route] .sg-side-tog {
+  .sg-side-tog {
     display: inline-grid; place-items: center; flex: none;
     width: var(--hit); height: var(--hit); padding: 0; border-radius: var(--r-row); color: var(--ink2);
   }
-  body[data-doc-route] .sg-side-tog:hover { background: var(--hover); color: var(--ink); }
-  body[data-doc-route] .sg-side-tog .sg-i { width: var(--icon); height: var(--icon); }
-  body[data-doc-route] .sg-side-find { display: flex; margin-bottom: var(--s-1); }
-  body[data-doc-route] .sg-brand-row { padding-right: var(--s-2); }
+  .sg-side-tog:hover { background: var(--hover); color: var(--ink); }
+  .sg-side-tog .sg-i { width: var(--icon); height: var(--icon); }
+  body:is([data-doc-route], [data-side-strip]) .sg-side-find { display: flex; margin-bottom: var(--s-1); }
+  .sg-brand-row { padding-right: var(--s-2); }
+  .sg-brand-row .sg-brand { min-width: 0; }
   /* the strip: icons only; each place keeps its name in the accessibility tree and as a tooltip (core/shell.js) */
-  body[data-doc-route]:not([data-side-open]) .sg-brand-row { justify-content: center; height: var(--brand-h); padding: 0; }
-  body[data-doc-route]:not([data-side-open]) .sg-brand,
-  body[data-doc-route]:not([data-side-open]) .sg-side-group-h,
-  body[data-doc-route]:not([data-side-open]) .sg-side-scroll,
-  body[data-doc-route]:not([data-side-open]) .sg-foot-set,
-  body[data-doc-route]:not([data-side-open]) .sg-foot-in,
-  body[data-doc-route]:not([data-side-open]) .sg-nav-i .sg-kbd { display: none; }
-  body[data-doc-route]:not([data-side-open]) .sg-side-main { padding: 0 var(--s-1h); }
-  body[data-doc-route]:not([data-side-open]) .sg-nav-i { justify-content: center; gap: 0; padding: 0; }
-  body[data-doc-route]:not([data-side-open]) .sg-nav-i > span,
-  body[data-doc-route]:not([data-side-open]) .sg-foot-t {
+  body[data-side-strip] .sg-brand-row { justify-content: center; height: var(--brand-h); padding: 0; }
+  body[data-side-strip] .sg-brand,
+  body[data-side-strip] .sg-side-group-h,
+  body[data-side-strip] .sg-side-scroll,
+  body[data-side-strip] [data-side="plan"],
+  body[data-side-strip] .sg-foot-set,
+  body[data-side-strip] .sg-foot-in,
+  body[data-side-strip] .sg-nav-i .sg-kbd { display: none; }
+  body[data-side-strip] .sg-side-main { padding: 0 var(--s-1h); }
+  body[data-side-strip] .sg-nav-i { justify-content: center; gap: 0; padding: 0; }
+  body[data-side-strip] .sg-nav-i > span,
+  body[data-side-strip] .sg-foot-t {
     position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
-  body[data-doc-route]:not([data-side-open]) .sg-foot-t * { flex-wrap: nowrap; white-space: nowrap; }
-  body[data-doc-route]:not([data-side-open]) .sg-foot { justify-content: center; padding-inline: 0; }
-  body[data-doc-route]:not([data-side-open]) .sg-foot-me { flex: none; padding: var(--s-1); }
+  body[data-side-strip] .sg-foot-t * { flex-wrap: nowrap; white-space: nowrap; }
+  body[data-side-strip] .sg-foot { justify-content: center; padding-inline: 0; }
+  body[data-side-strip] .sg-foot-me { flex: none; padding: var(--s-1); }
 }

@@ -388,15 +388,24 @@
     live: () => provAdd("account:team-access", { kind: "account", title: "Your organization's members and invitations", tool: "GET /org/access-roster" }),
     local: () => provAdd("setting:team-access", { kind: "setting", title: "Your organization's members, from your sign-in", tool: "SG.auth.members" }),
   };
-  L.ROLES = ["Admin", "Member", "Viewer"];
-  L.roleWord = (r) => { const s = String(r || "").toLowerCase().replace(/^org:/, ""); return s === "admin" ? "Admin" : s === "viewer" ? "Viewer" : "Member"; };
-  L.roleKey = (r) => L.roleWord(r).toLowerCase();
+  /* W106F: two roles to pick, Admin and Team Leader (who leads chosen watch lists). Outside reviewers are not members:
+     they get review links. A stored role never changes until an admin picks a new one */
+  L.LEADER = "Team Leader";
+  L.ROLES = ["Admin", L.LEADER];
+  /* W106H: the service's three tiers (team_roles.py): admin, editor and team_leader. A stored viewer reads as a Team
+     Leader there too. A roster row's tier wins over its role; an editor the roster names keeps Editor on its own picker */
+  L.roleWord = (r) => {
+    const s = String(r || "").toLowerCase().replace(/^org:/, "").replace(/\s+/g, "_");
+    return s === "admin" || s === "owner" ? "Admin" : s === "editor" ? "Editor" : L.LEADER;
+  };
+  /* the service's word: Team Leader goes as "team_leader", the scoped tier that reads only the lists an admin gives it */
+  L.roleKey = (r) => { const w = L.roleWord(r); return w === L.LEADER ? "team_leader" : w.toLowerCase(); };
   const okEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e || "").trim());
-  const AX = { key: "", state: "idle", mode: "", roster: null, pol: null, rowErr: {}, links: {}, busy: {}, q: "" };
+  const AX = { key: "", state: "idle", mode: "", roster: null, pol: null, rowErr: {}, links: {}, busy: {}, q: "", lead: {} };
   const axKey = () => (L.account() ? `${SG.account.id}:${SG.account.org || "-"}` : "sample");
   const WS = () => SG.workspace || null;
   const emitAccess = (what) => { if (SG.emit) SG.emit("team:access", { what }); };
-  const reset = () => { const k = axKey(); if (AX.key !== k) Object.assign(AX, { key: k, state: "idle", mode: "", roster: null, pol: null, rowErr: {}, links: {}, busy: {}, q: "" }); };
+  const reset = () => { const k = axKey(); if (AX.key !== k) Object.assign(AX, { key: k, state: "idle", mode: "", roster: null, pol: null, rowErr: {}, links: {}, busy: {}, q: "", lead: {} }); };
   /* the organization's admin: a signed-in admin of an organization workspace; the sample firm's partner on the sample account */
   L.accessAdmin = () => (L.account()
     ? !!(WS() && WS().isOrg() && WS().canAdmin())
@@ -404,7 +413,7 @@
   const arr = (x) => (Array.isArray(x) ? x : []);
   const normRoster = (b) => ({
     members: arr(b.members).filter((m) => m && m.user_id).map((m) => ({ uid: String(m.user_id), name: String(m.name || m.email || ""), email: String(m.email || ""),
-      role: L.roleWord(m.role), last: m.last_active_at ? ms(m.last_active_at) : null, known: true, channels: m.alert_channels })),
+      role: L.roleWord(m.tier || (/^(org:)?(member|editor)$/i.test(String(m.role || "")) ? "team_leader" : m.role)), last: m.last_active_at ? ms(m.last_active_at) : null, known: true, channels: m.alert_channels })),
     invitations: arr(b.invitations).filter((x) => x && x.email && (!x.status || /^(pending|sent|open)$/.test(String(x.status)))).map((x) => ({ id: String(x.id || x.email), email: String(x.email), role: L.roleWord(x.role), at: x.created_at ? ms(x.created_at) : null })),
     recipients: arr(b.alert_recipients).filter((x) => x && x.email).map((x) => ({ email: String(x.email), lists: arr(x.lists).map((l) => (typeof l === "string" ? l : (l && (l.name || l.id)) || "")).filter(Boolean) })),
     reviewers: arr(b.guest_reviewers).filter((x) => x && (x.name || x.email)).map((x) => ({ name: String(x.name || x.email), email: String(x.email || ""), bills: Number(x.bill_count) || 0, status: String(x.latest_status || "") })),
@@ -441,7 +450,7 @@
   const DEMO_AGO = [0, 38, 190, 1680, 4400];
   const demoRoles = () => { const v = store.get("team_roles", {}); return v && typeof v === "object" ? v : {}; };
   const demoGone = () => { const v = store.get("team_removed", []); return Array.isArray(v) ? v : []; };
-  const SEED_INVITE = { id: "demo-invite-analyst", email: "new.analyst@larkspur.example", role: "Member", ago: 26 * 60 };
+  const SEED_INVITE = { id: "demo-invite-analyst", email: "new.analyst@larkspur.example", role: "Team Leader", ago: 26 * 60 };
   const seedGone = () => !!store.get("team_seed_invite_gone", false);
   const DEMO_RECIPIENTS = [{ email: "board.chair@example.org", n: [0] }, { email: "comms.lead@example.org", n: [0, 1] }];
   const lists = () => db(() => (SG.lane.college && SG.lane.college.ready() ? SG.lane.college.lists() : []), []) || [];
@@ -503,7 +512,7 @@
       src = AXS.demo();
       const t0 = now(), roles = demoRoles(), gone = new Set(demoGone());
       members = (T().teammates || []).filter((p) => !gone.has(p.id)).map((p, i) => ({
-        uid: p.id, id: p.id, name: p.name, email: `${first(p.name).toLowerCase()}@larkspur.example`, role: roles[p.id] || (p.id === me.id ? "Admin" : "Member"),
+        uid: p.id, id: p.id, name: p.name, email: `${first(p.name).toLowerCase()}@larkspur.example`, role: roles[p.id] || (p.id === me.id ? "Admin" : L.LEADER),
         last: t0 - (DEMO_AGO[i] == null ? 6000 : DEMO_AGO[i]) * 6e4, me: p.id === me.id, covers: p.covers, initials: p.initials, src: ids(p.src, src),
       }));
       invitations = (seedGone() ? [] : [{ id: SEED_INVITE.id, email: SEED_INVITE.email, role: SEED_INVITE.role, at: t0 - SEED_INVITE.ago * 6e4, seed: true }])
@@ -521,6 +530,116 @@
       return { ...m, initials: m.initials || (p && p.initials) || "", status: p ? p.status : "", channels: chans(m.channels) || (p ? p.channels : null), role: L.roleWord(m.role) };
     }).sort((a, b) => (a.me ? -1 : b.me ? 1 : a.name.localeCompare(b.name)));
     return { mode: AX.mode || (L.account() ? "local" : "demo"), state: AX.state, members, invitations, recipients, reviewers, src, admin: L.accessAdmin(), demo: !L.account() };
+  };
+  /* ---------- W106F: the watch lists a Team Leader leads ----------
+     Signed in to an organization with the live roster: GET /org/members/{user_id}/watch-lists (an admin, or the
+     member themselves) and PUT the same path with {scoped, list_ids} (an admin). The sample account keeps its picks on
+     this device as demo records. Anywhere else (no platform, a personal account) the lists are not shown. */
+  const LEAD_DEMO = "team_leader_lists";
+  const LEADS = {
+    live: () => provAdd("account:team-lead-lists", { kind: "account", title: "The watch lists each Team Leader leads", tool: "GET /org/members/{user_id}/watch-lists" }),
+    demo: () => provAdd("demo:team-lead-lists", { kind: "demo", title: "Sample Team Leader lists", note: "Made-up list assignments for the sample firm. Sign in to assign your own." }),
+  };
+  const demoLeads = () => { const v = store.get(LEAD_DEMO, null); return v && typeof v === "object" && !Array.isArray(v) ? v : null; };
+  /* the organization's watch lists, A to Z */
+  L.leadLists = () => {
+    const C = SG.lane && SG.lane.college, ls = lists();
+    const sorted = C && typeof C.alphaLists === "function" ? db(() => C.alphaLists(ls), ls) : ls.slice().sort((a, b) => String(a.name).localeCompare(String(b.name), "en", { sensitivity: "base", numeric: true }));
+    return (sorted || []).map((l) => ({ id: String(l.id), name: String(l.name || ""), src: l.src }));
+  };
+  /* the sample firm: the first teammate leads the first list until the reader picks */
+  const seedLead = (uid) => {
+    const me = T().me || {}, mate = (T().teammates || []).find((p) => p.id !== me.id), ls = L.leadLists();
+    return mate && mate.id === uid && ls[0] ? [ls[0].id] : [];
+  };
+  L.leadOn = () => (L.account() ? AX.mode === "live" : true);
+  const leadLoad = async (uid) => {
+    const k = AX.key;
+    AX.lead[uid] = { state: "loading", ids: [] };
+    const r = await SG.platform.get(`/org/members/${encodeURIComponent(uid)}/watch-lists`);
+    if (AX.key !== k) return;
+    const b = r.ok && r.body && typeof r.body === "object" ? r.body : null;
+    AX.lead[uid] = b ? { state: "ready", ids: arr(b.list_ids).map(String), scoped: !!b.scoped }
+      : { state: r.status === 404 || r.error === "feature_not_entitled" ? "off" : "error", ids: [] };
+    emitAccess("lead");
+  };
+  /* {state: loading|ready|error, ids, names, other, demo, src} for a Team Leader row, or null when lists are not shown */
+  L.lead = (m) => {
+    if (!m || m.role !== L.LEADER || !L.leadOn()) return null;
+    const known = new Map(L.leadLists().map((l) => [l.id, l]));
+    const shape = (x, src, demo) => {
+      const ids0 = arr(x.ids), on = ids0.filter((id) => known.has(id));
+      return { state: x.state, ids: ids0, names: on.map((id) => known.get(id).name), other: ids0.length - on.length, demo, src };
+    };
+    if (!L.account()) {
+      const all = demoLeads();
+      return shape({ state: "ready", ids: all && Array.isArray(all[m.uid]) ? all[m.uid].map(String) : seedLead(m.uid) }, LEADS.demo(), true);
+    }
+    if (!(L.accessAdmin() || m.me)) return null;
+    if (!AX.lead[m.uid] && SG.platform && typeof SG.platform.get === "function") leadLoad(m.uid);
+    const x = AX.lead[m.uid] || { state: "loading", ids: [] };
+    return x.state === "off" ? null : shape(x, LEADS.live(), false);
+  };
+  /* save the lists a Team Leader leads. A list the service holds that this page cannot see stays on */
+  L.accessLead = async (uid, chosen) => {
+    const m = L.access().members.find((x) => x.uid === uid);
+    if (!m) return { ok: false, error: "That member is gone." };
+    const known = new Set(L.leadLists().map((l) => l.id));
+    const pick = [...new Set(arr(chosen).map(String).filter((id) => known.has(id)))];
+    if (!L.account()) {
+      store.set(LEAD_DEMO, { ...(demoLeads() || {}), [uid]: pick });
+      emitAccess("lead");
+      return { ok: true, n: pick.length };
+    }
+    if (!L.accessAdmin()) return { ok: false, error: "Only an admin can do that." };
+    const held = arr((AX.lead[uid] || {}).ids).filter((id) => !known.has(id));
+    const list_ids = [...new Set([...pick, ...held])];
+    AX.busy[`lead:${uid}`] = true;
+    const r = await SG.platform.put(`/org/members/${encodeURIComponent(uid)}/watch-lists`, { scoped: list_ids.length > 0, list_ids });
+    delete AX.busy[`lead:${uid}`];
+    if (r.error === "feature_not_entitled") return { ok: false, error: "Watch-list assignments are not part of this plan." };
+    if (!r.ok) {
+      return { ok: false, error: r.status === 422 && (r.code === "unknown_lists" || (r.body && r.body.detail && r.body.detail.code === "unknown_lists"))
+        ? "One of those watch lists is not saved to your organization yet. Try again in a minute." : L.accessError(r) };
+    }
+    const b = r.body && typeof r.body === "object" ? r.body : {};
+    AX.lead[uid] = { state: "ready", ids: Array.isArray(b.list_ids) ? b.list_ids.map(String) : list_ids, scoped: b.scoped != null ? !!b.scoped : list_ids.length > 0 };
+    emitAccess("lead");
+    return { ok: true, n: AX.lead[uid].ids.length };
+  };
+
+  /* ---------- W106F: Outside reviewers, read only: every review link sent, who to, for which bill, when and where it
+     stands. Signed in: the organization's feedback requests (SG.lane.feedback), plus any guest reviewer the live roster
+     names that this device has no request for. The sample account: the sample desk's sends (demo records). ---------- */
+  const billId = (k) => String(k || "").split(":")[1] || String(k || "");
+  const billHref = (k) => db(() => SG.lane.college.route(k), "") || "";
+  L.reviewLog = () => {
+    const out = [];
+    if (L.account()) {
+      const F = SG.lane && SG.lane.feedback;
+      (db(() => F.requests(), []) || []).forEach((r) => (r && Array.isArray(r.people) ? r.people : []).forEach((p, i) => {
+        if (!p || !(p.name || p.email)) return;
+        const st = db(() => F.state(r, p), null) || {};
+        out.push({ id: `${r.id || r.key}:${p.id || p.email || i}`, name: String(p.name || p.email), email: String(p.email || ""), bills: r.key ? [{ id: billId(r.key), href: billHref(r.key) }] : [],
+          at: ms(r.at) || null, status: p.revoked ? "Link closed" : st.text || "", tone: p.revoked ? "new" : st.tone || "", src: r.src || "setting:feedback" });
+      }));
+      if (AX.mode === "live" && AX.roster) {
+        const seen = new Set(out.map((x) => (x.email || x.name).toLowerCase()));
+        AX.roster.reviewers.forEach((x, i) => {
+          if (seen.has((x.email || x.name).toLowerCase())) return;
+          out.push({ id: `roster:${i}`, name: x.name, email: x.email, bills: [], count: x.bills, at: null, status: x.status, tone: "", src: AXS.live() });
+        });
+      }
+    } else {
+      const C = SG.lane && SG.lane.college;
+      if (C && C.ready()) (db(() => C.sends(), []) || []).forEach((x) => {
+        if (!x || !x.reviewer) return;
+        const st = x.revoked ? { text: "Link closed", tone: "new" } : db(() => C.sendState(x), null) || {};
+        out.push({ id: String(x.id), name: String(x.reviewer.name || ""), email: String(x.reviewer.office || ""), bills: (x.keys || []).map((k) => ({ id: billId(k), href: billHref(k) })),
+          at: Number.isFinite(x.at) ? x.at : null, status: st.text || "", tone: st.tone || "", src: x.reviewer.src || x.src });
+      });
+    }
+    return out.sort((a, b) => (b.at || 0) - (a.at || 0));
   };
   L.accessErr = (uid) => AX.rowErr[uid] || "";
   L.accessLink = (uid) => { const l = AX.links[uid]; return l && (!l.until || l.until > Date.now()) ? l.url : ""; };
@@ -1256,10 +1375,25 @@
     if (n - t < 6 * 864e5) return `Active ${T0.day(t)} ${T0.clock(t)}`;
     return `Active ${T0.date(t)}`;
   };
+  /* Admin and Team Leader; a member who is a Viewer keeps Viewer as the selected option until an admin picks another */
   const roleSel = (m, o = {}) =>
     `<span class="tm-sel"><select class="tm-sel-s" data-tm-role="${esc(m.uid)}" aria-label="Role for ${esc(m.me ? "you" : m.name)}"${o.busy ? " disabled" : ""}>` +
-    L.ROLES.map((r) => `<option value="${r}"${r === m.role ? " selected" : ""}>${r}</option>`).join("") +
+    (L.ROLES.includes(m.role) ? L.ROLES : L.ROLES.concat([m.role])).map((r) => `<option value="${esc(r)}"${r === m.role ? " selected" : ""}>${esc(r)}</option>`).join("") +
     `</select>${ui.icon("chev", "tm-sel-i")}</span>`;
+  /* W106F: a Team Leader's lists under the role: the names A to Z, and for an admin Choose lists */
+  const leadLine = (m, lead, admin) => {
+    if (!lead) return "";
+    const busy = lead.state === "loading", err = lead.state === "error";
+    const names = lead.names.concat(lead.other ? [`${lead.other} other ${lead.other === 1 ? "list" : "lists"}`] : []);
+    const val = busy ? `<span class="tm-lead-v tm-lead-v--none" data-ui>Loading</span>`
+      : err ? `<span class="tm-lead-v tm-lead-err" data-ui>Lists did not load</span>`
+        : names.length ? `<span class="tm-lead-v" data-tm-lead-names${tag(lead.src)}>${esc(names.join(", "))}</span>`
+          : `<span class="tm-lead-v tm-lead-v--none" data-tm-lead-names data-ui>No watch lists yet</span>`;
+    const word = names.length ? "Change lists" : "Choose lists";
+    const btn = admin && !busy && !err ? ui.button(word, { kind: "quiet", size: "s", act: "tm-lead", cls: "tm-lead-b",
+      attrs: `data-uid="${esc(m.uid)}" aria-haspopup="dialog" aria-label="${esc(`${word} for ${m.me ? "you" : m.name}`)}"` }) : "";
+    return `<span class="tm-lead" data-tm-lead="${esc(m.uid)}"${busy ? ' aria-busy="true"' : ""}><span class="tm-lead-k" data-ui>Leads</span>${val}${btn}</span>`;
+  };
   /* one member: initials, name and You, the address, the role (a select for an admin), when last in, the alert channels
      and policy status; Alert settings, and for an admin on another member, Send sign-in link and Remove */
   ui.teamMember = (m, o = {}) => {
@@ -1280,7 +1414,7 @@
       `<span class="tm-person-txt"><span class="tm-person-top"><span class="tm-person-name"${tag(m.src)}>${esc(m.name)}</span>${m.me ? `<span class="tm-you" data-ui>You</span>` : ""}</span>` +
       (m.email ? `<span class="tm-mem-email"${tag(m.src)}>${esc(m.email)}</span>` : "") +
       (m.covers ? `<span class="tm-mem-beat"${tag(m.src)}>${esc(m.covers)}</span>` : "") +
-      `<span class="tm-mem-meta">${role}${last ? `<span class="tm-mem-last"${tag(m.src)}>${esc(last)}</span>` : ""}</span>${al}</span>` +
+      `<span class="tm-mem-meta">${role}${last ? `<span class="tm-mem-last"${tag(m.src)}>${esc(last)}</span>` : ""}</span>${leadLine(m, o.lead, admin)}${al}</span>` +
       (acts ? `<span class="tm-mem-acts">${acts}</span>` : "") +
       `<p class="tm-mem-err" role="alert" data-ui${err ? "" : " hidden"}>${esc(err)}</p></li>`;
   };
@@ -1296,6 +1430,18 @@
       `<span class="tm-inv-t"><span class="tm-inv-e"${tag(x.src)}>${esc(x.email)}</span><span class="tm-inv-m"><span class="tm-role" data-role="${esc(L.roleKey(x.role))}" data-ui>${esc(L.roleWord(x.role))}</span>` +
       (Number.isFinite(x.at) ? `<span${tag(x.src)}>Sent ${esc(SG.time.date(x.at))}</span>` : "") + `</span></span>` + acts +
       `<p class="tm-inv-err tm-inv-rowerr" role="alert" data-ui${err ? "" : " hidden"}>${esc(err)}</p></li>`;
+  };
+  /* W106F: one review link in the Outside reviewers audit: who, which bill, when it went and where it stands. Read only */
+  ui.teamReviewer = (x) => {
+    if (!x) return "";
+    const bills = x.bills.length ? x.bills.map((b) => (b.href && allow(b.href) ? `<a class="tm-rv-bl" href="${esc(b.href)}"${tag(x.src)}>${esc(b.id)}</a>` : `<span${tag(x.src)}>${esc(b.id)}</span>`)).join(", ")
+      : x.count ? `<span${tag(x.src)}>${x.count} ${x.count === 1 ? "bill" : "bills"}</span>` : "";
+    return `<li class="tm-rv" data-tm-rv="${esc(x.id)}"${tag(x.src)}>${L.initials({ name: x.name, src: x.src }, { size: "md" })}` +
+      `<span class="tm-rv-t"><span class="tm-rv-n"${tag(x.src)}>${esc(x.name)}</span>` +
+      (x.email ? `<span class="tm-rv-e"${tag(x.src)}>${esc(x.email)}</span>` : "") +
+      `<span class="tm-rv-m">${bills ? `<span class="tm-rv-b" data-tm-rv-bill>${bills}</span>` : ""}` +
+      (Number.isFinite(x.at) ? `<span class="tm-rv-d" data-tm-rv-sent${tag(x.src)}>Sent ${esc(SG.time.date(x.at))}</span>` : "") + `</span></span>` +
+      (x.status ? `<span class="tm-rv-s" data-tm-rv-status data-tone="${esc(x.tone || "")}"${tag(x.src)}>${esc(x.status)}</span>` : "") + `</li>`;
   };
   /* the access summary card's lines: members, admins, pending invitations, alert recipients */
   ui.teamAccessSummary = (a, o = {}) => {
@@ -1313,7 +1459,7 @@
     const body = `<form class="tm-invf" data-tm-inv novalidate>` +
       (L.account() ? "" : `<p class="tm-inv-note">${ui.flag("demo")}</p>`) +
       `<label class="tm-fld"><span class="tm-fld-l" data-ui>Email address</span><input class="sg-input tm-fld-i" type="email" name="email" autocomplete="email" inputmode="email" required spellcheck="false" aria-describedby="tm-inv-err"></label>` +
-      `<label class="tm-fld"><span class="tm-fld-l" data-ui>Role</span><span class="tm-sel tm-sel--wide"><select class="tm-sel-s" name="role">${["Member", "Admin", "Viewer"].map((r) => `<option value="${r}"${r === "Member" ? " selected" : ""}>${r}</option>`).join("")}</select>${ui.icon("chev", "tm-sel-i")}</span></label>` +
+      `<label class="tm-fld"><span class="tm-fld-l" data-ui>Role</span><span class="tm-sel tm-sel--wide"><select class="tm-sel-s" name="role">${[L.LEADER, "Admin"].map((r) => `<option value="${esc(r)}"${r === L.LEADER ? " selected" : ""}>${esc(r)}</option>`).join("")}</select>${ui.icon("chev", "tm-sel-i")}</span></label>` +
       `<p class="tm-inv-err" id="tm-inv-err" role="alert" data-ui hidden></p>` +
       `<div class="tm-invf-f">${ui.button("Cancel", { kind: "secondary", attrs: "data-close" })}${ui.button("Send invite", { kind: "fill", type: "submit", attrs: "data-tm-send" })}</div></form>`;
     const rec = ui.sheet(body, { title: "Invite a member", from, dialog: true, focus: "input[name=email]" });
@@ -1333,6 +1479,38 @@
       L.haptic();
       ui.closeLayer(rec);
       if (typeof ui.toast === "function") ui.toast(`Invited ${r.email} as ${r.role === "Admin" ? "an Admin" : "a " + r.role}`, { from });
+      if (typeof done === "function") done(r);
+    });
+    return rec;
+  };
+  /* W106F: Choose lists: the organization's watch lists A to Z as checkboxes; Save writes them (PUT on the service) */
+  L.openLead = (from, uid, done) => {
+    const m = L.access().members.find((x) => x.uid === uid), lead = L.lead(m);
+    if (!m || !lead || typeof ui.sheet !== "function") return null;
+    const ls = L.leadLists(), on = new Set(lead.ids);
+    const who = m.me ? "you lead" : `${m.name} leads`;
+    const body = `<form class="tm-invf tm-leadf" data-tm-lead-f novalidate>` +
+      (L.account() ? "" : `<p class="tm-inv-note">${ui.flag("demo")}</p>`) +
+      (ls.length ? `<fieldset class="tm-leadf-fs"><legend class="tm-vh" data-ui>Watch lists ${esc(who)}</legend><div class="tm-leadf-l">` +
+        ls.map((l) => `<label class="tm-ck"><input type="checkbox" name="list" value="${esc(l.id)}"${on.has(l.id) ? " checked" : ""}><span${tag(l.src)}>${esc(l.name)}</span></label>`).join("") + `</div></fieldset>`
+        : `<p class="tm-none" data-ui>No watch lists yet.</p><p>${ui.button("Make a watch list", { kind: "secondary", size: "s", href: "#/lists" })}</p>`) +
+      `<p class="tm-inv-err" role="alert" data-ui hidden></p>` +
+      `<div class="tm-invf-f">${ui.button("Cancel", { kind: "secondary", attrs: "data-close" })}${ls.length ? ui.button("Save", { kind: "fill", type: "submit", attrs: "data-tm-lead-save" }) : ""}</div></form>`;
+    const rec = ui.sheet(body, { title: `Watch lists ${who}`, from, dialog: true, focus: ls.length ? "input[name=list]" : "[data-close].sg-btn" });
+    const f = rec && rec.panel && rec.panel.querySelector("form[data-tm-lead-f]");
+    if (!f) return rec;
+    const err = f.querySelector(".tm-inv-err"), save = f.querySelector("[data-tm-lead-save]");
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!save || save.disabled) return;
+      save.disabled = true;
+      const pick = [...f.querySelectorAll("input[name=list]:checked")].map((x) => x.value);
+      const r = await L.accessLead(uid, pick);
+      save.disabled = false;
+      if (!r.ok) { err.textContent = r.error; err.hidden = false; return; }
+      ui.closeLayer(rec);
+      if (typeof ui.toast === "function") ui.toast(r.n ? `${m.me ? "You lead" : `${m.name} leads`} ${r.n} ${r.n === 1 ? "list" : "lists"}` : `No lists for ${m.me ? "you" : m.name}`, { from });
       if (typeof done === "function") done(r);
     });
     return rec;

@@ -1,0 +1,51 @@
+{
+  "date": "2026-12-08",
+  "title": "Tracked bill rail, remastered Settings and live partner pricing",
+  "kind": "Improvement",
+  "summary": "Filter by your tracked bills in one tap, use the reorganized bill rail and Settings pane, and see partner discounts directly on Plans.",
+  "hero": "bill-rail",
+  "items": [
+    {
+      "lead": "Four-zone bill rail and tracked filter.",
+      "text": "The bill page right rail is organized into four zones with a clear tracked state, and Bills, Amendments and Calendar add a one-tap My tracked bills only filter.",
+      "shots": [
+        "bill-rail"
+      ]
+    },
+    {
+      "lead": "Remastered Settings and daily pages.",
+      "text": "Settings opens in a cleaner framed pane with consistent switches and menus across Account, Alerts, Team and Display. Today, Alerts, Bills, Watch and Calendar also received layout and mobile polish."
+    },
+    {
+      "lead": "Live partner pricing on Plans and sign-up.",
+      "text": "Plans and sign-up show partner code discounts directly on Pro and Enterprise prices and checkout buttons, with Per session and Per year pricing that updates live."
+    }
+  ],
+  "shots": {
+    "bill-rail": {
+      "alt": "Bill page showing the reorganized right rail beside the bill overview",
+      "width": 1440,
+      "height": 960,
+      "route": "#/bill/2026F:HB1018",
+      "steps": [
+        {
+          "theme": "light"
+        },
+        {
+          "waitFor": ".bill-rail-own"
+        },
+        {
+          "wait": 600
+        },
+        {
+          "blur": true
+        }
+      ],
+      "clip": [
+        ".sg-rail"
+      ],
+      "pad": 24,
+      "maxH": 780
+    }
+  }
+}

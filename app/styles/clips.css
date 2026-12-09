@@ -25,7 +25,7 @@
 .cl-ph--none > .sg-i { width: var(--icon-xl); height: var(--icon-xl); }
 .cl-ph--none::after { display: none; }
 
-.cl-lead-top, .cl-cp-top {
+.cl-lead-top {
   display: flex; align-items: center; justify-content: space-between; gap: var(--s-2);
   font-size: var(--t-12); font-weight: var(--w-semi); font-variant-numeric: tabular-nums;
 }
@@ -44,17 +44,6 @@
   .cl-lead:hover > .cl-ph > img { transform: scale(1.03); }
 }
 
-/* your clips: a shelf of tall posters that scrolls sideways */
-.cl-cps { list-style: none; margin: 0; padding: 0; }
-.cl-cps {
-  display: grid; grid-auto-flow: column; gap: var(--s-3); padding: var(--s-1) 0 var(--s-2);
-  overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none;
-  margin-inline: calc(-1 * (var(--gutter) + var(--safe-l))) calc(-1 * (var(--gutter) + var(--safe-r)));
-  padding-inline: calc(var(--gutter) + var(--safe-l)) calc(var(--gutter) + var(--safe-r));
-  scroll-padding-inline: calc(var(--gutter) + var(--safe-l));
-}
-.cl-cps::-webkit-scrollbar { display: none; }
-.cl-cp-i { min-width: 0; display: flex; scroll-snap-align: start; }
 .cl-ghosts { pointer-events: none; }
 
 /* ---------- Watch's Moments tab: the Filter button's count, the chips of what is set, the panel, "Show more moments" ---------- */
@@ -316,26 +305,6 @@ a.cl-w-name:hover { text-decoration: underline; text-underline-offset: 2px; }
 .cl-fy-none { display: grid; gap: var(--s-3); justify-items: start; max-width: var(--col-max); padding: var(--s-4); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); }
 .cl-fy-none-t { margin: 0; font-size: var(--t-15); line-height: var(--lh-snug); color: var(--ink2); text-wrap: pretty; }
 
-/* ---------- your clips: tall posters of the made video ---------- */
-.cl-cps { grid-auto-columns: 112px; }
-.cl-cp { display: grid; gap: var(--s-1h); width: 100%; color: var(--ink); text-decoration: none; transition: transform var(--dur-1) var(--ease-spring); }
-.cl-cp:active { transform: scale(var(--press-card)); }
-.cl-cp:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-card); }
-.cl-cp-th { position: relative; display: block; aspect-ratio: 9 / 16; border-radius: var(--r-card); overflow: hidden; isolation: isolate; background: var(--field-photo); box-shadow: var(--shadow-object); }
-.cl-cp[data-shape="square"] .cl-cp-th { aspect-ratio: 9 / 16; }
-.cl-cp-th > .cl-ph { --crop: 0; --pos: 50% 50%; }
-.cl-cp[data-shape="square"] .cl-cp-th > .cl-ph > img { object-fit: contain; }
-.cl-cp-top { position: absolute; left: var(--s-2); right: var(--s-2); top: var(--s-2); display: flex; justify-content: space-between; gap: var(--s-1); }
-.cl-cp-fmt { padding: 1px var(--s-1h); border-radius: var(--r-pill); background: var(--toast-bg); color: var(--on-field); font-size: var(--t-11); font-weight: var(--w-semi); line-height: 16px; font-variant-numeric: tabular-nums; }
-.cl-cp[data-shape="wide"] .cl-cp-th > .cl-ph > img { object-fit: contain; }
-.cl-cp-s { padding: 1px var(--s-2); border-radius: var(--r-pill); box-shadow: inset 0 0 0 var(--line) var(--rule); }
-.cl-cp-t { font-size: var(--t-13); font-weight: var(--w-semi); line-height: var(--lh-snug); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cl-cp-s { display: inline-flex; align-items: center; gap: var(--s-1); margin-top: calc(-1 * var(--s-1)); font-size: var(--t-12); font-weight: var(--w-semi); color: var(--ink3); }
-.cl-cp-s .sg-i { width: 13px; height: 13px; }
-.cl-cp-s[data-st="pub"], .cl-cp-s[data-st="ok"] { color: var(--spruce); }
-.cl-cp-s[data-st="bad"] { color: var(--ochre); }
-@media (hover: hover) { .cl-cp:hover .cl-cp-t { text-decoration: underline; text-underline-offset: 2px; } }
-
 /* ---------- every clip, by the day it was made (B): the kit's section head, then the day's clips on one raised list ---------- */
 .cl-days { display: block; min-width: 0; }
 .cl-pr { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: var(--s-3); align-items: start; text-decoration: none; }
@@ -362,46 +331,9 @@ a.cl-w-name:hover { text-decoration: underline; text-underline-offset: 2px; }
 /* ---------- signed out, or off app.stategov.io: the kit's empty state on one raised card ---------- */
 .cl-gate { max-width: 32rem; }
 
-/* ---------- #/watch/clip/:id: the clip on the spruce stage, its words and actions in the sheet ---------- */
-.cl--one { gap: 0; padding-bottom: 0; }
-.cl-one { display: grid; min-width: 0; }
-/* phone: the stage runs edge to edge under the bar, the sheet rides up over its foot */
-.cl-stage {
-  display: grid; place-items: center; min-width: 0;
-  margin-inline: calc(-1 * (var(--gutter) + var(--safe-l))) calc(-1 * (var(--gutter) + var(--safe-r)));
-  margin-top: calc(-1 * var(--s-4));
-  padding: var(--s-5) var(--gutter) calc(var(--s-5) + var(--r-hero));
-}
-.cl-one-v {
-  width: min(100%, 220px, 24svh); aspect-ratio: 9 / 16; border-radius: var(--r-card); overflow: hidden;
-  background: var(--field-photo); box-shadow: var(--shadow-lift);
-}
-.cl-one-v[data-shape="square"] { width: min(100%, 300px, 36svh); aspect-ratio: 1; }
-.cl-one-v:empty { background: color-mix(in srgb, var(--field-photo) 40%, transparent); box-shadow: none; }
+/* a clip open in its row: the frame (ui .cl-v), then what the reader does with it */
 .cl-v { display: block; width: 100%; height: 100%; object-fit: contain; background: var(--field-photo); }
-.cl-sheet {
-  position: relative; display: grid; gap: var(--s-4); min-width: 0;
-  margin-inline: calc(-1 * (var(--gutter) + var(--safe-l))) calc(-1 * (var(--gutter) + var(--safe-r)));
-  margin-top: calc(-1 * var(--r-hero));
-  padding: var(--s-5) calc(var(--gutter) + var(--safe-r)) var(--s-6) calc(var(--gutter) + var(--safe-l));
-  border-radius: var(--r-hero) var(--r-hero) 0 0; background: var(--raised); box-shadow: var(--shadow-object);
-}
-.cl-about:empty { display: none; }
-/* phone: the actions first, the words they carry under them */
-.cl-about { order: 2; display: grid; gap: var(--s-2); padding-top: var(--s-4); box-shadow: var(--hair-t); }
-.cl-one-p { order: 1; }
-.cl-again { order: 3; }
-.cl-about-q {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden;
-  font-family: var(--display-font); font-size: var(--t-17); font-weight: var(--w-medium); line-height: var(--lh-snug); color: var(--ink);
-  text-wrap: pretty; quotes: "\201C" "\201D";
-}
-.cl-about-by { display: flex; flex-wrap: wrap; column-gap: var(--s-2); margin: 0; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink2); }
-.cl-about-by .cl-who { font-weight: var(--w-semi); color: var(--ink); }
 .cl-again { margin: 0; }
-.cl-again-a { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink2); text-decoration: none; }
-.cl-again-a:hover { color: var(--ink); }
-.cl-again-a svg { width: var(--icon-sm); height: var(--icon-sm); }
 
 @container shell (min-width: 560px) {
   .cl-vgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -413,8 +345,6 @@ a.cl-w-name:hover { text-decoration: underline; text-underline-offset: 2px; }
   .cl--watch { max-width: none; }
   .cl-w { grid-template-columns: minmax(0, 1fr) clamp(320px, 30%, 400px); gap: var(--s-6); align-items: start; }
   .cl-w-main { max-width: calc((100cqh - var(--topbar-h, 56px) - 220px) * 16 / 9); }
-  .cl-cps { margin-inline: 0; padding-inline: 0; scroll-padding-inline: 0; }
-  .cl-cps { grid-auto-columns: 132px; }
   .cl--mine .cl-days { max-width: 760px; }
   .wt-hr { grid-template-columns: 128px minmax(0, 1fr); gap: var(--s-4); }
   .cl-pr { grid-template-columns: 80px minmax(0, 1fr); gap: var(--s-4); }
@@ -428,20 +358,13 @@ a.cl-w-name:hover { text-decoration: underline; text-underline-offset: 2px; }
   .cl-pk { grid-template-columns: 120px minmax(0, 1fr); gap: var(--s-4); padding: var(--s-4) var(--s-5); }
   .cl-pkg-h { padding: var(--s-3) var(--s-5); }
   .cl-pk-q { font-size: var(--t-17); -webkit-line-clamp: 3; }
-  /* desk: the stage and the sheet side by side, the Clip editor's made state */
-  .cl-one { grid-template-columns: minmax(0, 1fr) clamp(340px, 38%, 420px); gap: var(--s-6); align-items: start; }
-  .cl-stage { margin: 0; padding: var(--s-6); border-radius: var(--r-hero); box-shadow: var(--ring); min-height: min(640px, calc(100cqh - var(--topbar-h) - var(--s-7))); }
-  .cl-one-v { width: min(100%, 340px, 62svh); }
-  .cl-one-v[data-shape="square"] { width: min(100%, 440px); }
-  .cl-sheet { margin: 0; padding: var(--s-5); border-radius: var(--r-card); box-shadow: var(--shadow-object), var(--edge-object); }
-  .cl-about { order: 0; padding: 0 0 var(--s-4); box-shadow: var(--hair-b); }
 }
 @container shell (min-width: 1400px) {
   .cl-vgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .cl-vc-th > .cl-ph > img, .cl-vc-play, .cl-player-bar, .cl-w-w { transition: none; }
-  .cl-lead:active, .cl-cp:active { transform: none; }
+  .cl-lead:active { transform: none; }
   .cl-lead > .cl-ph > img { transition: none; }
 }
 
@@ -501,7 +424,39 @@ a.cl-w-name:hover { text-decoration: underline; text-underline-offset: 2px; }
 .cl-done { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--s-5); align-items: start; }
 .cl-done-v { width: 220px; aspect-ratio: 9 / 16; border-radius: var(--r-row); overflow: hidden; background: var(--field-photo); box-shadow: var(--shadow-object); }
 .cl-done-v[data-shape="square"] { aspect-ratio: 1; }
-.cl-done-v > .cl-v { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* W106D: a 16:9 clip keeps its own shape (it was squeezed into the tall frame) */
+.cl-done-v[data-shape="wide"] { width: 100%; max-width: 420px; aspect-ratio: 16 / 9; }
+.cl-done:has(> .cl-done-v[data-shape="wide"]) { grid-template-columns: minmax(0, 1fr); }
+.cl-done-v .cl-v { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* the frame is the Play control until the reader asks for the video: nothing is downloaded before that */
+.cl-done-play { position: relative; display: block; width: 100%; height: 100%; padding: 0; border: 0; background: var(--field-photo); color: var(--on-field); cursor: pointer; }
+.cl-done-play:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); }
+.cl-done-pi {
+  position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; display: grid; place-items: center; border-radius: var(--r-round);
+  background: var(--capsule-glass); -webkit-backdrop-filter: var(--blur-soft); backdrop-filter: var(--blur-soft); transition: transform var(--dur-1) var(--ease-out);
+}
+.cl-done-pi .sg-i { width: 20px; height: 20px; }
+.cl-done-play:hover .cl-done-pi { transform: scale(1.06); }
+.cl-done-play[aria-busy="true"] .cl-done-pi { animation: cl-wait var(--dur-wait) var(--ease-linear) infinite; }
+@keyframes cl-wait { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .cl-done-play[aria-busy="true"] .cl-done-pi { animation: none; opacity: .6; } }
+.cl-del { margin: 0; }
+.cl-confirm { display: grid; gap: var(--s-4); }
+.cl-confirm p { margin: 0; font-size: var(--t-15); line-height: var(--lh-body); color: var(--ink2); }
+.cl-confirm-acts { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+/* find a clip: search, then the statuses there are */
+.cl-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0 0 var(--s-4); }
+.cl-q-w { position: relative; display: flex; align-items: center; flex: 1 1 220px; max-width: 360px; min-width: 0; height: 32px; padding: 0 var(--s-1h) 0 32px; border-radius: var(--r-chip); background: var(--raised); box-shadow: var(--edge-input); }
+.cl-q-w:focus-within { box-shadow: var(--edge-input), inset 0 0 0 1.5px var(--focus); }
+.cl-q-i { position: absolute; left: 10px; width: 14px; height: 14px; color: var(--ink3); pointer-events: none; }
+.cl-q { flex: 1; min-width: 0; height: 100%; border: 0; background: none; font: inherit; font-size: var(--t-13); color: var(--ink); outline: none; }
+.cl-q::placeholder { color: var(--ink3); }
+.cl-none { margin-top: var(--s-5); }
+@container shell (max-width: 719px) {
+  .cl-q-w { flex-basis: 100%; max-width: none; height: var(--hit); }
+  .cl-q { font-size: var(--t-16); }
+  .cl-tools .sg-seg { max-width: 100%; overflow-x: auto; }
+}
 .cl-done-p { display: grid; gap: var(--s-4); min-width: 0; }
 .cl-done-p .cl-again { margin: 0; padding-top: var(--s-3); box-shadow: inset 0 var(--line) 0 var(--rule); }
 
@@ -580,4 +535,15 @@ a.cl-w-name:hover { text-decoration: underline; text-underline-offset: 2px; }
   #wt-clips .cl-row { break-inside: avoid; border-top: var(--line) solid var(--rp-rule); }
   #wt-clips .cl-row-q { quotes: none; }
   #wt-clips .cl-day-hd { break-after: avoid; }
+}
+
+/* W106D: in Watch's card grid an open clip takes the whole row and lays out as the list row does (frame, words, status),
+   so its video and its actions have room */
+@media (width >= 720px) {
+  .wt-channel #wt-clips .cl-row.is-open { grid-column: 1 / -1; }
+  .wt-channel #wt-clips .cl-row.is-open .cl-row-b { grid-template-columns: 120px minmax(0, 1fr) auto; grid-template-areas: "th t s"; gap: var(--s-4); align-items: center; }
+  .wt-channel #wt-clips .cl-row.is-open .cl-row-th { justify-self: center; width: 120px; height: 68px; aspect-ratio: auto; }
+  .wt-channel #wt-clips .cl-row.is-open .cl-row-th[data-shape="tall"] { width: 68px; height: 120px; }
+  .wt-channel #wt-clips .cl-row.is-open .cl-row-th[data-shape="square"] { width: 96px; height: 96px; }
+  .wt-channel #wt-clips .cl-row.is-open .cl-row-s { justify-items: end; }
 }

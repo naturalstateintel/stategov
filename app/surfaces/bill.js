@@ -45,6 +45,8 @@
          place) reads the same shape from its ArkLeg record through the Bills lane (SG.lane.bills.pageModel). cat is that
          other-session record: its follow and its text are the Bills lane's (bundled, or read live from the platform). */
       const BB = SG.lane && SG.lane.bills;
+      /* W106K-A: the reader's mutes saved on the platform (another device's taps) read here once a session */
+      if (BB && typeof BB.loadMutes === "function") BB.loadMutes();
       const amendmentLink = () => "";
       const cat = !!(BB && BB.isOther(id));
       let fb = null;
@@ -118,7 +120,8 @@
           `<div class="bill-part" data-part="ana"></div>` +
           /* F-124: the Arkansas Code sections the bill touches, each a way into every bill that cites it */
           `<div class="bill-part" data-part="codes"></div><div class="bill-part" data-part="stakeholders"></div><div class="bill-part" data-part="spons"></div>`) +
-        panel("text", `<div class="bill-part" data-part="facts"></div>`) +
+        /* W106F: the outside reviewers' comments sit with the text (ui.billOutside): bill-level ones first */
+        panel("text", `<div class="bill-part" data-part="facts"></div><div class="bill-part" data-part="outside"></div>`) +
         panel("amendments", `<div class="bill-part" data-part="am"></div>`) +
         /* the team's count pairs with the roll calls: its section (Start a count, or the count against the vote) sits above them */
         panel("votes", `<div class="bill-part" data-part="hearings"></div><div class="bill-part" data-part="thread"></div><div class="bill-part" data-part="count"></div><div class="bill-part" data-part="votes"></div>`) +
@@ -209,7 +212,7 @@
         const h = sec.querySelector(":scope > .bill-sec-h");
         if (h) h.remove();
         sec.removeAttribute("aria-labelledby");
-        sec.setAttribute("aria-label", "Expert feedback");
+        sec.setAttribute("aria-label", "Reviews");
         return { row, rest: sec.children.length ? t.innerHTML : "" };
       };
       const paintInsp = (force) => {
@@ -267,6 +270,7 @@
           patch("stakeholders", ui.billStakeholders(cat ? fb : m.bill));
           paintDesk();
           if (patch("facts", ui.billFacts(m, { ver: st.txVer }))) mountText();
+          paintOutside();
           patch("hearings", ui.billHearings(m) + (ui.billCommitteeActions ? ui.billCommitteeActions(m) : ""));
           patch("spons", ui.billSponsors(m));
           patch("thread", ui.billThread(m));
@@ -301,6 +305,11 @@
         patch("send", can("feedback") && canWrite() ? one('[data-cd="send"]', "primary") : "");
         patch("share", can("team") ? one('[data-cd="share"]', "quiet", true) : "");
         patch("am", (cd && cd(bb, { part: "amend" })) || amNone());
+      };
+      /* W106F: the outside reviewers' comments on this bill (review links), read from the feedback lane */
+      const paintOutside = () => {
+        if (typeof ui.billOutside !== "function") return;
+        patch("outside", db(() => ui.billOutside(st.m, { key: (bb && BB ? BB.ref(bb) : ref), base: `#/bill/${encodeURIComponent(id)}` }), ""));
       };
       const settle = () => { const fn = st.pending; st.pending = null; if (fn) keepPlace(fn); };
 
@@ -773,12 +782,36 @@
         const h = insp.querySelector(".bi-t");
         if (h) { try { h.focus({ preventScroll: true }); } catch (e) { /* gone */ } }
       };
+      /* W106F: a jump lands its section clear of the sticky jump bar (bill.css, --bill-stick). Blocks above it that settle
+         late (the text, the desk, the record) would carry it back under the bar, so the landing is checked once the
+         scroll ends and set again, unless the reader has scrolled on their own since */
+      const land = (el, smooth) => {
+        if (!el) return;
+        el.scrollIntoView({ behavior: smooth && (!ui.motion || ui.motion("dur-2")) ? "smooth" : "auto", block: "start" });
+        const sc = scroller() || document.scrollingElement;
+        if (!sc) return;
+        let mine = true, done = false;
+        const stop = () => { mine = false; };
+        const ins = ["wheel", "touchstart", "keydown", "pointerdown"];
+        ins.forEach((t) => sc.addEventListener(t, stop, { passive: true, once: true }));
+        const again = () => {
+          if (done) return;
+          done = true;
+          ins.forEach((t) => sc.removeEventListener(t, stop));
+          sc.removeEventListener("scrollend", again);
+          if (!mine || gone || !el.isConnected) return;
+          const want = (parseFloat(getComputedStyle(el).scrollMarginTop) || 0) + (sc === document.scrollingElement ? 0 : sc.getBoundingClientRect().top);
+          if (Math.abs(el.getBoundingClientRect().top - want) > 2) el.scrollIntoView({ behavior: "auto", block: "start" });
+        };
+        if ("onscrollend" in window) sc.addEventListener("scrollend", again, { once: true });
+        st.timers.push(setTimeout(again, smooth ? 1200 : 600));
+      };
       const showTab = (k, quiet) => {
         curTab = k;
         art.querySelectorAll("[data-bill-jump]").forEach((a) => { if (a.getAttribute("data-bill-jump") === k) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
         const sec = art.querySelector(`#bill-panel-${k}`);
         if (k === "review" && !quiet) toInsp(true);
-        else if (sec && !quiet) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+        else if (sec && !quiet) land(sec, true);
         try { history.replaceState(history.state, "", tabHref(k)); SG._current = location.hash; } catch (x) { /* the address stays */ }
       };
       const onClick = (e) => {
@@ -818,6 +851,9 @@
           e.preventDefault();
           /* W105B: Track is one tap, on or off, through the Bills lane's state model */
           const tb = L.trackBill(m);
+          /* W106M: a watch list keeps it tracked: the sheet shows Just me and each list, so nothing reads untracked */
+          const CL = SG.lane && SG.lane.college;
+          if (tb && L.trackLists(tb).length && CL && typeof CL.openAddToList === "function") { CL.openAddToList(tb.key, btn, { track: true }); return; }
           if (tb && BB && BB.setTracked) {
             BB.setTracked(tb, !BB.trackedByMe(tb));
             if (cat) refresh();
@@ -833,6 +869,11 @@
           const desk = SG.shell && typeof SG.shell.isDesk === "function" ? SG.shell.isDesk(btn) : false;
           if (desk) ui.popover(btn, ui.billFollow(ref, lvl, { name: label }), { label: `Follow ${label}`, align: "start" });
           else ui.sheet(ui.billFollow(ref, lvl, { name: label, title: false }), { title: `Follow ${label}`, titleSrc: ref, label: `Follow ${label}`, from: btn });
+          return;
+        }
+        if (act === "markup") {
+          e.preventDefault();
+          openReader(reader.key() || st.txVer, btn, { mk: true, markup: true, full: true });
           return;
         }
         if (act === "text" || act === "read") {
@@ -938,9 +979,10 @@
         if (m) { patch("head", ui.billHead(m, { bar: true })); patch("acts", ui.billActs(m, { lean: true })); }
         paintDesk();
         paintInsp();
+        paintOutside();
       };
       st.offs.push(SG.on("tick", onTick), SG.on("tick", onReaderTick), SG.on("follows", onFollows), SG.on("follows", onSaved), SG.on("saved", onSaved), SG.on("action", onAction), SG.on("bills:review", onMarks),
-        SG.on("college", onCollegeDesk));
+        SG.on("college", onCollegeDesk), SG.on("feedback", () => { if (!gone) paintOutside(); }));
       document.addEventListener("click", onClick);
       /* Send for review opens the one Ask dialog (components/feedback.js): reviewer groups, saved people, the due day,
          the sections to look at, Remind, Revoke and Preview as recipient, and every request lands on #/feedback. The
@@ -962,13 +1004,15 @@
       /* ?text=filed|act opens the reader on load (deep links, screenshots); &diff=1 shows changes, &full=1 full screen, &markup=1 expands Markup */
       /* ?read=1&line= or &section= (a reviewer's comment on #/feedback) opens Comments at that place too */
       if (q.text || q.read === "1") openReader(q.text, null, { diff: q.diff === "1", full: q.full === "1", mk: q.markup === "1" || !!(lineQ(q) || secQ(q)), jump: lineQ(q), section: secQ(q) });
+      /* W106M: ?markup=1 on its own is Mark up: the reader on Line text with Comments ready, wherever the text is there */
+      else if (q.markup === "1" && (cat ? db(() => BB.hasText(fb), false) : L.versions(st.m).length > 0)) openReader(null, null, { mk: true, markup: true, full: q.full !== "0" });
 
       /* ?tab= (or ?markup=1 without text): bring that section into view once the shell has restored the scroll */
       if ((q.tab || (q.markup === "1" && !q.text && q.read !== "1")) && !st.vote && curTab !== "overview") {
         requestAnimationFrame(() => requestAnimationFrame(() => {
           if (curTab === "review") { toInsp(false); return; }
           const sec = art.querySelector(`#bill-panel-${curTab}`);
-          if (sec) sec.scrollIntoView({ block: "start" });
+          if (sec) land(sec, false);
         }));
       }
 
@@ -981,7 +1025,7 @@
           /* the first roll call brings its section heading with it, so "Roll calls" is never cut under the bar */
           const sec = el.closest(".bill-rcs");
           const to = sec && sec.querySelector("details.bill-rc, [data-vote-notyet]") === el ? sec : el;
-          try { to.scrollIntoView({ block: "start" }); } catch (x) { to.scrollIntoView(); }
+          try { land(to, false); } catch (x) { to.scrollIntoView(); }
         }));
       }
 

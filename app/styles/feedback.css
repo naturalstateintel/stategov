@@ -262,6 +262,9 @@ a.fb-xc-w:hover { color: var(--ink); text-decoration-color: var(--ink); }
   margin: 0; font-size: var(--t-30); font-family: var(--display-font); font-stretch: var(--display-stretch); font-weight: var(--display-weight);
   letter-spacing: var(--display-track); line-height: var(--lh-head); color: var(--ink); text-wrap: balance;
 }
+/* the sender's own words as the headline: body type at a reading size, their line breaks kept */
+.fb-x-q.fb-x-q--note { font-size: var(--t-19); font-family: inherit; font-stretch: normal; font-weight: var(--w-semi); letter-spacing: var(--track-tight);
+  line-height: var(--lh-quote); white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; }
 .fb-x-due { margin: 0; font-size: var(--t-14); color: var(--ink2); }
 .fb-x-due b { font-weight: var(--w-semi); color: var(--ink); }
 .fb-x-bill { display: grid; gap: var(--s-1h); padding: var(--s-3) 0; box-shadow: var(--hair-t), var(--hair-b); }
@@ -277,6 +280,7 @@ a.fb-xc-w:hover { color: var(--ink); text-decoration-color: var(--ink); }
 .fb-x-f { display: grid; gap: var(--s-2); }
 .fb-x-fs { margin: 0; padding: 0; border: 0; min-width: 0; }
 .fb-x-l { display: block; margin: 0 0 var(--s-1h); padding: 0; font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink); }
+.fb-x-opt { font-weight: var(--w-regular); color: var(--ink3); }
 /* five stances: as many columns as keep "Support as amended" on one line (three on a desktop card, one on a phone) */
 .fb-x-ss { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12.5em), 1fr)); gap: var(--s-1h); }
 .fb-x-s {
@@ -344,8 +348,8 @@ html[data-fbx-picking] .fbx-bar, html[data-fbx-picking] .fbx-bar * { cursor: def
 .fbx-shot[aria-busy="true"] .fbx-shot-ph { animation: fbx-wait var(--dur-3) var(--ease-out) infinite alternate; }
 .fbx-shot-i { width: auto; max-width: 100%; object-fit: contain; background: var(--pressed); }
 .fbx-shot-c { margin-left: calc(-1 * var(--s-2h)); }
-.fbx-shot[aria-busy="true"] .fbx-shot-c { display: none; }
-.fbx-shot[data-off] .fbx-shot-i { opacity: .35; }
+/* Remove screenshot works before the capture runs too: removed early, it is never taken */
+.fbx-shot[data-off] :is(.fbx-shot-i, .fbx-shot-ph) { opacity: .35; animation: none; }
 .fbx-pick { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
 .fbx-pick-k { flex: none; font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink3); }
 .fbx-pick-v { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--t-14); color: var(--ink); }

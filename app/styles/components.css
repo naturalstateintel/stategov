@@ -164,9 +164,7 @@
 .sg-flag--inline { height: auto; padding: 0 5px; margin-inline-start: .3em; font-size: max(var(--t-12), .8em); font-weight: 500; vertical-align: .08em; line-height: 1.2; }
 /* Demo is metadata: an ultra-quiet hairline tag that never competes with a status, a count or a button */
 .sg-flag--demo { color: var(--ink3); background: var(--hover); box-shadow: inset 0 0 0 1px var(--rule); }
-/* rule 49: the transcript end mark "Uncorrected transcript", in the Generated mark's type and colour (.8em, 500, ink2) with no
-   edge: never a chip and never a line of its own. It ends a quote's meta or a Sources line; the panel-foot form adds
-   "through 9:11:57 AM". Each part stays whole (rule 52). */
+/* .sg-machine: the retired transcript end mark (W106K-A); ui.machineLabel prints nothing now. Kept for old markup. */
 .sg-machine { display: inline; font-size: var(--machine-size, max(var(--t-12), .8em)); font-weight: 500; line-height: 1.2; letter-spacing: 0; color: var(--ink2); white-space: nowrap; }
 .sg-machine-t { white-space: nowrap; }
 .sg-machine--foot { white-space: normal; }
@@ -490,9 +488,8 @@
 .sg-quote-seat { --seat-gap: calc(var(--s-2) * 2 + 4px); display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--seat-gap); overflow: hidden; font-size: var(--t-13); color: var(--ink2); }
 .sg-quote-seat > span { white-space: nowrap; }
 .sg-quote-at { display: inline-flex; align-items: center; }
-/* rule 58: the time and the end mark are two whole parts of the seat row (no group of their own), so at 360 the time keeps
-   its line and "Uncorrected transcript" takes the next one whole; each part's dot sits in the gap and is clipped at a line
-   start, so a dot never ends or starts a line */
+/* rule 58: the time is a whole part of the seat row; each part's dot sits in the gap and is clipped at a line start, so a
+   dot never ends or starts a line */
 .sg-quote-end { display: contents; font-weight: inherit; }
 .sg-quote-seat > .sg-quote-end > *, .sg-quote-seat > .sg-quote-at { white-space: nowrap; flex: none; max-width: 100%; }
 .sg-quote-seat .sg-quote-sep { display: inline-block; flex: none; width: var(--seat-gap); margin-left: calc(-1 * var(--seat-gap)); text-align: center; font-size: var(--t-13); font-weight: 400; }
@@ -877,7 +874,28 @@ a.sg-src-i:hover { background: var(--hover); }
 /* a row title clamped at a line count (ui.row {clamp}); its full text is in the title attribute */
 .sg-row-h--clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--clamp, 3); line-clamp: var(--clamp, 3); overflow: hidden; }
 
-/* toasts with Undo */
+/* toasts with Undo: one standardized anchor across the app (bottom-right on desktop, bottom-center above capsule on mobile) */
+.sg-shell > .sg-toasts,
+.sg-shell > .sg-toasts.is-top {
+  top: auto; left: 0; right: 0;
+  bottom: calc(var(--capsule-h) + var(--s-5) + var(--safe-b));
+  justify-items: center;
+}
+.sg-shell > .sg-toasts.is-doc,
+.sg-shell > .sg-toasts.is-doc.is-top {
+  top: auto; bottom: calc(var(--hit) + var(--s-3) + var(--safe-b));
+}
+@container shell (min-width: 1024px) {
+  .sg-shell > .sg-toasts,
+  .sg-shell > .sg-toasts.is-top,
+  .sg-shell > .sg-toasts.is-doc,
+  .sg-shell > .sg-toasts.is-doc.is-top,
+  body[data-side-strip] .sg-shell > .sg-toasts,
+  .sg-shell:has(.sg-frame > .sg-rail:not([hidden])) > .sg-toasts {
+    top: auto; left: auto; right: var(--s-5); bottom: var(--s-5);
+    padding: 0; justify-items: end;
+  }
+}
 .sg-toast {
   display: flex; align-items: center; gap: var(--s-3); min-height: 48px; max-width: min(460px, calc(100vw - 32px));
   padding: 6px 6px 6px 16px; border-radius: var(--r-card); background: var(--toast-bg); color: var(--on-field);
@@ -903,7 +921,7 @@ a.sg-src-i:hover { background: var(--hover); }
 .sg-empty-i .sg-i { width: 24px; height: 24px; }
 .sg-empty-t { font-size: var(--t-17); font-weight: 600; }
 .sg-empty-b { font-size: var(--t-15); color: var(--ink2); max-width: 38ch; line-height: 1.45; }
-/* unknown is said in words ("Time not posted"), never drawn as zero and never with a ring that reads as a radio button */
+/* unknown is said in words ("Not known yet"), never drawn as zero and never with a ring that reads as a radio button */
 .sg-unknown { display: inline; color: var(--ink3); font-size: inherit; }
 .sg-field .sg-unknown { color: var(--on-field-2); }
 
@@ -941,10 +959,11 @@ a.sg-src-i:hover { background: var(--hover); }
 /* ---------- Back on the page (SG.ui.back) ---------- */
 .sg-back { margin: 0 0 var(--s-1) calc(-1 * var(--s-2)); }
 
-/* sheets and dialogs: a near-opaque glass ground, so nothing behind (the cream Watch button) smears through Share or Sources */
+/* sheets and dialogs: solid raised surface with a clean hairline border and drop shadow, never a frosted white outer glow */
 .sg-sheet.sg-glass, .sg-dialog.sg-glass {
-  background: color-mix(in oklab, var(--raised) 96%, transparent);
-  -webkit-backdrop-filter: blur(24px) saturate(1.3); backdrop-filter: blur(24px) saturate(1.3);
+  background: var(--raised);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  box-shadow: var(--shadow-float), var(--ring-strong);
 }
 
 /* word spaces: Instrument Sans draws a .19em space (.14em at the condensed width), so at semibold "SB1 passed",
@@ -1148,3 +1167,65 @@ a.sg-src-i:hover { background: var(--hover); }
 .sg-scan-n { font-weight: var(--w-medium); color: var(--ink3); }
 .sg-scan[aria-pressed="true"] .sg-scan-n { color: var(--on-tracked); }
 @media (max-width: 599px) { .sg-scan { height: 44px; } }
+
+/* ---------- an official PDF drawn in the page (SG.pdfPages, core/pdf-pages.js) ----------
+   One paper sheet per page, centred in its column, the page's own margins kept so it reads as the printed document.
+   pdf.js's text layer (web/pdf_viewer.css, 4.10.38) sits over each canvas: clear words placed by --scale-factor. A .sg-pdf-tl
+   ancestor (every .sg-pdf, the amendment reader's pages) carries those rules. */
+.sg-pdf { display: flex; flex-direction: column; align-items: center; gap: var(--s-4); }
+.sg-pdf-pg {
+  position: relative; flex: none; max-width: 100%; overflow: hidden; background: var(--pdf-paper);
+  border-radius: var(--r-small); box-shadow: 0 0 0 1px var(--rule), var(--shadow-lift);
+}
+.sg-pdf-pg--wait { background: color-mix(in oklab, var(--pdf-paper) 60%, var(--pressed)); }
+.sg-pdf-pg--wait:not([style]) { width: min(100%, 720px); aspect-ratio: 8.5 / 11; }
+.sg-pdf-pg canvas { display: block; }
+:is(.sg-pdf, .sg-pdf-tl) .textLayer {
+  position: absolute; inset: 0; overflow: clip; opacity: 1; line-height: 1; text-align: initial;
+  -webkit-text-size-adjust: none; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; caret-color: CanvasText; z-index: 0;
+}
+:is(.sg-pdf, .sg-pdf-tl) .textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; }
+:is(.sg-pdf, .sg-pdf-tl) .textLayer > :not(.markedContent), :is(.sg-pdf, .sg-pdf-tl) .textLayer .markedContent span:not(.markedContent) { z-index: 1; }
+:is(.sg-pdf, .sg-pdf-tl) .textLayer span.markedContent { top: 0; height: 0; }
+:is(.sg-pdf, .sg-pdf-tl) .textLayer ::selection { background: var(--pdf-select); background: color-mix(in srgb, AccentColor, transparent 75%); }
+:is(.sg-pdf, .sg-pdf-tl) .textLayer br::selection { background: transparent; }
+:is(.sg-pdf, .sg-pdf-tl) .textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; -webkit-user-select: none; user-select: none; }
+:is(.sg-pdf, .sg-pdf-tl) .textLayer.selecting .endOfContent { top: 0; }
+
+/* ---------- full-canvas document & markup workspace dialog (W106I: amendments & official documents) ---------- */
+.sg-layer--dialog:has([data-doc-ws]) { padding: var(--s-4); }
+.sg-layer--dialog > .sg-dialog:has([data-doc-ws]) {
+  width: min(95vw, 1380px);
+  height: min(94dvh, 960px);
+  max-height: 94dvh;
+  padding: 0;
+  border-radius: var(--r-hero);
+  background: var(--ground);
+  box-shadow: var(--shadow-float), var(--ring);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.sg-layer--dialog > .sg-dialog:has([data-doc-ws]) > .sg-sheet-h {
+  padding: var(--s-3) var(--s-5);
+  border-bottom: var(--line) solid var(--rule);
+  background: var(--raised);
+}
+.sg-layer--dialog > .sg-dialog:has([data-doc-ws]) > .sg-sheet-h > .sg-sheet-t {
+  font-size: var(--t-19);
+  font-weight: var(--w-semi);
+  letter-spacing: var(--track-tight);
+}
+.sg-layer--dialog > .sg-dialog:has([data-doc-ws]) > .sg-sheet-b {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.sg-sheet:has([data-doc-ws]) { height: 94dvh; max-height: 94dvh; display: flex; flex-direction: column; padding-bottom: 0; }
+.sg-sheet:has([data-doc-ws]) > .sg-sheet-b { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+@media (max-width: 960px) {
+  .sg-layer--dialog:has([data-doc-ws]) { padding: var(--s-2); }
+  .sg-layer--dialog > .sg-dialog:has([data-doc-ws]) { width: 100%; height: 96dvh; max-height: 96dvh; }
+}

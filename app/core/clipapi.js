@@ -47,8 +47,10 @@
     /* Watch can ask for owned clips after a downgrade. A service refusal stops every path. */
     if (scope.denial) throw scope.denial;
     if (!o.owned && !C.entitled()) throw fail(403, "feature_not_entitled");
+    if (o.signal && o.signal.aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" });
     let t = null;
     try { t = await SG.auth.token(); } catch (e) { t = null; }
+    if (o.signal && o.signal.aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" });
     if (scope !== current()) throw fail(403, "not_available");
     if (scope.denial) throw scope.denial;
     if (!t) throw fail(401, "unauthorized");
@@ -91,13 +93,62 @@
   C.search = (text) => call("GET", `/v1/search${q({ q: text })}`).then((r) => { (r.members || []).forEach((x) => regSpeaker(x)); (r.moments || []).forEach(registerMoment); return r; });
 
   /* ---------- the reader's own clips ---------- */
-  C.confirm = (body) => call("POST", "/v1/confirmations", body);
-  C.render = (body) => call("POST", "/v1/renders", body).then((r) => { registerRender(r); return r; });
+  /* W106H: who is speaking stays on the reader's own clip. The service keeps one confirmation index for every account,
+     so nothing is posted to it until it keeps them per organization (SG_CONFIG.clipOrgAttribution turns it on) */
+  C.sharedAttribution = () => CFG.clipOrgAttribution === true;
+  C.confirm = (body, o) => (C.sharedAttribution() ? call("POST", "/v1/confirmations", body, o) : Promise.resolve({ local: true }));
+  C.render = (body, o) => call("POST", "/v1/renders", body, o).then((r) => { registerRender(r); return r; });
   C.renderStatus = (id, o) => call("GET", `/v1/renders/${enc(id)}`, null, { ...o, owned: true }).then((r) => { registerRender(r); return r; });
   C.mine = () => call("GET", "/v1/me/renders", null, { owned: true }).then((r) => { (r.renders || []).forEach(registerRender); return r; });
-  C.publish = (id) => call("POST", `/v1/renders/${enc(id)}/publish`);
+  C.publish = (id, o) => call("POST", `/v1/renders/${enc(id)}/publish`, null, o);
   C.unpublish = (id) => call("DELETE", `/v1/renders/${enc(id)}/publish`);
   C.file = (id) => call("GET", `/v1/renders/${enc(id)}/file`, null, { blob: true, owned: true });
+  /* W106D: take a clip off the reader's list for good. Offered only where the service says it can (SG_CONFIG.clipDelete) */
+  C.canRemove = () => !!CFG.clipDelete;
+  C.remove = (id) => call("DELETE", `/v1/renders/${enc(id)}`, null, { owned: true });
+  C.createClientRender = (body, o = {}) => call("POST", "/v1/renders/client", body, o).then((res) => {
+    const rec = res && res.render ? res.render : res;
+    registerRender(rec);
+    return {
+      render: rec,
+      uploadUrl: res && res.uploadUrl ? res.uploadUrl : null,
+      maxBytes: res && res.maxBytes ? res.maxBytes : null,
+    };
+  });
+  C.uploadClientRender = async (id, blob, o = {}) => {
+    if (!id) throw fail(400, "invalid_render_id");
+    const scope = current();
+    if (scope.denial) throw scope.denial;
+    if (!C.entitled()) throw fail(403, "feature_not_entitled");
+    if (o.signal && o.signal.aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" });
+    let t = null;
+    try { t = await SG.auth.token(); } catch (e) { t = null; }
+    if (o.signal && o.signal.aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" });
+    if (scope !== current()) throw fail(403, "not_available");
+    if (scope.denial) throw scope.denial;
+    if (!t) throw fail(401, "unauthorized");
+    let r;
+    try {
+      r = await fetch(C.base() + `/v1/renders/${enc(id)}/upload`, {
+        method: "PUT",
+        headers: { authorization: `Bearer ${t}`, "content-type": "video/mp4" },
+        body: blob,
+        signal: o.signal,
+      });
+    } catch (e) {
+      if (e && e.name === "AbortError") throw e;
+      throw fail(0, "offline");
+    }
+    let j = null;
+    try { j = await r.json(); } catch (e) { /* no body */ }
+    if (!r.ok) {
+      const err = fail(r.status, (j && j.error) || (r.status === 404 ? "not_found" : `http_${r.status}`), j);
+      if (r.status === 403 && C.isDenied(err) && scope === current()) scope.denial = err;
+      throw err;
+    }
+    if (j && j.id) registerRender(j);
+    return j || { id, status: "done" };
+  };
 
   /* ---------- "After each of your meetings": the member's own picks ----------
      The service names the member from the account's own setting first, else from the member the app passes. A pick
@@ -144,11 +195,13 @@
     too_many_renders: "You have clips still being made. Wait for one to finish, then try again.",
     not_found: "The clip service does not have this hearing or clip.",
     speaker_not_confirmed: "Confirm who is speaking first.",
+    name_card_local: "A clip with a name card cannot get a public link yet. Download the MP4 instead.",
     pick_changed: "This moment has changed since it was shown. Reload your moments and try again.",
     already_confirmed: "You already said this is you.",
     member_unknown: "We could not tell which member you are, so there are no moments to show.",
     "legislatorId invalid": "We could not tell which member you are, so there are no moments to show.",
     "captionEdits invalid": "A wording change falls outside the clip. Reset the wording and try again.",
+    "layout invalid": "The clip service cannot make this format yet. Choose 9:16.",
     aborted: "Stopped.",
   };
   C.say = (e) => {
@@ -228,7 +281,7 @@
     return {
       display_name: display, name: sp.name, slug: slugify(display), district_label: label, chamber: sp.chamber,
       portrait: sp.photoUrl ? { file: sp.photoUrl, thumb: sp.photoUrl, full: sp.photoUrl, alt: `Portrait of ${display}`, src } : null,
-      route: sp.legislatorId ? `#/watch/member/${sp.legislatorId}` : null, src, status: sp.status, legislatorId: sp.legislatorId,
+      route: sp.legislatorId ? `#/legislator/${sp.legislatorId}` : null, src, status: sp.status, legislatorId: sp.legislatorId,
     };
   };
 
@@ -241,17 +294,31 @@
     (w.segments || []).forEach((s) => {
       segs.set(s.idx, { idx: s.idx, s: s.startMs, e: s.endMs, timing: s.timing, speaker: s.speaker, source: s.sourceSpeaker || null });
       /* k: the word's key for a caption change, "<segment>:<index in the segment's words>", as the service counts them */
-      (s.words || []).forEach((x, j) => { if (x && String(x.text || "").trim()) words.push({ w: String(x.text).trim(), s: x.startMs, e: Math.max(x.endMs, x.startMs + 1), seg: s.idx, k: `${s.idx}:${j}` }); });
+      (s.words || []).forEach((x, j) => {
+        if (x && String(x.text || "").trim()) {
+          const ws = Number(x.startMs) || 0;
+          const we = x.endMs != null ? Number(x.endMs) : ws;
+          words.push({ w: String(x.text).trim(), s: ws, e: we, seg: s.idx, k: `${s.idx}:${j}` });
+        }
+      });
     });
     words.sort((a, b) => a.s - b.s);
     /* the passage asked for, as words: the opening selection */
     const s0 = o.startMs != null ? o.startMs : (w.review && w.review.startMs), e0 = o.endMs != null ? o.endMs : (w.review && w.review.endMs);
-    let a = words.findIndex((x) => x.e > s0), b = -1;
-    words.forEach((x, i) => { if (x.s < e0) b = i; });
-    if (a < 0) a = 0;
-    if (b < a) b = Math.min(words.length - 1, a + 8);
+    let a = -1, b = -1;
+    words.forEach((x, i) => {
+      const seg = segs.get(x.seg);
+      if (seg && !(seg.s < e0 && seg.e > s0)) return;
+      const mid = (x.s + x.e) / 2;
+      if (mid >= s0 && mid <= e0) {
+        if (a < 0) a = i;
+        b = i;
+      }
+    });
+    let navIdx = a >= 0 ? a : words.findIndex((x) => x.s >= s0);
+    if (navIdx < 0) navIdx = Math.max(0, words.length - 1);
     const segOf = (i) => segs.get((words[i] || {}).seg) || null;
-    const lead = segOf(a) || {};
+    const lead = (a >= 0 ? segOf(a) : [...segs.values()].find((seg) => seg.s < e0 && seg.e > s0)) || {};
     const sp = C.person(lead.speaker);
     const senate = (lead.speaker && lead.speaker.chamber === "S") || /senate/i.test(w.hearingTitle || "");
     const hearingSrc = C.hearingSrc(hid);
@@ -270,7 +337,8 @@
       words,
       segs,
       segOf,
-      sel: { a, b },
+      sel: a >= 0 ? { a, b } : null,
+      navIdx,
       /* the passage exactly as asked for: a pick the member confirmed is cut at these times, so the confirmation holds */
       ask: { s: s0, e: e0, pick: !!o.pick },
       speaker: sp,

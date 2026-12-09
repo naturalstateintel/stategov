@@ -1,4 +1,5 @@
-/* #/bills/desk: the organization's review desk, set up. The auto-routing rules (a subject, Arkansas Code title or
+/* #/desk: the organization's review desk, set up. W106F: the old #/bills/desk address goes to #/reviews, where the
+   review work lives; the setup stays here, reached from the section sheet. The auto-routing rules (a subject, Arkansas Code title or
    keyword routes a bill to a section or an analyst), the organization's sections (the list a reviewer refers bills to),
    and the session the desk reads. An admin of the organization changes sections and the session here and each change
    saves at once; every other member reads them. The desk itself lives on the platform (SG.lane.desk,
@@ -24,9 +25,9 @@
   /* B's page frame: the kicker names the desk, the title is the page's name, the actions are its other pages */
   const header = (k, sub, title = "Review desk", body = "", cls = "") => {
     const acts = k && k.live() ? (title === "Section sheet" ? "" : ui.button("Section sheet", { kind: "quiet", size: "s", icon: "doc", href: "#/bills/sections", cls: "bl-rep-btn" })) +
-      ui.button("Weekly report", { kind: "quiet", size: "s", icon: "report", href: "#/bills/report", cls: `bl-rep-btn${title === "Section sheet" ? "" : " bl-rep-btn--next"}` }) : "";
+      ui.button("Reports", { kind: "quiet", size: "s", icon: "report", href: "#/reports", cls: `bl-rep-btn${title === "Section sheet" ? "" : " bl-rep-btn--next"}` }) : "";
     return ui.page({ title, titleAttrs: "data-nav-title", cls: `rdk-head${cls ? " " + cls : ""}`, wide: !!body, body,
-      kicker: `<a class="pg-kick-n" href="#/bills" data-ui>Bills</a>${title === "Review desk" ? "" : `<a class="pg-kick-i" href="#/bills/desk" data-ui>Review desk</a>`}${sub ? `<span class="pg-kick-i">${sub}</span>` : ""}`,
+      kicker: `<a class="pg-kick-n" href="#/bills" data-ui>Bills</a>${title === "Review desk" ? "" : `<a class="pg-kick-i" href="#/desk" data-ui>Review desk</a>`}${sub ? `<span class="pg-kick-i">${sub}</span>` : ""}`,
       actions: acts });
   };
   const notLive = (mode, title = "Review desk", k = null) => {
@@ -73,7 +74,7 @@
         `<span class="bl-row-main"><span class="bl-row-t"${tag(b.src)}>${esc(b.title || b.id)}</span>${rev && rev.note ? `<span class="bl-row-m"${tag(k.CALL_SRC)}>${esc(rev.note)}</span>` : ""}</span>${ui.icon("chev-r", "bl-row-chev")}</a>`;
     }).join("");
     return `<section class="rdk-week" id="rdk-week" aria-labelledby="rdk-week-h">${secHead("rdk-week-h", "This week", `${shortDay(wk.w.from)} to ${shortDay(wk.w.to)}`)}` +
-      (rows ? `<div class="bl-list">${rows}</div>` : ui.empty({ icon: "doc", title: "No bills filed this week", action: { label: "Weekly report", href: "#/bills/report", icon: "report" } })) + `</section>`;
+      (rows ? `<div class="bl-list">${rows}</div>` : ui.empty({ icon: "doc", title: "No bills filed this week", action: { label: "Reports", href: "#/reports", icon: "report" } })) + `</section>`;
   };
   /* who reads which bills: one row per person with their digits; an admin changes each digit in the grid below */
   const lanesHTML = (k, people, wk) => {
@@ -157,7 +158,7 @@
     const path = `<ol class="rdk-path">` +
       step(n ? "done" : "", `${n} ${n === 1 ? "bill" : "bills"} filed`, "", wk.rows.map((x) => x.b.src)) +
       step(n && wk.done === n ? "done" : "here", `Reviewed, ${wk.done} of ${n}`, n && wk.done === n ? "" : "Now", k.CALL_SRC) +
-      step("", "Section sheet", "") + step("", "Weekly report", "") + `</ol>`;
+      step("", "Section sheet", "") + step("", "Report", "") + `</ol>`;
     const fact = (k2, v) => `<div><dt data-ui>${esc(k2)}</dt><dd>${v}</dd></div>`;
     return ui.panel({ title: "Where it stands", cls: "rdk-stand", body: path }) +
       ui.panel({ title: "The record", cls: "rdk-rec", body: `<dl class="rdk-facts">` + fact("Session", sessionHTML(k)) +
@@ -266,14 +267,17 @@
       `<div class="rdk-act tm-noprint">${ui.button("Copy email", { kind: "secondary", size: "s", icon: "copy", attrs: `data-dk="email" data-val="${esc(s.id)}"` })}</div></section>`).join("");
     const empty = sh.sections.length ? "" : ui.empty({ icon: "doc", title: "No bills for a section this week",
       body: k.sections().length ? "Refer a bill to a section on its page, or pick another week." : "Add your organization's sections on the review desk first.",
-      action: k.sections().length ? null : { label: "Review desk", href: "#/bills/desk", icon: "team" } });
+      action: k.sections().length ? null : { label: "Review desk", href: "#/desk", icon: "team" } });
     return wrapPage(header(k, sub, "Section sheet") + tools + tally + empty + secs);
   };
 
   SG.surface("desk", {
     routes: ["/desk", "/bills/desk", "/bills/sections"],
     render(route, root) {
-      if (SG.shell && typeof SG.shell.back === "function") SG.shell.back(route.path === "/bills/sections" ? "#/bills/desk" : "#/bills");
+      /* W106F: the old Bills address for the desk lands in Reviews. W106K-A: the review desk and the Section sheet are
+         retired too, so #/desk and #/bills/sections land there as well (nothing links to them) */
+      if (["/bills/desk", "/desk", "/bills/sections"].includes(route.path)) { location.replace("#/reviews"); return { title: "Reviews", tab: "bills" }; }
+      if (SG.shell && typeof SG.shell.back === "function") SG.shell.back(route.path === "/bills/sections" ? "#/desk" : "#/bills");
       if (route.path === "/bills/sections") return renderSheet(root);
       const k = K();
       let people = null;

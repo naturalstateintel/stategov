@@ -13,8 +13,16 @@
    ?preview=1&bill=<session:id> is the sender's own look at this page (F.openPreview): the bill's title, summary and
    text come from the bundled data files, the ask from the query, and nothing is sent anywhere.
 
-   A closed or expired link is one plain line. If the bill's text is not in the record, the page says so, links the
-   official PDF when there is one, and still takes comments on the whole bill. */
+   A revoked or expired link is one plain line. Beside the text sit two views, Official PDF and Text, and the page opens
+   on the official ArkLeg PDF whenever there is one (version.pdf_url, else the ArkLeg FTPDocument path built from the
+   session and the bill number; never the ArkLeg Bills/Detail page), drawn in the page one sheet per page, with a direct
+   Open official PDF link. When the PDF cannot be shown the page falls back to the text. If the bill's text is not in the
+   record yet, the PDF view still takes comments on the whole bill.
+
+   Where a comment lands: the rail's answer form posts with no anchor, so the service keeps it as a whole-bill comment
+   (anchor "bill"); that includes everything written while the PDF view is up, since a PDF has no line numbers here. A
+   line's form posts anchor "line:<page>-<line>", or "section:<n>" when "About all of Section n" is checked. A stance is
+   optional: picked, it rides as the body's first line ("Stance: Concerns"); left alone, the body is the comment as typed. */
 (function () {
   "use strict";
   const SG = window.SG || {};
@@ -50,13 +58,43 @@
     if (el) el.textContent = text;
   };
   const CLOSED = {
-    revoked: "This review link was closed by the person who sent it.",
+    revoked: "This review link was revoked by the person who sent it.",
     expired: "This review link has expired. Ask the person who sent it for a new one.",
     not_found: "This review link is not valid. Check that the whole link was copied.",
   };
 
-  const st = { data: null, name: "", sent: [], at: null, focus: new Set() };
-  try { st.name = localStorage.getItem(NAME_KEY) || ""; } catch (e) { /* storage blocked */ }
+  /* a name, never an email: an address stored as someone's name reads as no name here (nothing stored is changed) */
+  const nameOnly = (n) => { const x = String(n || "").trim(); return x && !x.includes("@") ? x : ""; };
+  const st = { data: null, name: "", sent: [], at: null, focus: new Set(), view: "text", pdf: "", pane: "text", last: null };
+  try { st.name = nameOnly(localStorage.getItem(NAME_KEY)); } catch (e) { /* storage blocked */ }
+  /* ---------- a draft of the answer, kept on this device per link, so a reload or a closed tab loses nothing ----------
+     Keyed by a hash of the token (the token itself, the credential, is never written to storage); cleared once the
+     answer is sent. The preview keeps no draft. */
+  const hashOf = (x) => { let h = 2166136261; for (let i = 0; i < x.length; i++) { h ^= x.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+  const DRAFT_KEY = token ? `sg1:review_draft:${hashOf(token)}` : "";
+  const draftGet = () => { if (!DRAFT_KEY) return null; try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null"); return d && typeof d === "object" ? d : null; } catch (e) { return null; } };
+  const draftClear = () => { if (DRAFT_KEY) { try { localStorage.removeItem(DRAFT_KEY); } catch (e) { /* storage blocked */ } } };
+  const draftSave = (f) => {
+    if (!DRAFT_KEY || !f) return;
+    const body = f.elements.body.value, pick = f.querySelector('input[name="verdict"]:checked'), verdict = pick ? pick.value : "";
+    try { if (body.trim() || verdict) localStorage.setItem(DRAFT_KEY, JSON.stringify({ body: body.slice(0, 4000), verdict, at: Date.now() })); else localStorage.removeItem(DRAFT_KEY); } catch (e) { /* storage blocked or full */ }
+  };
+  const draftFill = (f) => {
+    const d = draftGet();
+    if (!f || !d) return;
+    if (typeof d.body === "string") f.elements.body.value = d.body.slice(0, 4000);
+    const r = d.verdict && f.querySelector(`input[name="verdict"][value="${CSS.escape(String(d.verdict))}"]`);
+    if (r) r.checked = true;
+  };
+  let draftT = 0;
+  main.addEventListener("input", (e) => {
+    const f = e.target && e.target.closest ? e.target.closest('form[data-form="bill"]') : null;
+    if (!f || e.target.name === "website") return;
+    clearTimeout(draftT);
+    draftT = setTimeout(() => draftSave(f), 250);
+  });
+  main.addEventListener("change", (e) => { const f = e.target && e.target.closest ? e.target.closest('form[data-form="bill"]') : null; if (f) draftSave(f); });
+
   const remember = (n) => { st.name = n; try { localStorage.setItem(NAME_KEY, n); } catch (e) { /* storage blocked */ } };
 
   const first = (name) => {
@@ -103,7 +141,10 @@
     if (dm) rest = rest.replace(dm[0], " ");
     const a = lm ? +lm[1] : 0, b = lm && lm[2] ? +lm[2] : a;
     const fromQ = a ? { a: Math.min(a, b), b: Math.max(a, b), page: lm[3] ? +lm[3] : null } : null;
-    return { sections: [...new Set([...sections, ...linkFocus.sections])], lines: linkFocus.lines || fromQ, due: dm ? dm[1].trim() : "", text: rest.replace(/\s+/g, " ").trim() };
+    /* older expert requests open the question with the stock "How does this affect us?"; it is only the fallback now */
+    const boiler = rest.trim().indexOf(ASK) === 0;
+    if (boiler) rest = rest.replace(ASK, " ");
+    return { sections: [...new Set([...sections, ...linkFocus.sections])], lines: linkFocus.lines || fromQ, due: dm ? dm[1].trim() : "", text: rest.replace(/\s+/g, " ").trim(), boiler };
   };
   /* the printed lines the ask points at, as "page-line" keys: the page named, else the first page with that line */
   const focusLines = (lines, fo) => {
@@ -139,7 +180,8 @@
 
   const askHTML = (v) => {
     const d = st.data, a = st.ask, who = d.sender_name || "Someone";
-    const lead = a.text || st.note || "";
+    /* the sender's own question or note is the headline; the stock question only when they wrote nothing */
+    const lead = a.text || st.note || (a.boiler ? ASK : "");
     const extra = a.text && st.note ? st.note : "";
     const Label = v === "rail" ? "h2" : "p";
     return `<section class="rv-ask rv-ask--${v}" aria-labelledby="rv-ask-${v}">` +
@@ -164,7 +206,7 @@
   const nameNow = () => {
     const f = main.querySelector('form[data-form="bill"]');
     const typed = f && f.elements.name ? f.elements.name.value.trim() : "";
-    return typed || st.name || (st.data && st.data.recipient_name) || "";
+    return nameOnly(typed) || st.name || nameOnly(st.data && st.data.recipient_name);
   };
 
   const answerHTML = () => {
@@ -172,14 +214,14 @@
     const last = st.sent.map((c) => ({ c, r: readBody(c.body) })).filter((x) => x.r.verdict).pop();
     return `<section class="rv-answer" id="rv-answer" aria-labelledby="rv-answer-h" tabindex="-1">` +
       `<h2 class="rv-h2" id="rv-answer-h" data-ui>Your answer</h2>` +
-      `<form class="rv-form" data-form="bill" novalidate>` +
-        `<fieldset class="rv-verdict"><legend class="rv-f-l" data-ui>Where you land</legend>` +
+      `<form class="rv-form" data-form="bill"${DRAFT_KEY ? ` data-draft-key="${esc(DRAFT_KEY)}"` : ""} novalidate>` +
+        `<fieldset class="rv-verdict"><legend class="rv-f-l" data-ui>Where you land <span class="rv-soft">(optional)</span></legend>` +
         `<div class="rv-vs">${VERDICTS.map(([k, l]) => `<label class="rv-v rv-v--${k}"><input type="radio" name="verdict" value="${k}"><span class="rv-v-dot" aria-hidden="true"></span><span data-ui>${esc(l)}</span></label>`).join("")}</div>` +
         (last ? `<p class="rv-last"><span data-src="review-comment">You answered ${esc(last.r.verdict)}, ${esc(when(last.c.created_at))}.</span></p>` : "") +
         `</fieldset>` +
         `<label class="rv-f"><span class="rv-f-l" data-ui>Comment</span>` +
         `<textarea class="sg-textarea rv-ta" name="body" rows="4" maxlength="3900" placeholder="What it means for you, and what should change"></textarea></label>` +
-        `<label class="rv-f"><span class="rv-f-l" data-ui>Your name</span><input class="sg-input rv-in" name="name" maxlength="80" autocomplete="name" value="${esc(st.name || d.recipient_name || "")}" placeholder="Optional"></label>` +
+        `<label class="rv-f"><span class="rv-f-l" data-ui>Your name</span><input class="sg-input rv-in" name="name" maxlength="80" autocomplete="name" value="${esc(st.name || nameOnly(d.recipient_name))}" placeholder="Optional"></label>` +
         /* a person never sees or fills this; a form bot does, and the server keeps nothing it sends */
         `<div class="rv-hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>` +
         `<p class="rv-err" role="alert" hidden></p>` +
@@ -248,23 +290,32 @@
       `<span data-src="bill-record">${esc(b.session_name || b.session_code || "")}</span>`,
       v ? `<span data-src="bill-record">${esc(v.label)}${v.filed_date ? `, ${esc(dayOnly(v.filed_date))}` : ""}</span>` : "",
     ].filter(Boolean).join(`<span class="rv-dot" aria-hidden="true">·</span>`);
-    const has = d.lines && d.lines.length;
-    const pdf = v && v.pdf_url ? `<a class="rv-pdf" href="${esc(v.pdf_url)}" target="_blank" rel="noopener noreferrer" data-src="bill-record">Official PDF<span class="rv-vh"> (opens in a new tab)</span></a>` : "";
+    if (!Array.isArray(d.lines)) d.lines = null;
+    const has = !!(d.lines && d.lines.length);
+    st.pdf = pdfFor(d);
+    /* W106I (Tal): the official PDF is the default view whenever there is one; ?view=text, or a link to exact lines
+       (?lines=12-18), opens on the printed lines */
+    const toLines = !PREVIEW && !!linkFocus.lines && st.focus.size > 0;
+    st.view = st.pdf && (!has || (linkView !== "text" && !toLines)) ? "pdf" : "text";
     const asked = askedHTML();
-    const text = has
-      ? `<section class="rv-text" aria-labelledby="rv-text-h"><h2 class="rv-h2" id="rv-text-h" data-ui>Bill text</h2>` +
-        `<p class="rv-vh" id="rv-keys" data-ui>Up and down arrows move between lines. Enter opens a comment.</p>` +
-        `<div class="rv-lines doc-lines" data-doc-canvas aria-label="Bill text">${textHTML(d.lines)}</div></section>`
-      : `<p class="rv-line rv-line--soft" data-ui>The text of this version is not in the record yet.${pdf ? " Read the official PDF, then answer here." : " You can still answer here."}</p>`;
+    const text = textSection(has);
+    /* the organization that sent the link, when the payload names one */
+    const org = String(d.org_name || (d.org && d.org.name) || d.organization_name || d.sender_org || "").trim();
+    const orgEl = document.querySelector("[data-rv-org]");
+    if (orgEl) { orgEl.textContent = org; orgEl.title = org; orgEl.hidden = !org; }
     main.innerHTML =
-      `<div class="rv-page">` +
+      /* a phone shows one pane at a time: the answer or the bill */
+      `<div class="sg-seg rv-panes" role="group" aria-label="Show" data-rv-panes>` +
+        `<button type="button" data-pane-to="answer" aria-pressed="${st.pane === "answer"}" data-ui>Your response</button>` +
+        `<button type="button" data-pane-to="text" aria-pressed="${st.pane === "text"}" data-ui>Bill text</button></div>` +
+      `<div class="rv-page" data-pane="${st.pane}">` +
         askHTML("top") +
         `<div class="rv-doc">` +
           `<header class="rv-bill">` +
             `<p class="rv-meta"><span class="rv-no-k" data-src="bill-record">${esc(b.bill_id || "")}</span>${meta ? `<span class="rv-dot" aria-hidden="true">·</span>${meta}` : ""}</p>` +
             `<h1 class="rv-title" data-src="bill-record">${esc(b.title || b.bill_id || "")}</h1>` +
             (st.sum ? `<p class="rv-sum"><span class="rv-sum-l" data-ui>What it does</span> <span data-src="review-link">${esc(st.sum)}</span></p>` : "") +
-            (pdf || asked ? `<div class="rv-bill-acts">${asked}${pdf}</div>` : "") +
+            (asked ? `<div class="rv-bill-acts">${asked}</div>` : "") +
           `</header>` + text +
         `</div>` +
         `<div class="rv-rail">${askHTML("rail")}${answerHTML()}</div>` +
@@ -272,10 +323,119 @@
       (d.expires_at ? `<footer class="rv-foot"><p data-src="review-link">This link works until ${esc(day(d.expires_at))}. Anyone with it can comment as you, so keep it to yourself.</p></footer>` : "") +
       ((st.ask.due || st.note || st.ask.text) ? `<div class="rv-dock" data-dock><p class="rv-dock-t" data-src="review-link">${st.ask.due ? `Answer by <b>${esc(st.ask.due)}</b>` : `${esc(first(d.sender_name) || "The sender")} is waiting on your answer`}</p>` +
         `<button type="button" class="sg-btn sg-btn--fill" data-go-answer data-ui><span>Answer</span></button></div>` : "");
+    draftFill(main.querySelector('form[data-form="bill"]'));
     rove(firstStop());
     markCommented();
     watchDock();
-    preScroll();
+    if (st.view === "pdf") showPdf();
+    else preScroll();
+  };
+
+  /* ---------- Official PDF and Text: the official PDF drawn in the page, or the bill's printed lines ----------
+     The PDF is fetched (ArkLeg answers with CORS but refuses to be framed) and only a reply that starts as a PDF is
+     drawn. */
+  const linkView = (() => { try { const v = new URLSearchParams(location.search).get("view"); return v === "pdf" || v === "text" ? v : ""; } catch (e) { return ""; } })();
+  const DETAIL = /arkleg\.state\.ar\.us\/Bills\/Detail/i;
+  const pdfFor = (d) => {
+    const v = d.version || {}, b = d.bill || {};
+    const own = String(v.pdf_url || "").trim();
+    if (/^https?:\/\//i.test(own) && !DETAIL.test(own)) return own;
+    if (b.jurisdiction && !/^(ar|arkansas|us-ar)$/i.test(String(b.jurisdiction).trim())) return "";
+    const sess = String(b.session_code || "").trim().toUpperCase(), no = String(b.bill_id || "").replace(/\s+/g, "").toUpperCase();
+    if (!/^[0-9]{4}[A-Z0-9]{1,4}$/.test(sess) || !/^[A-Z]{1,4}[0-9]{1,5}$/.test(no)) return "";
+    return `https://www.arkleg.state.ar.us/Home/FTPDocument?path=${encodeURIComponent(`/Bills/${sess}/Public/${no}.pdf`)}`;
+  };
+  const PDF_MAX = 60 * 1024 * 1024;
+  /* only ArkLeg is fetched: it answers with CORS. Any other host gets Open PDF alone, never a request from this page */
+  const CORS_PDF = /^(www\.)?arkleg\.state\.ar\.us$/i;
+  const pdfCopies = new Map();
+  const pdfCopy = (url) => {
+    let host = "";
+    try { const u = new URL(url); host = u.protocol === "https:" ? u.hostname : ""; } catch (e) { host = ""; }
+    if (!CORS_PDF.test(host)) return Promise.resolve(null);
+    if (pdfCopies.has(url)) return pdfCopies.get(url);
+    const job = (async () => {
+      try {
+        const r = await fetch(url, { mode: "cors", credentials: "omit", referrerPolicy: "no-referrer" });
+        if (!r.ok || +(r.headers.get("content-length") || 0) > PDF_MAX) return null;
+        const buf = await r.arrayBuffer();
+        if (buf.byteLength < 5 || buf.byteLength > PDF_MAX || String.fromCharCode(...new Uint8Array(buf, 0, 5)) !== "%PDF-") return null;
+        return buf;
+      } catch (e) { return null; }
+    })();
+    pdfCopies.set(url, job);
+    job.then((x) => { if (!x) pdfCopies.delete(url); });
+    return job;
+  };
+  const openPdfLink = (cls) => `<a class="${cls}" href="${esc(st.pdf)}" target="_blank" rel="noopener noreferrer" data-open-pdf data-src="bill-record"><span class="rv-pdf-t">Open official PDF</span><span class="rv-arrow" aria-hidden="true">\u2197</span><span class="rv-vh"> (opens in a new tab)</span></a>`;
+  const textSection = (has) => {
+    const d = st.data, b = d.bill || {}, pdf = st.pdf, onText = st.view === "text";
+    const tab = (k, l) => `<button type="button" data-view-to="${k}" aria-pressed="${st.view === k}" aria-controls="rv-pane-${k}" data-ui>${l}</button>`;
+    /* the document bar: Official PDF or the printed lines, and the PDF itself in a new tab */
+    const head = `<div class="rv-text-hd"><h2 class="rv-vh" id="rv-text-h" data-ui>Bill text</h2>` +
+      (pdf ? `<div class="sg-seg rv-views" role="group" aria-label="Show the bill as" data-rv-views>${tab("pdf", "Official PDF")}${tab("text", "Text")}</div>` +
+        `<span class="rv-text-end"><span class="rv-pages" data-rv-pages data-src="bill-record" hidden></span>${openPdfLink("rv-pdf")}</span>` : `<p class="rv-text-k" data-ui>Bill text</p>`) + `</div>`;
+    const body = has
+      ? `<p class="rv-vh" id="rv-keys" data-ui>Up and down arrows move between lines. Enter opens a comment.</p>` +
+        `<div class="rv-lines doc-lines" id="rv-pane-text" data-doc-canvas aria-label="Bill text"${onText ? "" : " hidden"}>${textHTML(d.lines)}</div>`
+      : `<p class="rv-line rv-line--soft rv-pending" id="rv-pane-text" data-text-pending data-ui${onText ? "" : " hidden"}>The text of this version is not in the record yet.${pdf ? "" : " You can still answer here."}</p>`;
+    const pane = pdf ? `<div class="rv-pdfv" id="rv-pane-pdf" data-pdf="idle"${onText ? " hidden" : ""}><div class="rv-pdfv-box sg-pdf" data-pdf-box aria-label="${esc(`Official PDF of ${b.bill_id || "the bill"}`)}" role="region"></div>` +
+      `<p class="rv-pdfv-acts"><button type="button" class="sg-btn sg-btn--quiet" data-go-answer data-pdf-comment data-ui><span>Comment on the whole bill</span></button></p></div>` : "";
+    return `<section class="rv-text" aria-labelledby="rv-text-h" data-view="${st.view}" data-bill-no="${esc(b.bill_id || "")}">${head}<div class="rv-well">${body}${pane}</div></section>`;
+  };
+  /* the PDF is drawn in the page (SG.pdfPages, core/pdf-pages.js), one paper sheet per page. When it cannot be fetched
+     or read, the page falls back to the printed lines and keeps Open official PDF in the bar: never an empty box */
+  let pdfView = null;
+  const pdfFailed = () => {
+    const pane = main.querySelector("#rv-pane-pdf"), sec = main.querySelector(".rv-text");
+    if (!pane || !sec) return;
+    pane.setAttribute("data-pdf", "error");
+    sec.setAttribute("data-pdf", "error");
+    const views = sec.querySelector("[data-rv-views]");
+    if (views) views.hidden = true;
+    const box = pane.querySelector("[data-pdf-box]");
+    if (box) box.replaceChildren();
+    if (st.data && st.data.lines && st.data.lines.length) { setView("text"); return; }
+    /* no printed lines either: the pending line stands in the PDF's place, with the link beside it in the bar */
+    st.view = "text";
+    sec.setAttribute("data-view", "text");
+    const t = sec.querySelector("#rv-pane-text");
+    if (t) t.hidden = false;
+    pane.hidden = true;
+  };
+  const showPdf = () => {
+    const pane = main.querySelector("#rv-pane-pdf"), box = pane && pane.querySelector("[data-pdf-box]");
+    if (!box || ["loading", "ok", "error"].includes(pane.getAttribute("data-pdf"))) return;
+    const url = st.pdf, no = (st.data.bill || {}).bill_id || "the bill";
+    pane.setAttribute("data-pdf", "loading");
+    box.setAttribute("aria-busy", "true");
+    box.innerHTML = `<div class="sg-pdf-pg sg-pdf-pg--wait" aria-hidden="true"></div><p class="rv-vh" role="status" data-ui>Loading the official PDF</p>`;
+    pdfCopy(url).then((buf) => {
+      if (!pane.isConnected || url !== st.pdf) return;
+      if (!buf || !SG.pdfPages) { pdfFailed(); return; }
+      if (pdfView) pdfView.destroy();
+      pdfView = SG.pdfPages(box, { data: buf.slice(0) }, { label: no, max: 1.5 });
+      pdfView.ready.then((r) => {
+        if (!pane.isConnected) return;
+        pane.setAttribute("data-pdf", "ok");
+        box.removeAttribute("aria-busy");
+        const n = main.querySelector("[data-rv-pages]");
+        if (n && r && r.pages) { n.textContent = `${r.pages} ${r.pages === 1 ? "page" : "pages"}`; n.hidden = false; }
+      }, () => { if (pane.isConnected) pdfFailed(); });
+    });
+  };
+  const setView = (v, focus) => {
+    const sec = main.querySelector(".rv-text");
+    if (!sec || !st.pdf || (v !== "text" && v !== "pdf")) return;
+    if (v === "pdf") closeInline();
+    st.view = v;
+    sec.setAttribute("data-view", v);
+    sec.querySelectorAll("[data-view-to]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-view-to") === v)));
+    const t = sec.querySelector("#rv-pane-text"), p = sec.querySelector("#rv-pane-pdf");
+    if (t) t.hidden = v !== "text";
+    if (p) p.hidden = v !== "pdf";
+    if (v === "pdf") showPdf();
+    if (focus) { const b = sec.querySelector(`[data-view-to="${v}"]`); if (b) b.focus(); }
   };
 
   /* ---------- a deep link (?lines=, ?section=) or an ask for lines: bring the first marked line into view on load ----------
@@ -355,9 +515,19 @@
   document.addEventListener("focusin", typing);
   document.addEventListener("focusout", () => setTimeout(typing, 0));
 
+  const narrow = () => !!(window.matchMedia && window.matchMedia("(max-width: 600px)").matches);
+  const setPane = (v) => {
+    const pg = main.querySelector(".rv-page");
+    if (!pg || (v !== "answer" && v !== "text")) return;
+    st.pane = v;
+    pg.setAttribute("data-pane", v);
+    main.querySelectorAll("[data-pane-to]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-pane-to") === v)));
+    if (narrow()) { const bar = main.querySelector("[data-rv-panes]"); if (bar && bar.getBoundingClientRect().top < 0) bar.scrollIntoView({ block: "start" }); }
+  };
   const goAnswer = () => {
     const ans = main.querySelector("#rv-answer");
     if (!ans) { main.focus(); return; }
+    if (narrow()) setPane("answer");
     try { ans.scrollIntoView({ block: "start", behavior: "smooth" }); } catch (e) { ans.scrollIntoView(); }
     try { ans.focus({ preventScroll: true }); } catch (e) { ans.focus(); }
   };
@@ -417,6 +587,8 @@
   const jump = (at, focus) => {
     const row = main.querySelector(`.rv-ln[data-ln="${at}"]`);
     if (!row) return;
+    if (st.view !== "text") setView("text");
+    if (st.pane !== "text") setPane("text");
     try { row.scrollIntoView({ block: "center", behavior: calm() ? "auto" : "smooth" }); } catch (e) { row.scrollIntoView(); }
     row.setAttribute("data-hit", "");
     setTimeout(() => row.removeAttribute("data-hit"), 1600);
@@ -435,6 +607,11 @@
     const t = e.target && e.target.closest ? e.target : null;
     if (!t || !st.data) return;
     if (t.closest("[data-go-answer]")) { goAnswer(); return; }
+    const pn = t.closest("[data-pane-to]");
+    if (pn) { setPane(pn.getAttribute("data-pane-to")); return; }
+    if (t.closest("[data-edit-last]")) { editLast(); return; }
+    const vw = t.closest("[data-view-to]");
+    if (vw) { setView(vw.getAttribute("data-view-to")); return; }
     if (t.closest("[data-cancel]")) { const at = openAt; closeInline(); rove(at, true); return; }
     if (t.closest("[data-again]")) { showForm(); return; }
     const sj = t.closest("[data-sec-jump]");
@@ -460,10 +637,24 @@
     const m = r.body && r.body.detail && r.body.detail.message;
     return m || "That did not send. Try again.";
   };
+  /* the service has no route to change a comment (api/reviews.py: GET the page, POST a comment), so an edit is sent as
+     a new whole-bill comment; the sender's tracker reads the newest whole-bill answer as the reviewer's answer */
+  const sendLabel = (f, edit) => { const b = f.querySelector(".rv-send span"); if (b) b.textContent = edit ? "Send update" : "Send feedback"; f.toggleAttribute("data-editing", !!edit); };
+  const editLast = () => {
+    const f = main.querySelector('form[data-form="bill"]'), L = st.last;
+    if (!f || !L) return;
+    showForm();
+    f.elements.body.value = L.text || "";
+    f.querySelectorAll('input[name="verdict"]').forEach((x) => { x.checked = x.value === L.verdict; });
+    sendLabel(f, true);
+    draftSave(f);
+    try { f.elements.body.focus({ preventScroll: false }); } catch (e) { f.elements.body.focus(); }
+  };
   const showForm = () => {
     const f = main.querySelector('form[data-form="bill"]'), done = main.querySelector("[data-answered]");
     if (!f) return;
     f.hidden = false;
+    sendLabel(f, false);
     if (done) { done.hidden = true; done.innerHTML = ""; }
     const r0 = f.querySelector('input[name="verdict"]');
     if (r0) r0.focus(); else f.elements.body.focus();
@@ -494,7 +685,7 @@
     label.textContent = was;
     if (r.status === 410 || r.status === 404) { line(CLOSED[r.code] || CLOSED.expired); return; }
     if (!r.ok) { show(errText(r)); return; }
-    if (name && !isLine) remember(name);
+    if (nameOnly(name) && !isLine) remember(nameOnly(name));
     st.sent.push(r.body);
     const to = first(st.data.sender_name) || "the sender";
     if (isLine) {
@@ -508,6 +699,10 @@
       say(PREVIEW ? PREVIEW_SENT : `Comment sent to ${to}.`);
       return;
     }
+    const editing = f.hasAttribute("data-editing");
+    st.last = { verdict: pick ? pick.value : "", text };
+    clearTimeout(draftT);
+    draftClear();
     f.elements.body.value = "";
     f.querySelectorAll('input[name="verdict"]').forEach((x) => { x.checked = false; });
     const lastP = f.querySelector(".rv-last");
@@ -515,9 +710,11 @@
     const done = main.querySelector("[data-answered]");
     const full = String(st.data.sender_name || "").trim() || "the sender";
     if (done) {
-      done.innerHTML = `<p class="rv-done-h" data-done-msg data-ui><span class="rv-done-i" aria-hidden="true"></span>${esc(PREVIEW ? PREVIEW_SENT : `Sent to ${full}`)}</p>` +
+      done.innerHTML = `<p class="rv-done-h" data-done-msg data-ui><span class="rv-done-i" aria-hidden="true"></span>${esc(PREVIEW ? PREVIEW_SENT : `${editing ? "Update sent" : "Sent"} to ${full}`)}</p>` +
         (verdict ? `<p class="rv-done-p"><span data-ui>Your answer:</span> <b data-src="review-comment">${esc(verdict)}</b></p>` : "") +
-        `<button class="sg-btn sg-btn--quiet" type="button" data-again data-ui><span>Add another comment</span></button>`;
+        (text ? `<p class="rv-done-p rv-done-b" data-done-body data-src="review-comment">${esc(text)}</p>` : "") +
+        `<p class="rv-done-acts"><button class="sg-btn sg-btn--secondary" type="button" data-edit-last data-ui><span>Edit your answer</span></button>` +
+        `<button class="sg-btn sg-btn--quiet" type="button" data-again data-ui><span>Add another comment</span></button></p>`;
       done.hidden = false;
       f.hidden = true;
       try { done.focus({ preventScroll: true }); } catch (x) { done.focus(); }
@@ -578,7 +775,7 @@
     st.data = {
       sender_name: q.sender || "Your team",
       recipient_name: null,
-      question: `${ASK}${due ? ` Please answer by ${due}.` : ""}`,
+      question: `${q.note ? "" : ASK}${due ? ` Please answer by ${due}.` : ""}`.trim(),
       note: q.note,
       bill: { bill_id: id.toUpperCase(), title: q.title || front.title || "", summary: q.sum, session_name: front.session || sess, session_code: sess },
       version: ver || q.pdf ? { label: (ver && ver.label) || q.ver || "Latest", pdf_url: q.pdf || null } : null,
@@ -611,6 +808,18 @@
     });
   }
 
+  /* ---------- opened: a quiet POST once the page has drawn in a real browser ----------
+     Mail link scanners (Proofpoint and the like) fetch the link with GET and run no script, so a scan never marks the
+     review opened. Once per token per tab; the answer and any network error are ignored. */
+  const markOpened = () => {
+    if (!P || !token || PREVIEW) return;
+    const key = `sg1:review_opened:${hashOf(token)}`;
+    try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, "1"); } catch (e) { /* storage blocked */ }
+    const go = () => { try { Promise.resolve(P.post(`/reviews/public/${encodeURIComponent(token)}/opened`, {}, { anonymous: true, timeout: 8000 })).catch(() => {}); } catch (e) { /* never in the way */ } };
+    if (document.visibilityState === "hidden") document.addEventListener("visibilitychange", function once() { if (document.visibilityState !== "hidden") { document.removeEventListener("visibilitychange", once); go(); } });
+    else setTimeout(go, 400);
+  };
+
   /* ---------- load ---------- */
   const load = async () => {
     if (PREVIEW) { await loadPreview(); return; }
@@ -619,9 +828,10 @@
     if (r.ok && r.body) {
       st.data = r.body;
       st.sent = (r.body.comments || []).slice();
-      const ex = typeof r.body.question === "string" && r.body.question.indexOf(ASK) === 0;
+      const ex = String(r.body.question || "").trim().indexOf(ASK) === 0 || SUM_SPLIT.test(String(r.body.note || ""));
       document.title = `${r.body.bill && r.body.bill.bill_id ? r.body.bill.bill_id + (ex ? " feedback" : " review") : "Bill review"} | StateGov`;
       paint();
+      markOpened();
       return;
     }
     if (r.code === "offline") { line("No connection. Check your connection and reload this page."); return; }

@@ -1218,7 +1218,7 @@
         (M.th.higher_votes ? row("Higher rules", higherLine(M.th.higher_votes).replace(/^Two-thirds and three-fourths do not apply/, "Do not apply")) : "");
       return rows ? `<ul class="sg-prop-list count-props count-rule-props">${rows}</ul>` : "";
     })() +
-    `<button class="sg-btn sg-btn--quiet sg-btn--s" type="button" data-act="sources" data-ids="${esc(ids(M.th.src, M.needSrc).join(" "))}" data-ui>Sources</button></div>`;
+    `</div>`;
 
   /* the row detail: the public record on this bill, the team's marks and their history, holder, notes */
   ui.countDetail = (M, r, o = {}) => {
@@ -1226,7 +1226,6 @@
     const h = L.holder(M, r);
     const a = M.res ? M.actual.get(m.legislator_id) : null;
     const mv = M.res ? M.moved.get(m.legislator_id) : null;
-    const recIds = ids(m.src, M.c.basis && M.c.basis.src, sponsorLines(M, r).map((x) => x.src), M.res && M.res.vote.src, M.com && M.com.src);
     const basisText = m.basis || L.basisShort(M, r);
     const rec = (basisText ? [`<li${tag(m.src, M.c.basis && M.c.basis.src)}>${esc(dateFix(basisText))}</li>`] : [])
       .concat(sponsorLines(M, r).map((x) => `<li${tag(x.src)}>${esc(x.text)}</li>`))
@@ -1279,7 +1278,7 @@
       `<p class="count-d-name"${tag(m.id)}>${esc(nm(m))}</p><p class="count-d-seat"${tag(m.id)}>${esc(m.district_label)}</p>` +
       (m.route && can("people") ? `<a class="count-d-link" href="${esc(m.route)}" data-ui>Profile${ui.icon("chev-r")}</a>` : "") + `</div></header>` +
       (rec.length ? `<section class="count-d-sec"><div class="count-d-h"><h3 class="count-d-t" data-ui>On the record</h3>` +
-      `<button class="sg-btn sg-btn--quiet sg-btn--s" type="button" data-act="sources" data-ids="${esc(recIds.join(" "))}" data-ui>Sources</button></div><ul class="count-d-rec">${rec.join("")}</ul></section>` : "") +
+      `</div><ul class="count-d-rec">${rec.join("")}</ul></section>` : "") +
       `<section class="count-d-sec count-d-team"><div class="count-d-h"><h3 class="count-d-t" data-ui>${solo(M) ? "Your mark" : "Your team"}</h3>${demoFlag(M)}</div>` +
       (otherTab ? `<div class="count-d-cells">${cell(otherTab, otherTab === "committee" ? "Committee" : "Floor")}</div>` : "") +
       `<p class="count-d-k" data-ui>${tab === "committee" ? "Mark in committee" : "Mark on the floor"}</p>${pick}${pickBy}` +
@@ -1394,13 +1393,52 @@
     return all.filter((b) => b.session === top && L.billThreshold(b)).sort((a, b) => String(a.chamber).localeCompare(String(b.chamber)) || (a.number || 0) - (b.number || 0))
       .map((b) => ({ bill: b.key, id: b.id, ch: L.originOf(b), session: b.session, src: ids(b.src) }));
   };
+  const SMALL_W = new Set(["of", "and", "for", "on", "in", "to", "the", "by", "at", "or", "a", "an", "with"]);
+  const KEEP_ACRO = new Set(["ALC", "JBC", "II", "III", "IV", "VA", "DHS", "IT", "US", "AR", "FY"]);
+  const normWhere = (raw) => {
+    const s = String(raw || "").replace(/\s+/g, " ").trim();
+    if (!s) return "";
+    /* Normalize ALL CAPS shouting committee/chamber names into clean Title Case */
+    if (s !== s.toUpperCase() || !/[A-Z]{2}/.test(s)) return s;
+    return s.split(" ").map((w, i) => {
+      const m = /^([^A-Za-z]*)([A-Za-z]+)([^A-Za-z]*)$/.exec(w);
+      if (!m) return w;
+      const [, pre, core, post] = m;
+      if (KEEP_ACRO.has(core)) return pre + core + post;
+      const low = core.toLowerCase();
+      if (i > 0 && SMALL_W.has(low)) return pre + low + post;
+      return pre + low.charAt(0).toUpperCase() + low.slice(1) + post;
+    }).join(" ");
+  };
+  const countListRow = (o) => {
+    const yes = Number(o.yes) || 0;
+    const need = o.need != null && Number.isFinite(Number(o.need)) ? Number(o.need) : null;
+    const hasVotes = need != null ? (o.has != null ? !!o.has : yes >= need) : false;
+    const shortN = need != null ? Math.max(0, o.short != null ? Number(o.short) : need - yes) : null;
+    const pct = need && need > 0 ? Math.max(0, Math.min(100, Math.round((yes / need) * 100))) : 0;
+    const badge = need != null
+      ? (hasVotes ? `<span class="count-whip-pill count-whip-pill--ok">Has the votes</span>` : `<span class="count-whip-pill">${shortN}\u00a0short</span>`)
+      : "";
+    const meta = [o.session, o.nickname && o.nickname !== o.billId ? o.nickname : ""].filter(Boolean).join(" \u00b7 ");
+    return `<li${o.liAttrs || ""}><a class="count-whip-a" href="${esc(o.href)}">` +
+      `<span class="count-whip-id">${esc(o.billId)}</span>` +
+      `<span class="count-whip-main"><span class="count-whip-where">${esc(normWhere(o.where))}</span>` +
+      (meta ? `<span class="count-whip-sub">${esc(meta)}</span>` : "") + `</span>` +
+      `<span class="count-whip-tally" data-count-line${o.lineAttrs || ""}>` +
+      `<span class="count-whip-nums"><b>${yes} yes</b>${need != null ? `<span> / ${need}</span>` : ""}${badge}</span>` +
+      (need != null && need > 0 ? `<span class="count-whip-bar" aria-hidden="true"><i style="--pct:${pct}%"${hasVotes ? ' data-ok' : ""}></i></span>` : "") +
+      `</span>${ui.icon("chev-r", "count-whip-chev")}</a></li>`;
+  };
   ui.countPersonal = (whipList) => {
     const own = L.ownCounts().map((x) => {
       const M = x.M, t = L.tally(M, "floor");
-      const line = t.needed != null ? `${t.yes} yes \u00b7 ${t.has ? "has the votes" : `${t.short} short`}` : `${t.yes} yes`;
       const href = M.catalog ? L.chamberHref(M, x.ch) : `#/count/${encodeURIComponent(x.bill)}?chamber=${x.ch}`;
-      return `<li data-count-ref="${esc(x.ref)}"${tag(M.c.src)}><a class="count-whip-a" href="${esc(href)}"><span class="count-team-n">${esc(x.bill)}</span> ` +
-        `<span class="count-team-r">${esc(`${x.session} \u00b7 ${chWord(x.ch)} floor`)}</span><br><span class="count-team-r" data-count-line${tag(M.teamSrc, M.needSrc)}>${esc(line)}</span></a></li>`;
+      return countListRow({
+        href, billId: x.bill, where: `${chWord(x.ch)} floor`, session: x.session,
+        yes: t.yes, need: t.needed, short: t.short, has: t.has,
+        liAttrs: ` data-count-ref="${esc(x.ref)}"${tag(M.c.src)}`,
+        lineAttrs: tag(M.teamSrc, M.needSrc),
+      });
     }).join("");
     const list = ui.countWhipList(whipList) + (own ? `<ul class="count-team-l count-whip-l" data-count-own>${own}</ul>` : "");
     const opts = L.available(), pre = L.prefiled().filter((p) => !opts.some((o) => o.bill === p.id && L.split(p.bill).session === ((SG.db && SG.db.session) || {}).code));
@@ -1423,9 +1461,18 @@
     return `<ul class="count-team-l count-whip-l">` + ts.map((t) => {
       const where = t.kind === "committee" ? t.committee_name || "Committee" : `${t.chamber === "S" ? "Senate" : "House"} floor`;
       const y = t.tally || {};
-      const line = y.need != null ? `${y.yes || 0} yes · ${y.short ? `${y.short} short` : "has the votes"}` : `${y.yes || 0} yes`;
-      return `<li${tag(t.id ? SG.whip.trackerSrc(t.id) : t.src)}><a class="count-whip-a" href="${esc(L.whipRoute(t))}"><span class="count-team-n">${esc(t.bill_nickname || t.bill_number)}</span> ` +
-        `<span class="count-team-r">${esc(where)}</span><br><span class="count-team-r">${esc(line)}</span></a></li>`;
+      return countListRow({
+        href: L.whipRoute(t),
+        billId: t.bill_number || t.bill_nickname || "",
+        nickname: t.bill_nickname && t.bill_nickname !== t.bill_number ? t.bill_nickname : "",
+        where,
+        session: t.session_code || "",
+        yes: y.yes || 0,
+        need: y.need,
+        short: y.short,
+        has: y.need != null && !y.short,
+        liAttrs: tag(t.id ? SG.whip.trackerSrc(t.id) : t.src),
+      });
     }).join("") + `</ul>`;
   };
 

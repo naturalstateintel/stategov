@@ -109,10 +109,8 @@
   const other = (c) => (c === "H" ? "S" : "H");
   /* rule 49: one date format, data's "Tue, May 5" (SG.say date's words); month and day stay whole (rule 52) */
   const shortDate = (at) => String((SG.say && SG.say.text ? SG.say.text("date", at) : "") || SG.time.date(at)).replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2})\b/g, "$1\u00a0$2");
-  const srcBtn = (list, label) => {
-    const l = ids(list);
-    return l.length ? ui.button(label || "Sources", { iconOnly: true, kind: "quiet", size: "s", icon: "sources", act: "sources", cls: "bill-src", attrs: `data-ids="${esc(l.join(" "))}"` }) : "";
-  };
+  /* W106K-A: no Sources buttons on the bill page; every claim keeps its data-src provenance on its own element */
+  const srcBtn = () => "";
 
   const lane = (SG.lane = SG.lane || {});
   const L = (lane.bill = lane.bill || {});
@@ -320,6 +318,23 @@
     const u = db(() => SG.db.prov(b.ref).url, null);
     return u && /^https:\/\/(www\.)?arkleg\.state\.ar\.us\//.test(u) ? u : null;
   };
+  /* W106F: the official PDF of the bill as it stands: the current version's own pdf_url, else the record's PDF, else the
+     ArkLeg FTPDocument path built from the session and the bill number. Never the ArkLeg Bills/Detail HTML page. */
+  const pdfOk = (u) => {
+    const s = String(u || "").trim();
+    return /^https:\/\/(www\.)?arkleg\.state\.ar\.us\//i.test(s) && !/\/Bills\/Detail/i.test(s) ? s : "";
+  };
+  L.pdfUrl = (m, ver) => {
+    const b = (m && m.bill) || {};
+    const v = db(() => L.pickVersion(m, ver), null);
+    const own = pdfOk(v && v.pdf) || pdfOk(b.official_pdf) || pdfOk(b.pdf_url);
+    if (own) return own;
+    const r = /^bill:([0-9]{4}[A-Z0-9]{1,4}):([A-Z]{1,4}[0-9]{1,5})$/i.exec(String(b.ref || ""));
+    const sess = String(b.session || (r && r[1]) || "").toUpperCase();
+    const no = String(b.id_label || (r && r[2]) || "").replace(/\s+/g, "").toUpperCase();
+    if (!/^[0-9]{4}[A-Z0-9]{1,4}$/.test(sess) || !/^[A-Z]{1,4}[0-9]{1,5}$/.test(no)) return "";
+    return `https://www.arkleg.state.ar.us/Home/FTPDocument?path=${encodeURIComponent(`/Bills/${sess}/Public/${no}.pdf`)}`;
+  };
 
   /* "On the calendar today": the floor agendas are not in the record, so the line shows only once the bill is
      taken up today (live, or a moment of today's session has ended), citing that session and the words */
@@ -395,18 +410,38 @@
      the Bills lane does not carry keeps the follow level sheet */
   const BBL = () => (SG.lane && SG.lane.bills) || null;
   L.trackBill = (m) => { const bb = BBL(); return bb && m ? db(() => bb.get(m.cat ? m.cat.key : m.bill.label), null) : null; };
+  /* W106M: the button says what the rest of the app says (B.isTracked): a bill on a watch list reads Tracked, and a tap
+     on it opens the sheet of what keeps it tracked (Just me and each list), so it never looks untracked while a list
+     still holds it. Off every list, a tap is the one-tap switch it always was */
+  L.trackLists = (bk) => { const bb = BBL(); return bk && bb && bb.listsOf ? db(() => bb.listsOf(bk), []) || [] : []; };
   L.trackBtn = (m, on0) => {
     const bb = BBL(), bk = L.trackBill(m);
-    const on = bk ? !!db(() => bb.trackedByMe(bk), false) : on0;
-    return `<button type="button" class="sg-btn sg-btn--secondary sg-btn--s bill-follow-btn trk-btn" data-bill-act="follow" data-on="${on ? 1 : 0}" ${bk || m.cat ? `aria-pressed="${on}"` : 'aria-haspopup="dialog"'}${tag([m.bill.ref, "setting:bill-track"])}>` +
+    const on = bk ? !!db(() => (bb.isTracked ? bb.isTracked(bk) : bb.trackedByMe(bk)), false) : on0;
+    const nl = L.trackLists(bk).length;
+    const attrs = bk || m.cat ? `aria-pressed="${on}"${nl ? ` aria-haspopup="dialog" data-lists="${nl}"` : ""}` : 'aria-haspopup="dialog"';
+    return `<button type="button" class="sg-btn sg-btn--secondary sg-btn--s bill-follow-btn trk-btn" data-bill-act="follow" data-on="${on ? 1 : 0}" ${attrs}${tag([m.bill.ref, "setting:bill-track"])}>` +
       `<i class="tk${on ? "" : " tk--off"}" aria-hidden="true"></i><span>${on ? "Tracked" : "Track"}</span></button>`;
+  };
+  /* W106M: Mark up opens the reader on Line text with Comments ready (whole bill, or a line's +). Shown where the text is
+     there to mark and the reader may comment */
+  L.markupBtn = (m) => {
+    const MKL = SG.lane && SG.lane.marks, bb = BBL();
+    if (!MKL || !db(() => MKL.canWrite(), false)) return "";
+    const has = m.cat ? !!(bb && db(() => bb.hasText(m.cat), false)) : L.versions(m).length > 0;
+    return has ? ui.button("Mark up", { kind: "secondary", size: "s", icon: "amend", cls: "bill-mk-btn", attrs: 'data-bill-act="markup" aria-haspopup="dialog"' }) : "";
+  };
+  /* W106F: the official PDF one click from the head, for every reader, every role and signed out */
+  L.pdfBtn = (m) => {
+    const url = L.pdfUrl(m);
+    return url ? ui.button("Open PDF", { kind: "secondary", size: "s", icon: "doc", cls: "bill-pdf-btn", href: url, src: m.bill.ref,
+      attrs: `target="_blank" rel="noopener" data-bill-pdf title="Official PDF from the Arkansas Legislature"` }) : "";
   };
   ui.billActs = (m, o = {}) => {
     const b = m.bill;
     const lvl = o.level || L.followLevel(m);
     const on = L.followOn(lvl);
     return `<div class="bill-acts">` +
-      L.trackBtn(m, on) +
+      L.trackBtn(m, on) + (o.lean ? L.markupBtn(m) + L.pdfBtn(m) : "") +
       (o.lean ? "" : (can("watch_lists") && canWrite() && typeof ui.collegeBillHeadBtn === "function" ? ui.collegeBillHeadBtn(b.ref) : "") +
         ui.button("Read the text", { kind: "secondary", size: "s", icon: "doc", attrs: 'data-bill-act="text" aria-haspopup="dialog"' })) +
       (o.more ? ui.moreBtn(b.ref, { size: "s" }) : "") +
@@ -850,6 +885,7 @@
       return {
         key: VKEY[v.label] || String(v.doc_id || v.label), doc_id: v.doc_id, name: VNAME[v.label] || v.label, kind: v.kind || (v.label === "Chaptered" ? "act" : "bill"),
         filed: v.filed_date || null, from, available: !from || past(from), src: ids(v.src), text: v.doc_id != null ? t.versions && t.versions[String(v.doc_id)] : null,
+        pdf: v.pdf_url || null,
       };
     });
   };
@@ -1168,7 +1204,7 @@
   L.readerHost = (o) => {
     const BB = () => SG.lane && SG.lane.bills;
     const MK = () => SG.lane && SG.lane.marks;
-    const rd = { el: null, sh: null, key: null, diff: false, full: false, from: null, last: "", unbind: null, offs: [], marks: null, poll: 0, D: null, shown: null, raf: 0, sec: null, flash: 0 };
+    const rd = { el: null, sh: null, key: null, diff: false, full: false, from: null, last: "", unbind: null, offs: [], marks: null, poll: 0, D: null, shown: null, raf: 0, sec: null, flash: 0, view: "text", pdfView: null, pdfUrl: "" };
     const shellEl = () => document.querySelector(".sg-shell") || document.body;
     const layerOpen = () => !!document.querySelector(".sg-layer:not([data-out]):not([data-still])");
     const isDesk = () => !!(SG.shell && SG.shell.isDesk && SG.shell.isDesk(o.anchor || document.body));
@@ -1197,6 +1233,8 @@
       return t.length > 90 ? `${t.slice(0, 88)}…` : t;
     };
     const mkKey = () => (o.bb && BB() ? BB().ref(o.bb) : o.m().bill.ref);
+    /* W106M: marking up (marked lines, your review) is an editor's, an admin's or a team leader's (SG.lane.bills.canMark) */
+    const canMark = () => { const bl = BB(); return bl && typeof bl.canMark === "function" ? !!bl.canMark() : canWrite(); };
     const phone = () => !!rd.sh && rd.sh.el.clientWidth < 700;
     const calm = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
@@ -1280,7 +1318,7 @@
       });
     };
     const markRange = (sel) => {
-      if (!sel || !o.bb || !BB() || !canWrite()) return;
+      if (!sel || !o.bb || !BB() || !canMark()) return;
       const ks = [...cv().lines.children].map((l) => l.getAttribute("data-ln"));
       const i = ks.indexOf(String(sel.a[0])), j = ks.indexOf(String(sel.b[0]));
       if (i < 0 || j < i) return;
@@ -1291,9 +1329,16 @@
       try { getSelection().removeAllRanges(); } catch (y) { /* none */ }
       repaintReview();
     };
+    const repaintDone = () => {
+      const box = rd.sh && rd.sh.el.querySelector("[data-rd-done]");
+      if (box && o.bb && BB() && typeof BB().markupHTML === "function") box.innerHTML = BB().markupHTML(o.bb);
+    };
     const repaintReview = () => {
       paintLines();
+      repaintDone();
       if (rd.sh && rd.sh.panel.current() === "review" && !typing()) rd.sh.panel.refresh("review");
+      const pv = rd.sh && rd.sh.el.querySelector(".bill-rd-pos-v"), bl = BB();
+      if (pv && o.bb && bl) { const v = db(() => bl.stance(o.bb), ""); pv.textContent = v || "No position yet"; if (v) { pv.removeAttribute("data-ui"); pv.setAttribute("data-src", "setting:bill-review"); } else { pv.removeAttribute("data-src"); pv.setAttribute("data-ui", ""); } }
     };
 
     /* ---------- the panels ---------- */
@@ -1341,6 +1386,72 @@
       const b = o.m().bill;
       return canWrite() && typeof ui.collegeBillHeadBtn === "function" ? db(() => ui.collegeBillHeadBtn(b.ref, { cls: "bill-rd-wl" }), "") : "";
     };
+    const CORS_PDF = /^(www\.)?arkleg\.state\.ar\.us$/i;
+    const PDF_MAX = 60 * 1024 * 1024;
+    const fetchPdfBuf = async (url) => {
+      let host = "";
+      try { const u = new URL(url); host = u.protocol === "https:" ? u.hostname : ""; } catch (e) { host = ""; }
+      if (!CORS_PDF.test(host)) return null;
+      try {
+        const r = await fetch(url, { mode: "cors", credentials: "omit", referrerPolicy: "no-referrer" });
+        if (!r.ok || +(r.headers.get("content-length") || 0) > PDF_MAX) return null;
+        const buf = await r.arrayBuffer();
+        if (buf.byteLength < 5 || buf.byteLength > PDF_MAX || String.fromCharCode(...new Uint8Array(buf, 0, 5)) !== "%PDF-") return null;
+        return buf;
+      } catch (e) { return null; }
+    };
+    const dropPdf = () => {
+      if (rd.pdfView) { rd.pdfView.destroy(); rd.pdfView = null; }
+      rd.pdfUrl = "";
+      const box = rd.sh && rd.sh.el.querySelector("[data-rd-pdf]");
+      if (box) { box.hidden = true; box.replaceChildren(); }
+    };
+    /* W106M: the head of Comments. On the Official PDF, Line text one click away (the PDF takes no marks); with your
+       markup, your position as one row that opens Review (position, priority, note, marked lines, Done marking up) */
+    const commentsTop = () => {
+      const pdf = rd.view === "pdf";
+      const sw = pdf ? `<div class="bill-rd-mkbar">${ui.button("Switch to Line text to highlight lines", { kind: "secondary", size: "s", icon: "doc", cls: "bill-rd-totext sg-clip", attrs: 'data-rd-view-to="text"' })}</div>` : "";
+      const bl = BB(), stance = o.bb && bl ? db(() => bl.stance(o.bb), "") : "";
+      const pos = o.bb && bl && rd.sh && rd.sh.panel.list().some((d) => d.id === "review")
+        ? `<button type="button" class="bill-rd-pos" data-rd-panel="review" aria-haspopup="true"><span class="bill-rd-pos-k" data-ui>Position</span>` +
+          `<span class="bill-rd-pos-v"${stance ? ' data-src="setting:bill-review"' : " data-ui"}>${esc(stance || "No position yet")}</span>` +
+          `<span class="bill-rd-pos-go" data-ui>Review</span>${ui.icon("chev-r", "bill-rd-pos-i")}</button>`
+        : "";
+      return sw || pos ? `<div class="bill-rd-mktop">${sw}${pos}</div>` : "";
+    };
+    const setRdView = (v) => {
+      if (!rd.sh || (v !== "pdf" && v !== "text")) return;
+      const pdfUrl = L.pdfUrl(o.m(), rd.key);
+      if (v === "pdf" && !pdfUrl) return;
+      const was = rd.view;
+      rd.view = v;
+      rd.sh.el.setAttribute("data-rd-view", v);
+      rd.sh.el.querySelectorAll("[data-rd-view-to]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-rd-view-to") === v)));
+      if (was !== v && rd.marks && rd.sh.panel.current() === "comments") rd.marks.refresh(true);
+      const c = cv(), pdfBox = rd.sh.el.querySelector("[data-rd-pdf]");
+      if (c) c.el.hidden = v === "pdf" || !rd.D;
+      if (!pdfBox) return;
+      if (v !== "pdf") { pdfBox.hidden = true; return; }
+      pdfBox.hidden = false;
+      if (rd.pdfUrl === pdfUrl && rd.pdfView) return;
+      if (rd.pdfView) { rd.pdfView.destroy(); rd.pdfView = null; }
+      rd.pdfUrl = pdfUrl;
+      pdfBox.setAttribute("aria-busy", "true");
+      pdfBox.innerHTML = `<div class="sg-pdf-pg sg-pdf-pg--wait" aria-hidden="true"></div>`;
+      const failPdf = () => {
+        if (!pdfBox.isConnected || rd.pdfUrl !== pdfUrl) return;
+        pdfBox.removeAttribute("aria-busy");
+        pdfBox.innerHTML = `<div class="cd-rd-fail">${ui.icon("doc", "cd-rd-fail-i")}<p class="cd-rd-fail-t" data-ui>Official PDF did not load inline</p>` +
+          ui.button("Open official PDF", { kind: "secondary", icon: "doc-out", href: pdfUrl, attrs: 'target="_blank" rel="noopener"' }) + `</div>`;
+      };
+      const title = o.label || o.m().bill.label;
+      fetchPdfBuf(pdfUrl).then((buf) => {
+        if (!pdfBox.isConnected || rd.pdfUrl !== pdfUrl) return;
+        if (!buf || !SG.pdfPages) { failPdf(); return; }
+        rd.pdfView = SG.pdfPages(pdfBox, { data: buf.slice(0) }, { label: title, max: 1.55 });
+        rd.pdfView.ready.then(() => { if (pdfBox.isConnected) pdfBox.removeAttribute("aria-busy"); }, () => failPdf());
+      });
+    };
     const mount = () => {
       const m = o.m(), b = m.bill;
       const C = SG.lane && SG.lane.college;
@@ -1349,20 +1460,22 @@
       const title = o.label || b.label;
       const name = b.name && b.name !== title ? b.name : "";
       const vs = L.versions(m);
-      const url = L.officialUrl(b);
+      /* the version on show's official PDF (L.pdfUrl), never the record's Bills/Detail page */
+      const pdfNow = () => L.pdfUrl(o.m(), rd.key);
+      const url = pdfNow();
       const sh = SG.doc.mount(rd.el, {
         title, meta: name, src: noGen(b.ref), mode: "read", level: 2, label: `${title} text`,
         back: () => close(),
         tools: [
-          { id: "version", label: "Version", kind: "select", value: rd.key || "", src: noGen(...vs.map((v) => v.src), b.ref), options: vs.map((v) => ({ value: v.key, label: verLabel(v) })), run: (val) => { rd.key = val; show({ top: true }); } },
-          { id: "changes", label: "Show changes", icon: "amend", text: true, kind: "toggle", key: "Mod+Shift+E", on: rd.diff, run: (on) => { rd.diff = !!on; show(); } },
+          { id: "version", label: "Version", kind: "select", value: rd.key || "", src: noGen(...vs.map((v) => v.src), b.ref), options: vs.map((v) => ({ value: v.key, label: verLabel(v) })), run: (val) => { rd.key = val; dropPdf(); if (rd.view === "pdf") setRdView("pdf"); else show({ top: true }); } },
+          { id: "changes", label: "Show changes", icon: "amend", text: true, kind: "toggle", key: "Mod+Shift+E", on: rd.diff, run: (on) => { rd.diff = !!on; if (rd.view === "pdf") setRdView("text"); show(); } },
           { id: "full", label: "Full screen", icon: "doc", kind: "toggle", on: rd.full, run: (on) => setFull(on) },
         ],
         panels: [outline],
         menu: [
           vs.length > 1 ? { id: "versions", label: "Versions", icon: "clock", run: () => openVersions() } : null,
           { id: "copy", label: "Copy text", icon: "copy", run: copyText },
-          url ? { id: "pdf", label: "Open the PDF", icon: "download", run: () => window.open(url, "_blank", "noopener") } : null,
+          url ? { id: "pdf", label: "Open the PDF", icon: "download", run: () => window.open(pdfNow() || url, "_blank", "noopener") } : null,
           { id: "print", label: "Print", icon: "doc", run: () => window.print() },
         ],
         /* Send for review from the reader is the same Ask dialog as the bill page's button (components/feedback.js) */
@@ -1374,22 +1487,42 @@
       });
       rd.sh = sh;
       sh.el.setAttribute("data-bill-doc", b.label);
+      sh.el.setAttribute("data-rd-view", "text");
+      /* W106I: Official PDF | Line text view switch in the bar + inline PDF host beside the text canvas */
+      const toolsBar = sh.el.querySelector(".doc-bar-tools");
+      if (toolsBar && url) {
+        toolsBar.insertAdjacentHTML("afterbegin",
+          `<div class="sg-seg bill-rd-views" role="group" aria-label="Document view" data-rd-views>` +
+          `<button type="button" data-rd-view-to="pdf" aria-pressed="false" data-ui>Official PDF</button>` +
+          `<button type="button" data-rd-view-to="text" aria-pressed="true" data-ui>Line text</button></div>`);
+      }
+      const mn = main();
+      if (mn && url) {
+        mn.insertAdjacentHTML("beforeend", `<div class="bill-rd-pdf sg-pdf" data-rd-pdf role="region" aria-label="${esc(`Official PDF of ${title}`)}" hidden></div>`);
+      }
       /* Comments (components/marks.js), then Review (your markup) */
       if (MK()) {
         rd.marks = MK().attach(sh, mkKey(), {
           ver: rd.key || "latest",
-          actions: o.bb && BB() && canWrite() ? [{ id: "mark-lines", label: "Mark lines", icon: "check", run: markRange }] : [],
-          verName: (k) => (L.versions(o.m()).find((v) => v.key === (k || "latest")) || {}).name || "another version",
+          /* W106M: Comments leads with its composer (the whole bill, or the line a + or a selection picks) and each line
+             shows a + beside it; on the Official PDF the panel offers Line text in one click, above the composer */
+          compose: true, gutter: true, wholeWord: "Whole bill", top: () => commentsTop(),
+          actions: o.bb && BB() && canMark() ? [{ id: "mark-lines", label: "Mark lines", icon: "check", run: markRange }] : [],
+          verName: (k) => { const am = /^amend:([HS])(\d+)$/.exec(String(k || "")); return am ? `${am[1] === "S" ? "Senate" : "House"} Amendment ${am[2]}` : (L.versions(o.m()).find((v) => v.key === (k || "latest")) || {}).name || "another version"; },
           onVer: (k) => { if (L.versions(o.m()).some((v) => v.key === k)) { rd.key = k; show({ top: true }); } },
         });
       }
       if (o.bb && BB() && typeof ui.billsMarkup === "function") sh.panel.register(review);
-      /* the watch list button sits before Share; it is the college lane's own control */
+      /* the watch list button and Done marking up sit cleanly in the top bar */
       const end = sh.el.querySelector(".doc-bar-end");
       const wl = wlBtn();
-      if (end && wl) end.querySelector("[data-doc-toggles]").insertAdjacentHTML("afterend", wl);
+      const doneHtml = o.bb && BB() && typeof BB().markupHTML === "function" ? BB().markupHTML(o.bb) : "";
+      if (end) {
+        const togs = end.querySelector("[data-doc-toggles]");
+        if (doneHtml && togs) togs.insertAdjacentHTML("beforebegin", `<span class="bill-rd-done" data-rd-done>${doneHtml}</span>`);
+        if (wl && togs) togs.insertAdjacentHTML("afterend", wl);
+      }
       fullIcon();
-      const mn = main();
       if (mn) mn.addEventListener("scroll", tocMark, { passive: true });
       /* a click in the gutter marks that line (with your markup) */
       sh.canvas.lines.addEventListener("click", onLinesClick);
@@ -1404,7 +1537,7 @@
       if (e.target !== c.lines || !o.bb || !BB() || c.lines.hasAttribute("data-diff")) return;
       const el = [...c.lines.children].find((l) => { const r = l.getBoundingClientRect(); return e.clientY >= r.top && e.clientY < r.bottom; });
       const at = el && el.getAttribute("data-ln");
-      if (!at || !/^\d+-\d+$/.test(at) || e.clientX >= el.getBoundingClientRect().left || !canWrite()) return;
+      if (!at || !/^\d+-\d+$/.test(at) || e.clientX >= el.getBoundingClientRect().left || !canMark()) return;
       BB().markLine(o.bb, at);
       repaintReview();
     };
@@ -1426,10 +1559,14 @@
     const onClick = (e) => {
       const x = e.target && e.target.closest ? e.target : null;
       if (!x || !rd.el) return;
+      const vw = x.closest("[data-rd-view-to]");
+      if (vw) { e.preventDefault(); setRdView(vw.getAttribute("data-rd-view-to")); return; }
+      const pn = x.closest("[data-rd-panel]");
+      if (pn && rd.sh) { e.preventDefault(); rd.sh.panel.open(pn.getAttribute("data-rd-panel")); return; }
       const jump = x.closest("[data-rd-jump]");
-      if (jump) { e.preventDefault(); jumpTo(jump.getAttribute("data-rd-jump")); return; }
+      if (jump) { e.preventDefault(); if (rd.view === "pdf") setRdView("text"); jumpTo(jump.getAttribute("data-rd-jump")); return; }
       const sec = x.closest("[data-rd-toc]");
-      if (sec) { e.preventDefault(); jumpTo(sec.getAttribute("data-rd-toc")); }
+      if (sec) { e.preventDefault(); if (rd.view === "pdf") setRdView("text"); jumpTo(sec.getAttribute("data-rd-toc")); }
     };
     const onKey = (e) => {
       if (!rd.el || e.defaultPrevented || layerOpen() || (ui.topLayer && ui.topLayer())) return;
@@ -1503,9 +1640,11 @@
       show({ top: true });
       /* a link to a printed line or a section opens Comments there (the phone keeps the text in view instead) */
       const deep = !!(x.jump || x.section);
+      /* W106M: Mark up (a Mark up button, ?markup=1) always lands on Line text with Comments open, its composer ready */
+      if (x.mk && rd.view === "pdf") setRdView("text");
       if (x.mk && !(deep && phone())) {
-        const n = rd.marks ? rd.marks.total() : 0;
-        rd.sh.panel.open(n || deep || !(o.bb && BB()) ? "comments" : "review");
+        rd.sh.panel.open(rd.marks ? "comments" : "review");
+        if (x.markup && rd.marks && !phone() && !deep) requestAnimationFrame(() => { const ta = rd.sh && rd.sh.panel.el.querySelector("[data-mk-compose] textarea"); if (ta) { try { ta.focus({ preventScroll: true }); } catch (y) { /* gone */ } } });
       }
       if (x.thread && rd.marks) rd.marks.focus(x.thread, { jump: true });
       else if (x.jump) jumpTo(x.jump, { deep: true });
@@ -1525,6 +1664,8 @@
       clearInterval(rd.poll);
       if (rd.raf) cancelAnimationFrame(rd.raf);
       rd.raf = 0;
+      dropPdf();
+      rd.view = "text";
       if (rd.marks) { rd.marks.destroy(); rd.marks = null; }
       if (rd.sh) { rd.sh.destroy(); rd.sh = null; }
       rd.D = null; rd.shown = null; rd.sec = null;
@@ -1690,6 +1831,55 @@
       (comm.length ? `<div><dt data-ui>Committee</dt><dd${tag(...cRows.map((h) => h.src))}>${esc(comm.join(", "))}</dd></div>` : "") +
       `<div><dt data-ui>Next hearing</dt><dd${next ? tag(next.src) : " data-ui"}>${next ? `<a href="${esc(next.route)}">${esc(next.title)}, ${esc(ui.nbTime(SG.time.when(next.at)))}</a>` : "None posted"}</dd></div>` +
       `</dl></section>`;
+  };
+  /* W106F: SG.ui.billOutside(m, {key, base}): the comments outside reviewers left from a review link (review.html), in
+     the page's column beside the text. SG.lane.feedback.billComments reads them (the platform's review comments when
+     signed in, the answers on this device on the sample account). A comment with no line or section (the whole bill, the
+     PDF view, or no anchor at all) is a bill-level comment and leads, newest first; a comment on a line or a section
+     follows in the text's order and opens the reader there (base + ?read=1&line= or &section=). A stance shows when
+     the reviewer picked one. key is the bill's marks key ("bill:<session>:<id>" or "<session>:<id>"). */
+  const OC_TONE = { supports: "yea", amended: "yea", concerns: "warn", opposes: "nay", none: "muted" };
+  L.ocAnchored = (c) => !!c && ((c.anchor === "line" && c.page != null && c.page !== "" && c.line != null && c.line !== "") || (c.anchor === "section" && !!c.section));
+  L.outsideComments = (key) => {
+    const F = SG.lane && SG.lane.feedback;
+    const k = String(key || "").replace(/^bill:/, "");
+    if (!k || !F || typeof F.billComments !== "function") return [];
+    const all = (db(() => F.billComments(k), []) || []).filter((c) => c && c.id && (String(c.body || "").trim() || c.stance || String(c.quote || "").trim()));
+    const num = (x) => { const n = parseFloat(String(x == null ? "" : x)); return Number.isFinite(n) ? n : Infinity; };
+    const bill = all.filter((c) => !L.ocAnchored(c)).sort((x, y) => (y.at || 0) - (x.at || 0));
+    const placed = all.filter(L.ocAnchored).sort((x, y) => {
+      const a = x.anchor === "line" ? [0, num(x.page), num(x.line)] : [1, num(x.section), 0];
+      const b = y.anchor === "line" ? [0, num(y.page), num(y.line)] : [1, num(y.section), 0];
+      return a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || (y.at || 0) - (x.at || 0);
+    });
+    return [...bill, ...placed];
+  };
+  const ocWhen = (ms) => (Number.isFinite(+ms) && +ms ? (SG.time.ymd(+ms) === SG.time.ymd(Date.now()) ? SG.time.clock(+ms) : SG.time.date(+ms)) : "");
+  ui.billOutside = (m, o = {}) => {
+    const list = L.outsideComments(o.key || m.bill.ref);
+    if (!list.length) return "";
+    const F = SG.lane && SG.lane.feedback;
+    const stanceOf = (v) => (v && F && typeof F.stanceLabel === "function" ? F.stanceLabel(v) : "");
+    const base = String(o.base || "");
+    const row = (c) => {
+      const lvl = L.ocAnchored(c) ? c.anchor : "bill";
+      const src = tag(c.src || []);
+      const st = stanceOf(c.stance);
+      const where = lvl === "line" ? `Page ${c.page}, line ${c.line}${c.section ? `, Section ${c.section}` : ""}` : lvl === "section" ? `Section ${c.section}` : "Whole bill";
+      const href = !base || lvl === "bill" ? "" : `${base}?read=1&${lvl === "line" ? `line=${encodeURIComponent(`${c.page}-${c.line}`)}` : `section=${encodeURIComponent(c.section)}`}`;
+      const quote = lvl !== "bill" && String(c.quote || "").trim() ? `<q class="bill-oc-q" data-verbatim${src}>${esc(String(c.quote).trim().slice(0, 240))}</q>` : "";
+      return `<li class="bill-oc-i" data-oc-level="${lvl}" data-oc-id="${esc(c.id)}"${lvl === "bill" ? " data-bill-level" : ""}>` +
+        `<p class="bill-oc-k"><span class="bill-oc-who"${src}>${esc(c.who || "A reviewer")}</span>` +
+        `<span class="mk-x-b bill-oc-tag" data-ui>Outside reviewer</span>` +
+        (st ? `<span class="sg-status-dot sg-status-dot--${OC_TONE[c.stance] || "muted"} bill-oc-st" data-oc-stance="${esc(c.stance)}"${src}>${esc(st)}</span>` : "") +
+        (c.demo ? ui.flag("demo", { inline: true }) : "") +
+        (ocWhen(c.at) ? `<span class="bill-oc-t"${src}>${esc(ocWhen(c.at))}</span>` : "") + `</p>` +
+        (href ? `<a class="bill-oc-where" href="${esc(href)}" data-oc-go${src}>${esc(where)}</a>` : `<p class="bill-oc-where"${src}>${esc(where)}</p>`) +
+        quote + (String(c.body || "").trim() ? `<p class="bill-oc-b"${src}>${esc(String(c.body).trim())}</p>` : "") + `</li>`;
+    };
+    return `<section class="bill-sec bill-oc" aria-labelledby="bill-oc-h" data-bill-outside>` +
+      `<div class="bill-sec-h"><h2 class="sg-sec" id="bill-oc-h" data-ui>Comments</h2><span class="bill-oc-n" data-ui>${esc(String(list.length))}</span></div>` +
+      `<ul class="bill-oc-list">${list.map(row).join("")}</ul></section>`;
   };
   /* SG.ui.billRecord(m): the Overview's record of what the bill needs on the floor (Votes to pass, and the emergency
      clause's own roll call). Open count sits on the Votes to pass row unless the page already carries the team's count. */

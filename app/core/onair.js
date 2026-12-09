@@ -72,7 +72,7 @@
     const sid = `livetx:${sliq}`;
     const p = P();
     const hx = (j.hearings || []).find((x) => String(x.id) === String(sliq)) || {};
-    p[sid] = { kind: "record", title: `${hx.title || "Meeting"}: automatic live transcript, uncorrected`, tool: "stategov_live capture", url: hx.source_url || undefined, pulled_at: SG.time.iso(Date.now()) };
+    p[sid] = { kind: "record", title: `${hx.title || "Meeting"}: automatic live transcript`, tool: "stategov_live capture", url: hx.source_url || undefined, pulled_at: SG.time.iso(Date.now()) };
     /* one line a turn: the latest revision wins, a final replaces its partials */
     const turns = new Map();
     for (const s of j.segments) {
