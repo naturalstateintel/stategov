@@ -74,7 +74,7 @@
   AS.eventId = (type) => {
     if (type === "fiscal_impact_posted") return "status";
     if (/amend|version_added/.test(type)) return "amend";
-    if (/agenda|hearing|document_|deferred|recommended_for_study/.test(type)) return "agenda";
+    if (/agenda|hearing|document_|deferred|recommended_for_study|bill_run_ping/.test(type)) return "agenda";
     if (/review|feedback|nudge/.test(type)) return "review";
     if (/topic_match|keyword|filed|introduced/.test(type)) return "bill";
     return "status";

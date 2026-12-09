@@ -594,14 +594,23 @@
         const exHref = exN ? `#/hearing/${encodeURIComponent(it.hid)}?tab=exhibits` : "";
         const exMark = exN && allow(exHref) ? `<a class="cal-r-ex" href="${esc(exHref)}" aria-label="${esc(`${exN} ${exN === 1 ? "exhibit" : "exhibits"} for ${name}`)}"${tag(it.src)}>${ui.icon("doc")}<span>${exN}<span class="cal-r-exw"> ${exN === 1 ? "exhibit" : "exhibits"}</span></span></a>` : "";
         const quickIcs = !ext ? `<button class="cal-r-ics" type="button" ${icsData} title="Add to calendar" aria-label="${esc(`Add ${name} to calendar`)}" data-ui>${ui.icon("calendar")}</button>` : "";
+        const CV = SG.lane && SG.lane.coverage;
+        const liveWatchOn = !!(CV && typeof CV.liveAlertsOn === "function" && CV.liveAlertsOn());
+        const hasTrackedHit = !!(c || reasons.some((r) => r.kind === "bill"));
+        const watchMark = it.kind === "hearing" && (it.status === "upcoming" || it.status === "live") && hasTrackedHit
+          ? `<span class="cv-row-watch" data-cv-row-watch${liveWatchOn ? "" : " hidden"} title="Live alerts active" data-ui><span class="cv-row-watch-dot" aria-hidden="true"></span><span class="cv-row-watch-t">Watching</span></span>`
+          : "";
+        const coverPill = CV && it.kind === "hearing" && (it.status === "upcoming" || it.status === "live")
+          ? CV.pillHtml({ hearing_key: it.hid || it.ref, committee_name: name, meeting_date: dayYmd || it.date })
+          : "";
         const isOpen = open.has(it.ref);
         const id = `cal-x-${String(it.ref).replace(/[^a-zA-Z0-9_-]/g, "")}`;
         return `<div class="cal-r" data-status="${esc(it.status || "upcoming")}" data-kind="${esc(it.kind)}"${reasons.length ? ` data-why="${esc(reasons[0].kind)}"` : ""}${isOpen ? " data-open" : ""} data-ref="${esc(it.ref)}" data-item>` +
           `<div class="cal-r-head"><button class="cal-r-b" type="button" data-cal-row="${esc(it.ref)}" aria-expanded="${isOpen}" aria-controls="${esc(id)}">` +
           `<span class="cal-r-t">${when}${done && met ? `<span>${met}</span>` : ""}</span>` +
           `<span class="cal-r-n"><b${tag(src)}>${esc(name)}</b>${subBits.length ? `<span>${subBits.join(" · ")}</span>` : ""}${extra ? `<span class="cal-r-up">${extra}</span>` : ""}</span>` +
-          `<span class="cal-r-tags">${tags}${c ? `<span class="cal-r-why"${tag(c.src)}><i class="tk" role="img" aria-label="Tracked"></i>${esc(c.text)}</span>` : ""}</span>` +
-          `${ui.icon("chev", "cal-r-chev")}</button>${exMark}${quickIcs}</div>` +
+          `<span class="cal-r-tags">${tags}${c ? `<span class="cal-r-why"${tag(c.src)}><i class="tk" role="img" aria-label="Tracked"></i>${esc(c.text)}</span>` : ""}${watchMark}</span>` +
+          `${ui.icon("chev", "cal-r-chev")}</button>${coverPill}${exMark}${quickIcs}</div>` +
           (it.kind === "hearing" ? editorial.block(hearingTarget(it)) : "") +
           `<div class="cal-r-x" id="${esc(id)}"${isOpen ? "" : " hidden"}>` +
           (facts ? `<dl class="cal-r-facts">${facts}</dl>` : "") + (votes ? `<div class="cal-r-votes">${votes}</div>` : "") +
@@ -730,10 +739,13 @@
         if (!focused) conflictFocus = "";
         if (view === "month") body = monthGrid(s);
         else body = (view === "week" ? `<div class="hearing-cal-wl" data-wl-slot hidden></div>` : "") + `<div class="cal-list">${(focused ? [focusedDay] : s.days).map((d) => group(d, s)).join("")}</div>`;
+        const CV = SG.lane && SG.lane.coverage;
+        const liveAlertsPill = CV && typeof CV.statusPillHtml === "function" ? CV.statusPillHtml() : "";
         root.innerHTML = ui.page({
           title: "Calendar", kicker: kicker(s, focused?.members), wide: true, cls: "cal-pg", attrs: `data-view="${view}" data-scope="${scope}" data-sel="${esc(sel || "")}"${s.demo ? " data-mark-scope" : ""}`,
           facts: facts(s),
-          actions: (ui.scanToggle ? ui.scanToggle(trackedOnly, s.days.filter((d) => view !== "month" || d.inMonth).reduce((t, d) => t + d.mineN, 0), "data-cal-tracked") : "") +
+          actions: liveAlertsPill +
+            (ui.scanToggle ? ui.scanToggle(trackedOnly, s.days.filter((d) => view !== "month" || d.inMonth).reduce((t, d) => t + d.mineN, 0), "data-cal-tracked") : "") +
             ui.button("Print", { kind: "quiet", size: "s", icon: "doc", attrs: "data-cal-print" }) +
             ui.button(syncOn(s) ? "Calendar sync · On" : "Calendar sync", { kind: "secondary", size: "s", icon: "calendar", cls: "cal-connect", attrs: `data-cal-connect data-on="${syncOn(s)}"` }),
           body: header(s) + syncNudge(s) + mineEmpty(s) + body,

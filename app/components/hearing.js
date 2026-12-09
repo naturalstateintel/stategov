@@ -755,12 +755,14 @@
     const where = L.place(x.location) ? `<span${tag(x.src)}>${esc(L.place(x.location))}</span>` : "";
     const latest = v.moments[v.moments.length - 1];
     const watchOk = can("watch") && allow(x.route);
+    const CV = SG.lane && SG.lane.coverage;
+    const recapPill = CV ? CV.pillHtml(x) : "";
     const clip = latest && allow(L.citeRoute(v.id, latest.start_ms)) ? `<a class="hearing-live-clip" href="${esc(L.citeRoute(v.id, latest.start_ms))}">${ui.portrait(latest.speaker, { size: "s", alt: "" })}<span class="hearing-live-clip-t">${SG.say("latest", latest, { cls: "hearing-live-clip-k" })}<span${tag(latest.id, latest.speaker_src)}>${esc(latest.speaker ? latest.speaker.display_name : latest.speaker_name)}</span></span></a>` : "";
     return `<article class="hearing-live" data-item data-ref="${esc(x.id)}"><div class="hearing-live-in">${photo}<div class="hearing-live-b">` +
       linkOr(x.route, ` class="hearing-live-t"${tag(x.src)}`, SG.say("room", x.hearing_id || x.id) || esc(nbLast(x.title))) +
       `<p class="hearing-card-m">${[since, where].filter(Boolean).join(`<i class="hearing-sep" aria-hidden="true"></i>`)}</p>` +
       `${nowHtml}` +
-      (watchOk || clip ? `<div class="hearing-live-acts">${watchOk ? ui.button("Watch", { kind: "spruce", live: true, href: x.route }) : ""}${clip}</div>` : "") + `</div></div></article>`;
+      (watchOk || clip || recapPill ? `<div class="hearing-live-acts">${watchOk ? ui.button("Watch", { kind: "spruce", live: true, href: x.route }) : ""}${recapPill}${clip}</div>` : "") + `</div></div></article>`;
   };
 
   /* a calendar item: the time as posted, what, where, and for a past item when the video says it ran */

@@ -1329,16 +1329,80 @@
       try { getSelection().removeAllRanges(); } catch (y) { /* none */ }
       repaintReview();
     };
+    /* Done marking up sits in the bar, and at the head of Comments where the bar has no room for it (a phone) */
     const repaintDone = () => {
-      const box = rd.sh && rd.sh.el.querySelector("[data-rd-done]");
-      if (box && o.bb && BB() && typeof BB().markupHTML === "function") box.innerHTML = BB().markupHTML(o.bb);
+      if (!rd.sh || !o.bb || !BB() || typeof BB().markupHTML !== "function") return;
+      const html = BB().markupHTML(o.bb);
+      rd.sh.el.querySelectorAll("[data-rd-done]").forEach((box) => { box.innerHTML = html; });
+    };
+    /* W106O: Position and Priority at the head of Comments are redrawn in place, so a draft in the composer under them
+       keeps its words and its caret */
+    const repaintQuick = () => {
+      const bl = BB(), box = rd.sh && rd.sh.el.querySelector(".bill-rd-mktop [data-bills-quick]");
+      if (!box || !o.bb || !bl || typeof bl.quickHTML !== "function") return;
+      const a = document.activeElement, had = a && box.contains(a) ? [a.getAttribute("data-bills-act"), a.getAttribute("data-val")] : null;
+      box.outerHTML = bl.quickHTML(o.bb);
+      if (had) { const again = rd.sh.el.querySelector(`.bill-rd-mktop [data-bills-act="${had[0]}"][data-val="${CSS.escape(had[1] || "")}"]`); if (again) { try { again.focus({ preventScroll: true }); } catch (y) { /* gone */ } } }
     };
     const repaintReview = () => {
       paintLines();
       repaintDone();
       if (rd.sh && rd.sh.panel.current() === "review" && !typing()) rd.sh.panel.refresh("review");
-      const pv = rd.sh && rd.sh.el.querySelector(".bill-rd-pos-v"), bl = BB();
-      if (pv && o.bb && bl) { const v = db(() => bl.stance(o.bb), ""); pv.textContent = v || "No position yet"; if (v) { pv.removeAttribute("data-ui"); pv.setAttribute("data-src", "setting:bill-review"); } else { pv.removeAttribute("data-src"); pv.setAttribute("data-ui", ""); } }
+      repaintQuick();
+    };
+    /* ---------- W106O: where the reader came from, and Done marking up ----------
+       o.origin() names the watch list the reader was opened from (a list row's Mark up link, &from=list:<id>). Back
+       and Esc return there; Done marking up saves, says how many of that list's bills are left, and returns there too.
+       With no list behind it the reader closes to the bill page as before. */
+    const origin = () => (typeof o.origin === "function" ? db(() => o.origin(), null) : null);
+    const toList = (l) => { close(true); SG.go(`#/list/${l.id}`); };
+    const leave = () => { const l = origin(); if (l) toList(l); else close(); };
+    const DONE_BEAT = 450;
+    const doneFlow = (el, want) => {
+      const bl = BB(), bb = o.bb;
+      if (!bl || !bb || typeof bl.setMarkupDone !== "function") return false;
+      const from = () => (el && el.isConnected ? el : rd.el);
+      /* the button is drawn again with its new state: the keyboard's place stays on it */
+      const held = !!(el && document.activeElement === el);
+      const refocus = () => { if (!held || !rd.el) return; const b = [...rd.el.querySelectorAll('[data-bills-act="markup"]')].find((x) => x.getClientRects().length); if (b) { try { b.focus({ preventScroll: true }); } catch (y) { /* gone */ } } };
+      if (!want) {
+        bl.setMarkupDone(bb, false).then((x) => {
+          if (x && !x.ok && ui.toast) ui.toast("Reopening did not save. Try again.", { from: from() });
+          if (rd.el) { repaintReview(); refocus(); }
+        });
+        repaintReview(); refocus();
+        return true;
+      }
+      if (rd.doing) return true;
+      rd.doing = true;
+      const at = performance.now(), l = origin(), C = SG.lane && SG.lane.college;
+      const p = bl.setMarkupDone(bb, true);
+      /* the mark shows at once: a spruce check and "Marked done!" on the button while the save is on its way */
+      repaintReview(); refocus();
+      if (rd.el) rd.el.querySelectorAll('[data-bills-act="markup"]').forEach((b) => {
+        b.setAttribute("data-hit", "");
+        const lab = b.querySelector(".rz-mu-l"), short = b.querySelector(".rz-mu-s");
+        if (lab) lab.textContent = "Marked done!";
+        if (short) short.textContent = "Done!";
+      });
+      p.then((x) => {
+        rd.doing = false;
+        if (!x || !x.ok) {
+          /* the desk put the bill back: stay on it and say so */
+          if (rd.el) { repaintReview(); refocus(); }
+          if (ui.toast) ui.toast("Done marking up did not save. Try again.", { from: from(), icon: "x" });
+          return;
+        }
+        const left = l && C && typeof C.markupLeft === "function" ? db(() => C.markupLeft(l.id), 0) : null;
+        const words = !l ? `${bb.id} marked done` : left ? `${bb.id} done · ${left} left on ${l.name}` : `All bills marked up on ${l.name}!`;
+        const undo = () => bl.setMarkupDone(bb, false).then((y) => { if (y && !y.ok && ui.toast) ui.toast("Reopening did not save. Try again."); });
+        const say = () => { if (ui.toast) ui.toast(words, { icon: "check", undo, persist: true, src: "setting:org-review-call" }); };
+        if (!l) { say(); if (rd.el) { repaintReview(); refocus(); } return; }
+        const go = () => { if (rd.el) toList(l); say(); };
+        const wait = calm() ? 0 : Math.max(0, DONE_BEAT - (performance.now() - at));
+        if (wait) setTimeout(go, wait); else go();
+      });
+      return true;
     };
 
     /* ---------- the panels ---------- */
@@ -1382,9 +1446,12 @@
       syncModal();
       if (rd.marks) requestAnimationFrame(() => rd.marks && rd.marks.layout());
     };
+    /* W106O: a bill on a watch list is tracked already, so the bar says nothing about it; a bill on no list keeps Add
+       to a list */
     const wlBtn = () => {
-      const b = o.m().bill;
-      return canWrite() && typeof ui.collegeBillHeadBtn === "function" ? db(() => ui.collegeBillHeadBtn(b.ref, { cls: "bill-rd-wl" }), "") : "";
+      const b = o.m().bill, C = SG.lane && SG.lane.college;
+      if (!canWrite() || typeof ui.collegeBillHeadBtn !== "function" || (C && db(() => C.listsOf(b.ref).length, 0))) return "";
+      return db(() => ui.collegeBillHeadBtn(b.ref, { cls: "bill-rd-wl" }), "");
     };
     const CORS_PDF = /^(www\.)?arkleg\.state\.ar\.us$/i;
     const PDF_MAX = 60 * 1024 * 1024;
@@ -1406,18 +1473,16 @@
       const box = rd.sh && rd.sh.el.querySelector("[data-rd-pdf]");
       if (box) { box.hidden = true; box.replaceChildren(); }
     };
-    /* W106M: the head of Comments. On the Official PDF, Line text one click away (the PDF takes no marks); with your
-       markup, your position as one row that opens Review (position, priority, note, marked lines, Done marking up) */
+    /* W106M: the head of Comments. On the Official PDF, Line text one click away (the PDF takes no marks).
+       W106O: with your markup, Position and Priority as one-click pills right over the composer (SG.lane.bills.quickHTML);
+       the note and the marked lines stay in Review */
     const commentsTop = () => {
       const pdf = rd.view === "pdf";
       const sw = pdf ? `<div class="bill-rd-mkbar">${ui.button("Switch to Line text to highlight lines", { kind: "secondary", size: "s", icon: "doc", cls: "bill-rd-totext sg-clip", attrs: 'data-rd-view-to="text"' })}</div>` : "";
-      const bl = BB(), stance = o.bb && bl ? db(() => bl.stance(o.bb), "") : "";
-      const pos = o.bb && bl && rd.sh && rd.sh.panel.list().some((d) => d.id === "review")
-        ? `<button type="button" class="bill-rd-pos" data-rd-panel="review" aria-haspopup="true"><span class="bill-rd-pos-k" data-ui>Position</span>` +
-          `<span class="bill-rd-pos-v"${stance ? ' data-src="setting:bill-review"' : " data-ui"}>${esc(stance || "No position yet")}</span>` +
-          `<span class="bill-rd-pos-go" data-ui>Review</span>${ui.icon("chev-r", "bill-rd-pos-i")}</button>`
-        : "";
-      return sw || pos ? `<div class="bill-rd-mktop">${sw}${pos}</div>` : "";
+      const bl = BB();
+      const quick = o.bb && bl && typeof bl.quickHTML === "function" ? db(() => bl.quickHTML(o.bb), "") : "";
+      const done = o.bb && bl && typeof bl.markupHTML === "function" ? db(() => bl.markupHTML(o.bb), "") : "";
+      return sw || quick || done ? `<div class="bill-rd-mktop">${sw}${quick}${done ? `<div class="bill-rd-mkdone" data-rd-done>${done}</div>` : ""}</div>` : "";
     };
     const setRdView = (v) => {
       if (!rd.sh || (v !== "pdf" && v !== "text")) return;
@@ -1455,8 +1520,9 @@
     const mount = () => {
       const m = o.m(), b = m.bill;
       const C = SG.lane && SG.lane.college;
-      const canSend = !!(C && typeof C.openSend === "function" && db(() => C.canSend(), false) && can("feedback") && canWrite());
       const sendKey = () => { const k = o.bb ? o.bb.key : b.label; return C && typeof C.key === "function" ? C.key(k) : k; };
+      /* W106O: a team leader sends the bills they may mark up for outside review too (components/college.js canAsk) */
+      const canSend = !!(C && typeof C.openSend === "function" && db(() => C.canSend(), false) && can("feedback") && (canWrite() || (typeof C.canAsk === "function" && db(() => C.canAsk(sendKey()), false))));
       const title = o.label || b.label;
       const name = b.name && b.name !== title ? b.name : "";
       const vs = L.versions(m);
@@ -1465,7 +1531,7 @@
       const url = pdfNow();
       const sh = SG.doc.mount(rd.el, {
         title, meta: name, src: noGen(b.ref), mode: "read", level: 2, label: `${title} text`,
-        back: () => close(),
+        back: () => leave(),
         tools: [
           { id: "version", label: "Version", kind: "select", value: rd.key || "", src: noGen(...vs.map((v) => v.src), b.ref), options: vs.map((v) => ({ value: v.key, label: verLabel(v) })), run: (val) => { rd.key = val; dropPdf(); if (rd.view === "pdf") setRdView("pdf"); else show({ top: true }); } },
           { id: "changes", label: "Show changes", icon: "amend", text: true, kind: "toggle", key: "Mod+Shift+E", on: rd.diff, run: (on) => { rd.diff = !!on; if (rd.view === "pdf") setRdView("text"); show(); } },
@@ -1479,6 +1545,7 @@
           { id: "print", label: "Print", icon: "doc", run: () => window.print() },
         ],
         /* Send for review from the reader is the same Ask dialog as the bill page's button (components/feedback.js) */
+        shareLabel: "Send for review",
         share: canSend ? (from) => {
           const FB = SG.lane && SG.lane.feedback;
           if (FB && typeof FB.openAsk === "function") FB.openAsk(sendKey(), from);
@@ -1588,7 +1655,7 @@
         const s = getSelection();
         if (s && !s.isCollapsed && cv() && cv().lines.contains(s.anchorNode)) { s.removeAllRanges(); return; }
         if (rd.sh && rd.sh.panel.current()) { rd.sh.panel.close(); return; }
-        close();
+        leave();
         return;
       }
       if (t && (t.isContentEditable || tn === "TEXTAREA" || tn === "INPUT" || tn === "SELECT")) return;
@@ -1601,9 +1668,12 @@
     const onReview = () => { if (rd.el) repaintReview(); };
     const onCollege = () => {
       if (!rd.el) return;
-      const btn = rd.el.querySelector(".bill-rd-wl");
+      /* on a list now, or off its last one: the bar's Add to a list leaves or comes back */
+      const btn = rd.el.querySelector(".bill-rd-wl"), togs = rd.el.querySelector(".doc-bar-end [data-doc-toggles]");
       const html = wlBtn();
       if (btn && html) btn.outerHTML = html;
+      else if (btn) btn.remove();
+      else if (html && togs) togs.insertAdjacentHTML("afterend", html);
       onReview();
     };
     const open = (key, from, x = {}) => {
@@ -1626,7 +1696,7 @@
         rd.el.addEventListener("click", onClick);
         document.addEventListener("keydown", onKey);
         window.addEventListener("resize", onResize);
-        if (o.bb && BB()) rd.unbind = BB().bind(rd.el, o.bb, repaintReview);
+        if (o.bb && BB()) rd.unbind = BB().bind(rd.el, o.bb, repaintReview, { markup: doneFlow });
         rd.offs = [SG.on("bills:review", onReview), SG.on("follows", onReview), SG.on("saved", onReview), SG.on("college", onCollege)];
         /* in an organization, teammates' comments arrive while the text is open */
         rd.poll = setInterval(() => {

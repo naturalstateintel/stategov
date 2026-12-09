@@ -510,23 +510,31 @@
         const dayOf = (x) => (x.at ? SG.time.ymd(x.at) : (x.hearing || {}).date) || "";
         const next = (db(() => SG.db.next({ hours: 24 * 7 }), []) || []).filter((x) => x.kind === "hearing" && !s.liveIds.has((x.hearing || {}).hearing_id))
           .sort((a, b) => (dayOf(a) < dayOf(b) ? -1 : dayOf(a) > dayOf(b) ? 1 : 0));
+        const CV = SG.lane && SG.lane.coverage;
         const nx = next[0];
         let body;
         if (nx) {
           const h = nx.hearing || {};
           const nxTime = nx.time_text && !/^time not posted$/i.test(nx.time_text) ? nx.time_text : "";
           const sub = [[SG.time.date(nx.at || Date.parse(SG.time.at(h.date, "12:00:00"))), nxTime].filter(Boolean).join(", "), h.location || L.place(h.location_record)].filter(Boolean).join(" · ");
+          const nxCov = CV && (h.hearing_id || nx.ref)
+            ? `<div class="hrs-now-foot">${CV.pillHtml({ hearing_key: h.hearing_id || nx.ref, committee_name: nx.title || h.short || h.title, meeting_date: h.date || dayOf(nx) })}</div>`
+            : "";
           const rest = next.slice(1, 12);
           let wk = "", day = "";
           for (const x of rest) {
-            const d = x.at ? SG.time.ymd(x.at) : (x.hearing || {}).date;
+            const xh = x.hearing || {};
+            const d = x.at ? SG.time.ymd(x.at) : xh.date;
             if (d && d !== day) { day = d; wk += `<li class="hrs-wk-d"${srcA(CLOCK)}>${esc(SG.time.date(Date.parse(SG.time.at(d, "12:00:00"))))}</li>`; }
             const tt = x.time_text && !/^time not posted$/i.test(x.time_text) ? x.time_text : "TBA";
+            const xCov = CV && (xh.hearing_id || x.ref)
+              ? CV.pillHtml({ hearing_key: xh.hearing_id || x.ref, committee_name: x.title || xh.short || xh.title, meeting_date: xh.date || d }, { size: "xs", tune: false })
+              : "";
             wk += /^\d{1,2}:\d{2}\s?[AP]M$/i.test(tt)
-              ? `<li>${linkOr(x.route || "#/calendar", srcA(x.src), `<time>${esc(tt)}</time><span>${esc(x.title)}</span>`)}</li>`
-              : `<li>${linkOr(x.route || "#/calendar", ` class="hrs-wk-txt"${srcA(x.src)}`, `<span>${esc(x.title)}</span><time>${esc(tt)}</time>`)}</li>`;
+              ? `<li class="hrs-wk-row">${linkOr(x.route || "#/calendar", srcA(x.src), `<time>${esc(tt)}</time><span>${esc(x.title)}</span>`)}${xCov}</li>`
+              : `<li class="hrs-wk-row">${linkOr(x.route || "#/calendar", ` class="hrs-wk-txt"${srcA(x.src)}`, `<span>${esc(x.title)}</span><time>${esc(tt)}</time>`)}${xCov}</li>`;
           }
-          body = `<div class="hrs-now"><span class="hrs-now-l" data-ui>Next on the calendar</span>${linkOr(nx.route || "#/calendar", ` class="hrs-nx-t"${srcA(nx.src)}`, esc(nx.title))}<span class="hrs-nx-s"${srcA(nx.src)}>${esc(sub)}</span></div>` +
+          body = `<div class="hrs-now"><span class="hrs-now-l" data-ui>Next on the calendar</span>${linkOr(nx.route || "#/calendar", ` class="hrs-nx-t"${srcA(nx.src)}`, esc(nx.title))}<span class="hrs-nx-s"${srcA(nx.src)}>${esc(sub)}</span>${nxCov}</div>` +
             (wk ? `<ol class="hrs-wk">${wk}</ol>` : "");
         } else {
           body = `<p class="hrs-quiet"${srcA(CLOCK)}>Nothing else is posted this week.</p>`;
@@ -543,6 +551,35 @@
         return `<div class="hrs-sec-h hrs-count"><h2 id="hrs-rec-h"${srcA(list.map((h) => h.src))}>${esc(parts.join(" · "))}</h2>` +
           (filtered() ? `<button type="button" class="hrs-clear-f" data-hrs-clear-f data-ui>Clear filters</button>` : "") + `</div>`;
       };
+
+      const liveAlertsPillHtml = () => {
+        const CV = SG.lane && SG.lane.coverage;
+        return CV && typeof CV.statusPillHtml === "function" ? CV.statusPillHtml() : "";
+      };
+
+      const mountEmbeddedHeaderPill = () => {
+        if (!opts.embedded) return null;
+        const pg = root.closest(".pg");
+        const head = pg && pg.querySelector(":scope > .pg-head");
+        const pill = liveAlertsPillHtml();
+        if (!head || !pill) return null;
+        let acts = head.querySelector(":scope > .pg-acts");
+        let createdActs = false;
+        if (!acts) {
+          acts = SG.h('<div class="pg-acts" data-hrs-live-acts></div>');
+          head.appendChild(acts);
+          createdActs = true;
+        }
+        const existing = acts.querySelector("[data-cv-alerts-btn]");
+        if (existing) return () => {};
+        const node = SG.h(pill);
+        acts.appendChild(node);
+        return () => {
+          if (node && node.parentNode) node.remove();
+          if (createdActs && acts && acts.parentNode && !acts.children.length) acts.remove();
+        };
+      };
+      let unmountHeadPill = null;
 
       const bodyHtml = (s, precomputed) => {
         if (query.trim().length >= MIN_QUERY) {
@@ -598,10 +635,11 @@
         if (!bodyEl) {
           if (opts.embedded) {
             root.innerHTML = `<div class="hrs-pg hrs-pg--embed">${byline(s)}<div class="hrs-body" data-hrs-body>${bodyHtml(s)}</div></div>`;
+            if (!unmountHeadPill) unmountHeadPill = mountEmbeddedHeaderPill();
           } else {
             root.innerHTML = ui.page({
               title: pageTitle, wide: true, cls: "hrs-pg wt-channel",
-              kicker: kicker(s), lead: tabsHtml() + byline(s),
+              kicker: kicker(s), actions: liveAlertsPillHtml(), lead: tabsHtml() + byline(s),
               body: `<div class="hrs-body" data-hrs-body>${bodyHtml(s)}</div>`,
             });
           }
@@ -744,6 +782,7 @@
         tab: opts.tab || "watch",
         cleanup: () => {
           off && off();
+          if (unmountHeadPill) { unmountHeadPill(); unmountHeadPill = null; }
           ARC.subs.delete(onArc);
           clearTimeout(remTimer);
           if (remCtl) remCtl.abort();

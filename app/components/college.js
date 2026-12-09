@@ -76,7 +76,13 @@
   /* where a row sends you: the bill's text in the app (the reader, with your markup), or its page when the text is not built */
   C.readRoute = (k) => { const b = C.bill(k), BB = B(); return b && BB ? BB.readRoute(b) : "#/bills"; };
   /* markup opens the reader with Markup expanded when the bill has text, else the bill page's review controls */
-  C.markupRoute = (k) => { const b = C.bill(k), BB = B(); if (!b || !BB) return "#/bills"; return BB.hasText(b) ? `${BB.route(b)}?text=latest&full=1&markup=1` : `${BB.route(b)}?markup=1`; };
+  /* W106O: from names the watch list the link sits on ("&from=list:<id>"), so the reader's Back and Done marking up
+     return to that list */
+  C.markupRoute = (k, from) => {
+    const b = C.bill(k), BB = B();
+    if (!b || !BB) return "#/bills";
+    return (BB.hasText(b) ? `${BB.route(b)}?text=latest&full=1&markup=1` : `${BB.route(b)}?markup=1`) + (from ? `&from=list:${encodeURIComponent(from)}` : "");
+  };
   /* one amendment's address in StateGov: the Amendments page on its list (else every bill) and its range, its row in
      focus and its reader open. A plain click on a row's Read button opens the reader in place; this is the new-tab link */
   C.amendHref = (a, listId) => `#/bills/amendments?list=${encodeURIComponent(listId || "all")}&range=${C.inRange(a.d, "30") ? "30" : "all"}&focus=${encodeURIComponent(a.id)}&read=1`;
@@ -1435,7 +1441,34 @@
      Priority is the organization's Top, High or Watch (components/bills.js bill_priority); position is the reader's
      stance on the bill (B.mine().action). On agenda is a bill on a committee agenda ahead that the meeting will take up;
      a bill listed only under an agenda's deferred bills (F-122) is not on agenda and reads Deferred instead. */
-  C.POSITIONS = ["Support", "Oppose", "Monitor", "Amend"];
+  C.POSITIONS = ["Support", "Oppose", "Neutral", "Monitor", "Amend"];
+  /* W106O: a bill's markup on the organization's desk (SG.lane.bills.markupInfo): done with who and when, reopened by
+     newer amendments, or still to mark up; null where there is no desk. markupLeft: how many of a list's bills still
+     need it */
+  C.markupOf = (k) => { const b = C.bill(k), BB = B(); return b && BB && typeof BB.markupInfo === "function" ? db(() => BB.markupInfo(b), null) : null; };
+  C.markupLeft = (lid) => { const l = C.list(lid); return l ? l.keys.filter((k) => { const m = C.markupOf(k); return !!m && m.state !== "done"; }).length : 0; };
+  /* who sends a bill for outside review: an editor or an admin any bill, a team leader a bill on the desk (the service
+     checks it is on a list they were given) */
+  C.canAsk = (k) => {
+    const b = C.bill(k), BB = B(), F = SG.lane && SG.lane.feedback;
+    if (!b || !BB || !F || typeof F.openAsk !== "function" || !can("feedback") || !C.canSend()) return false;
+    return SG.canWrite() || !!db(() => BB.canMark() && BB.onDesk(b), false);
+  };
+  /* comments on a bill: the team's open threads (components/marks.js) and, signed in, outside reviewers' (components/
+     feedback.js). The sample account's made-up reviewers are left out: a row carries no Demo mark to say so */
+  C.commentCount = (k) => {
+    const b = C.bill(k), BB = B(), MK = SG.lane && SG.lane.marks, F = SG.lane && SG.lane.feedback;
+    if (!b || !BB) return 0;
+    return (MK && typeof MK.count === "function" ? db(() => MK.count(BB.ref(b)), 0) : 0) + (C.live() && F && typeof F.billComments === "function" ? (db(() => F.billComments(b.key), []) || []).length : 0);
+  };
+  /* outside review on a bill, signed in: how many people were asked and how many answered, or null when nobody was */
+  C.reviewStatus = (k) => {
+    if (!C.live()) return null;
+    const rs = C.liveFor(C.key(k));
+    let asked = 0, answered = 0;
+    rs.forEach((r) => { const who = new Set((r.comments || []).map((c) => String(c.recipient_id))); (r.recipients || []).forEach((x) => { asked++; if (who.has(String(x.id))) answered++; }); });
+    return asked ? { asked, answered } : null;
+  };
   C.priorityOf = (k) => { const b = C.bill(k), BB = B(); return b && BB && BB.priority ? db(() => BB.priority(b), "") : ""; };
   C.positionOf = (k) => { const b = C.bill(k), BB = B(); const m = b && BB && BB.mine ? db(() => BB.mine(b), null) : null; return m && m.action && m.action !== "No action" ? m.action : ""; };
   const FL = () => (SG.lane && SG.lane.floor) || null;
@@ -1463,10 +1496,11 @@
   C.addKeyword = (id, kw) => { const l = C.list(id); if (!l || !l.mine) return false; return C.setKeywords(id, [...l.keywords, ...String(kw || "").split(/[,\n;]+/)]); };
   C.removeKeyword = (id, kw) => { const l = C.list(id); if (!l || !l.mine) return false; const w = String(kw || "").toLowerCase(); return C.setKeywords(id, l.keywords.filter((x) => x.toLowerCase() !== w)); };
   /* one bill's triage menu: a popover by its button on a desk, a sheet on a phone. Each pick saves at once and closes */
-  C.openTriage = (lid, key, from) => {
+  /* o.only "pri" or "pos": the row's quick switcher, that one group alone */
+  C.openTriage = (lid, key, from, o = {}) => {
     const l = C.list(lid), b = C.bill(key), BB = B();
     if (!l || !b || !BB) return null;
-    const pri = C.priorityOf(key), pos = C.positionOf(key), canPri = BB.canPriority ? BB.canPriority() : true;
+    const pri = C.priorityOf(key), pos = C.positionOf(key), canPri = BB.canPriority ? BB.canPriority() : true, canPos = BB.canPosition ? BB.canPosition(b) : true;
     const attrs = `data-list="${esc(lid)}" data-key="${esc(b.key)}"`;
     const radio = (cd, v, label, on, dis) => `<button class="cd-tri-i" role="menuitemradio" type="button" aria-checked="${on}" data-cd="${cd}" data-val="${esc(v)}" ${attrs}${dis ? ' aria-disabled="true" disabled' : ""} data-ui>` +
       (on ? ui.icon("check") : "") + `<span>${esc(label)}</span></button>`;
@@ -1474,14 +1508,16 @@
     const F = SG.lane && SG.lane.feedback;
     const item = (cd, icon, label) => `<button class="sg-menu-i" role="menuitem" type="button" data-cd="${cd}" ${attrs} data-ui>${ui.icon(icon)}<span>${esc(label)}</span></button>`;
     const desk = window.innerWidth >= 1024;
-    const html = `<div class="sg-menu${desk ? "" : " sg-menu--sheet"} cd-tri" role="menu" aria-label="${esc(`Triage ${b.id}`)}">` +
-      grp("Priority", [...BB.PRIORITIES.map((p) => radio("tri-pri", p.value, p.label, pri === p.value, !canPri)), radio("tri-pri", "", "None", !pri, !canPri)].join("")) +
-      grp("Position", [...C.POSITIONS.map((p) => radio("tri-pos", p, p, pos === p)), radio("tri-pos", "", "None", !pos)].join("")) +
+    const priG = grp("Priority", [...BB.PRIORITIES.map((p) => radio("tri-pri", p.value, p.label, pri === p.value, !canPri)), radio("tri-pri", "", "None", !pri, !canPri)].join(""));
+    const posG = grp("Position", [...C.POSITIONS.map((p) => radio("tri-pos", p, p, pos === p, !canPos)), radio("tri-pos", "", "None", !pos, !canPos)].join(""));
+    const what = o.only === "pri" ? `Priority for ${b.id}` : o.only === "pos" ? `Position on ${b.id}` : `Triage ${b.id}`;
+    const html = `<div class="sg-menu${desk ? "" : " sg-menu--sheet"} cd-tri${o.only ? " cd-tri--one" : ""}" role="menu" aria-label="${esc(what)}">` +
+      (o.only === "pri" ? priG : o.only === "pos" ? posG : priG + posG +
       `<div class="sg-menu-sep" role="separator"></div>` +
       (F && typeof F.openAsk === "function" && can("feedback") ? item("tri-ask", "share", "Ask for review") : "") +
-      item("tri-remove", "x", `Remove from ${l.name}`) + `</div>`;
-    if (desk && from && ui.popover) return ui.popover(from, html, { label: `Triage ${b.id}` });
-    return ui.sheet(html, { title: `${b.id} · ${C.sessionShort(b.session)}`, titleSrc: b.src, label: `Triage ${b.id}`, from, as: "sheet" });
+      item("tri-remove", "x", `Remove from ${l.name}`)) + `</div>`;
+    if (desk && from && ui.popover) return ui.popover(from, html, { label: what });
+    return ui.sheet(html, { title: `${b.id} · ${C.sessionShort(b.session)}`, titleSrc: b.src, label: what, from, as: "sheet" });
   };
   /* Send for review on a list: the one review composer (components/feedback.js) asks about one bill, so the list offers
      its bills, highest priority and most recently moved first; the whole list still goes by link */
@@ -1521,9 +1557,7 @@
     const bid = b ? b.id : key;
     const sess = b && b.session ? C.sessionShort(b.session) : "";
     const pageHref = C.route(key);
-    const readHref = C.readRoute(key);
-    const markupHref = C.markupRoute(key);
-    const hasText = !!(b && B() && B().hasText(b));
+    const markupHref = C.markupRoute(key, l ? l.id : "");
     /* SG-71: members of record show as portraits on their own line; a committee as sponsor keeps its words in the meta */
     const chips = C.sponsorChips(key, { max: 2, cls: "cd-am-by" });
     /* your stance and note on the bill, set on its page or carried in from a pasted sheet */
@@ -1535,9 +1569,39 @@
     const tri = !!(l && o.triage !== false);
     const pri = tri && b ? C.priorityOf(key) : "";
     const pos = mine && mine.action && mine.action !== "No action" ? mine.action : "";
-    const triTop = tri ? (pri ? `<span class="cd-pri cd-pri--${esc(pri)}" title="Priority: ${esc(B().priorityLabel(pri))}" data-src="setting:bill-priority">${esc(B().priorityLabel(pri))}</span>` : "") +
-      (pos ? `<span class="cd-pos cd-pos--${esc(pos.toLowerCase())}" title="Position: ${esc(pos)}"${mtag}>${esc(pos)}</span>` : "") +
-      (!C.onAgenda(key) ? C.deferredFlag(key) : "") : "";
+    /* W106O: the markup the bill still needs, or who finished it and when; then Priority and Position, each a quick
+       switcher for whoever may set it (a tap opens its choices, a pick saves) and plain words for everyone else */
+    const mu = tri ? C.markupOf(key) : null;
+    const muWho = mu && mu.state === "done" ? [mu.by, mu.when].filter(Boolean).join(" · ") : "";
+    const muChip = !mu ? "" : mu.state === "done"
+      ? `<span class="cd-mu cd-mu--done" data-cd-markup="done"${tag(mu.src)}>${ui.icon("check")}<span>Done${muWho ? ` · ${esc(muWho)}` : ""}</span></span>`
+      : mu.state === "reopened"
+        ? `<span class="cd-mu cd-mu--reopened" data-cd-markup="reopened"${tag(mu.src)}>Reopened · ${mu.n} new ${mu.n === 1 ? "amendment" : "amendments"}</span>`
+        : `<span class="cd-mu cd-mu--open" data-cd-markup="open"${tag(mu.src)}>Needs markup</span>`;
+    const canPri = tri && !!b && db(() => B().canPriority(), false), canPos = tri && !!b && db(() => B().canPosition(b), false);
+    const quick = (cd, cls, label, what, src) => `<button type="button" class="${cls} cd-qk" data-cd="${cd}" data-list="${esc(l.id)}" data-key="${esc(key)}" aria-haspopup="menu" aria-label="${esc(what)}" title="${esc(what)}"${src}>` +
+      `<span>${esc(label)}</span>${ui.icon("chev", "cd-qk-i")}</button>`;
+    const priWord = pri ? B().priorityLabel(pri) : "";
+    const priChip = !tri ? "" : canPri
+      ? quick("quick-pri", pri ? `cd-pri cd-pri--${esc(pri)}` : "cd-qk--unset", pri ? priWord : "Priority", pri ? `Priority: ${priWord}. Change` : `Set a priority for ${bid}`, pri ? ' data-src="setting:bill-priority"' : " data-ui")
+      : pri ? `<span class="cd-pri cd-pri--${esc(pri)}" title="Priority: ${esc(priWord)}" data-src="setting:bill-priority">${esc(priWord)}</span>` : "";
+    /* with no position of your own, the organization's decided one, else the latest teammate's with their name: an
+       admin reads a team leader's call on the row */
+    const team = tri && !pos && b && db(() => B().onDesk(b), false) ? db(() => {
+      const ds = B().deskStance(b);
+      if (ds) return { pos: ds, who: "", src: tag(B().deskSrc()) };
+      const o = B().others(b).find((x) => B().STANCES.includes(x.action));
+      return o ? { pos: o.action, who: (o.mate && o.mate.name) || "", src: tag(o.src) } : null;
+    }, null) : null;
+    const teamChip = team ? `<span class="cd-pos cd-pos--${esc(team.pos.toLowerCase())}" data-cd-teampos title="${esc(`Position: ${team.pos}${team.who ? `, ${team.who}` : ""}`)}"${team.src}>${esc(team.pos)}${team.who ? `<span class="cd-pos-by">${esc(team.who)}</span>` : ""}</span>` : "";
+    const posChip = !tri ? "" : canPos
+      ? quick("quick-pos", pos ? `cd-pos cd-pos--${esc(pos.toLowerCase())}` : "cd-qk--unset", pos || "Position", pos ? `Position: ${pos}. Change` : `Set a position on ${bid}`, pos ? mtag : " data-ui")
+      : pos ? `<span class="cd-pos cd-pos--${esc(pos.toLowerCase())}" title="Position: ${esc(pos)}"${mtag}>${esc(pos)}</span>` : "";
+    const triTop = tri ? muChip + priChip + teamChip + posChip + (!C.onAgenda(key) ? C.deferredFlag(key) : "") : "";
+    /* comments on the bill and where its outside review stands, for the lead and for whoever checks on the lead */
+    const nCm = tri ? C.commentCount(key) : 0;
+    const rvS = tri ? C.reviewStatus(key) : null;
+    const canAsk = !!l && C.canAsk(key);
     const myLine = mine && ((!tri && mine.action) || myNote)
       ? `<p class="cd-am-mine">${!tri && mine.action ? `<span class="cd-am-st"${mtag}>${esc(mine.action)}</span>` : ""}${myNote ? `<span class="cd-am-note"${mtag}>${esc(myNote)}</span>` : ""}</p>` : "";
     /* W106F: the note left on this list when the bill was added */
@@ -1547,6 +1611,8 @@
       sess ? `<span${tag(b && b.src)}>${esc(sess)}</span>` : "",
       !chips && sp && sp.text ? `<span${tag(sp.src || (b && b.src))}>${esc(sp.text)}</span>` : "",
       am.length ? `<span${tag(am.map((a) => a.src))}>${am.length} ${am.length === 1 ? "amendment" : "amendments"}</span>` : "",
+      nCm ? `<a class="cd-am-cm" href="${esc(markupHref)}" data-cd-comments="${nCm}" data-src="setting:bill-review">${ui.icon("comment")}${nCm} ${nCm === 1 ? "comment" : "comments"}</a>` : "",
+      rvS ? `<a class="cd-am-rv${rvS.answered >= rvS.asked ? " cd-am-rv--done" : ""}" href="#/reviews" data-cd-review="${rvS.answered}/${rvS.asked}"${tag(C.liveFor(key).map((r) => C.rvSrc(r)))}>${rvS.answered >= rvS.asked ? "Review answered" : rvS.answered ? `Review: ${rvS.answered} of ${rvS.asked} answered` : "Review sent"}</a>` : "",
       /* chips to sample lists carry one quiet inline Demo mark for the group, as the bill page's lists row does */
       chipsOf.length ? (C.anyDemo(chipsOf)
         ? `<span class="cd-chips cd-am-chips" data-mark-scope>${chipList(chipsOf)}${ui.flag("demo", { inline: true })}</span>`
@@ -1560,8 +1626,10 @@
       myLine + listNote + (meta.length ? `<p class="cd-am-meta">${meta.join(`<span class="cd-dot" aria-hidden="true">·</span>`)}</p>` : "") + chips + `</div>` +
       `<div class="cd-am-rail">${rail || `<span class="cd-rail-c" data-ui>No stage in the record yet</span>`}</div>` +
       `<div class="cd-am-acts">` +
-      ui.button("", { kind: "quiet", size: "s", icon: "read", href: readHref, cls: "cd-am-ic", aria: `${hasText ? "Read" : "Open"} ${bid}`, attrs: `title="${hasText ? "Read the bill" : "Open bill"}"${tag(b && b.src)}` }) +
-      ui.button("", { kind: "quiet", size: "s", icon: "amend", href: markupHref, cls: "cd-am-ic", aria: `Mark up ${bid}`, attrs: `title="Mark up ${esc(bid)}"${tag(b && b.src)}` }) +
+      /* W106O: one way in: Mark up opens the text with Comments beside it, to read and to mark up. It leads the row
+         while the bill still needs its markup and steps back once it is done */
+      ui.button("Mark up", { kind: mu && mu.state !== "done" ? "primary" : "secondary", size: "s", icon: "amend", href: markupHref, cls: "cd-am-mk", aria: `Mark up ${bid}`, attrs: `title="Read and mark up ${esc(bid)}"${tag(b && b.src)}` }) +
+      (canAsk ? ui.button("Send for review", { kind: "quiet", size: "s", icon: "share", cls: "cd-am-ask", attrs: `data-cd="row-ask" data-key="${esc(key)}" aria-haspopup="dialog" aria-label="Send for review: ${esc(bid)}"` }) : "") +
       (!C.canMakeList() ? "" : ui.button(chipsOf.length ? `On ${chipsOf.length} more ${chipsOf.length === 1 ? "list" : "lists"}` : "Another list", { kind: "quiet", size: "s", icon: "plus", attrs: `data-cd="add-list" data-key="${esc(key)}" aria-haspopup="dialog"` })) +
       /* W78D: one bill from a private list into a Team list, without promoting the whole list */
       (l && l.scope === "private" && SG.canWrite() && C.teamLists().length ? ui.button("Copy to Team list", { kind: "quiet", size: "s", icon: "copy", attrs: `data-cd="copy-team" data-key="${esc(key)}" aria-haspopup="dialog"` }) : "") +
@@ -2334,7 +2402,7 @@
     const live = C.live();
     if (live) C.freshen();
     const head = o.part === "acts" && !o.small;
-    const actsIn = `${C.canSend() && can("feedback") && SG.canWrite() ? ui.button("Send for review", { kind: head ? "primary" : "secondary", size: head ? "" : "s", icon: "share", attrs: `data-cd="send" data-keys="${esc(key)}" aria-haspopup="dialog"` }) : ""}` +
+    const actsIn = `${C.canSend() && can("feedback") && (SG.canWrite() || C.canAsk(key)) ? ui.button("Send for review", { kind: head ? "primary" : "secondary", size: head ? "" : "s", icon: "share", attrs: `data-cd="send" data-keys="${esc(key)}" aria-haspopup="dialog"` }) : ""}` +
       (can("team") ? ui.button("Share with a teammate", { kind: "secondary", size: head ? "" : "s", icon: "team", attrs: `data-cd="share" data-ref="${esc(ref)}" aria-haspopup="dialog"` }) : "");
     const acts = actsIn ? `<div class="cd-bacts${head ? " cd-bacts--head" : ""}">${actsIn}</div>` : "";
     if (o.part === "acts") return acts;
@@ -3274,6 +3342,14 @@
       /* W56C: a row's triage menu and its picks; Remove here is one click, and the list's Add back receipt (and the
          toast's Undo) bring the bill back */
       case "triage": e.preventDefault(); C.openTriage(t.getAttribute("data-list"), t.getAttribute("data-key"), t); break;
+      /* W106O: a row's Priority and Position switchers, and its own Send for review */
+      case "quick-pri": case "quick-pos": e.preventDefault(); C.openTriage(t.getAttribute("data-list"), t.getAttribute("data-key"), t, { only: act === "quick-pri" ? "pri" : "pos" }); break;
+      case "row-ask": {
+        e.preventDefault();
+        const F = SG.lane && SG.lane.feedback;
+        if (F && typeof F.openAsk === "function") F.openAsk(t.getAttribute("data-key"), t);
+        break;
+      }
       case "tri-pri": case "tri-pos": {
         e.preventDefault();
         if (t.getAttribute("aria-disabled") === "true") break;

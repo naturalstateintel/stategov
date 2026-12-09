@@ -188,7 +188,7 @@
      (Alerts, Lists, Calendar, Reports and Team up top, then the sidebar's other places and the settings pages). Search
      keeps its own circle beside the bar. */
   const place = (k) => PLACES.find((p) => p.tab === k);
-  const tabs = () => ["today", "bills", "watch", open(place("count")) ? "count" : "lists"];
+  const tabs = () => (shell.portal() ? [] : ["today", "bills", "watch", open(place("count")) ? "count" : "lists"]);
   /* the Menu sheet's shortcuts, one tap each, leaving out whatever the bar already holds */
   const QUICK = ["alerts", "lists", "calendar", "reports", "team"];
   /* the Menu sheet's one short list (Tal, Nov 5 r2): the sidebar's other places in its order, Search (with its own tab,
@@ -215,6 +215,39 @@
   const isOrg = () => { const c = college(); return !!c && c.isOrg(); };
   /* the firm's seat: the sample team's firm name and the organization's sample watch lists */
   const isFirm = () => !isOrg() && seatId() === "lobbyist";
+  /* ---------- W106O: the Team Leader portal ----------
+     A team leader (core/workspace.js tier "team_leader": marks up, never edits a Team list) works from the watch lists
+     an admin gave them, so the shell draws three places for them and nothing else: their watch list (or Watch lists,
+     with each list under it, when they hold more than one), Reviews and Alerts. Today is not theirs: it opens their
+     one list, or Watch lists. Every other page still opens by its address (a bill, Settings). */
+  shell.portal = () => { const w = SG.workspace; try { return !!(w && w.isOrg() && w.tier() === "team_leader" && !w.canWrite() && w.canMarkup()); } catch (e) { return false; } };
+  /* the lists a team leader holds: the Team lists the service shows them (the ones they were given), then their own
+     Private lists */
+  shell.portalLists = () => {
+    const c = college(), ls = c ? db(() => c.alphaLists().filter((l) => l.mine), []) || [] : [];
+    return { team: ls.filter((l) => l.scope !== "private"), priv: ls.filter((l) => l.scope === "private") };
+  };
+  const listHref = (l) => `#/list/${l.id}`;
+  /* null for anyone else, and for a team leader whose plan has no watch lists (they keep Today) */
+  shell.portalHome = () => {
+    if (!shell.portal() || !allowed("#/lists")) return null;
+    const { team } = shell.portalLists();
+    return team.length === 1 ? listHref(team[0]) : "#/lists";
+  };
+  const homeHref = () => shell.portalHome() || "#/today";
+  /* how many of a list's bills still need markup, beside its name */
+  const needN = (l) => {
+    const c = college(), k = c && typeof c.markupLeft === "function" ? db(() => c.markupLeft(l.id), 0) : 0;
+    return k ? `<span class="sg-nav-n sg-nav-n--todo" title="${k} to mark up" data-src="setting:org-review-call">${k}</span>` : "";
+  };
+  const portalPlaces = () => {
+    const { team, priv } = shell.portalLists();
+    const one = team.length === 1 && !priv.length;
+    const lists = one
+      ? { tab: "lists", label: "My Watch List", short: "My list", icon: "list", href: listHref(team[0]), extra: needN(team[0]) }
+      : { tab: "lists", label: "Watch lists", short: "Lists", icon: "list", href: "#/lists" };
+    return { lists, subs: one ? [] : team.concat(priv), rest: [{ tab: "feedback", label: "Reviews", icon: "comment", href: "#/reviews", route: "reviews" }, place("alerts")].filter(shown) };
+  };
   /* W54A: the sample firm's name is the firm seat's (a university seat shows its own name, components/college.js). A
      legislator, a reporter or one person never sees the demo lobbying firm under Sample account: the line names the
      seat they picked */
@@ -225,7 +258,7 @@
     const label = db(() => SG.lane.onboarding.current().label, "") || SEAT_LINE[seatId()] || "";
     return { name: label, src: null };
   };
-  const menuOn = (tab) => !!MENU_TABS[tab] && !tabs().includes(tab);
+  const menuOn = (tab) => !shell.portal() && !!MENU_TABS[tab] && !tabs().includes(tab);
   /* the three-line Menu glyph joins the kit's sprite (the sprite is kit-ui's; requested in review/fb-r1/requests.md) */
   const menuGlyph = () => {
     if (document.getElementById("i-menu")) return;
@@ -252,7 +285,7 @@
       /* p.count "amend": new amendments on your watch lists, filled in by components/amend-alerts.js */
       (p.count === "amend" ? (SG.amendAlerts && SG.lane.college && SG.lane.college.ready() ? SG.amendAlerts.badge() : `<span class="sg-nav-n" data-amend-n data-ui hidden></span>`) : "") +
       /* p.count "changelog": entries this device has not opened What's new on yet, from surfaces/changelog.js */
-      (p.count === "changelog" ? (SG.changelog ? SG.changelog.badge() : `<span class="sg-nav-n" data-changelog-n data-ui hidden></span>`) : "");
+      (p.count === "changelog" ? (SG.changelog ? SG.changelog.badge() : `<span class="sg-nav-n" data-changelog-n data-ui hidden></span>`) : "") + (p.extra || "");
     return p.act
       ? `<button class="sg-nav-i" type="button" data-act="${p.act}" data-tab="${p.tab}" data-ui${cur}>${inner}</button>`
       : `<a class="sg-nav-i" href="${p.href}" data-tab="${p.tab}" data-ui${cur}>${inner}</a>`;
@@ -265,7 +298,7 @@
   /* W57A: one kind of list. Every seat's sidebar block is its watch lists and New watch list (components/college.js);
      the firm and an organization see the sample lists, a legislator, a reporter or one person only their own */
   const sideClients = () => {
-    if (!has("collegeSide") || !college() || !can("watch_lists")) return "";
+    if (shell.portal() || !has("collegeSide") || !college() || !can("watch_lists")) return "";
     return isOwn() || isOrg() || isFirm() ? ui.collegeSide(curClient()) : ui.collegeSide(curClient(), { mine: true });
   };
   /* day bars: the session days up to the clock, lit when the record shows something that day */
@@ -338,6 +371,7 @@
   };
   shell.followFresh = (ref) => { const r = follows().groups.flatMap((g) => g.rows).find((x) => x.f.ref === ref); return !!r && isFresh(r); };
   const sideFollowing = () => {
+    if (shell.portal()) return "";
     const m = follows();
     if (!m.list.length) return "";
     m.groups = m.groups.map((g) => ({ ...g, rows: g.rows.filter((r) => allowed(r.f.route)) }));
@@ -489,11 +523,19 @@
     return groups + rest;
   };
 
-  const sideMain = (tab) => `<button class="sg-nav-i sg-side-find" type="button" data-act="search" data-ui>${I("search")}<span>Search</span></button>` +
-    `<nav class="sg-nav" aria-label="Places">${sideGroups(tab)}</nav>`;
+  /* the portal's three places; with more than one list, each list sits under Watch lists with what it still needs */
+  const portalNav = (tab) => {
+    const p = portalPlaces(), cur = curClient();
+    const sub = (l) => `<a class="sg-nav-i sg-nav-i--sub sg-nav-i--plist" href="${esc(listHref(l))}" data-portal-list="${esc(l.id)}" title="${esc(l.name)}"${cur === `list:${l.id}` ? ' aria-current="page"' : ""}${tag(l.src)}>` +
+      `<span>${esc(l.name)}</span>${needN(l)}</a>`;
+    return `<nav class="sg-nav sg-nav--portal" aria-label="Places" data-portal>${navItem(p.lists, tab)}${p.subs.map(sub).join("")}${p.rest.map((x) => navItem(x, tab)).join("")}</nav>`;
+  };
+  const sideMain = (tab) => (shell.portal() ? portalNav(tab)
+    : `<button class="sg-nav-i sg-side-find" type="button" data-act="search" data-ui>${I("search")}<span>Search</span></button>` +
+    `<nav class="sg-nav" aria-label="Places">${sideGroups(tab)}</nav>`);
   parts.sidebar = (o = {}) =>
     `<aside class="sg-side" data-mark-scope aria-label="Places">` +
-    `<div class="sg-brand-row"><a class="sg-brand" href="#/today" aria-label="StateGov, Today">${has("mark") ? ui.mark(30) : ""}<b data-ui>StateGov</b></a>` +
+    `<div class="sg-brand-row"><a class="sg-brand" href="${esc(homeHref())}" data-home aria-label="${shell.portal() ? "StateGov" : "StateGov, Today"}">${has("mark") ? ui.mark(30) : ""}<b data-ui>StateGov</b></a>` +
     /* W106M: the toggle folds the sidebar to its 56px icon strip on every desktop page (Cmd/Ctrl+\ too); Search joins the
        strip when the top bar is not there to hold it */
     `<button class="sg-side-tog" type="button" data-act="side-toggle" aria-expanded="true" aria-label="Collapse sidebar" title="Collapse sidebar (${MAC_KEYS ? "Cmd" : "Ctrl"}+\\)" aria-keyshortcuts="${MAC_KEYS ? "Meta" : "Control"}+Backslash">${I("sidebar")}</button></div>` +
@@ -517,7 +559,7 @@
   parts.phead = (o = {}) =>
     `<header class="sg-phead${o.field ? " sg-phead--field" : ""}"${o.back ? " data-pushed" : ""}${o.clock === false ? "" : " data-clock"} data-mark-scope>` +
     `<button class="sg-phead-back" type="button" data-act="back" data-back="${esc(o.back || "#/today")}" aria-label="Back"${o.back ? "" : " hidden"}>${I("back")}</button>` +
-    `<a class="sg-phead-brand" href="#/today" aria-label="StateGov, Today">${has("mark") ? ui.mark(32) : ""}</a>` +
+    `<a class="sg-phead-brand" href="${esc(homeHref())}" data-home aria-label="${shell.portal() ? "StateGov" : "StateGov, Today"}">${has("mark") ? ui.mark(32) : ""}</a>` +
     `<div class="sg-phead-t"><span class="sg-phead-tt" data-shell-title data-ui>${esc(o.title || "")}</span>` +
     `<span class="sg-phead-sub" data-clock-label="date" data-src="derived:clock-calibration">${esc(dateLabel())}</span></div>` +
     `<button class="sg-you" type="button" data-act="you" aria-haspopup="dialog" aria-label="${esc(youName())}">${initials({ size: "md" })} ${demoFlag()}</button></header>`;
@@ -549,6 +591,14 @@
   parts.capsule = (o = {}) => {
     menuGlyph();
     const mOn = o.tab === "menu" || menuOn(o.tab);
+    /* W106O: a team leader's bar is their three places, with no Menu: the account and Settings sit behind their tile */
+    if (shell.portal()) {
+      const p = portalPlaces();
+      return `<nav class="sg-cap sg-cap--portal${o.field ? " sg-cap--field" : ""}" aria-label="Tabs" data-portal><div class="sg-tabs">` +
+        [p.lists, ...p.rest].map((x) => `<a class="sg-tab" href="${esc(x.href)}" data-tab="${x.tab}" data-ui${o.tab === x.tab ? ' aria-current="page"' : ""}>${I(x.icon)}<span>${esc(x.short || x.label)}</span>` +
+          `${x.count === "inbox" ? (SG.inbox ? SG.inbox.badge() : `<span class="sg-nav-n" data-inbox-n data-ui hidden></span>`) : ""}</a>`).join("") +
+        `</div><button class="sg-circle" type="button" data-act="search" aria-label="Search"${o.tab === "search" ? ' aria-current="page"' : ""}>${I("search")}</button></nav>`;
+    }
     return `<nav class="sg-cap${o.field ? " sg-cap--field" : ""}" aria-label="Tabs"><div class="sg-tabs">` +
       tabs().map((k) => { const p = place(k); if (!open(p)) return ""; return `<a class="sg-tab" href="${p.href}" data-tab="${k}" data-ui${o.tab === k && !mOn ? ' aria-current="page"' : ""}>${I(p.icon)}<span>${esc(p.short || p.label)}</span></a>`; }).join("") +
       `<button class="sg-tab" type="button" data-act="menu" data-menu-tab aria-haspopup="dialog" data-ui${mOn ? ' aria-current="page"' : ""}>${I("menu")}<span>Menu</span></button>` +
@@ -606,7 +656,7 @@
         ? (has("button") ? ui.button("Sign out", { kind: "secondary", act: "signout" }) : "")
         : `${has("button") ? ui.button("Sign in", { kind: "primary", act: "signin" }) : ""}`}</div>` : "") +
       `<div class="sg-you-block"><h3 class="sg-menu-label" data-ui>Appearance</h3>${has("seg") ? ui.seg([{ value: "auto", label: "Auto" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }], mode, { name: "theme", aria: "Appearance", wide: true }) : ""}</div>` +
-      (has("menu") ? ui.menu(MORE.concat(SETTINGS_PLACES).filter(shown).map((p) => {
+      (has("menu") ? ui.menu((shell.portal() ? SETTINGS_PLACES.filter((p) => p.tab === "settings" || p.tab === "changelog") : MORE.concat(SETTINGS_PLACES)).filter(shown).map((p) => {
         const to = gateOf(p);
         return { icon: p.icon, label: p.label, href: to || p.href, aside: to ? lockPill(to) : p.count === "changelog" && SG.changelog ? SG.changelog.badge() : "" };
       }), { sheet: true, label: "More places" }) : "");
@@ -635,6 +685,7 @@
     const tab = document.body.dataset.tab;
     app.insertBefore(SG.h(parts.sidebar({ tab })), col);
     syncSide();
+    document.body.toggleAttribute("data-portal", shell.portal());
     app.insertBefore(SG.h(parts.topbar({})), col);
     app.insertBefore(SG.h(parts.phead({})), col);
     frame.appendChild(SG.h(`<aside class="sg-rail" data-shell-rail aria-label="Rail" hidden></aside>`));
@@ -798,7 +849,7 @@
     if (!b) return null;
     /* W102D: a place on the phone tab bar (Bills, Count, Watch lists) is a tab root there: its index never wears a Back */
     const rt1 = SG.parse ? SG.parse() : null;
-    if (rt1 && tabs().includes(rt1.name) && tabRoot(rt1)) href = null;
+    if (rt1 && (tabs().includes(rt1.name) || shell.portal()) && tabRoot(rt1)) href = null;
     b.hidden = !href;
     const ph = b.closest(".sg-phead");
     if (ph) ph.toggleAttribute("data-pushed", !!href);
@@ -816,6 +867,8 @@
   const ROOTS = { today: 1, watch: 1, team: 1, hearings: isOwn() ? 1 : 0, bills: 1, count: 1, lists: 1 };
   const ROOT_PATH = { team: "/team", bills: "/bills", count: "/count", lists: "/lists" };
   const tabRoot = (r) => {
+    /* W106O: a team leader's roots are their own three places: the list they start on (or Watch lists), Reviews, Alerts */
+    if (r && shell.portal()) return `#${r.path}` === shell.portalHome() || r.name === "reviews" || r.name === "inbox" || (r.name === "lists" && !(r.params && r.params.id));
     if (!r || !ROOTS[r.name]) return false;
     const p = String(r.path || "").replace(/\/+$/, "");
     if (ROOT_PATH[r.name]) return p === ROOT_PATH[r.name];
@@ -1282,6 +1335,17 @@
        Progress under Watch lists, outside reviews under Reviews, a bill's count under Bills */
     const home = SIDE_HOME[rn];
     if (home) s.querySelectorAll(".sg-side-main [data-tab]").forEach((el) => { if (el.dataset.tab === home) el.setAttribute("aria-current", "page"); else el.removeAttribute("aria-current"); });
+    /* W106O: in the portal a bill belongs to the watch list it came from, Reviews holds #/reviews on the phone bar too,
+       and an open list marks its own row under Watch lists */
+    if (shell.portal()) {
+      const mark = (k) => s.querySelectorAll("[data-portal] [data-tab]").forEach((el) => { if (el.dataset.tab === k) el.setAttribute("aria-current", "page"); else el.removeAttribute("aria-current"); });
+      if (rn === "bill") mark("lists");
+      else if (rn === "reviews") mark("feedback");
+      const cur = curClient();
+      let here = false;
+      s.querySelectorAll("[data-portal-list]").forEach((el) => { if (cur === `list:${el.getAttribute("data-portal-list")}`) { el.setAttribute("aria-current", "page"); here = true; } else el.removeAttribute("aria-current"); });
+      if (here) s.querySelectorAll('.sg-side [data-portal] [data-tab="lists"]').forEach((el) => el.removeAttribute("aria-current"));
+    }
     /* the phone tab bar: a place that lives in the Menu sheet (Calendar, Hearings, Local, Following, Settings, Reports)
        selects Menu */
     const rt = SG.parse ? SG.parse() : null;
@@ -1477,6 +1541,39 @@
   SG.on("tick", () => { syncLabels(); refreshSideSoon(); });
   /* a watch list made, renamed, deleted, re-sorted or a bill added: the sidebar's lists block follows at once */
   SG.on("college", (p) => { if (p && (p.what === "lists" || p.what === "sort")) refreshSideNow(); });
+
+  /* ---------- W106O: the portal keeps up ----------
+     body[data-portal] says the portal is on (shell.css); the brand opens the portal's home. Who the reader is (GET /me),
+     their lists and the desk's markup all arrive after the first paint, so the three places draw again when any of
+     them moves, and a team leader who landed on Today or on an empty Watch lists page goes on to their list. */
+  let portalKey = null, portalAt = null;
+  const syncPortal = () => {
+    const on = shell.portal(), home = homeHref();
+    document.body.toggleAttribute("data-portal", on);
+    document.querySelectorAll("[data-home]").forEach((a) => { if (!a.closest("[data-device]")) { a.setAttribute("href", home); a.setAttribute("aria-label", on ? "StateGov" : "StateGov, Today"); } });
+    return on;
+  };
+  const portalSig = () => { const p = shell.portalLists(), c = college(); return shell.portal() ? [...p.team, ...p.priv].map((l) => `${l.id}:${l.name}:${l.scope}:${c && c.markupLeft ? db(() => c.markupLeft(l.id), 0) : 0}`).join("|") + "#" + (SG.inbox ? 1 : 0) : ""; };
+  const portalSync = () => {
+    const on = shell.portal(), key = `${on}|${portalSig()}`;
+    if (key !== portalKey) { portalKey = key; if (mounted && (on || document.body.hasAttribute("data-portal"))) shell.refreshNav(); else syncPortal(); }
+    if (!on || !mounted) return;
+    /* Today is not a team leader's page, and the Watch lists page they were sent to before their one list came in gives
+       way to that list */
+    const r = SG.parse ? SG.parse() : null, home = shell.portalHome();
+    if (!r || !home) return;
+    const moved = r.name === "today" || (portalAt === "#/lists" && r.name === "lists" && !r.params.id && home !== "#/lists");
+    if (!moved || home === location.hash) return;
+    portalAt = home;
+    try { history.replaceState(history.state, "", home); } catch (e) { location.replace(home); return; }
+    SG.render();
+  };
+  /* core/sg.js asks before it draws Today: the portal's home instead, for a team leader */
+  shell.portalLand = () => { const to = shell.portalHome(); if (to) portalAt = to; return to; };
+  SG.on("workspace", (p) => { if (p && (p.what === "me" || p.what === "left")) portalSync(); });
+  SG.on("college", (p) => { if (shell.portal() || portalKey) portalSync(p); });
+  SG.on("desk", () => { if (shell.portal()) portalSync(); });
+  SG.on("route", (r) => { if (r && r.name !== "lists" && r.name !== "today") portalAt = null; });
 
   /* ---------- theme ---------- */
   const THEMES = ["light", "dark"];
@@ -2083,6 +2180,7 @@
     if (f) f.innerHTML = sideFollowing();
     const pl = s.querySelector(".sg-side [data-side=plan]");
     if (pl) pl.innerHTML = planLine();
+    syncPortal();
     sideHTML = sideClients() + "\u0000" + sideFollowing();
     s.querySelectorAll(".sg-cap").forEach((el) => { if (!el.closest("[data-device]")) el.replaceWith(SG.h(parts.capsule({ tab, field: el.classList.contains("sg-cap--field") }))); });
     s.querySelectorAll("[data-drawer]").forEach((el) => { if (!el.closest("[data-device]")) el.replaceWith(SG.h(parts.menu({}))); });

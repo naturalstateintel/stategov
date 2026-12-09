@@ -7,7 +7,7 @@
 .cal-bar {
   position: sticky; top: 0; z-index: var(--z-raise);
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2);
-  margin: var(--s-4) calc(-1 * var(--s-2)) var(--s-5); padding: var(--s-2);
+  margin: var(--s-4) 0 var(--s-5); padding: var(--s-2) 0;
   background: var(--ground-88); -webkit-backdrop-filter: var(--blur-soft); backdrop-filter: var(--blur-soft);
   box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule);
 }
@@ -19,16 +19,11 @@
 /* the shared styled select (.bl-sel, bills.css) at the bar's height; the folded menu is the phone's */
 .cal-sel select { height: 32px; font-size: var(--t-14); }
 .cal-sel--both { display: none; }
-.cal-pg .pg-acts .cal-connect { flex: none; }
-/* keep the header actions and sticky toolbar locked to the exact same X coordinates across Day, Week and Month */
-@container shell (min-width: 1280px) {
-  .sg-frame:not(:has(> .sg-rail:not([hidden]))) .cal-pg > .pg-head {
-    padding-inline-end: calc(var(--rail-w) + var(--s-6));
-  }
-  .sg-frame:not(:has(> .sg-rail:not([hidden]))) .cal-pg > .cal-bar {
-    padding-inline-end: calc(var(--rail-w) + var(--s-6) + var(--s-2));
-  }
+.cal-pg > .pg-head { align-items: center; }
+@container shell (min-width: 720px) {
+  .cal-pg > .pg-head > .pg-acts { margin-inline-start: auto; justify-content: flex-end; }
 }
+.cal-pg .pg-acts .cal-connect { flex: none; }
 .cal-m-bar { display: flex; justify-content: flex-end; margin: calc(-1 * var(--s-2)) 0 var(--s-3); }
 .cal-nudge {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-3);

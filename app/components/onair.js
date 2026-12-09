@@ -55,11 +55,13 @@
     if (!oa) return "";
     const href = o.href || x.route;
     const open = allow(href);
+    const CV = SG.lane && SG.lane.coverage;
+    const recapPill = CV ? CV.pillHtml(x) : "";
     return `<article class="onair-card" data-item data-ref="${esc(x.id)}"${o.attrs ? " " + o.attrs : ""}>` +
       `<div class="onair-card-h">${liveMark(oa.src)}${progress(oa)}</div>` +
       (open ? `<a class="onair-card-t" href="${esc(href)}"${tag(x.src)}>${roomOf(x)}</a>` : `<span class="onair-card-t"${tag(x.src)}>${roomOf(x)}</span>`) +
       `<p class="hearing-card-m">${metaLine(x, o)}</p>${nowRow(oa)}` +
-      (open && can("watch") ? `<div class="onair-card-acts">${ui.button("Watch", { kind: "spruce", live: true, href })}</div>` : "") + `</article>`;
+      ((open && can("watch")) || recapPill ? `<div class="onair-card-acts">${open && can("watch") ? ui.button("Watch", { kind: "spruce", live: true, href }) : ""}${recapPill}</div>` : "") + `</article>`;
   };
 
   ui.onAirAgenda = (oa) => {
@@ -127,12 +129,28 @@
       ? `<div class="onair-stage"><video class="onair-video" playsinline muted autoplay controls preload="none" aria-label="${esc(`${name}, live`)}"${tag(oa0.src)}></video></div>`
       : "";
     const srcLink = pageUrl ? `<a class="onair-out" href="${esc(pageUrl)}" target="_blank" rel="noopener"${tag(oa0.src)}>${ui.icon("link")}<span>Legislature's stream</span></a>` : "";
+    const CV = SG.lane && SG.lane.coverage;
+    const onAirPingsHtml = () => {
+      if (!CV || typeof CV.livePings !== "function" || typeof CV.pingCardHtml !== "function") return "";
+      const all = CV.livePings({ activeOnly: true });
+      const here = all.filter((p) => p.hearing_key === id);
+      const list = here.length ? here : all.slice(0, 2);
+      if (!list.length) return "";
+      return ui.section({
+        title: "Live pings",
+        body: `<div class="cv-pings-deck-grid">${list.map((p) => CV.pingCardHtml(p, { compact: true })).join("")}</div>`,
+      });
+    };
+    const headerActs = CV
+      ? (typeof CV.statusPillHtml === "function" ? CV.statusPillHtml() : "") + CV.heroControlHtml(h0, { compact: true })
+      : "";
     root.innerHTML = ui.page({
       title: name, titleSrc: h0.src, cls: "onair-pg", wide: true,
       facts: [liveMark(oa0.src), `<span data-onair="meta">${metaLine(h0)}</span>`],
+      actions: headerActs,
       body: `<div class="onair-grid"><div class="onair-main">${player}<div data-onair="now">${nowRow(oa0)}</div>` +
         (feed ? ui.section({ title: "Live transcript", cls: "onair-tx", body: `<div data-onair="tx">${ui.onAirTranscript(SG.onair.transcript(oa0.sliq_content_id))}</div>` }) : "") +
-        `</div><aside class="onair-side">${ui.section({ title: "Agenda", body: `<div data-onair="agenda">${ui.onAirAgenda(oa0)}</div>` })}${srcLink}</aside></div>`,
+        `</div><aside class="onair-side"><div data-onair="pings">${onAirPingsHtml()}</div>${ui.section({ title: "Agenda", body: `<div data-onair="agenda">${ui.onAirAgenda(oa0)}</div>` })}${srcLink}</aside></div>`,
     });
     const q = (k) => root.querySelector(`[data-onair="${k}"]`);
     const video = root.querySelector(".onair-video");
@@ -155,6 +173,10 @@
         else { const l = el.querySelector(".onair-tx-lines"); if (l) l.scrollTop = top; }
       }));
     }
+    offs.push(SG.on("coverage:pings", () => {
+      const el = q("pings");
+      if (el) el.innerHTML = onAirPingsHtml();
+    }));
     offs.push(SG.on("onair", () => {
       const h = db(() => SG.db.hearing(id), null);
       if (!h || !h.on_air) { SG.render(); return; }

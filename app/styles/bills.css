@@ -1337,3 +1337,19 @@ button.bi-chip:focus-visible, .bi-add:focus-visible { outline: 2px solid var(--f
 .rz-mu-b[aria-pressed="true"] { background: var(--yea-press); }
 .rz-mu-re { font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink); }
 .mk-review > .rz-mu { margin: 0 0 var(--s-3); }
+
+/* ---------- W106O: the markup rail ----------
+   Position and Priority as one-click pills (SG.lane.bills.quickHTML) at the head of the reader's Comments and in
+   Review; who marked a bill done and when; and Done marking up's own beat: a spruce check that lands once. */
+.mk-quick { display: grid; gap: var(--s-2); margin: 0; padding: var(--s-2h) var(--s-3); border-radius: var(--r-card); background: var(--ground); box-shadow: var(--edge-object); }
+.mk-quick-row { display: grid; gap: var(--s-1); min-width: 0; }
+.mk-quick-k { font-size: var(--t-12); font-weight: var(--w-semi); color: var(--ink2); }
+.mk-quick .bi-pills { padding: 0; }
+.mk-review .mk-quick { margin: 0 0 var(--s-3); }
+.rz-mu-who { font-size: var(--t-13); color: var(--ink2); white-space: nowrap; }
+.rz-mu-b[aria-pressed="true"] { background: var(--tracked-wash); color: var(--tracked-ink); box-shadow: inset 0 0 0 var(--line-strong) var(--tracked); }
+.rz-mu-b[data-hit] { animation: rz-mu-hit var(--dur-3) var(--ease-spring) 1; }
+.rz-mu-b[data-hit] .sg-i { animation: rz-mu-check var(--dur-3) var(--ease-spring) 1; }
+@keyframes rz-mu-hit { 0% { transform: scale(1); } 45% { transform: scale(1.06); } 100% { transform: scale(1); } }
+@keyframes rz-mu-check { 0% { transform: scale(.4) rotate(-20deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .rz-mu-b[data-hit], .rz-mu-b[data-hit] .sg-i { animation: none; } }

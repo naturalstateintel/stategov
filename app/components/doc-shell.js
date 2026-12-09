@@ -16,7 +16,8 @@
                       id undo, redo, comment or changes (or phone: true; phone: false keeps one out) and More"
        o.panels[]     panel definitions for shell.panel.register; each gets a toggle with a count badge
        o.menu[]       overflow menu items: {id, label, icon, run(shell)} or {sep: true}
-       o.share        a function(from, shell), or SG.share.open options; the one primary button
+       o.share        a function(from, shell), or SG.share.open options; the one primary button (o.shareLabel names it,
+                      "Share" otherwise)
        o.onRename     fn(title); when given, the title is editable in place
        o.level        heading level of the title (default 1)
      shell.el         the root (.doc[data-doc])
@@ -100,7 +101,7 @@
     };
     const kbarTools = tools.filter((t) => t.kind !== "select" && (t.phone === true || (t.phone !== false && PHONE_TOOLS.includes(t.id))));
     const shareBtn = o.share
-      ? ui.button("Share", { kind: "primary", size: "s", icon: "share", cls: "doc-share", attrs: `data-doc-act="share"${tip("Share", "Mod+Shift+S")}` })
+      ? ui.button(o.shareLabel || "Share", { kind: "primary", size: "s", icon: "share", cls: "doc-share", attrs: `data-doc-act="share"${tip(o.shareLabel || "Share", "Mod+Shift+S")}` })
       : "";
     root.innerHTML =
       `<header class="doc-bar" data-doc-bar>` +

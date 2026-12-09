@@ -471,11 +471,15 @@
   B.priorityLabel = (v) => { const x = B.PRIORITIES.find((p) => p.value === v); return x ? x.label : ""; };
   /* a viewer in an organization reads the review, status, priority, marks and lists and changes none of them */
   B.canWrite = () => { const w = SG.workspace; try { return !(w && w.isOrg() && !w.canWrite()); } catch (e) { return true; } };
-  B.canPriority = B.canWrite;
-  /* W106M: marking up a bill (your position, note, Needs discussion, marked lines, Refer suggestions) is open to an editor,
-     an admin and a team leader (workspace canMarkup), never a viewer; status, priority, tracking and lists stay with
-     canWrite */
+  /* W106M: marking up a bill (your position, note, marked lines, Refer suggestions) is open to an editor, an admin and
+     a team leader (workspace canMarkup), never a viewer; status, tracking and lists stay with canWrite */
   B.canMark = () => { if (B.canWrite()) return true; const w = SG.workspace; try { return !!(w && w.isOrg() && typeof w.canMarkup === "function" && w.canMarkup()); } catch (e) { return false; } };
+  /* W106O: priority is an editor's and an admin's, and a team leader's once the service says it takes theirs (GET /me
+     can_priority, core/workspace.js); until then a team leader reads it */
+  B.canPriority = () => { if (B.canWrite()) return true; const w = SG.workspace; try { return !!(w && w.isOrg() && typeof w.canPriority === "function" && w.canPriority()); } catch (e) { return false; } };
+  /* a position saves where the reader's role can keep it: anywhere for an editor or an admin, on the desk's bills (their
+     review, components/review-desk.js) for a team leader */
+  B.canPosition = (b) => B.canWrite() || (B.canMark() && !!b && B.onDesk(b));
   B.setPriority = (b, v) => {
     const ref = priRef(b);
     if (!ref || !B.canPriority()) return;
@@ -771,7 +775,8 @@
 
   /* the review and status controls inside root: a tap saves and repaints (focus returns to the same control); typing
      in the note saves as you type and only rewrites the one summary line, so the text area keeps its caret */
-  B.bind = (root, b, repaint) => {
+  /* o.markup(el, want): the caller's own Done marking up (the reader's, which closes back to the watch list); true when it took it */
+  B.bind = (root, b, repaint, o = {}) => {
     const onClick = (e) => {
       const retry = e.target && e.target.closest ? e.target.closest('[data-desk-act="retry"]') : null;
       if (retry && root.contains(retry) && DK()) { e.preventDefault(); DK().retry(retry.getAttribute("data-val")); return; }
@@ -805,13 +810,13 @@
       else if (act === "markup") {
         /* drawn at once (the desk puts the new state before it asks); a refusal puts it back and says so */
         const m = B.markupState(b), want = !(m && m.done);
+        if (typeof o.markup === "function" && o.markup(el, want)) return;
         B.setMarkupDone(b, want).then((x) => {
           if (x && !x.ok && ui.toast) ui.toast(want ? "Done marking up did not save. Try again." : "Reopening did not save. Try again.", { from: el.isConnected ? el : null });
           if (root.isConnected) repaint();
         });
       }
       else if (act === "kind") B.setMine(b, { kind: val });
-      else if (act === "discuss") B.setMine(b, { discuss: !r.discuss });
       else if (act === "follow") B.toggleFollow(b);
       else if (act === "line") B.markLine(b, val);
       else return;
@@ -862,8 +867,7 @@
         const s = new Set(r.sections || []);
         if (t.checked) s.add(t.value); else s.delete(t.value);
         B.setMine(b, { sections: [...s] });
-      } else if (set === "discuss") B.setMine(b, { discuss: !!t.checked });
-      else if (set === "noteVis") B.setMine(b, { noteVis: t.value === "organization" ? "organization" : "personal" });
+      } else if (set === "noteVis") B.setMine(b, { noteVis: t.value === "organization" ? "organization" : "personal" });
       else if (set === "follow") B.setTracked(b, !!t.checked);
       else if (set === "step") B.setReviewStep(b, t.value);
       else return;
@@ -1236,10 +1240,12 @@
       ? `<span data-ui>Your note</span>${SG.account && SG.account.initials ? ui.initials(SG.account, { cls: "mk-face" }) : ui.icon("amend")}`
       : "Note";
     return `<div class="bl-call">` + (o.reader ? `<div class="mk-review-main"><div class="mk-review-picks">` : "") +
-      (o.status ? (B.dismissed(b) ? `<div class="bl-call-row"><span class="bl-call-k" data-ui>Status</span><span class="bl-call-v" data-src="setting:bill-status">Dismissed</span></div>`
+      /* W106O: in the reader, Position and Priority are one-click pills and Status shows only for who can set it */
+      (o.reader ? B.quickHTML(b) : "") +
+      (o.status && !(o.reader && !B.canWrite()) ? (B.dismissed(b) ? `<div class="bl-call-row"><span class="bl-call-k" data-ui>Status</span><span class="bl-call-v" data-src="setting:bill-status">Dismissed</span></div>`
         : pickRow("Status", `${key}-status`, 'data-bills-set="step"' + ro, B.REVIEW_STEPS, B.reviewStep(b) || "To review", "setting:bill-status")) : "") +
-      pickRow("Position", `${key}-action`, 'data-bills-set="action"' + mro, acts, B.stance(b), rsrc) +
-      priRow(b, `${key}-pri`, 'data-bills-set="priority"') + (o.reader ? `</div>` : "") +
+      (o.reader ? "" : pickRow("Position", `${key}-action`, 'data-bills-set="action"' + mro, acts, B.stance(b), rsrc) +
+      priRow(b, `${key}-pri`, 'data-bills-set="priority"')) + (o.reader ? `</div>` : "") +
       ((r.action === "Refer" || (r.sections || []).length) && secs.length
         ? pickRow("Refer", `${key}-kind`, 'data-bills-set="kind"' + mro, B.KINDS, r.kind || "comment", rsrc) +
           `<fieldset class="bl-call-set"><legend class="bl-call-k" data-ui>Refer to</legend>` +
@@ -1250,8 +1256,9 @@
       `<textarea class="bl-call-ta" id="${esc(key)}-note" data-bills-note data-src="${esc([].concat(rsrc).join(" "))}" rows="2" maxlength="2000" placeholder="${o.reader ? "Add a note…" : desk ? "What it does and why it matters, in a line" : org ? "What this means for your campuses, in a line" : "What this bill means for your team, in a line"}"${mro}>${esc(r.note || "")}</textarea></div>` +
       (ws && !mro ? pickRow("Who sees the note", `${key}-vis`, 'data-bills-set="noteVis"', [{ value: "personal", label: "Only me" }, { value: "organization", label: `Everyone in ${ws.orgName()}` }], r.noteVis === "organization" ? "organization" : "personal", rsrc) : "") +
       (ws ? notesHTML(b) : "") + (o.reader ? `</div><div class="mk-review-filing">` : "") +
-      `<div class="bl-call-cks">` + checkRow("Needs discussion", `${key}-discuss`, 'data-bills-set="discuss"' + mro, !!r.discuss, rsrc, { icon: o.reader && "comment" }) +
-      (t ? checkRow("Tracked", `${key}-follow`, 'data-bills-set="follow"', B.isTracked(b), "setting:bill-track", { icon: o.reader && "save", ...(B.trackedByMe(b) || !B.isTracked(b) ? {} : { fixed: true, title: "On a watch list" }) }) : "") + `</div>` +
+      /* W106O: a bill on a watch list is tracked already, so Tracked shows only as the reader's own switch on a bill
+         no list holds */
+      (t && B.canWrite() && !B.listsOf(b).length ? `<div class="bl-call-cks">` + checkRow("Tracked", `${key}-follow`, 'data-bills-set="follow"', B.isTracked(b), "setting:bill-track", { icon: o.reader && "save" }) + `</div>` : "") +
       (o.reader ? o.lists + `</div>` : "") +
       `<p class="bl-vh" data-bills-sum data-ui>${esc(sum ? `Your call: ${sum}` : "No call yet")}</p></div>`;
   };
@@ -1298,7 +1305,7 @@
 
   /* SG.ui.billsInspector(bill, {m, outside}): the bill page's one review inspector (Tal, Dec 1: no "Your review" form in
      the reading column and no separate "Your status" card). One property list (Status, Position, Priority, Watch lists,
-     Tags), then the note with who sees it on its header, Needs discussion where a team works the bill, the team's notes
+     Tags), then the note with who sees it on its header, the team's notes
      and reviews, the lines you marked, the organization's call on the live desk and the outside reviews (o.outside, HTML).
      Every control saves through SG.lane.bills.bind on the inspector itself, so the page can move the one node between the
      rail (from 1280) and the column without a second copy. o.m: the replay bill's model, for the tag picker. */
@@ -1392,13 +1399,11 @@
         [["personal", "Private", "lock"], ["organization", ws.orgName(), "team"]].map(([v, l, ic]) =>
           `<label class="bi-aud-o"><input type="radio" class="vh" name="${esc(key)}-vis" id="${esc(key)}-vis-${v}" value="${v}" data-bills-set="noteVis"${(v === "organization") === visOrg ? " checked" : ""}>${ui.icon(ic)}<span data-ui>${esc(l)}</span></label>`).join("") + `</div>`
       : `<span class="bi-aud bi-aud--fixed"${tag(rsrc)}>${desk || (ws && visOrg) ? ui.icon("team") : ui.icon("lock")}<span>${esc(desk ? "Team" : ws && visOrg ? ws.orgName() : "Private")}</span></span>`;
-    const team = can("team") || !!ws || desk;
     const note = `<div class="rz-h"><label class="rz-k" for="${esc(key)}-note" data-ui>Note</label>${aud}</div>` +
       `<textarea class="bi-ta" id="${esc(key)}-note" data-bills-note data-src="${esc([].concat(rsrc).join(" "))}" rows="1" maxlength="2000" placeholder="Add a note"${mro}>${esc(r.note || "")}</textarea>`;
-    const extra = (team ? btn("discuss", "", "Discuss", !!r.discuss, { title: "Needs discussion", mark: true }) : "");
     const rows = o.rows || "";
     const z3 = zone("Review", `<div class="rz-h"><span class="rz-k" data-ui>Review</span>${s.over && w ? `<button type="button" class="rz-auto" data-bills-act="auto" data-val="" title="Let the status follow the work" data-ui>Auto</button>` : ""}</div>` +
-      steps + B.markupHTML(b) + note + (extra || rows ? `<div class="rz-row rz-acts">${extra}${rows ? `<ul class="rz-list">${rows}</ul>` : ""}</div>` : "") +
+      steps + B.markupHTML(b) + note + (rows ? `<div class="rz-row rz-acts"><ul class="rz-list">${rows}</ul></div>` : "") +
       (ws ? notesHTML(b) : "") + ui.billsOthers(b, { inspector: true }) + linesHTML(b, null) + (o.outside || ""));
     return open + z1 + z2 + z3 + nextZone +
       `<p class="bl-vh" data-bills-sum data-ui>${esc(sum ? `Your call: ${sum}` : "No call yet")}</p></section>`;
@@ -1408,15 +1413,33 @@
      newer amendment filed after it reopens the bill, shown with how many came in. Editors, admins and team leaders */
   B.markupState = (b) => (B.onDesk(b) ? db(() => DK().markup(b.key), null) : null);
   B.canMarkup = () => { const w = SG.workspace; try { return !!(DK() && DK().me()) && (!w || !w.isOrg() || (typeof w.canMarkup === "function" ? w.canMarkup() : w.canWrite())); } catch (e) { return false; } };
+  /* W106O: a desk bill's markup as a watch list row and the bill page read it: {state: "done" | "reopened" | "open",
+     n (new amendments since), by (who marked it done), at, when ("Dec 8")}, or null off the live desk */
+  B.markupInfo = (b) => {
+    if (!b || !B.onDesk(b) || !(DK() && DK().me())) return null;
+    const m = B.markupState(b), done = !!(m && m.done), reopened = !!(m && m.reopened);
+    const me = DK().me(), by = done && m.completedBy ? (m.completedBy === me.userId ? me.name || "You" : DK().name(m.completedBy) || "") : "";
+    const when = done && m.completedAt ? String(SG.time.date(m.completedAt)).replace(/^\w+, /, "") : "";
+    return { state: done ? "done" : reopened ? "reopened" : "open", n: (m && m.newAmendments) || 0, by, at: done ? m.completedAt || null : null, when, src: DK().CALL_SRC || "setting:bill-review" };
+  };
   B.markupHTML = (b) => {
-    if (!B.onDesk(b) || !(DK() && DK().me())) return "";
-    const m = B.markupState(b), done = !!(m && m.done), reopened = !!(m && m.reopened), n = (m && m.newAmendments) || 0, can = B.canMarkup();
-    const src = DK().CALL_SRC || "setting:bill-review";
-    const when = done && m.completedAt ? SG.time.date(m.completedAt) : "";
-    return `<div class="rz-row rz-mu" data-markup="${done ? "done" : reopened ? "reopened" : "open"}">` +
-      `<button type="button" class="bi-pill rz-mu-b${done ? " is-on" : ""}" data-bills-act="markup" data-val="" aria-pressed="${done}"${can ? "" : " disabled"}${tag(src)}` +
-      `${when ? ` title="${esc(`Marked up ${when}`)}"` : ""} aria-label="Done marking up">${ui.icon("check")}<span class="rz-mu-l">Done marking up</span><span class="rz-mu-s" aria-hidden="true">Done</span></button>` +
-      (reopened ? `<span class="rz-mu-re" data-markup-reopened${tag(src)}>Reopened · ${n} new ${n === 1 ? "amendment" : "amendments"}</span>` : "") + `</div>`;
+    const i = B.markupInfo(b);
+    if (!i) return "";
+    const done = i.state === "done", reopened = i.state === "reopened", n = i.n, can = B.canMarkup();
+    const who = done ? [i.by, i.when].filter(Boolean).join(" · ") : "";
+    return `<div class="rz-row rz-mu" data-markup="${i.state}">` +
+      `<button type="button" class="bi-pill rz-mu-b${done ? " is-on" : ""}" data-bills-act="markup" data-val="" aria-pressed="${done}"${can ? "" : " disabled"}${tag(i.src)}` +
+      `${who ? ` title="${esc(`Marked up: ${who}`)}"` : ""} aria-label="Done marking up">${ui.icon("check")}<span class="rz-mu-l">Done marking up</span><span class="rz-mu-s" aria-hidden="true">Done</span></button>` +
+      (who ? `<span class="rz-mu-who" data-markup-who${tag(i.src)}>${esc(who)}</span>` : "") +
+      (reopened ? `<span class="rz-mu-re" data-markup-reopened${tag(i.src)}>Reopened · ${n} new ${n === 1 ? "amendment" : "amendments"}</span>` : "") + `</div>`;
+  };
+  /* W106O: Position and Priority as one-click pills, the two calls a markup makes: the reader's Comments and Review */
+  B.quickHTML = (b) => {
+    const src = B.onDesk(b) ? B.deskSrc() : "setting:bill-review";
+    const row = (k, body) => `<div class="mk-quick-row"><span class="mk-quick-k" data-ui>${k}</span>${body}</div>`;
+    return `<div class="mk-quick" data-bills-quick>` +
+      row("Position", pills("Position", "data-bills-act", "action", B.STANCES, B.stance(b), { disabled: !B.canPosition(b), src })) +
+      row("Priority", pills("Priority", "data-bills-act", "priority", B.PRIORITIES, B.priority(b), { disabled: !B.canPriority(), src: "setting:bill-priority" })) + `</div>`;
   };
   B.setMarkupDone = (b, done) => (B.onDesk(b) && DK() && DK().setMarkup ? DK().setMarkup(b.key, done) : Promise.resolve(null));
 

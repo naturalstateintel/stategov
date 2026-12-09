@@ -79,6 +79,12 @@
       /* the Bills lane's record of this bill: its AI analysis and the review desk (Nov 6) */
       const bb = cat ? fb : BB ? SG.editorialOfficial(BB.get(b0.label)) : null;
       const q = route.query || {};
+      /* W106O: the watch list this bill was opened from (a list row's Mark up link, &from=list:<id>). The reader's Back
+         and Done marking up return there, and so does the page's own Back. The address is the memory: it stays on the
+         bill page for as long as the reader is here, and a link without it has no list behind it */
+      const CL = SG.lane && SG.lane.college;
+      const fromId = /^list:(.+)$/.exec(String(q.from || ""));
+      const fromList = () => { const l = fromId && CL && typeof CL.list === "function" ? db(() => CL.list(fromId[1]), null) : null; return l ? { id: l.id, name: l.name } : null; };
       /* the router reuses the view root, so a text load that lands after this route's cleanup checks gone, not isConnected */
       let gone = false;
       const st = {
@@ -302,7 +308,7 @@
           }
           return b.outerHTML;
         };
-        patch("send", can("feedback") && canWrite() ? one('[data-cd="send"]', "primary") : "");
+        patch("send", can("feedback") && (canWrite() || (CL && typeof CL.canAsk === "function" && db(() => CL.canAsk(bb ? bb.key : label), false))) ? one('[data-cd="send"]', "primary") : "");
         patch("share", can("team") ? one('[data-cd="share"]', "quiet", true) : "");
         patch("am", (cd && cd(bb, { part: "amend" })) || amNone());
       };
@@ -481,7 +487,7 @@
       /* a bill from another session: the reader checks the version on show has its text (checkReaderVersion, below) */
       let reader = null;
       const readerModel = () => { if (cat && reader && reader.el()) scheduleVersionCheck(); return st.m; };
-      reader = L.readerHost({ m: readerModel, bb, anchor: art, label,
+      reader = L.readerHost({ m: readerModel, bb, anchor: art, label, origin: fromList,
         onClose: cat ? () => {
           openSeq += 1; findBound = false; refreshFind = null; lastFailedKey = null; deepHold = false;
           /* the Text tab shows (and reads, if need be) its own version once the reader is gone */
@@ -1030,7 +1036,10 @@
       }
 
       /* a pushed page: Back sits in the phone header (SG.shell.back); the sidebar carries the way out on desktop */
-      if (SG.shell && typeof SG.shell.back === "function") SG.shell.back("#/bills");
+      if (SG.shell && typeof SG.shell.back === "function") {
+        const l0 = fromList(), home = typeof SG.shell.portalHome === "function" ? SG.shell.portalHome() : null;
+        SG.shell.back(l0 ? `#/list/${l0.id}` : home || "#/bills");
+      }
       if (SG.shell && typeof SG.shell.title === "function") SG.shell.title(label, cat ? fb.src : ref);
       return {
         title: label,

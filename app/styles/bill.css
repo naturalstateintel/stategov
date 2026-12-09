@@ -1187,31 +1187,32 @@ button.bill-ln-n {
    citation (data-src), and the page's "..." menu still opens Sources */
 article.bill .bill-src { display: none; }
 
-/* W106M: the head of the reader's Comments: Line text one click away on the Official PDF, and your position as one row
-   that opens Review */
+/* W106M: the head of the reader's Comments: Line text one click away on the Official PDF. W106O: Position and Priority
+   as one-click pills over the composer (bills.css .mk-quick) */
 .bill-rd-mktop { display: flex; flex-direction: column; gap: var(--s-2); margin: 0 0 var(--s-3); position: relative; z-index: var(--z-base); background: var(--raised); }
 .bill-rd-mkbar { display: flex; }
 .bill-rd-totext { width: 100%; justify-content: center; }
-.bill-rd-pos {
-  display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: var(--hit); padding: 0 var(--s-2) 0 var(--s-3);
-  border: 0; border-radius: var(--r-card); background: var(--ground); box-shadow: var(--edge-object);
-  font: inherit; font-size: var(--t-14); color: var(--ink); text-align: left; cursor: pointer;
-}
-.bill-rd-pos:hover { background: var(--hover); }
-.bill-rd-pos:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-.bill-rd-pos-k { flex: none; font-size: var(--t-12); font-weight: var(--w-semi); color: var(--ink3); }
-.bill-rd-pos-v { flex: 1 1 auto; min-width: 0; font-weight: var(--w-semi); overflow-wrap: anywhere; }
-.bill-rd-pos-go { flex: none; font-size: var(--t-13); color: var(--ink2); }
-.bill-rd-pos-i { flex: none; width: 16px; height: 16px; color: var(--ink3); }
 /* W106M: a reader pane (not full screen) is too narrow for every label in its bar: Show changes and the watch list button
    keep their icons and their names for assistive tech, so Share and More never fall past the edge */
 @container doc (width < 1100px) {
   .bill-rd-host [data-doc-tool="changes"] > span,
+  .bill-rd-host .doc-share > span:not(.doc-share-n),
   .bill-rd-host .bill-rd-wl > span {
     position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
-  .bill-rd-host .doc-bar-tools [data-doc-tool="changes"], .bill-rd-host .doc-bar-end .bill-rd-wl { padding-inline: var(--s-1h); gap: 0; }
+  .bill-rd-host .doc-bar-tools [data-doc-tool="changes"], .bill-rd-host .doc-bar-end .bill-rd-wl, .bill-rd-host .doc-bar-end .doc-share { padding-inline: var(--s-1h); gap: 0; }
   /* Done marking up says Done in the bar (its name stays Done marking up) */
   .bill-rd-done .rz-mu-l { display: none; }
   .bill-rd-done .rz-mu-s { display: inline; }
+}
+
+/* W106O: who marked the bill done sits beside the reader's Done marking up while there is room for it */
+.bill-rd-done .rz-mu-who { font-size: var(--t-12); }
+@container doc (width < 1100px) { .bill-rd-done .rz-mu-who { display: none; } }
+/* on a phone the bar has no room for Done marking up, so it sits at the head of Comments, full width */
+.bill-rd-mkdone { display: none; }
+.bill-rd-mkdone .rz-mu { margin: 0; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+@container doc (width < 700px) {
+  .bill-rd-mkdone { display: block; }
+  .bill-rd-mkdone .rz-mu-b { flex: 1 1 auto; justify-content: center; min-height: var(--hit); }
 }

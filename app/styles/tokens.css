@@ -83,6 +83,7 @@
   --mark-star: #8B3A1E;           /* the star in the house mark */
   --ochre: #B07A1F;
   --ochre-ink: #85590F;           /* ochre text, 5.3:1 on ground */
+  --ochre-wash: rgba(176, 122, 31, .12); /* W106O: a bill that still needs markup (ochre-ink on it holds 4.8:1) */
 
   /* day bars and lamps on paper */
   --bar-off: #D4D4D8;
@@ -125,6 +126,14 @@
   --tracked-ink: #1F5E5B;
   --tracked-wash: rgba(31, 94, 91, .10);
   --on-tracked: #FAFAFA;
+  /* live committee coverage (W106N): crimson ONLY when genuinely live; spruce for active covering */
+  --cv-live: #C82333;
+  --cv-live-ink: #A31A28;
+  --cv-live-wash: rgba(200, 35, 51, .09);
+  --cv-live-edge: rgba(200, 35, 51, .28);
+  --cv-live-halo: rgba(200, 35, 51, .30);
+  --cv-cover-edge: rgba(31, 94, 91, .30);
+  --cv-cover-hover: rgba(31, 94, 91, .16);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -182,6 +191,7 @@
     --diff-add-wash: rgba(111, 194, 141, .12);
     --diff-del-wash: rgba(229, 139, 120, .12);
     --ochre-ink: #D9A75A;
+    --ochre-wash: rgba(217, 167, 90, .16);
     --bar-off: #27272A;
     --lamp-ghost: #27272A;
     --lamp-ghost-ring: #3F3F46;
@@ -206,6 +216,13 @@
     --tracked: #2A7F79;
     --tracked-ink: #7FCFC4;
     --tracked-wash: rgba(63, 160, 150, .16);
+    --cv-live: #F25463;
+    --cv-live-ink: #FF8A95;
+    --cv-live-wash: rgba(242, 84, 99, .14);
+    --cv-live-edge: rgba(242, 84, 99, .32);
+    --cv-live-halo: rgba(242, 84, 99, .34);
+    --cv-cover-edge: rgba(127, 207, 196, .34);
+    --cv-cover-hover: rgba(63, 160, 150, .24);
   }
 }
 
@@ -214,6 +231,13 @@
   --tracked: #2A7F79;
   --tracked-ink: #7FCFC4;
   --tracked-wash: rgba(63, 160, 150, .16);
+  --cv-live: #F25463;
+  --cv-live-ink: #FF8A95;
+  --cv-live-wash: rgba(242, 84, 99, .14);
+  --cv-live-edge: rgba(242, 84, 99, .32);
+  --cv-live-halo: rgba(242, 84, 99, .34);
+  --cv-cover-edge: rgba(127, 207, 196, .34);
+  --cv-cover-hover: rgba(63, 160, 150, .24);
   --ground: #09090B;
   --side: #0E0E11;
   --raised: #141417;
@@ -266,6 +290,7 @@
   --diff-add-wash: rgba(111, 194, 141, .12);
   --diff-del-wash: rgba(229, 139, 120, .12);
   --ochre-ink: #D9A75A;
+  --ochre-wash: rgba(217, 167, 90, .16);
   --bar-off: #27272A;
   --lamp-ghost: #27272A;
   --lamp-ghost-ring: #3F3F46;
@@ -470,6 +495,8 @@
   --dur-pulse: 2400ms;
   --dur-wait: 1400ms;
   --dur-0: 0s;
+  --cv-ping-max: 640px;
+  --cv-pulse-ring: 1800ms;
 
   /* shapes and sizes the components share (one step each, no one-off values in components.css) */
   --r-btn: 10px;
@@ -713,6 +740,7 @@
     --dur-lamps: 0s;
     --lamp-step: 0s;
     --dur-pulse: 0s;
+    --cv-pulse-ring: 0s;
   }
 }
 

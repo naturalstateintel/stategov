@@ -57,6 +57,7 @@
     amendment_status_changed: "Amendment", vote_recorded: "Roll call", topic_match: "New bill", action_added: "Action", important_action: "Action",
     document_added: "Meeting document", document_removed: "Meeting document", document_revised: "Meeting document",
     review_comment: "Review reply", guest_review_comment: "Review reply", sponsor_changed: "Sponsor", version_added: "New version", committee_referred: "Referred", recommended_for_study: "Interim study",
+    bill_run_ping: "Bill called", topic_match_ping: "Topic match", hearing_recap_ready: "Meeting recap",
   };
   const kindOf = (a) => KIND[a.event_type] || String(a.event_type || "Update").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
   /* Distinct at-a-glance icon & semantic category per alert type: Review reply, New bill, Meeting document, Agenda,
@@ -64,6 +65,9 @@
      colour and by shape (styles/alerts.css) */
   const categoryOf = (a) => {
     const t = String((a && a.event_type) || "");
+    if (t === "bill_run_ping") return { cat: "live", icon: "record", label: "Bill called" };
+    if (t === "topic_match_ping") return { cat: "topic", icon: "bell", label: "Topic match" };
+    if (t === "hearing_recap_ready") return { cat: "recap", icon: "doc", label: "Meeting recap" };
     if (/review|feedback|nudge/.test(t)) return { cat: "review", icon: "comment", label: "Review reply" };
     if (/^topic_match$|^bill_filed$|^new_bill/.test(t)) return { cat: "new", icon: "plus", label: "New bill" };
     if (/^document_|exhibit/.test(t)) return { cat: "doc", icon: "doc", label: "Meeting document" };
@@ -270,6 +274,9 @@
         return `${cap(com)}: ${what} ${a.event_type === "document_removed" ? "taken down" : a.event_type === "document_revised" ? "revised" : "posted"}${forDay}`;
       }
       case "recommended_for_study": return `${bill}: recommended for interim study`;
+      case "bill_run_ping": return `${bill} called in ${com}`;
+      case "topic_match_ping": return `${p.watchlist_name || "Watch list"}: ${p.matched_topic || "topic match"} in ${com}`;
+      case "hearing_recap_ready": return `${cap(com)}: cited meeting recap ready`;
       default: return a.bill_id ? `${bill}: ${kindOf(a).toLowerCase()}` : `${cap(com)}: ${kindOf(a).toLowerCase()}`;
     }
   };
@@ -304,6 +311,13 @@
     return (a.event_type === "version_added" && web(p.pdf_url)) || billPage(a);
   };
   const routeOf = (a) => {
+    if ((a.event_type === "bill_run_ping" || a.event_type === "topic_match_ping") && a.payload && a.payload.hearing_key) {
+      const off = a.payload.hearing_offset_sec;
+      return off != null && Number.isFinite(Number(off))
+        ? `#/hearing/${encodeURIComponent(a.payload.hearing_key)}?t=${Math.max(0, Math.floor(Number(off)))}`
+        : `#/hearing/${encodeURIComponent(a.payload.hearing_key)}?live=1`;
+    }
+    if (a.event_type === "hearing_recap_ready" && a.payload && a.payload.hearing_key) return `#/hearing/${encodeURIComponent(a.payload.hearing_key)}#recap`;
     if (a.event_type === "review_comment") return "#/feedback";
     if (a.event_type === "fiscal_impact_posted") return billRoute(a) || web(a.payload?.pdf_url) || billPage(a);
     return MEETING[a.event_type] ? hearingRoute(a) || recordOf(a) || comRoute(a) || billRoute(a) : billRoute(a) || hearingRoute(a) || recordOf(a) || comRoute(a);
@@ -319,16 +333,18 @@
     return line;
   };
   const row = (a) => {
-    const src = sampleAccount() ? a.src : `platform:alert:${a.id}`;
+    const src = a.src || `platform:alert:${a.id}`;
     const href = reach(sampleAccount() ? a.href : routeOf(a)), st = stateOf(a), id = markId(a);
     const cat = categoryOf(a);
     const title = headline(a);
     const triage = a.triage || a.payload?.triage;
     const action = (label, value, icon) => ui.button(label, { kind: "quiet", size: "s", icon,
       attrs: `data-ib-mark="${value}" data-al-id="${esc(id)}" aria-label="${esc(label + ": " + title)}"` });
+    const excerpt = a.payload && a.payload.excerpt ? `<span class="ib-live-excerpt">${esc(a.payload.excerpt)}</span>` : "";
     const body = `<span class="ib-dot${st === "new" ? " ib-dot--new" : ""}" aria-hidden="true"></span>` +
       `<span class="ib-tile ib-tile--${cat.cat}" data-ib-cat="${cat.cat}" title="${esc(cat.label)}" aria-hidden="true">${ui.icon(cat.icon)}</span><span class="ib-txt">` +
       `<span class="ib-headline">${a.bill_id ? `<b class="ib-subj">${esc(a.bill_id)}</b>` : ""}<span class="ib-name">${esc(title)}</span></span>` +
+      excerpt +
       `<span class="ib-kind"${triage?.label ? ` data-print-triage="${esc(triage.label)}"` : ""}>${esc([...a.groups, kindOf(a), SG.time.clock(a.created_at)].join(" · "))}` +
       `<span class="vh" data-ui> ${st === "new" ? "New" : st === "done" ? "Done" : "Read"}</span></span></span>`;
     const main = href ? `<a class="ib-row" href="${esc(href)}" data-al-open="${esc(id)}"${href.startsWith("#") ? "" : ' target="_blank" rel="noopener"'}${tag(src)}>${body}</a>` :
@@ -342,9 +358,63 @@
     unavailable: "Alerts did not load.",
     error: "Alerts did not load.",
   };
+  const coverageAlerts = () => {
+    const CV = SG.lane && SG.lane.coverage;
+    if (!CV || typeof CV.allPings !== "function") return [];
+    return CV.allPings()
+      .filter((p) => p.ping_kind === "recap_ready")
+      .map((p) => {
+        const pid = `coverage:ping:${p.id}`;
+        put(pid, {
+          kind: "record",
+          title: `${p.committee_name || "Committee"}: cited meeting recap`,
+          tool: "platform-api /hearing-coverage/pings",
+          pulled_at: p.created_at || new Date().toISOString(),
+        });
+        return {
+          id: `cv-${p.id}`,
+          markId: `p:cv:${p.id}`,
+          src: pid,
+          href: `#/hearing/${encodeURIComponent(p.hearing_key)}#recap`,
+          bill_id: p.bill_id || "",
+          event_type: "hearing_recap_ready",
+          line: `${p.committee_name}: cited meeting recap ready`,
+          created_at: p.created_at || new Date().toISOString(),
+          groups: [p.committee_name].filter(Boolean),
+          read: false,
+          payload: {
+            hearing_key: p.hearing_key,
+            committee_name: p.committee_name,
+            excerpt: p.excerpt || "",
+          },
+        };
+      });
+  };
+  const livePingsDeckHtml = (query) => {
+    const CV = SG.lane && SG.lane.coverage;
+    if (!CV || typeof CV.livePings !== "function" || typeof CV.pingCardHtml !== "function") return "";
+    const term = String(query || "").trim().toLowerCase();
+    const active = CV.livePings({ activeOnly: true }).filter((p) => {
+      if (!term) return true;
+      return [p.bill_id, p.committee_name, p.watchlist_name, p.matched_topic, p.match_reason, p.excerpt]
+        .join(" ").toLowerCase().includes(term);
+    });
+    if (!active.length) return "";
+    const multi = active.length > 1;
+    return `<section class="cv-pings-deck" aria-label="Live committee pings" data-cv-pings-deck>` +
+      `<div class="cv-pings-deck-h"><h2 class="cv-pings-deck-t" data-ui><span class="cv-live-dot" aria-hidden="true"></span><span>Live pings</span></h2>` +
+      `<span class="cv-sheet-badge" data-ui>${active.length}</span></div>` +
+      `<div class="cv-pings-deck-grid${multi ? " cv-pings-deck-grid--multi" : ""}">${active.map((p) => CV.pingCardHtml(p, { dismissible: true })).join("")}</div>` +
+    `</section>`;
+  };
   const page = (show, category, query) => {
     const demo = sampleAccount();
-    const list = (demo ? sampleAlerts() : items)?.filter(visible);
+    const baseList = demo ? sampleAlerts() : items;
+    const covRows = coverageAlerts();
+    const list = baseList ? [...covRows, ...baseList].sort((a, b) => SG.time.ms(b.created_at) - SG.time.ms(a.created_at)).filter(visible) : (covRows.length ? covRows.filter(visible) : null);
+    const liveDeck = show !== "done" ? livePingsDeckHtml(query) : "";
+    const CV = SG.lane && SG.lane.coverage;
+    const livePill = CV && typeof CV.statusPillHtml === "function" ? CV.statusPillHtml() : "";
     const cfg = window.SG_CONFIG || {};
     const appUrl = String(cfg.appUrl || "").replace(/\/+$/, "");
     const hasAuth = !!(SG.auth && SG.auth.available());
@@ -367,6 +437,7 @@
       (since ? `<span class="ib-since" data-ib-since${tag(seenSrc())}>${esc(since)}</span>` : "");
     /* the sample inbox leads with Sign in, the one step that turns these into the reader's own alerts */
     const actions = (demo && signin ? ui.button("Sign in", { ...signin, size: "s" }) : "") +
+      livePill +
       ui.button("Mark all seen", { kind: "quiet", size: "s", attrs: `data-ib-act="seen"${k ? "" : " disabled"}` }) +
       ui.button("Notification settings", { kind: "secondary", size: "s", icon: "settings", href: "#/settings?section=alerts", attrs: "data-ib-settings" });
     const tabs = ui.seg([{value: "all", label: "All"}, {value: "new", label: "Unread"}, {value: "done", label: "Done"}],
@@ -391,7 +462,7 @@
     const feed = days.map((d, i) => ui.section({ title: d.h, cls: "ib-sec", attrs: `data-ib-day="${i}"`,
       body: `<div class="ib-list">${d.rows.map(row).join("")}</div>` })).join("");
     const empty = term ? "No matching alerts" : show === "done" ? "No completed alerts" : "You're all caught up";
-    return pg(note, tools + (feed || ui.empty({ icon: "inbox", title: empty })), false, badge, actions);
+    return pg(note, tools + liveDeck + (feed || (liveDeck ? "" : ui.empty({ icon: "inbox", title: empty }))), false, badge, actions);
   };
 
   SG.surface("inbox", {
@@ -527,7 +598,7 @@
       root.addEventListener("click", onClick);
       paint();
       if (on()) IB.refresh().then(paint);
-      const offs = [SG.on("seg", onSeg), SG.on("inbox", paint), SG.on("alert-marks", () => { paintCounts(); paint(); })];
+      const offs = [SG.on("seg", onSeg), SG.on("inbox", paint), SG.on("coverage:pings", paint), SG.on("alert-marks", () => { paintCounts(); paint(); })];
       return { title: "Alerts", tab: "alerts", cleanup: () => { flushPendingSeen(); dead = true; clearTimeout(timer); root.removeEventListener("input", onInput); root.removeEventListener("click", onClick); offs.forEach((off) => off()); if (SG.shell.rail) SG.shell.rail(null); } };
     },
   });

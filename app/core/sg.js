@@ -357,6 +357,16 @@
        a paid plan sells (Free or Pro, hosted) becomes its upgrade page in place; the Draft room, an administrator's deny
        and the community edition say nothing and become Today. Either draws on this same frame */
     if (SG.features && typeof SG.features.routeAllowed === "function" && !SG.features.routeAllowed(route.path)) { gateTo(route.path); return; }
+    /* W106O: Today is not a team leader's page (core/shell.js, the portal): their watch list, or Watch lists, takes its
+       place on this same frame and Today is never kept in history */
+    if (route.name === "today" && SG.shell && typeof SG.shell.portalLand === "function") {
+      const to = SG.shell.portalLand();
+      if (to && to !== location.hash && SG.parse(to)) {
+        try { history.replaceState(history.state, "", to); } catch (e) { location.replace(to); return; }
+        SG.render();
+        return;
+      }
+    }
     /* Team and client reports open for a signed-in reader too (SG-21): the team lane draws their own state */
     if (SG._current) scrolls.set(SG._current, sc ? sc.scrollTop : window.scrollY);
     if (SG._cleanup) { try { SG._cleanup(); } catch (e) { console.error(e); } SG._cleanup = null; }

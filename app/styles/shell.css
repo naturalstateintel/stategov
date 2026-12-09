@@ -1131,3 +1131,16 @@ body[data-doc-route] .sg-view { height: 100%; }
   body[data-side-strip] .sg-foot { justify-content: center; padding-inline: 0; }
   body[data-side-strip] .sg-foot-me { flex: none; padding: var(--s-1); }
 }
+
+/* ---------- W106O: the Team Leader portal ----------
+   body[data-portal] (core/shell.js): three places and nothing else. With more than one watch list, each list sits under
+   Watch lists, indented to its words, with how many of its bills still need markup. */
+.sg-nav--portal { display: grid; gap: var(--s-0); }
+.sg-side-main .sg-nav-i--plist { height: auto; min-height: calc(var(--nav-h) - var(--s-1h)); padding: var(--s-1h) var(--s-3) var(--s-1h) calc(var(--s-3) + var(--icon) + var(--s-3)); color: var(--ink2); }
+.sg-nav-n--todo { background: var(--ochre-wash); color: var(--ochre-ink); }
+.sg-cap--portal .sg-tab { position: relative; }
+.sg-cap--portal .sg-tab > .sg-nav-n { position: absolute; top: var(--s-1); right: calc(50% - var(--s-5)); }
+@container shell (min-width: 1024px) {
+  body[data-side-strip] .sg-nav-i--plist { display: none; }
+  body[data-side-strip] .sg-nav--portal .sg-nav-n { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}

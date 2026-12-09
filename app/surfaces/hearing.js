@@ -199,6 +199,25 @@
   const MEDIA = (window.SG_CONFIG && typeof window.SG_CONFIG.mediaApi === "string" ? window.SG_CONFIG.mediaApi : "").replace(/\/+$/, "");
   const arcCache = new Map();
   const chCache = new Map();
+  const recapCache = new Map();
+  const mediaBase = () => (window.SG_CONFIG && typeof window.SG_CONFIG.mediaApi === "string" ? window.SG_CONFIG.mediaApi : MEDIA).replace(/\/+$/, "");
+  const fetchRecap = (id, hObj) => {
+    const CV = SG.lane && SG.lane.coverage;
+    if (CV && typeof CV.recapFixture === "function") {
+      const fx = CV.recapFixture(id);
+      if (fx) return Promise.resolve(fx);
+    }
+    if (hObj && hObj.recap) return Promise.resolve(hObj.recap);
+    const base = mediaBase();
+    if (!base || !id) return Promise.resolve(null);
+    const key = `${base}|${id}`;
+    if (!recapCache.has(key)) {
+      recapCache.set(key, fetch(`${base}/hearings/${encodeURIComponent(id)}/recap`, { credentials: "omit" })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null));
+    }
+    return recapCache.get(key);
+  };
   const offset = (ms) => {
     const t = Math.max(0, Math.floor((Number(ms) || 0) / 1000)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60;
     return `${h ? `${h}:${String(m).padStart(2, "0")}` : m}:${String(x).padStart(2, "0")}`;
@@ -332,7 +351,7 @@
     const st = {
       pos: 0, playing: false, clip: null, follow: false, tab: TABS.some((x) => x.value === query.tab) ? query.tab : "transcript", q: "", hits: [], hit: -1,
       room: query.room === "1", track: true, cite: null, citeT: null, citeSeg: null, citeW: null, word: null, timer: 0, last: 0, active: -1, landed: new Set(), stick: 0, tools: 0, loaded: null, early: false, full: false, rest: false, fullWait: false, noFull: false,
-      info: null, cut: 0, upto: 0, wide: null, deepLink: false,
+      info: null, cut: 0, upto: 0, wide: null, deepLink: false, recap: null, recapLoaded: false, recapCollapsed: false,
     };
     if (st.tab !== "transcript") st.info = st.tab;
     const t = query.t != null && query.t !== "" && isFinite(+query.t) ? Math.max(0, Math.floor(+query.t)) : null;
@@ -635,14 +654,19 @@
           `<span class="hearing-by-t"${tag(chairs.map((x) => x.src))}>${chairs.some((x) => /co_?chair/i.test(x.role)) ? "Co-chaired" : "Chaired"} by ${chairs.map((x) => linkOr(x.route, "", esc(x.display_name || x.name))).join(" and ")}</span></p>`
         : "";
       const name = SG.say("room", h);
+      const CV = SG.lane && SG.lane.coverage;
+      const coverHero = CV ? CV.heroControlHtml(h) : "";
+      const coverMeta = CV ? CV.heroMetaHtml(h, { bills: roomBills() }) : "";
       const acts = `<div class="hearing-upx-acts" role="group" aria-label="Meeting actions">` +
+        coverHero +
         ui.button("Add to calendar", { kind: "primary", size: "s", icon: "calendar", attrs: `data-hearing-act="ics"` }) + upFollowBtn() +
         ui.button("Share", { kind: "quiet", size: "s", icon: "share", iconOnly: phone, act: "share", attrs: `data-hearing-share data-ref="${esc(h.id)}"`, aria: "Share a link to this meeting" }) +
         ui.button("In the room", { kind: "quiet", size: "s", icon: "rooms", iconOnly: phone, cls: "hearing-room-tg", attrs: `data-hearing-act="room" aria-pressed="false"` }) + `</div>`;
       return `<header class="hearing-upx-head"><p class="pg-kick hearing-kick hearing-upx-kick">${kick}</p>` +
         `<h1 class="hearing-title hearing-upx-title" data-nav-title>${name || `<span${tag(h.src)}>${esc(L.nbLast(h.title))}</span>`}</h1>` +
         (p && p.full ? `<p class="hearing-upx-posted"${tag(p.src, h.src)}>${esc(p.full)}</p>` : "") +
-        `<div class="hearing-upx-row">${by}${acts}</div></header>`;
+        `<div class="hearing-upx-row">${by}${acts}</div>` +
+        `<div class="cv-hero-meta-slot" data-cv-meta-slot="${esc(v.id)}">${coverMeta}</div></header>`;
     };
     /* the agenda as posted: its rows in order (a bill row opens the bill), the agenda PDF and its exhibits; one quiet line
        while nothing is posted */
@@ -856,6 +880,8 @@
     };
     const actsHtml = () => {
       const out = [];
+      const CV = SG.lane && SG.lane.coverage;
+      if (CV && v.status === "live") out.push(CV.heroControlHtml(v.h, { pill: true, compact: true }));
       const ch = clipHere();
       if (ch) out.push(pill("clip", "Clip", " data-hearing-clip", { href: ch }));
       else if (!can("clips") && SG.features && SG.features.isCommercialGate && SG.features.isCommercialGate("clips")) {
@@ -1184,13 +1210,36 @@
       SG.shell.chrome(st.wide || v.videoPending ? null : "bleed");
       fixTabs();
       st.active = activeIdx();
+      const recapHtml = () => {
+        const CV = SG.lane && SG.lane.coverage;
+        if (!CV || v.status === "upcoming") return "";
+        if (st.recap) return CV.recapCardHtml(v.h, st.recap, { collapsed: st.recapCollapsed });
+        const today = SG.time.ymd(SG.clock.now());
+        const justEnded = v.status === "done" && v.h && v.h.date === today;
+        if (st.recapLoaded && justEnded && CV.isCovered(v.id)) return CV.recapPendingHtml(v.h);
+        return "";
+      };
+      const paintRecap = () => {
+        const slot = el("[data-cv-recap-slot]");
+        if (slot) slot.innerHTML = recapHtml();
+      };
       root.innerHTML = `<div class="hearing-page" data-y data-status="${esc(v.status)}" data-tab="${esc(st.tab)}" data-info="${esc(st.info || "")}"${st.q ? " data-find-open" : ""}>` +
         `<div class="hearing-y"><div class="hearing-y-main">` +
         `<div class="hearing-stick">${ui.hearingStage(v, { pos: st.pos, still: stillAt(st.pos), label: timeLabel(st.pos), time: (off) => timeLabel(off, { min: true }), room: roomName() })}</div>` +
         chapterStripHtml() +
         `<div class="hearing-y-info">${ytHeadHtml()}${actsHtml()}${aheadHtml()}<div class="hearing-now-w">${ui.hearingNow(L.nowOf(v))}</div>${alsoHtml()}</div>` +
+        `<div class="cv-recap-slot" data-cv-recap-slot>${recapHtml()}</div>` +
         tabsHtml() + `<div class="hearing-y-panes">${panesHtml()}</div></div>` +
         `<div class="hearing-y-side">${txHtml()}</div></div></div>`;
+      if (!st.recapLoaded && v.status !== "upcoming") {
+        fetchRecap(v.id, v.h).then((raw) => {
+          st.recapLoaded = true;
+          const CV = SG.lane && SG.lane.coverage;
+          const norm = CV && typeof CV.normalizeRecap === "function" ? CV.normalizeRecap(raw) : null;
+          st.recap = norm;
+          if (root.isConnected) paintRecap();
+        });
+      }
       if (!allIn()) pumpRaf = requestAnimationFrame(pump);
       bind();
       syncStage();
@@ -1736,6 +1785,56 @@
     offs.push(on(document, "click", (e) => {
       const tEl = e.target;
       if (!tEl || !tEl.closest) return;
+      const rsk = tEl.closest("[data-recap-seek]");
+      if (rsk && root.contains(rsk)) {
+        e.preventDefault();
+        const ms = Math.max(0, Number(rsk.getAttribute("data-recap-seek")) || 0);
+        const segAttr = rsk.getAttribute("data-recap-seg");
+        root.querySelectorAll("[data-recap-active]").forEach((el0) => el0.removeAttribute("data-recap-active"));
+        rsk.setAttribute("data-recap-active", "true");
+        buzz("selection");
+        seek(ms, { play: true, reveal: true });
+        let targetIdx = segAttr != null && segAttr !== "" ? Number(segAttr) : activeIdx();
+        if (!Number.isFinite(targetIdx) || targetIdx < 0) targetIdx = activeIdx();
+        if (targetIdx >= 0) {
+          if (st.cite != null && st.cite !== targetIdx) { const old = rowOf(st.cite); if (old) old.removeAttribute("data-cite"); }
+          st.cite = targetIdx;
+          const row = rowOf(targetIdx);
+          if (row) { row.setAttribute("data-cite", ""); reveal(row, { smooth: true }); }
+        }
+        const stick = el(".hearing-stick");
+        if (stick) {
+          const r = stick.getBoundingClientRect();
+          if (r.top < 0 || r.bottom > window.innerHeight) stick.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+        return;
+      }
+      const rcp = tEl.closest("[data-cv-recap-copy]");
+      if (rcp && root.contains(rcp)) {
+        e.preventDefault();
+        const CV = SG.lane && SG.lane.coverage;
+        const txt = CV && st.recap ? CV.formatRecapText(v.h, st.recap) : "";
+        if (txt) {
+          buzz("selection");
+          copyText(txt).then(
+            () => ui.toast && ui.toast("Recap copied", { icon: "check", from: rcp }),
+            () => ui.toast && ui.toast("Copy is blocked here", { icon: "copy", from: rcp })
+          );
+        }
+        return;
+      }
+      const rtg = tEl.closest("[data-cv-recap-toggle]");
+      if (rtg && root.contains(rtg)) {
+        e.preventDefault();
+        st.recapCollapsed = !st.recapCollapsed;
+        const card = el("[data-cv-recap-card]");
+        const body = el("#cv-recap-body");
+        if (card) card.setAttribute("data-collapsed", String(st.recapCollapsed));
+        if (body) body.hidden = st.recapCollapsed;
+        rtg.setAttribute("aria-expanded", String(!st.recapCollapsed));
+        rtg.setAttribute("aria-label", st.recapCollapsed ? "Expand meeting recap" : "Collapse meeting recap");
+        return;
+      }
       const sk = tEl.closest("[data-hearing-seek]");
       if (sk && root.contains(sk)) { e.preventDefault(); seek(+sk.getAttribute("data-hearing-seek"), { play: !sk.classList.contains("hearing-still") }); if (!wide() && st.tab !== "transcript" && !sk.classList.contains("hearing-still")) { setTab("transcript"); const row = rowOf(activeIdx()); if (row) reveal(row); } return; }
       const a = tEl.closest("[data-hearing-act]");
@@ -2128,6 +2227,22 @@
     }, { capture: true, passive: true }));
     /* crossing 720 swaps the layout (and the header between see-through and plain) */
     offs.push(on(window, "resize", () => { if (st.wide != null && !st.room && wide() !== st.wide) { paint(); if (v.status !== "upcoming") observe(); } }, { passive: true }));
+    offs.push(SG.on("coverage", () => {
+      if (!root.isConnected) return;
+      const CV = SG.lane && SG.lane.coverage;
+      if (!CV) return;
+      if (v.status === "upcoming") {
+        const metaSlot = el(`[data-cv-meta-slot="${CSS.escape(v.id)}"]`);
+        if (metaSlot) metaSlot.innerHTML = CV.heroMetaHtml(v.h, { bills: roomBills() });
+      } else {
+        const slot = el("[data-cv-recap-slot]");
+        if (slot && !st.recap) {
+          const today = SG.time.ymd(SG.clock.now());
+          const justEnded = v.status === "done" && v.h && v.h.date === today;
+          slot.innerHTML = st.recapLoaded && justEnded && CV.isCovered(v.id) ? CV.recapPendingHtml(v.h) : "";
+        }
+      }
+    }));
 
     return {
       cleanup() {

@@ -57,6 +57,9 @@
      (an editor, an admin, or a team leader on the lists an admin gave them; the service checks the list) */
   W.tier = () => (W.isOrg() ? me.tier || (me.role === "admin" || me.role === "owner" ? "admin" : me.role === "editor" ? "editor" : "team_leader") : null);
   W.canMarkup = () => !W.isOrg() || !!(me.can_markup || me.can_write);
+  /* W106O: a bill's priority is an editor's and an admin's; a team leader sets it once the service says it takes theirs
+     (GET /me can_priority), so the control never offers a change the service would put back */
+  W.canPriority = () => !W.isOrg() || !!(me.can_write || me.can_priority);
   /* the reader as a person on a list's routing: their account id in an organization, "me" anywhere else */
   W.person = () => (W.isOrg() ? `u:${me.user_id}` : "me");
   W.tenant = () => (W.isOrg() ? me.workspace : null);
@@ -107,7 +110,7 @@
      server row back as {id, payload, rev}. need: the role a write needs. */
   const KINDS = [
     {
-      name: "bills", need: "editor", event: "bills:review",
+      name: "bills", need: () => (me && me.can_priority && !me.can_write ? "viewer" : "editor"), event: "bills:review",
       local: () => {
         const rv = reviews(), st = statuses(), pr = priorities(), out = {};
         new Set([...Object.keys(rv), ...Object.keys(st), ...Object.keys(pr)]).forEach((ref) => {

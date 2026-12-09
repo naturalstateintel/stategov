@@ -698,8 +698,29 @@
     return `<p class="up-cap" data-cdl-cap="${c.atCap() ? "full" : "open"}"><span class="up-cap-n" data-ui>${esc(note)}</span>` +
       `<a class="up-cap-a" href="${esc(c.UPGRADE_LISTS)}" data-ui>${ui.icon("lock")}<span>Upgrade for unlimited</span></a></p>`;
   };
+  /* W106O: a team leader's Watch lists: the lists an admin gave them, each with what it still needs, then their own
+     Private lists. Nothing else (no subject browser, no lists they do not lead) */
+  const leadListsPage = (c) => {
+    const { team, priv } = SG.shell.portalLists();
+    const row = (l) => {
+      const st = l.keys.map((k) => muState(c, k)), left = st.filter((x) => x === "open").length, done = st.filter((x) => x === "done").length, has = left + done;
+      const src = tag("setting:org-review-call");
+      const sig = has ? `<span class="cdl-sig"><span class="cdl-sig-i ${left ? "cdl-sig-todo" : "cdl-sig-done"}" data-cdl-left="${left}"${src}>${left ? `${left} to mark up` : "All marked up"}</span>` +
+        `<span class="cdl-sig-i"${src}>${done} of ${has} done</span></span>` : "";
+      return `<div class="cdl-row cdl-row--list" data-cdl-lead="${esc(l.id)}"><a class="cdl-rb cdl-rb--list cdl-lr" href="#/list/${esc(l.id)}"${tag(l.src)}>` +
+        `<span class="cdl-ln"><b${tag(l.src)}>${esc(l.name)}</b>${sig}</span>` +
+        `<span class="cdl-rb-cnt"${tag(l.keys.slice(0, 30).map(c.ref), l.src)}>${esc(n(l.keys.length, "bill"))}</span><span class="cdl-ob-w"></span>${ui.icon("chev-r", "cdl-rb-chev")}</a></div>`;
+    };
+    const secOf = (sid, title, ls) => `<section class="cdl-sec" id="${sid}" aria-labelledby="${sid}-h"><div class="cdl-sec-h"><h2 id="${sid}-h" data-ui>${title}</h2></div><div class="cdl-rows">${ls.map(row).join("")}</div></section>`;
+    return ui.page({ title: "Watch lists", titleAttrs: "data-nav-title", cls: "bl cd cd-b cd-lsp cdl cdl--lead", attrs: "data-mark-scope data-cdl-portal",
+      kicker: team.length + priv.length ? `<span class="pg-kick-n"${tag([...team, ...priv].map((l) => l.src))}>${esc(n(team.length + priv.length, "list"))}</span>` : "",
+      body: !team.length && !priv.length
+        ? ui.empty({ icon: "list", title: "No watch lists assigned yet", body: "An admin assigns the watch lists you lead." })
+        : (team.length ? secOf("cdl-yours", "Assigned to you", team) : "") + (priv.length ? secOf("cdl-private", "Private lists", priv) : "") });
+  };
   const listsPage = () => {
     const c = C(), ls = c.sortedLists ? c.sortedLists() : c.lists(), demo = c.anyDemo(ls);
+    if (portal()) return leadListsPage(c);
     const subjects = c.subjectDiscovery();
     const discovery = subjects.length ? `<section class="cdl-subjects" aria-labelledby="cdl-subject-heading"><h2 class="sg-sec" id="cdl-subject-heading" data-ui>Browse by subject</h2><div>` +
       subjects.map(s => `<a href="#/bills?subject=${esc(s.slug)}&amp;approp=1" data-ui>${esc(s.label)} <span>(${esc(s.count)})</span></a>`).join("") + `</div></section>` : "";
@@ -840,10 +861,12 @@
       const shown = rd.terms.filter((x) => !x.part).slice(0, 6);
       const named = rd.named.map((k) => { const b = c.bill(k); return `<a class="cd-gt cd-gt--bill" href="${esc(c.readRoute(k))}"${tag(b && b.src)}>${esc(b ? b.id : k)}<span class="cd-gt-n">${esc(c.sessionShort(b && b.session))}</span></a>`; }).join("");
       /* a word is a switch: off, the list stops matching it. The tooltip says so; the page carries no note about it */
-      const terms = shown.map((x) => `<button type="button" class="cd-gt${x.off ? " cd-gt--off" : ""}" data-cd="mute-term" data-list="${id}" data-term="${esc(x.t)}" aria-pressed="${!x.off}" title="${x.off ? "Match this word again" : "Ignore this word on this list"}" aria-label="${esc(`${x.label}, ${x.n} ${x.n === 1 ? "bill" : "bills"}${x.off ? ", ignored" : ""}`)}"${tag(x.keys.slice(0, 30).map(c.ref), "setting:college")}>` +
-        `<span class="cd-gt-t">${esc(x.label)}</span><span class="cd-gt-n">${x.n}</span></button>`).join("");
+      const terms = shown.map((x) => `<button type="button" class="cd-gt${x.off ? " cd-gt--off" : ""}" data-cd="mute-term" data-list="${id}" data-term="${esc(x.t)}" aria-pressed="${!x.off}" title="${x.off ? "Match this word again" : "Ignore this word on this list"}" aria-label="${esc(`${x.label} ${x.n} ${x.n === 1 ? "bill" : "bills"}${x.off ? ", ignored" : ""}`)}"${tag(x.keys.slice(0, 30).map(c.ref), "setting:college")}>` +
+        `<span class="cd-gt-t">${esc(x.label)}</span> <span class="cd-gt-n">${x.n}</span></button>`).join("");
       /* W106F: a list that already tracks bills needs no hint about its goal's words */
-      const read = named || terms
+      /* W106O: the words are the list's own switches, so they show to whoever may change the list; a team leader
+         reads the goal */
+      const read = !c.canEditList(l) ? "" : named || terms
         ? `<p class="cd-goal-r"><span class="cd-goal-k" data-ui>Reads as</span>${named}${terms}</p>`
         : l.keys.length || l.past.length ? ""
         : `<p class="cd-goal-r cd-goal-r--none" data-ui>No bill title in the record uses these words yet. Try the words a bill title would use, or a bill number.</p>`;
@@ -924,7 +947,23 @@
   const bfView = (id) => ({ ...BF_DEF, ...(bfOf.get(id) || {}) });
   const bfOn = (v) => !!(v.q.trim() || v.pri !== "all" || v.pos !== "all" || v.agenda);
   const BF_PRI = [{ value: "all", label: "Priority" }, { value: "top", label: "Top" }, { value: "high", label: "High" }, { value: "watch", label: "Watch" }];
-  const BF_POS = [{ value: "all", label: "Position" }, { value: "Support", label: "Support" }, { value: "Oppose", label: "Oppose" }, { value: "Monitor", label: "Monitor" }, { value: "Amend", label: "Amend" }, { value: "none", label: "No position" }];
+  const BF_POS = [{ value: "all", label: "Position" }, { value: "Support", label: "Support" }, { value: "Oppose", label: "Oppose" }, { value: "Neutral", label: "Neutral" }, { value: "Monitor", label: "Monitor" }, { value: "Amend", label: "Amend" }, { value: "none", label: "No position" }];
+  /* W106O: what a list's bills still need. Per list for this visit: All, Needs markup (open or reopened by a newer
+     amendment) or Done; the chips show only where the organization's desk keeps markup for the list's bills */
+  const muOf = new Map();
+  const muView = (id) => muOf.get(id) || "all";
+  const muState = (c, k) => { const m = c.markupOf ? c.markupOf(k) : null; return m ? (m.state === "done" ? "done" : "open") : null; };
+  const muBar = (c, l, keys, v) => {
+    const open = keys.filter((k) => muState(c, k) === "open"), done = keys.filter((k) => muState(c, k) === "done");
+    if (!open.length && !done.length) return "";
+    const src = tag("setting:org-review-call");
+    const chip = (val, label, n2) => `<button type="button" class="cdl-chip cdl-mu-c" data-cdl-mu="${val}" aria-pressed="${v === val}"${src}>${label} <span>${n2}</span></button>`;
+    const all = open.length + done.length, pct = all ? Math.round((done.length / all) * 100) : 0;
+    return `<div class="cdl-mu" data-cdl-mubar data-open="${open.length}" data-done="${done.length}"><div class="cdl-chips cdl-chips--mu" role="group" aria-label="Markup">` +
+      chip("open", "Needs markup", open.length) + chip("done", "Done", done.length) + chip("all", "All", keys.length) + `</div>` +
+      `<p class="cdl-mu-p"${src}><span class="cdl-mu-bar" aria-hidden="true"><i style="inline-size:${pct}%"></i></span><span>${done.length} of ${all} marked up</span></p></div>`;
+  };
+  const portal = () => !!(SG.shell && typeof SG.shell.portal === "function" && SG.shell.portal());
   const bfHay = (c, k) => {
     const b = c.bill(k), sp = c.sponsor ? db(() => c.sponsor(k), null) : null, BB = SG.lane.bills;
     const m = b && BB && BB.mine ? db(() => BB.mine(b), null) : null;
@@ -1101,8 +1140,9 @@
     const sessions = [...new Set(l.keys.map((k) => { const b = c.bill(k); return b && b.session; }).filter(Boolean))].sort().reverse();
     const activeSess = sessions.includes(sessOf.get(id)) ? sessOf.get(id) : "all";
     const shownKeys = activeSess === "all" ? l.keys : l.keys.filter((k) => { const b = c.bill(k); return b && b.session === activeSess; });
-    const bv = bfView(id), bfActive = bfOn(bv);
-    const fKeys = bfActive ? shownKeys.filter(bfKeep(c, bv)) : shownKeys;
+    const bv = bfView(id), mv = muView(id), bfActive = bfOn(bv) || mv !== "all";
+    const fKeys = (bfOn(bv) ? shownKeys.filter(bfKeep(c, bv)) : shownKeys).filter((k) => mv === "all" || muState(c, k) === mv);
+    const lead = portal();
     const so = outcome(c, fKeys);
     const sessWord = sessions.length === 1 ? `${c.sessionShort(sessions[0]) || sessions[0]} session` : sessions.length ? `${sessions.length} sessions` : "";
     const w = c.canEditList(l), priv = c.scoped() && l.scope === "private";
@@ -1114,9 +1154,10 @@
     ];
     const acts = [
       !w ? "" : ui.button("Add bills", { kind: l.keys.length ? "secondary" : "fill", size: "s", icon: "plus", cls: l.keys.length ? "cdl-addb" : "", attrs: `data-cd="add-bills" data-list="${lid}" aria-haspopup="dialog" title="Add bills"` }),
-      can("reports") && (l.keys.length || l.past.length) ? ui.button("Report", { kind: "fill", size: "s", icon: "report", href: `#/reports/new?kind=weekly&scope=${encodeURIComponent(id)}` }) : "",
+      can("reports") && !lead && (l.keys.length || l.past.length) ? ui.button("Report", { kind: "fill", size: "s", icon: "report", href: `#/reports/new?kind=weekly&scope=${encodeURIComponent(id)}` }) : "",
       priv && SG.canWrite() ? ui.button("Promote to Team", { kind: "secondary", size: "s", icon: "share", attrs: `data-cd="promote" data-list="${lid}"` }) : "",
-      !SG.canWrite() || !can("feedback") || !l.keys.length || (SG.account && !(c.live && c.live() && c.canSend())) ? "" : ui.button("Send for review", { kind: "secondary", size: "s", icon: "share",
+      /* a team leader sends the bills they may mark up (components/college.js canAsk) */
+      !(SG.canWrite() || (c.canAsk && l.keys.some((k) => c.canAsk(k)))) || !can("feedback") || !l.keys.length || (SG.account && !(c.live && c.live() && c.canSend())) ? "" : ui.button("Send for review", { kind: "secondary", size: "s", icon: "share",
         attrs: `data-cd="send" data-list="${lid}" data-keys="${esc(l.keys.slice(0, 12).join(","))}" data-list-ask aria-haspopup="dialog"` }),
       (mine && w) || canTrack ? ui.button("", { kind: "secondary", size: "s", icon: "more", attrs: `data-cd="list-menu" data-list="${lid}" aria-haspopup="menu" aria-label="More: ${moreItems.join(", ")}"` }) : "",
     ].filter(Boolean);
@@ -1145,14 +1186,18 @@
         }))].map((x) => `<button type="button" class="cdl-chip" data-cdl-sess="${esc(x.v)}" aria-pressed="${activeSess === x.v}"${tag(lsrc)}>${esc(x.label)} <span>${x.count}</span></button>`).join("") + `</div>`
       : "";
     /* the bills, in the same row anatomy as amendment rows; each group shows five and Show all */
-    const order = (keys) => [...keys].sort((a, b) => (c.changed(id, b) - c.changed(id, a)) || String(c.lastMoved(b) || "").localeCompare(String(c.lastMoved(a) || "")));
+    /* W106O: what still needs markup leads (reopened first, then never marked up); what is done follows */
+    const MU_RANK = { reopened: 0, open: 1, done: 2 };
+    const muRank = (k) => { const m = c.markupOf ? c.markupOf(k) : null; return m ? MU_RANK[m.state] : 1; };
+    const order = (keys) => [...keys].sort((a, b) => (muRank(a) - muRank(b)) || (c.changed(id, b) - c.changed(id, a)) || String(c.lastMoved(b) || "").localeCompare(String(c.lastMoved(a) || "")));
     const grp = (title, keys) => keys.length ? `<div class="cdl-grp"><div class="cdl-grp-h"><h3 data-ui>${esc(title)}</h3><span${tag(keys.slice(0, 30).map(c.ref))}>${n(keys.length, "bill")}</span></div>` +
       `<div class="cd-ams">${cut(order(keys).map((k) => ui.collegeBillRow(k, { list: l })), bfActive ? Infinity : 5)}</div></div>` : "";
     /* the list's bills from sessions Past sessions hides (core/sg.js), folded under one button */
     const past = l.past.length && !bfActive ? `<div class="cdl-grp cdl-grp--past"><div class="cd-ams">${cut(order(l.past).map((k) => ui.collegeBillRow(k, { list: l })), 0, `Show ${n(l.past.length, "bill")} from past sessions`)}</div></div>` : "";
-    const bfHtml = l.keys.length >= 2 ? bfBar(c, l, bv, shownKeys, fKeys.length) : "";
-    const bfNone = bfActive && !fKeys.length ? `<div class="cdl-empty-w cdl-bf-none">${ui.empty({ icon: "search", title: "No bills match these filters" })}` +
-      `<div class="cdl-empty-act">${ui.button("Clear filters", { kind: "secondary", size: "s", attrs: "data-cdl-bclear" })}</div></div>` : "";
+    const bfHtml = muBar(c, l, shownKeys, mv) + (l.keys.length >= 2 ? bfBar(c, l, bv, shownKeys, fKeys.length) : "");
+    const allDone = mv === "open" && !bfOn(bv) && !fKeys.length;
+    const bfNone = bfActive && !fKeys.length ? `<div class="cdl-empty-w cdl-bf-none">${ui.empty(allDone ? { icon: "check", title: "Every bill is marked up" } : { icon: "search", title: "No bills match these filters" })}` +
+      `<div class="cdl-empty-act">${ui.button(allDone ? "Show all bills" : "Clear filters", { kind: "secondary", size: "s", attrs: "data-cdl-bclear" })}</div></div>` : "";
     const billsBody = (l.keys.length
       ? receipt + sessBar + bfHtml + bfNone + grp("In progress", so.open) + grp("Became law", so.act) + grp("Died in committee", so.committee) + grp("Died at sine die", so.sine) + grp("Withdrawn", so.wd)
       : receipt + `<div class="cdl-empty-w">${ui.empty({ icon: "list", title: l.past.length ? "No bills from this session yet" : "No bills on this list yet" })}` +
@@ -1163,7 +1208,7 @@
     const amShow = am.slice(0, 5);
     const amends = am.length && can("amendments") ? sec("cdl-amends", "Amendments", `<a class="cdl-aside-a" href="#/bills/amendments?list=${encodeURIComponent(id)}&range=all"${tag(am.slice(0, 40).map((a) => a.src))}>All ${am.length}</a>`,
       `<div class="cd-ams">${amShow.map((a) => ui.collegeAmendRow(a, { session: true, flagged: true, noFlag: true, bell: false, except: l.id })).join("")}</div>`) : "";
-    const sugs = mine ? (l.goals.length || l.keys.length >= 2 ? c.suggest(id) : []) : null;
+    const sugs = mine && w ? (l.goals.length || l.keys.length >= 2 ? c.suggest(id) : []) : null;
     const sugg = sugs && sugs.length ? sec("cdl-sugg", "Suggested", `<span data-src="setting:college">${n(sugs.length, "bill")}</span>`, sugBody(c, l, sugs)) : "";
     const jumps = [{ id: "cdl-bills", label: "Bills" }, amends && { id: "cdl-amends", label: "Amendments" }, sugg && { id: "cdl-sugg", label: "Suggested" }].filter(Boolean);
     /* a sample list's rule sits under its title, so the rail's "What this list is for" is your own list's goals */
@@ -1186,7 +1231,10 @@
       if (id && q.tab) picked.set(id, String(q.tab));
       if (id) { const t = q.tab || picked.get(id); if (t) tabOf.set(id, String(t)); else tabOf.delete(id); }
       /* a list opens from Today, the sidebar, Watch lists and bill pages, so its Back returns to wherever the reader was */
-      if (SG.shell && SG.shell.back) SG.shell.back(id ? "#/lists" : "#/today", id ? { history: true } : undefined);
+      /* W106O: in the portal a team leader's one list, or Watch lists, is where they start, so it has no Back */
+      const home = SG.shell && typeof SG.shell.portalHome === "function" ? SG.shell.portalHome() : null;
+      if (home) { if (id && home !== `#/list/${id}`) SG.shell.back("#/lists", { history: true }); }
+      else if (SG.shell && SG.shell.back) SG.shell.back(id ? "#/lists" : "#/today", id ? { history: true } : undefined);
       const railBox = () => document.querySelector(".sg-rail[data-shell-rail]");
       let railLast = null;
       const paint = () => keepFocus([root, railBox()], () => {
@@ -1211,6 +1259,8 @@
       const paintAll = () => { paint(); unjump(); unjump = wireJump(root); };
       paintAll();
       if (C().scoped()) C().loadTrackers();
+      /* W106O: a list's rows say where each bill's outside review stands, so the requests are read here too */
+      if (id && C().freshen) C().freshen();
       /* ?tab=bills|amendments|suggested: the old tabs are sections now, so the link lands on its section */
       const TAB_SEC = { bills: "cdl-bills", amendments: "cdl-amends", suggested: "cdl-sugg" };
       if (id && q.tab && TAB_SEC[q.tab] && q.tab !== "bills") setTimeout(() => { const s = root.querySelector(`#${TAB_SEC[q.tab]}`); if (s) s.scrollIntoView({ block: "start" }); }, 400);
@@ -1220,9 +1270,18 @@
         const ag = e.target && e.target.closest ? e.target.closest("[data-cdl-agenda], [data-cdl-bclear]") : null;
         if (ag && root.contains(ag) && id) {
           e.preventDefault();
-          if (ag.hasAttribute("data-cdl-bclear")) { bfOf.delete(id); paintAll(); focusBf(); return; }
+          if (ag.hasAttribute("data-cdl-bclear")) { bfOf.delete(id); muOf.delete(id); paintAll(); focusBf(); return; }
           const v = bfView(id); bfOf.set(id, { ...v, agenda: !v.agenda });
           paintAll();
+          return;
+        }
+        const mu = e.target && e.target.closest ? e.target.closest("[data-cdl-mu]") : null;
+        if (mu && root.contains(mu) && id) {
+          e.preventDefault();
+          muOf.set(id, mu.getAttribute("data-cdl-mu") || "all");
+          paintAll();
+          const again = root.querySelector(`[data-cdl-mu="${CSS.escape(muView(id))}"]`);
+          if (again) { try { again.focus({ preventScroll: true }); } catch (x) { /* gone */ } }
           return;
         }
         const sb = e.target && e.target.closest ? e.target.closest("[data-cdl-sess]") : null;
@@ -1268,9 +1327,13 @@
       root.addEventListener("input", onInput);
       root.addEventListener("change", onBfChange);
       const off = live(paintAll);
+      /* W106O: a bill marked done or reopened (here by Undo, or by a teammate), a new comment or an outside answer
+         shows on its row at once */
+      const quiet = () => { const a = document.activeElement; if (!(a && root.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) paintAll(); };
+      const offMu = [SG.on("desk", quiet), SG.on("marks", quiet), SG.on("feedback", quiet)];
       const l = id ? C().list(id) : null;
       if (l && SG.shell && SG.shell.title) SG.shell.title(l.name, l.src);
-      return { title: l ? l.name : "Watch lists", tab: "lists", cleanup() { clearTimeout(bfTimer); off(); unjump(); root.removeEventListener("click", onClick); root.removeEventListener("input", onInput); root.removeEventListener("change", onBfChange); } };
+      return { title: l ? l.name : "Watch lists", tab: "lists", cleanup() { clearTimeout(bfTimer); off(); offMu.forEach((x) => { try { x(); } catch (e) { /* gone */ } }); unjump(); root.removeEventListener("click", onClick); root.removeEventListener("input", onInput); root.removeEventListener("change", onBfChange); } };
     },
   });
 
