@@ -618,6 +618,32 @@
   box-shadow: var(--hair-t);
 }
 .cv-sheet-foot--end { justify-content: flex-end; }
+.cv-sheet-all-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-height: var(--btn-h-sm);
+  padding: 0 var(--s-1);
+  border-radius: var(--r-small);
+  color: var(--ink2);
+  font-size: var(--t-13);
+  font-weight: var(--w-medium);
+  text-decoration: none;
+  transition: color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
+}
+.cv-sheet-all-link:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.cv-sheet-all-link:focus-visible {
+  outline: var(--line-strong) solid var(--focus);
+  outline-offset: var(--line);
+}
+.cv-sheet-all-link > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--ink3);
+}
 
 /* ---------- 5. Dual-Mode Live Ping Cards (Floating Banner, Inbox, On Air) ---------- */
 .cv-ping-host {

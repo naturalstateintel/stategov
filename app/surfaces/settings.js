@@ -169,18 +169,66 @@
     const pv = digestPv === "ok" ? SR({ icon: "doc", label: "Preview tonight's digest", ob: "digest-preview" }) : "";
     return row + hour + pv;
   };
-  /* ---------- Alerts (F-140): one policy, seven categories by four channels, one digest schedule (core/alert-policy.js).
-     My alerts for everyone; Org defaults and Team for an organization's owners and admins (and the sample organization,
-     Demo). Tabs ride the hash: #/settings?section=alerts&tab=my|org|team&member=<id> ---------- */
+  /* ---------- Alerts (W106Q-B): streamlined My alerts + Admin Team notifications (core/alert-policy.js).
+     Tabs ride the hash: #/settings?section=alerts&tab=my|team&member=<id> (legacy &tab=org maps to Team notifications
+     with Team defaults expanded). ---------- */
   const AP = () => SG.alertPolicy;
   let al = null;
-  const AL_TABS = [{ value: "my", label: "My alerts" }, { value: "org", label: "Org defaults" }, { value: "team", label: "Team" }];
-  const AL_BADGE = { inheriting: "Inheriting", custom: "Custom", admin_set: "Admin-set" };
+  const AL_TABS = [{ value: "my", label: "My alerts" }, { value: "team", label: "Team notifications" }];
   const AL_WHY = { org: "Locked by org admin", admin: "Set by admin" };
+  const ROW_GROUPS = [
+    { key: "watchlist_additions", icon: "plus", accent: "spruce", title: "New bills on your watch lists", sub: "When someone adds a bill to a list you lead or follow", cats: ["watchlist_additions"] },
+    { key: "tracked_bills", icon: "count", title: "Tracked bill updates", sub: "Votes, amendments, agendas, and movement on bills you watch", cats: ["bill_moves", "amendments", "agendas", "hearings", "documents"] },
+    { key: "topics", icon: "bell", title: "Watch-list topic matches", sub: "New filings that match your watch-list goals or keywords", cats: ["topics"] },
+    { key: "new_bills", icon: "doc", title: "Every new bill filed", sub: "Every new and pre-filed bill across the legislature", cats: ["new_bills"] },
+    { key: "team", icon: "comment", title: "Team & reviews", sub: "Comments, replies, and guest review requests", cats: ["team"] },
+  ];
+  const SUMMARY_TIMES = ["06:00", "07:00", "07:30", "08:00", "09:00", "12:00", "15:00", "16:00", "17:00", "17:30", "18:00", "19:00", "20:00", "21:00"];
+  const QUIET_TIMES = ["19:00", "20:00", "21:00", "22:00", "23:00", "00:00", "05:00", "06:00", "07:00", "08:00", "09:00"];
+  const fmtClock = (hhmm) => {
+    const m = /^(\d{2}):(\d{2})$/.exec(String(hhmm || ""));
+    if (!m) return String(hhmm || "");
+    const h = +m[1], min = m[2];
+    const ap = h < 12 ? "AM" : "PM";
+    const h12 = h % 12 || 12;
+    return `${h12}:${min} ${ap}`;
+  };
+  const salSelect = (opts, value, label, attrs, disabled) => {
+    const list = opts.slice();
+    if (value != null && !list.some((o) => String(o.value) === String(value))) list.push({ value, label: fmtClock(value) || String(value) });
+    return `<span class="sal-select-wrap"><select class="sal-select" aria-label="${esc(label)}" ${attrs}${disabled ? " disabled" : ""}>` +
+      list.map((o) => `<option value="${esc(o.value)}"${String(o.value) === String(value) ? " selected" : ""}>${esc(o.label)}</option>`).join("") +
+      `</select>${ui.icon("chev")}</span>`;
+  };
+  const timeOpts = (base, cur) => {
+    const arr = base.includes(cur) ? base : cur ? [...base, cur].sort() : base;
+    return arr.map((t) => ({ value: t, label: fmtClock(t) }));
+  };
+  const schedLabel = (s, enabled = true) => {
+    if (!enabled) return "Off";
+    if (!s) return "Daily · 5:30 PM Central";
+    if (s.frequency === "hourly") return "Hourly";
+    if (s.frequency === "twice_daily") return `Twice daily · ${fmtClock(s.times[0] || "07:30")} & ${fmtClock(s.times[1] || "17:30")} Central`;
+    if (s.frequency === "weekly") {
+      const wd = (AP().WEEKDAYS.find((d) => d.value === s.weekday) || {}).label || "Monday";
+      return `Weekly · ${wd}s ${fmtClock(s.times[0] || "17:30")} Central`;
+    }
+    return `Daily · ${fmtClock(s.times[0] || "17:30")} Central`;
+  };
+  const schedChip = (s) => {
+    if (!s) return "Daily 5:30 PM";
+    if (s.frequency === "hourly") return "Hourly summary";
+    if (s.frequency === "twice_daily") return `2x daily ${fmtClock(s.times[0] || "07:30")}`;
+    if (s.frequency === "weekly") {
+      const wd = ((AP().WEEKDAYS.find((d) => d.value === s.weekday) || {}).label || "Mon").slice(0, 3);
+      return `Weekly ${wd}`;
+    }
+    return `Daily ${fmtClock(s.times[0] || "17:30")}`;
+  };
   /* the open lock: the kit's lock with its shackle lifted */
   const openLock = `<svg class="sg-i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V7.5a3.5 3.5 0 016.7-1.4"/></svg>`;
   const vh = (t) => `<span class="st-al-vh">${esc(t)}</span>`;
-  const alClient = (view) => (view === "org" ? AP().client("org") : view === "member" ? AP().memberClient(al.member) : AP().client("me"));
+  const alClient = (view, memId) => (view === "org" ? AP().client("org") : view === "member" ? AP().memberClient(memId || al.member) : AP().client("me"));
   const alCanOrg = () => {
     const C = al && al.me;
     if (!C || !C.model) return false;
@@ -193,6 +241,38 @@
   const alLock = (view, key, label, locked, attrs) =>
     `<button type="button" class="st-al-lock" ${attrs} data-al-key="${esc(key)}" aria-pressed="${locked}" aria-label="${esc(`Lock ${label}${view === "member" ? " for this member" : " for every member"}`)}" title="${locked ? "Locked" : "Unlocked"}">${locked ? ui.icon("lock") : openLock}</button>`;
   const alFixed = (cad, why) => `<span class="st-al-fixed" title="${esc(why)}">${ui.icon("lock")}<span data-ui>${esc(cad)}</span>${vh(", " + why)}</span>`;
+  const showPushFor = (m) => inApp() || !!(m && m.readiness && m.readiness.push && m.readiness.push.count > 0) || (typeof Notification !== "undefined" && !!CFG.webPushKey);
+  const summaryEnabled = () => {
+    if (digest && typeof digest.enabled === "boolean") return digest.enabled;
+    return db(() => SG.store.get("alert_summary_enabled", true), true) !== false;
+  };
+  const alRowMode = (m, cats) => {
+    if (!m || !m.cells) return "off";
+    const allCells = [];
+    for (const c of cats) {
+      if (!m.cells[c]) continue;
+      for (const ch of AP().CHANNELS) allCells.push({ ch: ch.key, cell: m.cells[c][ch.key] });
+    }
+    if (!allCells.some((x) => x.cell && x.cell.cadence !== "off")) return "off";
+    const asyncCells = allCells.filter((x) => x.ch !== "in_app" && x.cell && x.cell.cadence !== "off");
+    if (asyncCells.some((x) => x.cell.cadence === "immediate")) return "immediate";
+    if (asyncCells.some((x) => x.cell.cadence === "digest")) return "digest";
+    return "immediate";
+  };
+  const alRowLocked = (m, view, cats) => {
+    if (view === "org" || !m || !m.cells) return false;
+    return cats.every((c) => m.cells[c] && AP().CHANNELS.every((ch) => !editableBy(view, m.cells[c][ch.key])));
+  };
+  const alChActive = (m, chKey, view) => {
+    if (!m || !m.cells) return false;
+    if (chKey === "in_app") return true;
+    if (view === "me" && chKey === "email" && prefs && prefs.email_enabled === false) return false;
+    if (m.readiness && chKey === "email" && m.readiness.email.state === "suppressed") return false;
+    if (m.readiness && chKey === "sms" && m.readiness.sms.state !== "ok") return false;
+    if (m.readiness && chKey === "push" && m.readiness.push.state !== "ok") return false;
+    if (al && al.chOff && al.chOff.has(`${view}:${chKey}`)) return false;
+    return AP().CATEGORIES.some((c) => m.cells[c.key] && m.cells[c.key][chKey] && m.cells[c.key][chKey].cadence !== "off");
+  };
   const alCell = (m, view, c, ch) => {
     const x = m.cells[c.key][ch.key], label = `${c.label}, ${ch.label}`, key = `${view}:${c.key}:${ch.key}`;
     const ids = `data-cat="${c.key}" data-ch="${ch.key}" data-al-key="${esc(key)}"`;
@@ -201,7 +281,6 @@
     else if (!editableBy(view, x)) ctl = alFixed(AP().CADENCE[x.cadence], x.orgLock ? AL_WHY.org : AL_WHY.admin);
     else if (ch.key === "in_app") {
       const on = x.cadence === "immediate";
-      /* the inbox's own filter follows this switch (SG.alertState), so it carries that filter's event id */
       const legacy = view === "me" && AP().CATEGORIES.find((k) => k.legacy === c.legacy) === c ? ` data-event="${c.legacy}" data-channel="app"` : "";
       ctl = ui.switch({ aria: label, on, manual: true, attrs: `data-al-cell ${ids}${legacy} title="${on ? "Now" : "Off"}"` });
     } else {
@@ -216,29 +295,12 @@
     const state = !editableBy(view, x) ? "locked" : why ? "blocked" : x.overridden && view !== "org" ? "custom" : "";
     return `<td class="st-al-c"${state ? ` data-state="${state}"` : ""}><span class="st-al-chl" aria-hidden="true" data-ui>${esc(ch.label)}</span><span class="st-al-cc">${ctl}${blk}${dot}${lock}</span></td>`;
   };
-  /* a channel's readiness beside its name: what stops it and the one action that fixes it */
-  const alReady = (m, view, ch, where = "") => {
-    const r = m.readiness;
-    if (!r || view === "org" || ch.key === "in_app") return "";
-    const act = (label, attr) => view === "me" ? ui.button(label, { kind: "quiet", size: "s", cls: "st-al-ra", attrs: `${attr} data-al-key="${view}:${attr}${where}"` }) : "";
-    if (chLocked(ch.key) && !(ch.key === "sms" && r.sms.state === "ok")) return view === "me" ? `<span class="st-al-rd" data-al-ready="${ch.key}">${upBtn(PLAN_CH[ch.key], "Upgrade", where)}</span>` : "";
-    if (ch.key === "email" && r.email.state === "suppressed") return `<span class="st-al-rd" data-al-ready="email"><span data-ui>Unsubscribed</span>${act("Resubscribe", "data-al-resub")}</span>`;
-    const rd = (k, inner) => `<span class="st-al-rd" data-al-ready="${k}">${inner}</span>`;
-    if (ch.key === "sms" && r.sms.state === "opted_out") return rd("sms", `<span data-ui>Opted out</span>${act("Re-enable SMS", "data-al-phone")}`);
-    if (ch.key === "sms" && r.sms.state === "none") return rd("sms", view === "me" ? act("Add phone", "data-al-phone") : `<span data-ui>No phone</span>`);
-    if (ch.key === "sms" && view === "me") return rd("sms", `${r.sms.masked ? `<span data-ui>${esc(r.sms.masked)}</span>` : ""}${act("Manage", "data-al-phone")}`);
-    if (ch.key === "push" && r.push.state === "none") return rd("push", view === "me" ? act("Enable", "data-al-push") : `<span data-ui>No device</span>`);
-    if (ch.key === "push" && view === "me") return rd("push", act(r.push.count === 1 ? "1 device" : `${r.push.count} devices`, "data-al-push"));
-    return "";
-  };
-  /* on the phone each category is one row that names what reaches you and opens to its four channels */
   const alSummary = (m, c) => AP().CHANNELS.map((ch) => {
     const x = m.cells[c.key][ch.key].cadence;
     return x === "off" ? "" : ch.key === "in_app" ? ch.label : `${ch.label} ${AP().CADENCE[x].toLowerCase()}`;
   }).filter(Boolean).join(" · ") || "Off";
   const alRowHead = (m, view, c) => {
     const k = `${view}:${c.key}`, open = al.open.has(k), xs = AP().CHANNELS.map((ch) => m.cells[c.key][ch.key]);
-    /* what the open row would show at a glance: a channel that cannot deliver, a locked cell, a change from the default */
     const marks = [
       view !== "org" && xs.some((x) => !x.deliverable && x.cadence !== "off") && `<span class="st-al-blk">${ui.icon("x")}${vh("Blocked")}</span>`,
       xs.some((x) => (view === "org" ? x.orgLock : !editableBy(view, x))) && `<span class="st-al-fixed">${ui.icon("lock")}${vh("Locked")}</span>`,
@@ -250,104 +312,504 @@
       `${marks}${ui.icon("chev", "st-al-rti")}</button>`;
   };
   const alMatrix = (m, view) => {
-    const CH = AP().CHANNELS;
-    const heads = CH.map((ch) => `<th scope="col"><span class="st-al-chn" data-ui>${esc(ch.label)}</span>${alReady(m, view, ch)}</th>`).join("");
-    const strip = CH.map((ch) => alReady(m, view, ch) ? `<li><span class="st-al-chn" data-ui>${esc(ch.label)}</span>${alReady(m, view, ch, ":strip")}</li>` : "").join("");
-    return (strip ? `<ul class="st-al-rdm">${strip}</ul>` : "") +
-      `<table class="st-al-mx" data-al-mx="${view}" aria-label="Alerts by category and channel"><thead><tr><th scope="col"><span class="st-al-vh">Category</span></th>${heads}</tr></thead><tbody>` +
+    const CH = AP().CHANNELS.filter((ch) => ch.key !== "push" || view === "org" || showPushFor(m));
+    const heads = CH.map((ch) => `<th scope="col"><span class="st-al-chn" data-ui>${esc(ch.label)}</span></th>`).join("");
+    return `<table class="st-al-mx" data-al-mx="${view}" aria-label="Fine-tune alerts by category and channel"><thead><tr><th scope="col"><span class="st-al-vh">Category</span></th>${heads}</tr></thead><tbody>` +
       AP().CATEGORIES.map((c) => `<tr${al.open.has(`${view}:${c.key}`) ? " data-open" : ""}><th scope="row">${alRowHead(m, view, c)}</th>${CH.map((ch) => alCell(m, view, c, ch)).join("")}</tr>`).join("") + `</tbody></table>`;
-  };
-  const timeIn = (attr, value, label, dis) => `<input type="time" class="st-al-time" ${attr} data-al-key="${esc(attr)}" value="${esc(value)}" aria-label="${esc(label)}"${dis}>`;
-  const alSched = (m, view) => {
-    const s = m.schedule, fixed = !editableBy(view, s), dis = fixed ? " disabled" : "", k = (x) => `${view}:${x}`;
-    const times = s.frequency === "hourly" ? "" : s.frequency === "twice_daily"
-      ? timeIn(`data-al-time="0"`, s.times[0], "First digest time", dis) + timeIn(`data-al-time="1"`, s.times[1], "Second digest time", dis)
-      : timeIn(`data-al-time="0"`, s.times[0], "Digest time", dis);
-    const day = s.frequency === "weekly" ? ui.select(AP().WEEKDAYS, s.weekday, { ghost: true, label: "Digest day", disabled: fixed, cls: "st-al-sel", attrs: `data-al-weekday data-al-key="${k("weekday")}"` }) : "";
-    const q = s.quiet_hours;
-    const lock = view === "org" || (view === "member" && !s.orgLock)
-      ? alLock(view, k("sched-lock"), "the digest schedule", view === "org" ? s.orgLock : s.memberLock, "data-al-slock")
-      : fixed ? `<span class="st-al-fixed" title="Locked by organization admin">${ui.icon("lock")}${vh("Locked by organization admin")}</span>` : "";
-    return `<div class="st-al-sch" data-al-sched role="group" aria-label="Digest schedule"${fixed ? ' data-state="locked"' : ""}>` +
-      `<span class="st-al-sch-h" data-ui>Digest</span>` +
-      `<span class="st-al-sch-f">${ui.select(AP().FREQUENCIES, s.frequency, { ghost: true, label: "Digest frequency", disabled: fixed, cls: "st-al-sel", attrs: `data-al-freq data-al-key="${k("freq")}"` })}${day}${times}</span>` +
-      `<span class="st-al-sch-q">${ui.switch({ label: "Quiet hours", on: !!q.enabled, manual: true, disabled: fixed, attrs: `data-al-quiet data-al-key="${k("quiet")}"` })}` +
-      (q.enabled ? timeIn(`data-al-qstart`, q.start, "Quiet hours start", dis) + timeIn(`data-al-qend`, q.end, "Quiet hours end", dis) : "") + `</span>${lock}</div>`;
   };
   const alOverrides = (m, view) => view !== "org" && (Object.values(m.cells).some((row) => Object.values(row).some((x) => /^(user_override|admin_set)$/.test(x.source) || (view === "member" && x.source === "admin_locked")))
     || /^(user_override|admin_set)$/.test(m.schedule.source) || (view === "member" && m.schedule.source === "admin_locked"));
-  const alTop = (m, view) => {
-    const push = !!(m.readiness && m.readiness.push.state === "ok");
-    const reset = alOverrides(m, view) ? ui.button(m.inOrg || view === "member" ? "Reset to org defaults" : "Reset to defaults", { kind: "secondary", size: "s", cls: "st-al-reset", attrs: `data-al-reset data-al-key="${view}:reset"` }) : "";
-    /* the preset strip under the scope tabs: named, so scope and cadence never read as two of the same control */
-    return `<div class="st-al-top"><span class="st-al-k" aria-hidden="true" data-ui>Cadence preset</span>` +
-      `${ui.seg(AP().PRESETS.map((p) => ({ value: p.key, label: p.label, attrs: `data-al-key="${view}:preset:${p.key}"` })), AP().presetOf(m.cells, { push }), { name: `al-preset:${view}`, aria: "Cadence preset" })}${reset}</div>`;
+  const alErr = (C) => `<p class="st-al-err" data-al-err role="alert" data-ui${C && C.error ? "" : " hidden"}>${esc((C && C.error) || "")}</p>`;
+
+  /* 3-way segmented control: Instant | Summary | Off */
+  const salTri = (view, groupKey, cur, label, locked, extraAttrs = "") => {
+    const opts = [
+      { value: "immediate", label: "Instant" },
+      { value: "digest", label: "Summary" },
+      { value: "off", label: "Off" },
+    ];
+    return `<div class="sal-tri" role="group" aria-label="${esc(label)}">` +
+      opts.map((o) => `<button type="button" class="sal-tri-btn" data-sal-group="${esc(groupKey)}" data-val="${o.value}" data-al-key="${esc(`${view}:grp:${groupKey}:${o.value}`)}" aria-pressed="${cur === o.value}"${locked ? " disabled" : ""}${extraAttrs ? " " + extraAttrs : ""} data-ui>${esc(o.label)}</button>`).join("") +
+    `</div>`;
   };
-  const alErr = (C) => `<p class="st-al-err" data-al-err role="alert" data-ui${C.error ? "" : " hidden"}>${esc(C.error || "")}</p>`;
-  const alPolicy = (C, view) => {
+
+  /* Live committee alerts row (shared by My alerts and Admin member editor) */
+  const salLiveRow = (view, livePrefs, memId) => {
+    const on = !!(livePrefs && livePrefs.live_alerts_enabled);
+    const billsOn = !!(on && livePrefs.auto_cover_tracked);
+    const topicsOn = !!(on && livePrefs.topic_alerts_enabled);
+    const scopeAttr = memId ? `data-sal-mem-id="${esc(memId)}"` : "";
+    const kPref = memId ? `mem:${memId}` : view;
+    return `<div class="sal-rule-row sal-live-row" data-sal-live-row>` +
+      `<span class="sal-ico sal-ico--live" aria-hidden="true">${ui.icon("record")}</span>` +
+      `<div class="sal-rule-text">` +
+        `<span class="sal-rule-title" data-ui>Live committee alerts</span>` +
+        `<span class="sal-rule-sub" data-ui>When a tracked bill or watch-list topic comes up live</span>` +
+        `<div class="sal-subpills" role="group" aria-label="Live alert sources">` +
+          `<button type="button" class="sal-subpill" data-sal-live-bills ${scopeAttr} data-al-key="${esc(`${kPref}:live-bills`)}" aria-pressed="${billsOn}" data-ui>${billsOn ? ui.icon("check") : ""}<span>Tracked bills</span></button>` +
+          `<button type="button" class="sal-subpill" data-sal-live-topics ${scopeAttr} data-al-key="${esc(`${kPref}:live-topics`)}" aria-pressed="${topicsOn}" data-ui>${topicsOn ? ui.icon("check") : ""}<span>Watch-list topics</span></button>` +
+        `</div>` +
+      `</div>` +
+      `<div class="sal-rule-ctl">` +
+        ui.switch({ aria: "Live committee alerts", on, manual: true, attrs: `data-sal-live-master ${scopeAttr} data-al-key="${esc(`${kPref}:live-master`)}"` }) +
+      `</div>` +
+    `</div>`;
+  };
+
+  /* The 5 policy rows (used in My alerts, Org defaults, and Member inline editor) */
+  const salPolicyRows = (m, view, memId) => {
+    const scopeAttr = memId ? `data-sal-mem-id="${esc(memId)}"` : "";
+    return ROW_GROUPS.map((g) => {
+      const mode = alRowMode(m, g.cats);
+      const locked = alRowLocked(m, view, g.cats);
+      const icoCls = g.accent === "spruce" ? " sal-ico--spruce" : "";
+      const lockBadge = locked ? `<span class="sal-lock-tag" title="Locked by org admin">${ui.icon("lock")}<span data-ui>Locked</span></span>` : "";
+      return `<div class="sal-rule-row" data-sal-row="${esc(g.key)}">` +
+        `<span class="sal-ico${icoCls}" aria-hidden="true">${ui.icon(g.icon)}</span>` +
+        `<div class="sal-rule-text">` +
+          `<span class="sal-rule-title"><span data-ui>${esc(g.title)}</span>${lockBadge}</span>` +
+          `<span class="sal-rule-sub" data-ui>${esc(g.sub)}</span>` +
+        `</div>` +
+        `<div class="sal-rule-ctl">${salTri(memId ? `mem:${memId}` : view, g.key, mode, g.title, locked, scopeAttr)}</div>` +
+      `</div>`;
+    }).join("");
+  };
+
+  /* Fine-tune disclosure (collapsed by default) */
+  const salFinetune = (m, view, memId) => {
+    const ftKey = memId ? `mem:${memId}` : view;
+    const isOpen = !!(al && al.ftOpen && al.ftOpen.has(ftKey));
+    const push = !!(m.readiness && m.readiness.push && m.readiness.push.state === "ok");
+    const curPreset = AP().presetOf(m.cells, { push });
+    const reset = alOverrides(m, view) ? ui.button(m.inOrg || view === "member" ? "Reset to team defaults" : "Reset to defaults", { kind: "secondary", size: "s", attrs: `data-al-reset data-al-key="${esc(ftKey)}:reset"` }) : "";
+    const presets = AP().PRESETS.map((p) =>
+      `<button type="button" class="sal-preset-btn" data-sal-preset="${p.key}" data-al-key="${esc(`${ftKey}:pre:${p.key}`)}" aria-pressed="${curPreset === p.key}" data-ui>${esc(p.label)}</button>`
+    ).join("");
+    return `<details class="sal-ft" data-al-finetune="${esc(ftKey)}"${isOpen ? " open" : ""}>` +
+      `<summary class="sal-ft-sum" data-al-key="${esc(`${ftKey}:ft`)}">` +
+        `<span class="sal-ft-sum-l">${ui.icon("settings")}<span data-ui>Fine-tune by channel &amp; category</span></span>` +
+        `${ui.icon("chev", "sal-ft-chev")}` +
+      `</summary>` +
+      `<div class="sal-ft-body">` +
+        `<div class="sal-ft-top"><div class="sal-presets" role="group" aria-label="Quick presets">${presets}</div>${reset}</div>` +
+        alMatrix(m, view) +
+      `</div>` +
+    `</details>`;
+  };
+
+  /* Channel cards row for My alerts (and Member editor) */
+  const salChannels = (m, view, memId) => {
+    const r = m.readiness || { email: { state: "ok", address: "" }, sms: { state: "none", masked: "" }, push: { state: "none", count: 0 } };
+    const isMe = view === "me";
+    const scopeAttr = memId ? `data-sal-mem-id="${esc(memId)}"` : "";
+    const kPref = memId ? `mem:${memId}` : view;
+    const emailOn = alChActive(m, "email", view);
+    const smsOn = alChActive(m, "sms", view);
+    const pushOn = alChActive(m, "push", view);
+    const emailAddr = (isMe && SG.account && SG.account.email) || r.email.address || (isMe && m.mode === "demo" ? "nadia.ferrante@larkspur.example" : "Account email");
+
+    /* 1. In-app */
+    const inAppCard = `<div class="sal-ch-card" data-on="true" data-sal-ch-card="in_app">` +
+      `<div class="sal-ch-top"><span class="sal-ch-name"><span class="sal-ch-dot" aria-hidden="true"></span><span data-ui>In-app</span></span>` +
+      `<span class="sal-ch-state" data-ui>${ui.icon("check")}Always on</span></div>` +
+      `<div class="sal-ch-sub"><span class="sal-ch-addr" data-ui>Alerts inbox &amp; live banners</span></div>` +
+    `</div>`;
+
+    /* 2. Email */
+    let emailCard;
+    if (isMe && chLocked("email") && !emailOn) {
+      emailCard = `<button type="button" class="sal-ch-card" data-on="false" data-al-upgrade="alerts_email" data-al-key="${esc(kPref)}:ch:email:up">` +
+        `<div class="sal-ch-top"><span class="sal-ch-name"><span class="sal-ch-dot" aria-hidden="true"></span><span data-ui>Email</span></span>` +
+        `<span class="sal-ch-state" data-ui>${ui.icon("lock")}Pro</span></div>` +
+        `<div class="sal-ch-sub"><span class="sal-ch-addr" data-ui>Upgrade for email alerts</span></div>` +
+      `</button>`;
+    } else if (r.email.state === "suppressed") {
+      emailCard = isMe
+        ? `<button type="button" class="sal-ch-card" data-state="blocked" data-al-resub data-al-key="${esc(kPref)}:ch:email:resub">` +
+            `<div class="sal-ch-top"><span class="sal-ch-name"><span class="sal-ch-dot" aria-hidden="true"></span><span data-ui>Email</span></span>` +
+            `<span class="sal-ch-state" data-ui>Unsubscribed</span></div>` +
+            `<div class="sal-ch-sub"><span class="sal-ch-addr" data-ui>Click to resubscribe</span></div>` +
+          `</button>`
+        : `<div class="sal-ch-card" data-state="blocked">` +
+            `<div class="sal-ch-top"><span class="sal-ch-name"><span class="sal-ch-dot" aria-hidden="true"></span><span data-ui>Email</span></span>` +
+            `<span class="sal-ch-state" data-ui>Suppressed</span></div>` +
+            `<div class="sal-ch-sub"><span class="sal-ch-addr" data-ui>${esc(emailAddr)}</span></div>` +
+          `</div>`;
+    } else {
+      emailCard = `<button type="button" class="sal-ch-card" data-on="${emailOn}" data-sal-ch="email" ${scopeAttr} data-al-key="${esc(kPref)}:ch:email" aria-pressed="${emailOn}">` +
+        `<div class="sal-ch-top"><span class="sal-ch-name"><span class="sal-ch-dot" aria-hidden="true"></span><span data-ui>Email</span></span>` +
+        `<span class="sal-ch-state" data-ui>${emailOn ? "On" : "Off"}</span></div>` +
+        `<div class="sal-ch-sub"><span class="sal-ch-addr" data-ui>${esc(emailAddr)}</span></div>` +
+      `</button>`;
+    }
+
+    /* 3. Text (SMS) */
+    let smsCard;
+    if (isMe && chLocked("sms") && r.sms.state !== "ok") {
+      smsCard = `<button type="button" class="sal-ch-card" data-on="false" data-al-upgrade="alerts_sms" data-al-key="${esc(kPref)}:ch:sms:up">` +
+        `<div class="sal-ch-top"><span class="sal-ch-name"><span class="sal-ch-dot" aria-hidden="true"></span><span data-ui>Text (SMS)</span></span>` +
+        `<span class="sal-ch-state" data-ui>${ui.icon("lock")}Pro</span></div>` +
+        `<div class="sal-ch-sub"><span class="sal-ch-addr" data-ui>Upgrade for text alerts</span></div>` +
+      `</button>`;
+    } else if (r.sms.state === "none") {
+      smsCard = isMe
+        ? `<button type="button" class="sal-ch-card" data-on="false" data-al-phone data-al-key="${esc(kPref)}:ch:sms:add">` +
+            `<div class="sal-ch-top"><span class="sal-ch-name"><span class="sal-ch-dot" aria-hidden="true"></span><span data-ui>Text (SMS)</span></span>` +
+            `<span class="sal-ch-state" data-ui>Off</span></div>` +
+            `<div class="sal-ch-sub"><span class="sal-ch-addr" data-ui>Verify phone number</span></div>` +
+          `</button>`
+        : `<div class="sal-ch-card" data-on="false">` +
+            `<div class="sal-ch-top"><span class="sal-ch-name"><span class="sal-ch-dot" aria-hidden="true"></span><span data-ui>Text (SMS)</span></span>` +
+            `<span class="sal-ch-state" data-ui>No phone</span></div>` +
+            `<div class="sal-ch-sub"><span class="sal-ch-addr" data-ui>Not verified</span></div>` +
+          `</div>`;
+    } else if (r.sms.state === "opted_out") {
+      smsCard = isMe
+        ? `<button type="button" class="sal-ch-card" data-state="blocked" data-al-phone data-al-key="${esc(kPref)}:ch:sms:opt">` +
+            `<div class="sal-ch-top"><span class="sal-ch-name"><span class="sal-ch-dot" aria-hidden="true"></span><span data-ui>Text (SMS)</span></span>` +
+            `<span class="sal-ch-state" data-ui>Opted out</span></div>` +
+            `<div class="sal-ch-sub"><span class="sal-ch-addr" data-ui>Re-enable text alerts</span></div>` +
+          `</button>`
+        : `<div class="sal-ch-card" data-state="blocked">` +
+            `<div class="sal-ch-top"><span class="sal-ch-name"><span class="sal-ch-dot" aria-hidden="true"></span><span data-ui>Text (SMS)</span></span>` +
+            `<span class="sal-ch-state" data-ui>Opted out</span></div>` +
+            `<div class="sal-ch-sub"><span class="sal-ch-addr" data-ui>STOP received</span></div>` +
+          `</div>`;
+    } else {
+      smsCard = `<div class="sal-ch-card" data-on="${smsOn}">` +
+        `<div class="sal-ch-top">` +
+          `<button type="button" class="sal-ch-name sal-ch-btn" data-sal-ch="sms" ${scopeAttr} data-al-key="${esc(kPref)}:ch:sms" aria-pressed="${smsOn}"><span class="sal-ch-dot" aria-hidden="true"></span><span data-ui>Text (SMS)</span></button>` +
+          `<span class="sal-ch-state" data-ui>${smsOn ? "On" : "Off"}</span>` +
+        `</div>` +
+        `<div class="sal-ch-sub"><span class="sal-ch-addr" data-ui>${esc(r.sms.masked || "Verified")}</span>` +
+          (isMe ? `<button type="button" class="sal-ch-manage" data-al-phone data-al-key="${esc(kPref)}:ch:sms:mgr" data-ui>Manage</button>` : "") +
+        `</div>` +
+      `</div>`;
+    }
+
+    /* 4. Push (only shown if native/device registered/supported) */
+    let pushCard = "";
+    if (showPushFor(m)) {
+      const cnt = r.push.count || 0;
+      pushCard = isMe
+        ? `<button type="button" class="sal-ch-card" data-on="${pushOn}" data-al-push data-al-key="${esc(kPref)}:ch:push">` +
+            `<div class="sal-ch-top"><span class="sal-ch-name"><span class="sal-ch-dot" aria-hidden="true"></span><span data-ui>Push</span></span>` +
+            `<span class="sal-ch-state" data-ui>${cnt > 0 ? (cnt === 1 ? "1 device" : `${cnt} devices`) : "Enable"}</span></div>` +
+            `<div class="sal-ch-sub"><span class="sal-ch-addr" data-ui>Mobile &amp; browser push</span></div>` +
+          `</button>`
+        : `<div class="sal-ch-card" data-on="${pushOn}">` +
+            `<div class="sal-ch-top"><span class="sal-ch-name"><span class="sal-ch-dot" aria-hidden="true"></span><span data-ui>Push</span></span>` +
+            `<span class="sal-ch-state" data-ui>${cnt > 0 ? `${cnt} ${cnt === 1 ? "device" : "devices"}` : "Off"}</span></div>` +
+            `<div class="sal-ch-sub"><span class="sal-ch-addr" data-ui>App notifications</span></div>` +
+          `</div>`;
+    }
+
+    return `<div class="sal-ch-block"><div class="sal-ch-head"><span class="sal-ch-label" data-ui>Channels</span></div>` +
+      `<div class="sal-ch-grid">${inAppCard}${emailCard}${smsCard}${pushCard}</div></div>`;
+  };
+
+  /* Unified Daily summary + Quiet hours rows (used in My alerts and Org defaults) */
+  const salScheduleRows = (m, view) => {
+    const s = m.schedule, fixed = !editableBy(view, s), k = (x) => `${view}:${x}`;
+    const sumOn = view === "me" ? summaryEnabled() : true;
+    const sumSub = schedLabel(s, sumOn);
+    const freqCtl = salSelect(AP().FREQUENCIES, s.frequency, "Summary frequency", `data-al-freq data-al-key="${esc(k("freq"))}"`, fixed);
+    const dayCtl = s.frequency === "weekly" ? salSelect(AP().WEEKDAYS, s.weekday, "Summary day", `data-al-weekday data-al-key="${esc(k("weekday"))}"`, fixed) : "";
+    const timeCtls = s.frequency === "hourly" ? "" : s.frequency === "twice_daily"
+      ? salSelect(timeOpts(SUMMARY_TIMES, s.times[0] || "07:30"), s.times[0] || "07:30", "First summary time", `data-al-time="0" data-al-key="${esc(k("t0"))}"`, fixed) +
+        `<span class="sal-inline-sep" data-ui>&amp;</span>` +
+        salSelect(timeOpts(SUMMARY_TIMES, s.times[1] || "17:30"), s.times[1] || "17:30", "Second summary time", `data-al-time="1" data-al-key="${esc(k("t1"))}"`, fixed) +
+        `<span class="sal-tz" data-ui>Central</span>`
+      : salSelect(timeOpts(SUMMARY_TIMES, s.times[0] || "17:30"), s.times[0] || "17:30", "Summary time", `data-al-time="0" data-al-key="${esc(k("t0"))}"`, fixed) +
+        `<span class="sal-tz" data-ui>Central</span>`;
+    const pvBtn = view === "me" && digestPv === "ok" ? ui.button("Preview", { kind: "quiet", size: "s", attrs: 'data-ob="digest-preview"' }) : "";
+    const sumToggle = view === "me"
+      ? ui.switch({ aria: "Daily summary", on: sumOn, manual: true, disabled: fixed || digestState === "saving", attrs: `data-sal-summary-toggle data-al-key="${esc(k("sum"))}"` })
+      : "";
+    const q = s.quiet_hours;
+    const quietSub = q.enabled ? `${fmtClock(q.start)} to ${fmtClock(q.end)}` : "Off";
+
+    return `<div class="sal-sched-row" data-al-sched>` +
+      `<div class="sal-sched-main">` +
+        `<span class="sal-ico" aria-hidden="true">${ui.icon("clock")}</span>` +
+        `<div class="sal-rule-text">` +
+          `<span class="sal-rule-title" data-ui>Daily summary</span>` +
+          `<span class="sal-rule-sub" data-sal-sum-sub data-ui>${esc(sumSub)}</span>` +
+        `</div>` +
+        `<div class="sal-sched-acts">${pvBtn}${sumToggle}</div>` +
+      `</div>` +
+      (sumOn ? `<div class="sal-inline-controls">${freqCtl}${dayCtl}${timeCtls}</div>` : "") +
+    `</div>` +
+    `<div class="sal-sched-row">` +
+      `<div class="sal-sched-main">` +
+        `<span class="sal-ico" aria-hidden="true">${ui.icon("bell")}</span>` +
+        `<div class="sal-rule-text">` +
+          `<span class="sal-rule-title" data-ui>Quiet hours</span>` +
+          `<span class="sal-rule-sub" data-ui>${esc(quietSub)}</span>` +
+        `</div>` +
+        `<div class="sal-sched-acts">${ui.switch({ aria: "Quiet hours", on: !!q.enabled, manual: true, disabled: fixed, attrs: `data-al-quiet data-al-key="${esc(k("quiet"))}"` })}</div>` +
+      `</div>` +
+      (q.enabled ? `<div class="sal-inline-controls">` +
+        salSelect(timeOpts(QUIET_TIMES, q.start), q.start, "Quiet hours start", `data-al-qstart data-al-key="${esc(k("qs"))}"`, fixed) +
+        `<span class="sal-inline-sep" data-ui>to</span>` +
+        salSelect(timeOpts(QUIET_TIMES, q.end), q.end, "Quiet hours end", `data-al-qend data-al-key="${esc(k("qe"))}"`, fixed) +
+      `</div>` : "") +
+    `</div>`;
+  };
+
+  /* Watch-list overrides (Section 3 of My alerts) */
+  const salWatchListsSection = () => {
+    if (!can("watch_lists")) return "";
+    const C = college();
+    const all = C ? C.lists() : [];
+    const own = all.filter((l) => l.mine);
+    const shown = own.length ? own : (!acctOn() ? all.slice(0, 6) : []);
+    if (!shown.length) return "";
+    const canEdit = SG.canWrite();
+    let totalMuted = 0;
+    const rows = shown.map((l) => {
+      const lvl = listLevel(C, l.id);
+      const billCnt = Array.isArray(l.keys) ? l.keys.length : 0;
+      const mutedCnt = Array.isArray(l.mute) ? l.mute.length : 0;
+      totalMuted += mutedCnt;
+      const meta = [billCnt ? `${billCnt} ${billCnt === 1 ? "bill" : "bills"}` : "", mutedCnt ? `${mutedCnt} muted` : ""].filter(Boolean).join(" · ");
+      const opts = [
+        { value: "All", label: "All updates" },
+        { value: "Major", label: "Major only" },
+        { value: "Off", label: "Muted" },
+      ];
+      const ctl = canEdit
+        ? `<div class="sal-tri sal-tri--wl" role="group" aria-label="${esc(`Alerts for ${l.name}`)}">` +
+            opts.map((o) => `<button type="button" class="sal-tri-btn" data-sal-wl="${esc(l.id)}" data-val="${o.value}" data-al-key="wl:${esc(l.id)}:${o.value}" aria-pressed="${lvl === o.value}" data-ui>${esc(o.label)}</button>`).join("") +
+          `</div>`
+        : `<span class="sal-sum-chip" data-ui>${esc(lvl === "All" ? "All updates" : lvl === "Off" ? "Muted" : "Major only")}</span>`;
+      return `<div class="sal-wl-row" data-ob-list="${esc(l.id)}">` +
+        `<div class="sal-wl-meta"><span class="sal-wl-name"${tag(l.src)}>${esc(l.name)}</span>` +
+        (meta ? `<span class="sal-wl-sub" data-ob-list-note data-ui>${esc(meta)}</span>` : "") + `</div>` +
+        ctl +
+      `</div>`;
+    }).join("");
+    const mutedFoot = totalMuted > 0
+      ? `<div class="sal-muted-foot"><span data-ui>${totalMuted} muted ${totalMuted === 1 ? "bill" : "bills"} across your watch lists</span><a class="sal-muted-link" href="#/lists" data-ui>Review muted bills</a></div>`
+      : "";
+    return `<section class="sal-sec" aria-labelledby="sal-wl-h">` +
+      `<div class="sal-sec-head"><h3 class="sal-sec-title" id="sal-wl-h" data-ui>Watch-list overrides</h3><span class="sal-sec-count" data-ui>${shown.length}</span></div>` +
+      `<div class="sal-card">${rows}${mutedFoot}</div>` +
+    `</section>`;
+  };
+
+  /* Quiet signed-in utility links (no duplicate Delivery schedule card) */
+  const salUtilityLinks = () => {
+    if (!acctOn()) return "";
+    const W = SG.workspace, admin = !!(W && W.isOrg() && W.canAdmin());
+    const n = db(() => SG.inbox.unread(), 0);
+    return `<div class="sal-util-links">` +
+      (can("alerts") ? `<a class="sal-util-link" href="#/alerts" data-ob-inbox data-ui>${ui.icon("list")}<span>Alerts inbox${n ? ` (${n} new)` : ""}</span></a>` : "") +
+      `<button type="button" class="sal-util-link" data-ob="mail-log" data-ui>${ui.icon("doc")}<span>Delivery log</span></button>` +
+      (admin ? `<button type="button" class="sal-util-link" data-ob="audit-log" data-ui>${ui.icon("clock")}<span>Activity log</span></button>` : "") +
+      (admin ? `<button type="button" class="sal-util-link" data-ob="org-export" data-ui>${ui.icon("download")}<span>Export everything</span></button>` : "") +
+    `</div>`;
+  };
+
+  /* Tab 1: My alerts */
+  const salMyAlerts = () => {
+    const C = al && al.me;
+    if (!C || !C.model) return `<p class="st-note" data-al-loading data-ui>${C && C.state === "loading" ? "Loading alerts" : "Alerts did not load."}</p>`;
     const m = C.model;
-    if (!m) return `<p class="st-note" data-al-loading data-ui>${C.state === "loading" ? "Loading alerts" : "Alerts did not load."}</p>`;
-    return `<div class="st-al-pol" data-al-view="${view}"${C.busy ? ' aria-busy="true"' : ""}>${alTop(m, view)}${alSched(m, view)}${alErr(C)}${alMatrix(m, view)}</div>`;
+    const cvPrefs = SG.lane && SG.lane.coverage && typeof SG.lane.coverage.prefs === "function"
+      ? SG.lane.coverage.prefs()
+      : { live_alerts_enabled: true, auto_cover_tracked: true, topic_alerts_enabled: true };
+    const syncNote = acctOn() && syncLine() ? `<p class="st-note" data-ob-sync data-ui>${esc(syncLine())}</p>` : "";
+    return `<div class="sal-stack" data-al-view="me"${C.busy ? ' aria-busy="true"' : ""}>` +
+      alErr(C) +
+      `<section class="sal-sec" aria-labelledby="sal-where-h">` +
+        `<div class="sal-sec-head"><h3 class="sal-sec-title" id="sal-where-h" data-ui>Where alerts go</h3></div>` +
+        `<div class="sal-card">${salChannels(m, "me")}${salScheduleRows(m, "me")}</div>` +
+      `</section>` +
+      `<section class="sal-sec" aria-labelledby="sal-what-h">` +
+        `<div class="sal-sec-head"><h3 class="sal-sec-title" id="sal-what-h" data-ui>What notifies you</h3></div>` +
+        `<div class="sal-card">${salLiveRow("me", cvPrefs)}${salPolicyRows(m, "me")}${salFinetune(m, "me")}</div>` +
+      `</section>` +
+      salWatchListsSection() +
+      salUtilityLinks() +
+      syncNote +
+    `</div>`;
   };
-  /* the Team tab: one row per member, their policy and what each channel can reach */
-  const alPill = (k, label, p) => {
-    const st = p.blocked ? "blocked" : p.ready ? "ok" : "none";
-    const word = st === "ok" ? "ready" : st === "blocked" ? (k === "email" ? "suppressed" : "opted out") : "not set up";
-    return `<span class="st-al-pill" data-state="${st}" title="${esc(`${label} ${word}`)}"><span data-ui>${esc(label)}</span>${vh(" " + word)}</span>`;
+
+  /* Summary chips for a policy (used in Team defaults card and each Team Roster row) */
+  const salPolicySummaryChips = (m, livePrefs) => {
+    const chips = [];
+    if (livePrefs && livePrefs.live_alerts_enabled) chips.push({ label: "Live", cls: "sal-sum-chip--live" });
+    if (m && m.cells) {
+      const la = alRowMode(m, ["watchlist_additions"]);
+      const tb = alRowMode(m, ["bill_moves", "amendments", "agendas", "hearings", "documents"]);
+      const nb = alRowMode(m, ["new_bills"]);
+      if (la !== "off") chips.push({ label: "List adds" });
+      if (tb !== "off") chips.push({ label: "Bill updates" });
+      if (nb !== "off") chips.push({ label: nb === "immediate" ? "All new bills (Instant)" : "All new bills", cls: "sal-sum-chip--all" });
+      chips.push({ label: schedChip(m.schedule) });
+    }
+    return chips;
   };
-  const alMemberRows = () => {
-    const list = (al.members && al.members.members) || [];
-    const q = al.q.trim().toLowerCase();
-    const rows = list.filter((m) => !q || `${m.name} ${m.email} ${m.role}`.toLowerCase().includes(q));
-    if (!rows.length) return `<li class="st-al-none" data-ui>${list.length ? "No matching members" : al.members ? "No members" : "Loading members"}</li>`;
-    return rows.map((m) => `<li><button type="button" class="st-al-m" data-al-member="${esc(m.id)}" data-al-key="team:${esc(m.id)}" aria-haspopup="dialog">` +
-      ui.initials({ id: m.id, name: m.name, initials: m.initials, src: m.src }, { size: "md" }) +
-      `<span class="st-al-mt"><span class="st-al-mn"><span${tag(m.src)}>${esc(m.name)}</span>${m.me ? `<span class="tm-you" data-ui>You</span>` : ""}</span>` +
-      (m.role ? `<span class="st-al-mr"${tag(m.src)}>${esc(m.role)}</span>` : "") + `</span>` +
-      `<span class="st-al-badge" data-status="${esc(m.status)}" data-ui>${AL_BADGE[m.status]}</span>` +
-      `<span class="st-al-pills">${alPill("email", "Email", m.channels.email)}${alPill("sms", "SMS", m.channels.sms)}${alPill("push", "Push", m.channels.push)}</span></button></li>`).join("");
+
+  /* Tab 2 Top Card: Team defaults */
+  const salTeamDefaultsCard = () => {
+    const C = AP().client("org");
+    const m = C && C.model;
+    const open = !!(al && al.editOrg);
+    const chips = m ? [
+      { label: schedChip(m.schedule) },
+      { label: `List adds: ${alRowMode(m, ["watchlist_additions"]) === "immediate" ? "Instant" : alRowMode(m, ["watchlist_additions"]) === "digest" ? "Summary" : "Off"}` },
+      { label: `Bill updates: ${alRowMode(m, ["bill_moves", "amendments", "agendas", "hearings", "documents"]) === "immediate" ? "Instant" : alRowMode(m, ["bill_moves", "amendments", "agendas", "hearings", "documents"]) === "digest" ? "Summary" : "Off"}` },
+      { label: `Topics: ${alRowMode(m, ["topics"]) === "immediate" ? "Instant" : alRowMode(m, ["topics"]) === "digest" ? "Summary" : "Off"}` },
+      { label: `New bills: ${alRowMode(m, ["new_bills"]) === "immediate" ? "Instant" : alRowMode(m, ["new_bills"]) === "digest" ? "Summary" : "Off"}` },
+    ] : [];
+    const editor = open
+      ? (m
+        ? `<div class="sal-defaults-editor" data-al-view="org"${C.busy ? ' aria-busy="true"' : ""}>` +
+            alErr(C) +
+            salScheduleRows(m, "org") +
+            salPolicyRows(m, "org") +
+            salFinetune(m, "org") +
+          `</div>`
+        : `<div class="sal-defaults-editor"><p class="st-note sal-defaults-load" data-ui>Loading team defaults</p></div>`)
+      : "";
+    return `<section class="sal-sec" aria-labelledby="sal-defaults-h">` +
+      `<div class="sal-card">` +
+        `<div class="sal-defaults-head">` +
+          `<div class="sal-defaults-info">` +
+            `<h3 class="sal-defaults-title" id="sal-defaults-h" data-ui>Team defaults</h3>` +
+            (chips.length ? `<div class="sal-defaults-chips">${chips.map((c) => `<span class="sal-sum-chip" data-ui>${esc(c.label)}</span>`).join("")}</div>` : "") +
+          `</div>` +
+          ui.button(open ? "Done" : "Edit team defaults", { kind: open ? "primary" : "secondary", size: "s", attrs: `data-sal-edit-org data-al-key="org:toggle" aria-expanded="${open}"` }) +
+        `</div>` +
+        editor +
+      `</div>` +
+    `</section>`;
   };
-  const alTeam = () => `<div class="st-al-team" data-al-view="team">` +
-    `<input type="search" class="sg-input st-al-q" data-al-search data-al-key="team:search" placeholder="Search members" aria-label="Search members" autocomplete="off" value="${esc(al.q)}">` +
-    `<ul class="st-al-ml" data-al-ml aria-label="Members">${alMemberRows()}</ul></div>`;
+
+  /* Member inline editor inside Team Roster */
+  const salMemberEditor = (m) => {
+    const C = AP().memberClient(m.id);
+    const livePrefs = AP().memberLivePrefs(m.id);
+    if (!C || !C.model) {
+      return `<div class="sal-mem-editor" data-al-view="member" data-sal-mem-id="${esc(m.id)}"><p class="st-note" data-ui>${C && C.state === "loading" ? "Loading member notifications" : "Could not load member notifications."}</p></div>`;
+    }
+    const mod = C.model;
+    const liveErr = al && al.memLiveErr && al.memLiveErr[m.id] ? `<p class="st-al-err" role="alert" data-ui>${esc(al.memLiveErr[m.id])}</p>` : "";
+    return `<div class="sal-mem-editor" data-al-view="member" data-sal-mem-id="${esc(m.id)}"${C.busy ? ' aria-busy="true"' : ""}>` +
+      alErr(C) +
+      liveErr +
+      `<div class="sal-mem-ed-card">` +
+        salChannels(mod, "member", m.id) +
+        salLiveRow("member", livePrefs, m.id) +
+        salPolicyRows(mod, "member", m.id) +
+        salFinetune(mod, "member", m.id) +
+      `</div>` +
+    `</div>`;
+  };
+
+  /* Roster member rows */
+  const salRosterRows = () => {
+    const list = (al && al.members && al.members.members) || [];
+    const q = (al && al.q ? al.q : "").trim().toLowerCase();
+    const roleFilter = (al && al.roleFilter) || "all";
+    const rows = list.filter((m) => {
+      if (roleFilter === "admins" && m.role !== "Admin") return false;
+      if (roleFilter === "leaders" && m.role !== "Team Leader") return false;
+      if (!q) return true;
+      const hay = `${m.name} ${m.email} ${m.role} ${(m.watchLists || []).join(" ")}`.toLowerCase();
+      return hay.includes(q);
+    });
+    if (!rows.length) {
+      return `<li class="sal-roster-empty" data-ui>${list.length ? "No matching teammates" : al && al.members ? "No teammates found" : "Loading team"}</li>`;
+    }
+    return rows.map((m) => {
+      const open = !!(al && al.member === m.id);
+      const client = AP().memberClient(m.id);
+      const model = (client && client.model) || (m.resolved ? { cells: m.resolved.rules, schedule: m.resolved.digest_schedule, readiness: null } : null);
+      const livePrefs = AP().memberLivePrefs(m.id) || m.live;
+      const inAppState = model ? (AP().CATEGORIES.some((c) => model.cells[c.key] && model.cells[c.key].in_app.cadence !== "off") ? "active" : "off") : (m.channels.in_app && m.channels.in_app.active ? "active" : "off");
+      const emailState = m.channels.email.blocked ? "blocked"
+        : model ? (alChActive(model, "email", "member") ? "active" : "off")
+        : (m.channels.email.active ? "active" : "off");
+      const smsState = m.channels.sms.blocked ? "blocked"
+        : model ? (alChActive(model, "sms", "member") ? "active" : "off")
+        : (m.channels.sms.active ? "active" : "off");
+      const chPill = (label, st) => `<span class="sal-ch-pill" data-state="${st}"><span class="sal-ch-pill-dot" aria-hidden="true"></span><span data-ui>${esc(label)}</span></span>`;
+      const sumChips = model
+        ? salPolicySummaryChips(model, livePrefs)
+        : [
+            ...(livePrefs && livePrefs.live_alerts_enabled ? [{ label: "Live", cls: "sal-sum-chip--live" }] : []),
+            ...(m.summary && Array.isArray(m.summary.chips) ? m.summary.chips.map((x) => ({ label: x })) : [{ label: "List adds" }, { label: "Bill updates" }, { label: "Daily 5:30 PM" }]),
+          ];
+      const wls = Array.isArray(m.watchLists) && m.watchLists.length
+        ? `<div class="sal-mem-wls">${m.watchLists.map((w) => `<span class="sal-wl-chip">${ui.icon("list")}<span data-ui>${esc(w)}</span></span>`).join("")}</div>`
+        : "";
+      return `<li class="sal-roster-item" data-sal-member="${esc(m.id)}" data-open="${open}">` +
+        `<div class="sal-mem-row">` +
+          ui.initials({ id: m.id, name: m.name, initials: m.initials, src: m.src }, { size: "md" }) +
+          `<div class="sal-mem-main">` +
+            `<div class="sal-mem-top">` +
+              `<span class="sal-mem-name"${tag(m.src)}>${esc(m.name)}</span>` +
+              (m.me ? `<span class="tm-you" data-ui>You</span>` : "") +
+              `<span class="sal-role-tag" data-role="${esc(m.role)}" data-ui>${esc(m.role)}</span>` +
+              (m.email ? `<span class="sal-mem-email" data-ui>${esc(m.email)}</span>` : "") +
+            `</div>` +
+            wls +
+            `<div class="sal-mem-strips">` +
+              `<div class="sal-ch-pills" aria-label="Active channels">${chPill("In-app", inAppState)}${chPill("Email", emailState)}${chPill("Text", smsState)}</div>` +
+              `<div class="sal-sum-chips" aria-label="Notification summary">${sumChips.map((c) => `<span class="sal-sum-chip${c.cls ? " " + c.cls : ""}" data-ui>${esc(c.label)}</span>`).join("")}</div>` +
+            `</div>` +
+          `</div>` +
+          `<div class="sal-mem-act">` +
+            ui.button(open ? "Done" : "Edit", { kind: open ? "primary" : "secondary", size: "s", attrs: `data-sal-mem-edit="${esc(m.id)}" data-al-key="team:edit:${esc(m.id)}" aria-expanded="${open}"` }) +
+          `</div>` +
+        `</div>` +
+        (open ? salMemberEditor(m) : "") +
+      `</li>`;
+    }).join("");
+  };
+
+  /* Tab 2: Team notifications */
+  const salTeamNotifications = () => {
+    const total = ((al && al.members && al.members.members) || []).length;
+    const role = (al && al.roleFilter) || "all";
+    const roles = [
+      { value: "all", label: "All" },
+      { value: "admins", label: "Admins" },
+      { value: "leaders", label: "Team Leaders" },
+    ];
+    return `<div class="sal-stack" data-al-view="team">` +
+      salTeamDefaultsCard() +
+      `<section class="sal-sec" aria-labelledby="sal-roster-h">` +
+        `<div class="sal-sec-head">` +
+          `<h3 class="sal-sec-title" id="sal-roster-h" data-ui>Who gets what</h3>` +
+          (total ? `<span class="sal-sec-count" data-ui>${total} ${total === 1 ? "member" : "members"}</span>` : "") +
+        `</div>` +
+        `<div class="sal-roster-bar">` +
+          `<label class="sal-search-wrap">${ui.icon("search")}<input type="search" class="sal-search-input" data-al-search data-al-key="team:search" placeholder="Filter team..." aria-label="Filter team" autocomplete="off" value="${esc((al && al.q) || "")}"></label>` +
+          `<div class="sal-role-pills" role="group" aria-label="Filter by role">` +
+            roles.map((r) => `<button type="button" class="sal-role-pill" data-sal-role="${r.value}" data-al-key="team:role:${r.value}" aria-pressed="${role === r.value}" data-ui>${esc(r.label)}</button>`).join("") +
+          `</div>` +
+        `</div>` +
+        `<div class="sal-card"><ul class="sal-roster-list" data-al-ml aria-label="Team notifications">${salRosterRows()}</ul></div>` +
+      `</section>` +
+    `</div>`;
+  };
+
   const alRoot = () => {
     if (!al || !SG.alertPolicy) return "";
     const tab = alTabNow();
-    /* scope is the page's underline tabs (.pg-tabs); the tab pattern's keys come from SG.ui.tabs (arrows, Home, End) */
     const tabs = alCanOrg() ? `<div class="pg-tabrow st-al-tabs"><div class="pg-tabs" role="tablist" data-tabs aria-label="Alert settings">` +
       AL_TABS.map((x) => `<button type="button" class="pg-tab" role="tab" id="st-al-tab-${x.value}" data-tab="${x.value}" data-al-tab="${x.value}" data-al-key="tab:${x.value}"` +
         ` aria-selected="${x.value === tab}" aria-controls="st-al-panel" tabindex="${x.value === tab ? 0 : -1}" data-ui>${esc(x.label)}</button>`).join("") +
       `</div>${alDemo() ? `<div class="pg-tabs-end">${ui.flag("demo")}</div>` : ""}</div>` : "";
-    const panel = tab === "team" ? alTeam() : alPolicy(tab === "org" ? AP().client("org") : al.me, tab === "org" ? "org" : "me");
+    const panel = tab === "team" ? salTeamNotifications() : salMyAlerts();
     return tabs + (tabs ? `<div class="st-al-panel" id="st-al-panel" role="tabpanel" aria-labelledby="st-al-tab-${tab}">${panel}</div>` : panel);
   };
-  /* the member drawer: that member's matrix and schedule, their consent blocks, and a way to the org lock that holds a cell */
-  /* the member's own consent, read-only: an admin sees it and cannot change it. [state, channel, words] */
   const smsStatus = sms => sms.state === "opted_out" ? ["blocked", "Text", "SMS opted out (STOP)"] : sms.state === "ok" ? ["ok", "Text", sms.masked ? `Verified · ${sms.masked}` : "Verified"] : ["blocked", "Text", "No phone verified"];
-  const CONSENT = (r) => [
-    r.email.state === "suppressed" && ["blocked", "Email", "Email suppressed"],
-    smsStatus(r.sms),
-    r.push.state === "ok" ? ["ok", "Push", r.push.count === 1 ? "1 active device" : `${r.push.count} active devices`] : ["blocked", "Push", "No push device"],
-  ].filter(Boolean);
-  const alDrawer = (C, m) => {
-    const who = `<div class="st-ald-h">${ui.initials({ id: m.id, name: m.name, initials: m.initials, src: m.src }, { size: "lg" })}<span class="st-ald-t"><span class="st-ald-n"><span${tag(m.src)}>${esc(m.name)}</span>${m.src && alDemo() ? ui.flag("demo") : ""}</span>` +
-      (m.role ? `<span class="st-al-mr"${tag(m.src)}>${esc(m.role)}</span>` : "") + `</span><span class="st-al-badge" data-status="${esc(m.status)}" data-ui>${AL_BADGE[m.status]}</span></div>`;
-    if (!C.model) return who + `<p class="st-note" data-ui>${C.state === "loading" ? "Loading alerts" : "Alerts did not load."}</p>`;
-    const ready = C.model.readiness ? CONSENT(C.model.readiness) : [];
-    const anyOrg = Object.values(C.model.cells).some((row) => Object.values(row).some((x) => x.orgLock)) || C.model.schedule.orgLock;
-    return who + (ready.length ? `<ul class="st-ald-blk" aria-label="Channel readiness">${ready.map(([st, ch, w]) => `<li class="st-al-pill" data-state="${st}" data-ch="${ch.toLowerCase()}" title="${esc(`${ch}: ${w}`)}">${st === "ok" ? vh(ch + ": ") : ""}<span data-ui>${esc(w)}</span></li>`).join("")}</ul>` : "") +
-      (anyOrg ? `<p class="st-ald-org">${ui.button("Change in Org defaults", { kind: "secondary", size: "s", icon: "lock", cls: "st-al-ra", attrs: 'data-al-jump-org data-al-key="member:jump"' })}</p>` : "") +
-      alPolicy(C, "member");
-  };
-  const listRows = () => {
-    const C = college();
-    const mine = C ? C.lists().filter((l) => l.mine) : [];
-    if (!mine.length) return "";
-    return `<div class="st-al-sec"><h3 class="st-sub-h" data-ui>Per-watch-list overrides</h3><div class="st-rows">` + mine.map((l) =>
-      SR({ icon: "list", label: l.name, labelSrc: l.src, sub: C.alertText(l.id), subAttrs: `data-ob-list-note${tag(l.src)}`, attrs: `data-ob-list="${esc(l.id)}"`,
-        /* an organization's lists alert as the organization set them: a viewer reads the level, an editor changes it */
-        seg: SG.canWrite() ? ui.seg([{ value: "All", label: "All" }, { value: "Major", label: "Major" }, { value: "Off", label: "Off" }], listLevel(C, l.id), { name: `list-alerts:${l.id}`, aria: `Alerts for ${l.name}`, wide: true }) : "" })).join("") + `</div></div>`;
-  };
+  const listRows = () => "";
   const SYNC_LINE = {
     offline: "No connection.",
     unavailable: "Your account could not be reached.",
@@ -575,21 +1037,8 @@
         `<div data-st-access-slot>${accessRows()}</div>`
       : "";
 
-    /* Alerts: the level and what Major means, then (signed in) the inbox, email, the send log and each watch list */
-    const W = SG.workspace, admin = !!(acctOn() && W && W.isOrg() && W.canAdmin());
-    const n = acctOn() ? db(() => SG.inbox.unread(), 0) : 0;
-    const delivery = acctOn()
-      ? `<div data-ob-email>${emailRow()}</div><div data-ob-digest>${digestRow()}</div>` +
-        SR({ icon: "doc", label: "Emails sent", value: "Delivery log", ob: "mail-log" }) +
-        (can("alerts") ? `<div data-ob-acct>` + SR({ icon: "list", label: "Alerts inbox", value: n ? `${n} new` : "", valueSrc: n ? db(() => SG.inbox.countSrc(), null) : null, href: "#/alerts", attrs: "data-ob-inbox" }) + `</div>` : "") +
-        (admin ? SR({ icon: "clock", label: "Activity log", ob: "audit-log" }) + SR({ icon: "download", label: "Export everything", ob: "org-export" }) : "")
-      : app ? "" : SR({ icon: "bell", label: "Alerts go to", value: "In the app", flag: "demo", ob: "push" });
-    const alerts = SEC("alerts", "Alerts",
-      `<div class="st-prefs" data-mark-scope><div class="st-al" data-al-root>${alRoot()}</div><div class="st-al-mine" data-al-mine${alTabNow() !== "my" ? " hidden" : ""}>` +
-      (delivery ? `<div class="st-al-sec"><h3 class="st-sub-h" data-ui>Delivery schedule</h3><div class="st-rows">${delivery}</div></div>` : "") +
-      (can("alerts") ? hotTrack() : "") +
-      (can("watch_lists") ? `<div data-ob-lists>${listRows()}</div>` : "") +
-      (acctOn() ? `<p class="st-note" data-ob-sync data-ui${syncLine() ? "" : " hidden"}>${esc(syncLine())}</p>` : "") + `</div></div>`);
+    /* Alerts: streamlined 3-section My alerts + Admin Team notifications (W106Q-B) */
+    const alerts = SEC("alerts", "Alerts", `<div class="st-prefs" data-mark-scope><div class="st-al" data-al-root>${alRoot()}</div></div>`);
     /* Your seat: the seat (or the legislator), the ask, Local when there are local records, and setup again */
     const mem = acct && SG.member ? SG.member() : null;
     const ask = acct && SG.member && !mem && (s.id === "legislator" || !s.stored)
@@ -656,7 +1105,21 @@
       const token = ++seq;
       prefs = digest = null;
       prefsState = digestState = digestPv = "idle";
-      al = SG.alertPolicy ? { tab: AL_TABS.some((x) => x.value === route.query.tab) ? route.query.tab : "my", member: route.query.member || null, q: "", members: null, me: SG.alertPolicy.client("me"), open: new Set() } : null;
+      const rawTab = route.query.tab;
+      const initTab = rawTab === "org" ? "team" : AL_TABS.some((x) => x.value === rawTab) ? rawTab : "my";
+      al = SG.alertPolicy ? {
+        tab: initTab,
+        editOrg: rawTab === "org",
+        member: route.query.member || null,
+        q: "",
+        roleFilter: "all",
+        members: null,
+        me: SG.alertPolicy.client("me"),
+        open: new Set(),
+        ftOpen: new Set(),
+        chOff: new Set(),
+        memLiveErr: {},
+      } : null;
       const opener = document.activeElement;
       const fromMenu = !!opener?.closest("[data-drawer], [data-menu-tab]");
       const cand = SG._current || "";
@@ -739,7 +1202,7 @@
         x.hidden = !on;
         b.parentElement.toggleAttribute("data-open", on);
       };
-      /* ---------- Alerts: the policy clients, the tabs in the hash, the member drawer ---------- */
+      /* ---------- Alerts: the policy clients, the tabs in the hash, and inline team editing ---------- */
       const alOffs = [], subbed = new Set();
       const alHash = () => {
         if (!al || !/^#\/settings\b/.test(location.hash) || pane !== "alerts") return;
@@ -754,21 +1217,12 @@
         const el = box.querySelector(`[data-al-key="${CSS.escape(k)}"]`);
         if (el && document.activeElement !== el && !el.disabled) el.focus({ preventScroll: true });
       };
-      let drawer = null;
       const memberOf = (id) => ((al && al.members && al.members.members) || []).find((m) => m.id === id) || null;
-      const paintDrawer = () => {
-        if (!drawer || !drawer.rec.panel.isConnected) return;
-        const box = drawer.rec.panel.querySelector("[data-al-drawer]"), m = memberOf(drawer.id);
-        if (!box || !m) return;
-        const k = box.contains(document.activeElement) ? focusKey() : null;
-        box.innerHTML = alDrawer(drawer.C, m);
-        refocus(box, k);
-      };
       const paintList = () => {
         const ml = set && set.querySelector("[data-al-ml]");
         if (!ml) return;
         const k = ml.contains(document.activeElement) ? focusKey() : null;
-        ml.innerHTML = alMemberRows();
+        ml.innerHTML = salRosterRows();
         refocus(ml, k);
       };
       const paintAl = () => {
@@ -776,48 +1230,47 @@
         if (!el) return;
         const k = el.contains(document.activeElement) ? focusKey() : null;
         el.innerHTML = alRoot();
-        const mine = set.querySelector("[data-al-mine]");
-        if (mine) mine.hidden = alTabNow() !== "my";
-        const phone = set.querySelector("[data-hot-phone]");
-        if (phone) {
-          const phoneKey = phone.contains(document.activeElement) ? focusKey() : null;
-          phone.innerHTML = hotPhone();
-          refocus(phone, phoneKey);
-        }
         refocus(el, k);
-        paintDrawer();
       };
       const watch = (C) => {
         if (C && !subbed.has(C)) { subbed.add(C); alOffs.push(C.on(() => { if (token === seq) paintAl(); })); }
         return C;
       };
       const alReload = (kind) => { if (kind === "me" && al && al.me) al.me.load(true); };
-      const alLoadMembers = () => SG.alertPolicy.members().then((r) => { if (token !== seq) return r; al.members = r; paintList(); paintDrawer(); return r; });
-      const closeDrawer = () => { if (drawer) { const d = drawer; drawer = null; ui.closeLayer(d.rec); } };
-      const openDrawer = (id, from) => {
-        const m = memberOf(id);
-        if (!m) return;
-        closeDrawer();
+      const alLoadMembers = () => SG.alertPolicy.members().then((r) => {
+        if (token !== seq) return r;
+        al.members = r;
+        paintAl();
+        return r;
+      });
+      const closeDrawer = () => {};
+      const toggleMemberEdit = (id) => {
+        if (!al) return;
+        if (al.member === id) {
+          al.member = null;
+          paintAl();
+          alHash();
+          return;
+        }
         al.member = id;
-        alHash();
         const C = watch(SG.alertPolicy.memberClient(id));
-        const rec2 = ui.sheet(`<div class="st-ald" data-al-drawer data-mark-scope>${alDrawer(C, m)}</div>`, {
-          title: "Member alerts", label: `Alert settings for ${m.name}`, as: asNow(),
-          from: from || set.querySelector(`[data-al-member="${CSS.escape(id)}"]`) || set,
-          onClose: () => { if (drawer && drawer.rec === rec2) { drawer = null; al.member = null; if (token === seq) alHash(); } },
-        });
-        rec2.panel.classList.add("st-ald-p");
-        rec2.panel.addEventListener("click", alClick);
-        rec2.panel.addEventListener("change", alChange);
-        drawer = { rec: rec2, C, id };
+        paintAl();
+        alHash();
         C.load(true);
       };
       const setTab = (t) => {
         if (!al) return;
-        al.tab = AL_TABS.some((x) => x.value === t) ? t : "my";
+        if (t === "org") {
+          al.tab = "team";
+          al.editOrg = true;
+        } else {
+          al.tab = AL_TABS.some((x) => x.value === t) ? t : "my";
+        }
         if (al.tab !== "team") al.member = null;
-        if (al.tab === "org") watch(SG.alertPolicy.client("org")).load(true);
-        if (al.tab === "team" && !al.members) alLoadMembers();
+        if (al.tab === "team") {
+          watch(SG.alertPolicy.client("org")).load(true);
+          if (!al.members) alLoadMembers();
+        }
         paintAl();
         alHash();
       };
@@ -964,8 +1417,64 @@
           land(r, "[data-push-remove]");
         });
       };
-      /* a member's edit changes their badge in the list */
-      const after = (C, view, op) => { const p = C.apply(op); if (view === "member" || view === "org") p.then(() => { if (token === seq && al.members) alLoadMembers(); }); return p; };
+      /* a member's or org's edit refreshes the roster summary and confirms cleanly */
+      const after = (C, view, op, fromEl, toastMsg) => {
+        if (!C) return Promise.resolve(false);
+        const p = C.apply(op);
+        p.then((ok) => {
+          if (token !== seq) return;
+          if (ok && toastMsg && ui.toast) ui.toast(toastMsg, { icon: "check", from: fromEl || null });
+          if (view === "member" || view === "org") {
+            if (al.members) alLoadMembers();
+            else paintAl();
+          }
+        });
+        return p;
+      };
+      const applyGroupMode = (C, view, groupKey, mode, fromEl) => {
+        const g = ROW_GROUPS.find((x) => x.key === groupKey);
+        const m = C && C.model;
+        if (!g || !m) return;
+        const changes = [];
+        const emailDeliverable = view === "org" || (m.readiness && m.readiness.email.state !== "suppressed" && !chLocked("email") && !(al.chOff && al.chOff.has(`${view}:email`)) && !(view === "me" && prefs && prefs.email_enabled === false));
+        const smsActive = view !== "org" && alChActive(m, "sms", view);
+        const pushActive = view !== "org" && alChActive(m, "push", view);
+        for (const cat of g.cats) {
+          if (mode === "off") {
+            for (const ch of AP().CHANNELS) changes.push({ cat, ch: ch.key, cadence: "off" });
+          } else {
+            changes.push({ cat, ch: "in_app", cadence: "immediate" });
+            if (emailDeliverable) changes.push({ cat, ch: "email", cadence: mode });
+            if (smsActive) changes.push({ cat, ch: "sms", cadence: mode });
+            if (pushActive) changes.push({ cat, ch: "push", cadence: mode });
+          }
+        }
+        const msg = view === "member" ? "Saved" : view === "org" ? "Team defaults saved" : "";
+        after(C, view, { type: "cells", changes }, fromEl, msg);
+      };
+      const toggleChannel = (C, view, chKey, fromEl) => {
+        const m = C && C.model;
+        if (!m) return;
+        const on = alChActive(m, chKey, view);
+        const changes = [];
+        if (on) {
+          if (al.chOff) al.chOff.add(`${view}:${chKey}`);
+          for (const c of AP().CATEGORIES) changes.push({ cat: c.key, ch: chKey, cadence: "off" });
+          if (view === "me" && chKey === "email" && prefs && prefs.email_enabled) saveEmail({ email_enabled: false });
+        } else {
+          if (al.chOff) al.chOff.delete(`${view}:${chKey}`);
+          for (const g of ROW_GROUPS) {
+            const cur = alRowMode(m, g.cats);
+            if (cur === "off") continue;
+            const targetCad = cur === "digest" ? "digest" : "immediate";
+            for (const cat of g.cats) changes.push({ cat, ch: chKey, cadence: targetCad });
+          }
+          if (view === "me" && chKey === "email" && prefs && !prefs.email_enabled) saveEmail({ email_enabled: true });
+        }
+        const msg = view === "member" ? "Saved" : "";
+        if (changes.length) after(C, view, { type: "cells", changes }, fromEl, msg);
+        else paintAl();
+      };
       const alSeg = (ev) => {
         if (!al) return false;
         if (ev.name === "al-tab") { setTab(ev.value); return true; }
@@ -974,6 +1483,13 @@
         after(alClient(m[1]), m[1], { type: "preset", key: ev.value });
         return true;
       };
+      const onFtToggle = (e) => {
+        const det = e.target;
+        if (!det || !det.matches || !det.matches("[data-al-finetune]") || !al) return;
+        const k = det.getAttribute("data-al-finetune");
+        if (det.open) al.ftOpen.add(k); else al.ftOpen.delete(k);
+      };
+      layer.addEventListener("toggle", onFtToggle, true);
       const alClick = (e) => {
         const row = al && e.target.closest && e.target.closest("[data-al-row]");
         if (row) {
@@ -988,35 +1504,136 @@
         if (tabBtn) { e.preventDefault(); if (tabBtn.getAttribute("aria-selected") !== "true") { haptic("selection"); setTab(tabBtn.getAttribute("data-al-tab")); } return true; }
         const up = e.target.closest && e.target.closest("[data-al-upgrade]");
         if (up) { e.preventDefault(); ui.openUpgradeModal?.(up.getAttribute("data-al-upgrade"), { from: up }); return true; }
-        const t = e.target.closest && e.target.closest("button[data-al-cell], button[data-al-quiet], [data-al-lock], [data-al-slock], [data-al-reset], [data-al-resub], [data-al-phone], [data-al-push], [data-al-member], [data-al-jump-org]");
+        const roleBtn = al && e.target.closest && e.target.closest("[data-sal-role]");
+        if (roleBtn) {
+          e.preventDefault();
+          haptic("selection");
+          al.roleFilter = roleBtn.getAttribute("data-sal-role") || "all";
+          paintAl();
+          return true;
+        }
+        const orgBtn = al && e.target.closest && e.target.closest("[data-sal-edit-org]");
+        if (orgBtn) {
+          e.preventDefault();
+          haptic("selection");
+          al.editOrg = !al.editOrg;
+          if (al.editOrg) watch(SG.alertPolicy.client("org")).load(true);
+          paintAl();
+          return true;
+        }
+        const memBtn = al && e.target.closest && e.target.closest("[data-sal-mem-edit]");
+        if (memBtn) {
+          e.preventDefault();
+          haptic("selection");
+          toggleMemberEdit(memBtn.getAttribute("data-sal-mem-edit"));
+          return true;
+        }
+        const wlBtn = al && e.target.closest && e.target.closest("[data-sal-wl]");
+        if (wlBtn) {
+          e.preventDefault();
+          const C = college(), lid = wlBtn.getAttribute("data-sal-wl"), val = wlBtn.getAttribute("data-val");
+          if (C && (C.isMine(lid) || (!acctOn() && C.list(lid)))) {
+            haptic("selection");
+            C.setAlerts(lid, val === "All" ? { mode: "all" } : val === "Off" ? { mode: "off" } : { mode: "stages", stages: LIST_MAJOR.slice() });
+            paintAl();
+          }
+          return true;
+        }
+        const sumBtn = al && e.target.closest && e.target.closest("[data-sal-summary-toggle]");
+        if (sumBtn) {
+          e.preventDefault();
+          if (sumBtn.disabled) return true;
+          haptic("selection");
+          const want = sumBtn.getAttribute("aria-checked") !== "true";
+          SG.store.set("alert_summary_enabled", want);
+          if (digest && digestState === "ok") saveDigest({ enabled: want }, sumBtn);
+          else paintAl();
+          return true;
+        }
+        const liveBtn = al && e.target.closest && e.target.closest("[data-sal-live-master], [data-sal-live-bills], [data-sal-live-topics]");
+        if (liveBtn) {
+          e.preventDefault();
+          haptic("selection");
+          const memId = liveBtn.getAttribute("data-sal-mem-id");
+          if (memId) {
+            const cur = AP().memberLivePrefs(memId);
+            const patch = liveBtn.hasAttribute("data-sal-live-master")
+              ? { live_alerts_enabled: !cur.live_alerts_enabled }
+              : liveBtn.hasAttribute("data-sal-live-bills")
+                ? { auto_cover_tracked: !(cur.live_alerts_enabled && cur.auto_cover_tracked) }
+                : { topic_alerts_enabled: !(cur.live_alerts_enabled && cur.topic_alerts_enabled) };
+            al.memLiveErr[memId] = "";
+            AP().setMemberLivePrefs(memId, patch).then((res) => {
+              if (token !== seq) return;
+              if (res && res.ok) {
+                if (ui.toast) ui.toast("Saved", { icon: "check", from: liveBtn });
+              } else {
+                al.memLiveErr[memId] = (res && res.error) || "Change not saved. Try again.";
+              }
+              paintAl();
+            });
+            paintAl();
+          } else {
+            const CV = SG.lane && SG.lane.coverage;
+            if (CV && typeof CV.setPrefs === "function") {
+              const cur = CV.prefs();
+              if (liveBtn.hasAttribute("data-sal-live-master")) CV.setPrefs({ live_alerts_enabled: !CV.liveAlertsOn() }, liveBtn);
+              else if (liveBtn.hasAttribute("data-sal-live-bills")) CV.setPrefs({ auto_cover_tracked: !(CV.liveAlertsOn() && cur.tracked_bills_enabled) }, liveBtn);
+              else CV.setPrefs({ topic_alerts_enabled: !(CV.liveAlertsOn() && cur.topic_alerts_enabled) }, liveBtn);
+              paintAl();
+            }
+          }
+          return true;
+        }
+        const grpBtn = al && e.target.closest && e.target.closest("[data-sal-group]");
+        if (grpBtn) {
+          e.preventDefault();
+          if (grpBtn.disabled) return true;
+          haptic("selection");
+          const view = (grpBtn.closest("[data-al-view]") || {}).getAttribute?.("data-al-view") || "me";
+          const memId = grpBtn.getAttribute("data-sal-mem-id") || (grpBtn.closest("[data-sal-mem-id]") || {}).getAttribute?.("data-sal-mem-id");
+          const C = alClient(view, memId);
+          applyGroupMode(C, view, grpBtn.getAttribute("data-sal-group"), grpBtn.getAttribute("data-val"), grpBtn);
+          return true;
+        }
+        const chBtn = al && e.target.closest && e.target.closest("[data-sal-ch]");
+        if (chBtn) {
+          e.preventDefault();
+          haptic("selection");
+          const view = (chBtn.closest("[data-al-view]") || {}).getAttribute?.("data-al-view") || "me";
+          const memId = chBtn.getAttribute("data-sal-mem-id") || (chBtn.closest("[data-sal-mem-id]") || {}).getAttribute?.("data-sal-mem-id");
+          toggleChannel(alClient(view, memId), view, chBtn.getAttribute("data-sal-ch"), chBtn);
+          return true;
+        }
+        const preBtn = al && e.target.closest && e.target.closest("[data-sal-preset]");
+        if (preBtn) {
+          e.preventDefault();
+          haptic("selection");
+          const view = (preBtn.closest("[data-al-view]") || {}).getAttribute?.("data-al-view") || "me";
+          const memId = (preBtn.closest("[data-sal-mem-id]") || {}).getAttribute?.("data-sal-mem-id");
+          const msg = view === "member" ? "Saved" : view === "org" ? "Team defaults saved" : "";
+          after(alClient(view, memId), view, { type: "preset", key: preBtn.getAttribute("data-sal-preset") }, preBtn, msg);
+          return true;
+        }
+        const t = e.target.closest && e.target.closest("button[data-al-cell], button[data-al-quiet], [data-al-lock], [data-al-slock], [data-al-reset], [data-al-resub], [data-al-phone], [data-al-push]");
         if (!t || !al) return false;
         e.preventDefault();
         const view = (t.closest("[data-al-view]") || {}).getAttribute?.("data-al-view") || "me";
-        const C = view === "team" ? null : alClient(view);
+        const memId = (t.closest("[data-sal-mem-id]") || {}).getAttribute?.("data-sal-mem-id");
+        const C = view === "team" ? null : alClient(view, memId);
         if (t.disabled) return true;
-        if (t.hasAttribute("data-al-cell")) { haptic("selection"); after(C, view, { type: "cell", cat: t.dataset.cat, ch: t.dataset.ch, cadence: t.getAttribute("aria-checked") === "true" ? "off" : "immediate" }); }
+        const msg = view === "member" ? "Saved" : view === "org" ? "Team defaults saved" : "";
+        if (t.hasAttribute("data-al-cell")) { haptic("selection"); after(C, view, { type: "cell", cat: t.dataset.cat, ch: t.dataset.ch, cadence: t.getAttribute("aria-checked") === "true" ? "off" : "immediate" }, t, msg); }
         else if (t.hasAttribute("data-al-quiet")) {
           const s = C && C.model && C.model.schedule;
-          if (s) { haptic("selection"); after(C, view, { type: "schedule", patch: { quiet_hours: { ...s.quiet_hours, enabled: t.getAttribute("aria-checked") !== "true" } } }); }
+          if (s) { haptic("selection"); after(C, view, { type: "schedule", patch: { quiet_hours: { ...s.quiet_hours, enabled: t.getAttribute("aria-checked") !== "true" } } }, t, msg); }
         }
-        else if (t.hasAttribute("data-al-lock")) { haptic("selection"); after(C, view, { type: "lock", cat: t.dataset.cat, ch: t.dataset.ch, locked: t.getAttribute("aria-pressed") !== "true" }); }
-        else if (t.hasAttribute("data-al-slock")) { haptic("selection"); after(C, view, { type: "scheduleLock", locked: t.getAttribute("aria-pressed") !== "true" }); }
-        else if (t.hasAttribute("data-al-reset")) {
-          after(C, view, { type: "reset" }).then(() => {
-            const box = view === "member" && drawer ? drawer.rec.panel : set;
-            const pre = box && box.querySelector(`[data-seg="al-preset:${view}"] button`);
-            if (pre && document.activeElement === document.body) pre.focus({ preventScroll: true });
-          });
-        }
+        else if (t.hasAttribute("data-al-lock")) { haptic("selection"); after(C, view, { type: "lock", cat: t.dataset.cat, ch: t.dataset.ch, locked: t.getAttribute("aria-pressed") !== "true" }, t, msg); }
+        else if (t.hasAttribute("data-al-slock")) { haptic("selection"); after(C, view, { type: "scheduleLock", locked: t.getAttribute("aria-pressed") !== "true" }, t, msg); }
+        else if (t.hasAttribute("data-al-reset")) { after(C, view, { type: "reset" }, t, msg || "Reset to defaults"); }
         else if (t.hasAttribute("data-al-resub")) al.me.resubscribe();
         else if (t.hasAttribute("data-al-phone")) smsSheet(t);
         else if (t.hasAttribute("data-al-push")) pushSheet(t);
-        else if (t.hasAttribute("data-al-member")) openDrawer(t.getAttribute("data-al-member"), t);
-        else if (t.hasAttribute("data-al-jump-org")) {
-          closeDrawer();
-          setTab("org");
-          set.querySelector('[data-al-tab="org"]')?.focus({ preventScroll: true });
-        }
         return true;
       };
       const alChange = (e) => {
@@ -1024,15 +1641,20 @@
         if (!pol || !al) return;
         const view = pol.getAttribute("data-al-view");
         if (view === "team") return;
-        const C = alClient(view), s = C.model && C.model.schedule;
+        const memId = (t.closest("[data-sal-mem-id]") || {}).getAttribute?.("data-sal-mem-id");
+        const C = alClient(view, memId), s = C && C.model && C.model.schedule;
         let op = null;
         if (t.matches("select[data-al-cell]")) op = { type: "cell", cat: t.dataset.cat, ch: t.dataset.ch, cadence: t.value };
         else if (!s) return;
-        else if (t.matches("[data-al-freq]")) op = { type: "schedule", patch: { frequency: t.value, times: t.value === "twice_daily" ? [s.times[0] || "07:30", s.times[1] || "17:30"] : s.times.length ? s.times : ["07:30"] } };
+        else if (t.matches("[data-al-freq]")) op = { type: "schedule", patch: { frequency: t.value, times: t.value === "twice_daily" ? [s.times[0] || "07:30", s.times[1] || "17:30"] : s.times.length ? s.times : ["17:30"] } };
         else if (t.matches("[data-al-time]")) {
           if (!/^\d\d:\d\d$/.test(t.value)) return;
           const times = s.times.slice(); times[+t.getAttribute("data-al-time")] = t.value;
           op = { type: "schedule", patch: { times } };
+          if (view === "me" && digest && digestState === "ok" && s.frequency === "daily") {
+            const hr = parseInt(t.value.slice(0, 2), 10);
+            if (hr >= 15 && hr <= 22 && hr !== digest.hour) saveDigest({ hour: hr }, t);
+          }
         }
         else if (t.matches("[data-al-weekday]")) op = { type: "schedule", patch: { weekday: +t.value } };
         else if (t.matches("[data-al-qstart], [data-al-qend]")) {
@@ -1041,9 +1663,11 @@
         }
         if (!op) return;
         haptic("selection");
-        after(C, view, op);
+        const msg = view === "member" ? "Saved" : view === "org" ? "Team defaults saved" : "";
+        after(C, view, op, t, msg);
       };
       layer.addEventListener("change", alChange);
+      alOffs.push(SG.on("coverage", () => { if (token === seq && pane === "alerts") paintAl(); }));
       const hot = SG.store.hotBills;
       const loadHot = () => { if (can("alerts")) hot.load(); };
       const paintHot = () => {
@@ -1058,22 +1682,20 @@
       const onVis = () => {
         if (document.visibilityState !== "visible" || token !== seq || !al) return;
         if (al.me) al.me.load(true);
-        if (alTabNow() === "org") SG.alertPolicy.client("org").load(true);
-        if (alTabNow() === "team") alLoadMembers();
+        if (alTabNow() === "team") { SG.alertPolicy.client("org").load(true); alLoadMembers(); }
       };
       document.addEventListener("visibilitychange", onVis);
       alOffs.push(SG.on("alert-policy", (ev) => {
         if (!ev || ev.what !== "reset" || token !== seq || !al) return;
-        closeDrawer();
         al.members = null;
+        al.member = null;
         al.me = watch(SG.alertPolicy.client("me"));
         paintHot();
         loadHot();
         paintAl();
         al.me.load(true).then(() => {
           if (token !== seq) return;
-          if (alTabNow() === "org") watch(SG.alertPolicy.client("org")).load(true);
-          if (alTabNow() === "team") alLoadMembers();
+          if (alTabNow() === "team") { watch(SG.alertPolicy.client("org")).load(true); alLoadMembers(); }
           paintAl();
         });
       }));
@@ -1083,9 +1705,16 @@
         al.me.load(true).then(() => {
           if (token !== seq) return;
           if (!alCanOrg()) { al.member = null; paintAl(); return; }
-          if (al.tab === "org") watch(SG.alertPolicy.client("org")).load(true);
+          if (al.tab === "team") watch(SG.alertPolicy.client("org")).load(true);
           paintAl();
-          if (al.tab === "team") alLoadMembers().then(() => { if (token === seq && al.member && alTabNow() === "team") openDrawer(al.member, null); });
+          if (al.tab === "team") {
+            alLoadMembers().then(() => {
+              if (token === seq && al.member && alTabNow() === "team") {
+                const C = watch(SG.alertPolicy.memberClient(al.member));
+                C.load(true);
+              }
+            });
+          }
         });
       }
       let closed = false;
@@ -1393,16 +2022,10 @@
       const offFeatures = SG.on("features", paintAccess);
       const off = SG.on("seg", (ev) => { if (ev && alSeg(ev)) haptic("selection"); });
 
-      /* signed in: the email switch and each list's level are the account's */
-      const paintEmail = () => { const el = set && set.querySelector("[data-ob-email]"); if (el) el.innerHTML = emailRow(); };
-      const paintAcct = () => {
-        if (!acctOn() || !set) return;
-        const ls = set.querySelector("[data-ob-lists]"); if (ls) ls.innerHTML = can("watch_lists") ? listRows() : "";
-        const sy = set.querySelector("[data-ob-sync]"); if (sy) { sy.textContent = syncLine(); sy.hidden = !sy.textContent; }
-        const ac = set.querySelector("[data-ob-acct]"), n = db(() => SG.inbox.unread(), 0);
-        if (ac) ac.innerHTML = can("alerts") ? SR({ icon: "list", label: "Alerts inbox", value: n ? `${n} new` : "", valueSrc: n ? db(() => SG.inbox.countSrc(), null) : null, href: "#/alerts", attrs: "data-ob-inbox" }) : "";
-      };
-      const paintDigest = () => { const el = set && set.querySelector("[data-ob-digest]"); if (el) el.innerHTML = digestRow(); };
+      /* signed in: the email switch, unified daily summary, and watch-list overrides repaint the streamlined Alerts view */
+      const paintEmail = () => { if (token === seq) paintAl(); };
+      const paintAcct = () => { if (token === seq) paintAl(); };
+      const paintDigest = () => { if (token === seq) paintAl(); };
       const digestIn = (b) => (b && typeof b.enabled === "boolean" && Number.isInteger(b.hour) ? b : null);
       if (acctOn() && SG.account) {
         digestState = "loading";
@@ -1511,6 +2134,7 @@
           if (typeof offAcct === "function") offAcct();
           layer.removeEventListener("change", onDigestHour);
           layer.removeEventListener("change", alChange);
+          layer.removeEventListener("toggle", onFtToggle, true);
           document.removeEventListener("visibilitychange", onVis);
           alOffs.forEach((f) => f());
           closeDrawer();

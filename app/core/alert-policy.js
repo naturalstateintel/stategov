@@ -27,9 +27,12 @@
     { key: "bill_moves", label: "Bill movement", types: ["status_changed", "important_action", "vote_recorded", "recommended_for_study"], legacy: "status" },
     { key: "amendments", label: "Amendments", types: ["amendment_filed", "agenda_amendment"], legacy: "amend" },
     { key: "documents", label: "Documents", types: ["document_added", "document_removed", "document_revised"], legacy: "agenda" },
+    { key: "watchlist_additions", label: "New bills on your watch lists", types: ["watchlist_bill_added"], legacy: "list_add" },
     { key: "topics", label: "Watchlist topics", types: ["topic_match"], legacy: "bill" },
+    { key: "new_bills", label: "Every new bill filed", types: ["new_bill_filed"], legacy: "new_bill" },
     { key: "team", label: "Team & reviews", types: ["review_comment", "guest_review_comment", "review_nudge"], legacy: "review" },
   ];
+  const CORE_CATS = ["agendas", "hearings", "bill_moves", "amendments", "documents", "topics", "team"];
   AP.CHANNELS = [
     { key: "in_app", label: "In-app", cadences: ["off", "immediate"] },
     { key: "email", label: "Email", cadences: ["off", "immediate", "digest"] },
@@ -52,7 +55,7 @@
   /* email and text ride a paid plan (SG.can("alerts_email"), SG.can("alerts_sms")); in-app and push are on every plan */
   const PLAN_KEY = { email: "alerts_email", sms: "alerts_sms" };
   AP.planAllows = (ch) => !PLAN_KEY[ch] || typeof SG.can !== "function" || SG.can(PLAN_KEY[ch]);
-  AP.SYSTEM_SCHEDULE = { frequency: "daily", times: ["07:30"], weekday: 1, timezone: "America/Chicago", quiet_hours: { enabled: false, start: "21:00", end: "07:00" } };
+  AP.SYSTEM_SCHEDULE = { frequency: "daily", times: ["17:30"], weekday: 1, timezone: "America/Chicago", quiet_hours: { enabled: false, start: "21:00", end: "07:00" } };
 
   /* a schedule as the spec writes it, every field checked; anything unknown falls back to the system schedule */
   AP.schedule = (s) => {
@@ -76,15 +79,17 @@
   AP.presetRules = (key, o = {}) => {
     const out = {};
     for (const c of CATS) {
+      if (c === "new_bills") {
+        out[c] = { in_app: "off", email: "off", sms: "off", push: "off" };
+        continue;
+      }
       const row = (out[c] = { in_app: "immediate", email: "off", sms: "off", push: "off" });
       if (key === "session_live") {
-        if (c === "documents") { row.in_app = "off"; continue; }
         if (c === "topics") { row.email = "digest"; continue; }
         row.email = "immediate";
         if (o.push) row.push = "immediate";
       } else if (key === "daily_brief") {
-        if (c === "documents") { row.in_app = "off"; continue; }
-        row.email = c === "hearings" || c === "team" ? "immediate" : "digest";
+        row.email = c === "topics" ? "digest" : "immediate";
       }
       for (const ch of ["email", "sms"]) if (!AP.planAllows(ch)) row[ch] = "off";
     }
@@ -218,7 +223,7 @@
   const fromServer = (b, kind) => {
     const x = obj(b);
     const rules = x && (obj(x.rules) || obj(x.effective));
-    if (!rules || !CATS.every((c) => obj(rules[c]) && CHS.every((ch) => obj(rules[c][ch]) && AP.validCadence(ch, rules[c][ch].cadence)))) return null;
+    if (!rules || !CORE_CATS.every((c) => obj(rules[c]) && CHS.every((ch) => obj(rules[c][ch]) && AP.validCadence(ch, rules[c][ch].cadence)))) return null;
     const ready = obj(x.channels) || obj(x.channel_readiness) || obj(x.readiness) || {};
     const consent = {
       email: { suppressed: !!(obj(ready.email) ? ready.email.suppressed : false), address: obj(ready.email) ? ready.email.address || "" : typeof ready.email === "string" ? ready.email : "" },
@@ -226,11 +231,17 @@
       push: { device_count: Number(x.push_device_count != null ? x.push_device_count : obj(ready.push) ? ready.push.device_count : 0) || 0 },
     };
     const inOrg = x.in_org != null ? !!x.in_org : !!(SG.account && SG.account.org);
+    const sys = AP.systemDefault();
     const cells = {};
     for (const c of CATS) {
       cells[c] = {};
       for (const ch of CHS) {
-        const r = rules[c][ch];
+        const r = obj(rules[c]) && obj(rules[c][ch]) && AP.validCadence(ch, rules[c][ch].cadence) ? rules[c][ch] : null;
+        if (!r) {
+          const why = AP.blockedReason(ch, consent);
+          cells[c][ch] = decorate({ cadence: sys[c][ch], source: "system_default", locked: false, deliverable: !why, blocked_reason: why, inherited: sys[c][ch] }, inOrg);
+          continue;
+        }
         const source = AP.SOURCES.includes(r.source) ? r.source : r.locked ? "org_locked" : "org_default";
         const why = !AP.planAllows(ch) ? "plan_required" : r.deliverable === false ? (AP.BLOCKED[r.blocked_reason] ? r.blocked_reason : AP.blockedReason(ch, consent)) : null;
         cells[c][ch] = decorate({ cadence: r.cadence, source, locked: !!r.locked || source === "org_locked" || source === "admin_locked",
@@ -294,27 +305,62 @@
   const KEY = () => "alert_policy:" + ((SG.account && SG.account.org) || "personal");
   const sampleFirm = () => !SG.account && !!db(() => SG.db.team.firm, null);
   AP.demo = () => !signedIn();
-  /* the sample organization: one org lock, a member an admin set and locked, a member with their own change, and the
-     consent blocks the Team tab shows (demo records) */
+  /* the sample organization: realistic roles, watch-list assignments, channels and live coverage prefs (demo records) */
+  const DEMO_ROLES = ["Admin", "Editor", "Team Leader", "Team Leader"];
+  const DEMO_LISTS = [
+    [],
+    ["Higher ed appropriations", "Tax and revenue"],
+    ["Higher ed policy", "Health workforce"],
+    ["Procurement and contracts"],
+  ];
+  const DEMO_EMAILS = [
+    "nadia.ferrante@larkspur.example",
+    "owen.pace@larkspur.example",
+    "june.halvorsen@larkspur.example",
+    "grant.whitlow@larkspur.example",
+  ];
+  const normLive = (raw) => {
+    const o = obj(raw) || {};
+    const billsOn = typeof o.auto_cover_tracked === "boolean"
+      ? o.auto_cover_tracked
+      : typeof o.tracked_bills_enabled === "boolean"
+        ? o.tracked_bills_enabled
+        : typeof o.live_alerts_enabled === "boolean" ? o.live_alerts_enabled : true;
+    const topicsOn = typeof o.topic_alerts_enabled === "boolean" ? o.topic_alerts_enabled : true;
+    return { live_alerts_enabled: !!(billsOn || topicsOn), auto_cover_tracked: !!billsOn, topic_alerts_enabled: !!topicsOn };
+  };
   const seed = () => {
     const firm = sampleFirm();
     const mates = firm ? (db(() => SG.db.team.teammates, []) || []) : [];
     const me = db(() => SG.db.team.me, null);
     const others = mates.filter((m) => !me || m.id !== me.id);
-    const members = {}, consent = { me: { email: { suppressed: false }, sms: { verified: false }, push: { device_count: 0 } } };
+    const members = {}, consent = { me: { email: { suppressed: false, address: DEMO_EMAILS[0] }, sms: { verified: false }, push: { device_count: 0 } } };
+    const live = { me: { live_alerts_enabled: true, auto_cover_tracked: true, topic_alerts_enabled: true } };
     others.forEach((m, i) => {
-      members[m.id] = i === 0 ? { rules: { agendas: { email: { cadence: "digest", set_by: "admin", locked_by_admin: true } } } }
-        : i === 1 ? { rules: { topics: { email: { cadence: "immediate", set_by: "user" } } } } : {};
-      consent[m.id] = i === 0 ? { email: { suppressed: false }, sms: { verified: true, opted_out: true }, push: { device_count: 1 } }
-        : i === 1 ? { email: { suppressed: true }, sms: { verified: false }, push: { device_count: 0 } }
-        : { email: { suppressed: false }, sms: { verified: false }, push: { device_count: 0 } };
+      members[m.id] = i === 0
+        ? { rules: { new_bills: { in_app: { cadence: "immediate", set_by: "user" }, email: { cadence: "digest", set_by: "user" } }, agendas: { email: { cadence: "digest", set_by: "admin", locked_by_admin: true } } } }
+        : i === 1
+          ? { rules: { watchlist_additions: { in_app: { cadence: "immediate", set_by: "admin" }, email: { cadence: "immediate", set_by: "admin" }, sms: { cadence: "immediate", set_by: "admin" } }, topics: { email: { cadence: "immediate", set_by: "user" } } } }
+          : { rules: { bill_moves: { email: { cadence: "digest", set_by: "user" } }, amendments: { email: { cadence: "digest", set_by: "user" } }, agendas: { email: { cadence: "digest", set_by: "user" } }, hearings: { email: { cadence: "digest", set_by: "user" } }, documents: { email: { cadence: "digest", set_by: "user" } } } };
+      consent[m.id] = i === 0
+        ? { email: { suppressed: false, address: DEMO_EMAILS[1] }, sms: { verified: false }, push: { device_count: 0 } }
+        : i === 1
+          ? { email: { suppressed: false, address: DEMO_EMAILS[2] }, sms: { verified: true, opted_out: false, masked: "2914" }, push: { device_count: 0 } }
+          : { email: { suppressed: false, address: DEMO_EMAILS[3] }, sms: { verified: false }, push: { device_count: 0 } };
+      live[m.id] = i === 2
+        ? { live_alerts_enabled: true, auto_cover_tracked: true, topic_alerts_enabled: false }
+        : { live_alerts_enabled: true, auto_cover_tracked: true, topic_alerts_enabled: true };
     });
     const org = firm ? { rules: { bill_moves: { email: { cadence: "immediate", locked: true } }, hearings: { email: { cadence: "immediate" } } }, digest_schedule: null } : { rules: {}, digest_schedule: null };
-    return { v: 1, org, me: {}, members, consent };
+    return { v: 2, org, me: {}, members, consent, live };
   };
   const readLocal = () => {
     const v = db(() => SG.store.get(KEY(), null), null);
-    return v && v.v === 1 && obj(v.org) && obj(v.members) && obj(v.consent) ? v : seed();
+    if (v && (v.v === 1 || v.v === 2) && obj(v.org) && obj(v.members) && obj(v.consent)) {
+      if (!obj(v.live)) v.live = seed().live;
+      return v;
+    }
+    return seed();
   };
   const writeLocal = (v) => db(() => SG.store.set(KEY(), v), null);
 
@@ -417,6 +463,9 @@
         if (kind !== "org") { cell.source = cell.memberLock ? "admin_locked" : admin ? "admin_set" : "user_override"; cell.overridden = m.inOrg && (cell.inherited == null || cell.inherited !== v); }
       };
       if (op.type === "cell") setCell(op.cat, op.ch, op.cadence);
+      if (op.type === "cells" && Array.isArray(op.changes)) {
+        for (const chg of op.changes) if (m.cells[chg.cat] && m.cells[chg.cat][chg.ch] && AP.validCadence(chg.ch, chg.cadence)) setCell(chg.cat, chg.ch, chg.cadence);
+      }
       if (op.type === "lock") {
         const cell = m.cells[op.cat][op.ch];
         if (kind === "org") { cell.locked = cell.orgLock = op.locked; }
@@ -431,6 +480,14 @@
     };
     const body = (op) => {
       if (op.type === "cell") return { rules: { [op.cat]: { [op.ch]: { cadence: op.cadence } } } };
+      if (op.type === "cells" && Array.isArray(op.changes)) {
+        const rules = {};
+        for (const chg of op.changes) {
+          if (!AP.validCadence(chg.ch, chg.cadence)) continue;
+          (rules[chg.cat] = rules[chg.cat] || {})[chg.ch] = { cadence: chg.cadence };
+        }
+        return { rules };
+      }
       if (op.type === "lock") return { rules: { [op.cat]: { [op.ch]: kind === "org" ? { locked: op.locked } : { cadence: C.model.cells[op.cat][op.ch].cadence, locked_by_admin: op.locked } } } };
       if (op.type === "preset") return { preset: op.key };
       if (op.type === "reset") return { reset: true };
@@ -448,6 +505,13 @@
       const put = (c, ch, v, extra) => { (pol.rules[c] = pol.rules[c] || {})[ch] = { ...(pol.rules[c][ch] || {}), cadence: v, ...(kind === "org" ? {} : { set_by: admin ? "admin" : "user" }), ...(extra || {}) }; };
       const editable = (c, ch) => kind === "org" || (!now[c][ch].orgLock && (kind !== "me" || !now[c][ch].memberLock));
       if (op.type === "cell" && editable(op.cat, op.ch)) put(op.cat, op.ch, op.cadence, kind === "member" ? { locked_by_admin: !!now[op.cat][op.ch].memberLock } : null);
+      if (op.type === "cells" && Array.isArray(op.changes)) {
+        for (const chg of op.changes) {
+          if (now[chg.cat] && now[chg.cat][chg.ch] && AP.validCadence(chg.ch, chg.cadence) && editable(chg.cat, chg.ch)) {
+            put(chg.cat, chg.ch, chg.cadence, kind === "member" ? { locked_by_admin: !!now[chg.cat][chg.ch].memberLock } : null);
+          }
+        }
+      }
       if (op.type === "lock") {
         if (kind === "org") put(op.cat, op.ch, now[op.cat][op.ch].cadence, { locked: op.locked });
         else if (!now[op.cat][op.ch].orgLock) put(op.cat, op.ch, now[op.cat][op.ch].cadence, { locked_by_admin: op.locked });
@@ -510,6 +574,7 @@
       /* local and demo: the stored policy, then (signed in, email column) the account's preferences */
       const emailCats = C.mode === "local" && kind === "me" ? AP.CATEGORIES.filter((c) => {
         if (op.type === "cell") return op.ch === "email" && op.cat === c.key;
+        if (op.type === "cells" && Array.isArray(op.changes)) return op.changes.some((x) => x.ch === "email" && x.cat === c.key);
         return op.type === "preset" || op.type === "reset";
       }) : [];
       let failed = null;
@@ -626,16 +691,103 @@
     return C;
   };
 
-  /* the Team tab: active members with their policy status and channel readiness */
+  /* the Team tab: active members with their policy status, assigned watch lists, live prefs and channel readiness */
+  const normRoleLabel = (raw, tier) => {
+    const s = String(tier || raw || "").toLowerCase();
+    if (/owner|admin/.test(s)) return "Admin";
+    if (/editor/.test(s)) return "Editor";
+    if (/leader|viewer|member/.test(s)) return "Team Leader";
+    return raw ? String(raw) : "Team Leader";
+  };
+  const memberLiveCache = new Map();
+  AP.memberLivePrefs = (id) => {
+    if (!id) return normLive(null);
+    if (memberLiveCache.has(id)) return { ...memberLiveCache.get(id) };
+    if (!signedIn()) {
+      const L = readLocal();
+      const meId = AP.sampleMeId();
+      const k = id === meId ? "me" : id;
+      if (id === meId && SG.lane && SG.lane.coverage && typeof SG.lane.coverage.prefs === "function") {
+        return normLive(SG.lane.coverage.prefs());
+      }
+      return normLive(L.live && L.live[k]);
+    }
+    return normLive(null);
+  };
+  AP.setMemberLivePrefs = async (id, patch) => {
+    const prev = AP.memberLivePrefs(id);
+    const p = obj(patch) || {};
+    const merged = { ...prev, ...p };
+    if (typeof p.live_alerts_enabled === "boolean" && p.auto_cover_tracked === undefined && p.topic_alerts_enabled === undefined) {
+      if (!p.live_alerts_enabled) {
+        merged.auto_cover_tracked = false;
+        merged.topic_alerts_enabled = false;
+      } else if (!merged.auto_cover_tracked && !merged.topic_alerts_enabled) {
+        merged.auto_cover_tracked = true;
+        merged.topic_alerts_enabled = true;
+      }
+    }
+    const next = normLive(merged);
+    memberLiveCache.set(id, next);
+    if (!signedIn()) {
+      const meId = AP.sampleMeId();
+      if (id === meId && SG.lane && SG.lane.coverage && typeof SG.lane.coverage.setPrefs === "function") {
+        SG.lane.coverage.setPrefs(next);
+      } else {
+        const L = readLocal();
+        L.live = obj(L.live) || {};
+        L.live[id === meId ? "me" : id] = next;
+        writeLocal(L);
+      }
+      return { ok: true, prefs: next };
+    }
+    const r = await SG.platform.patch(`/org/members/${encodeURIComponent(id)}/hearing-coverage/preferences`, {
+      live_alerts_enabled: next.auto_cover_tracked,
+      auto_cover_tracked: next.auto_cover_tracked,
+      topic_alerts_enabled: next.topic_alerts_enabled,
+    });
+    if (r && r.ok) {
+      const saved = normLive(obj(r.body) || next);
+      memberLiveCache.set(id, saved);
+      return { ok: true, prefs: saved };
+    }
+    memberLiveCache.set(id, prev);
+    return { ok: false, prefs: prev, error: r && r.status === 0 ? ERR.offline : ERR.failed };
+  };
   AP.members = async () => {
     if (signedIn()) {
       const r = await SG.platform.get("/org/members/alert-policies");
       const list = r.ok && obj(r.body) && Array.isArray(r.body.members) ? r.body.members : r.ok && Array.isArray(r.body) ? r.body : null;
       if (list) return { mode: "live", members: list.filter((m) => obj(m) && m.user_id).map((m) => {
         const ch = obj(m.channels) || {};
-        const pill = (k) => { const v = ch[k]; const o = obj(v) || {}; return { ready: obj(v) ? !!o.ready : !!v, blocked: !!(o.blocked || m[k + "_blocked"]) }; };
-        return { id: String(m.user_id), name: m.name || m.email || "Member", initials: initialsOf(m.name || m.email || ""), email: m.email || "", role: m.role || "", status: /^(inheriting|custom|admin_set)$/.test(m.status) ? m.status : "inheriting",
-          locked: Number(m.locked_count) || 0, channels: { email: pill("email"), sms: pill("sms"), push: pill("push") }, src: null };
+        const rules = obj(m.rules) || null;
+        const ruleActive = (k) => rules ? CATS.some((c) => rules[c] && rules[c][k] && rules[c][k].cadence && rules[c][k].cadence !== "off" && rules[c][k].deliverable !== false) : null;
+        const pill = (k) => {
+          const v = ch[k];
+          const o = obj(v) || {};
+          const fromRules = ruleActive(k);
+          const ready = obj(v) ? !!o.ready : !!v;
+          const active = fromRules !== null ? fromRules : (obj(v) && typeof o.active === "boolean" ? o.active : ready);
+          return { ready, active, blocked: !!(o.blocked || m[k + "_blocked"]) };
+        };
+        const id = String(m.user_id);
+        const liveRaw = obj(m.hearing_coverage) || obj(m.live_alerts) || null;
+        if (liveRaw) memberLiveCache.set(id, normLive(liveRaw));
+        const rawLists = Array.isArray(m.assigned_lists) ? m.assigned_lists : Array.isArray(m.watch_lists) ? m.watch_lists : Array.isArray(m.assigned_watch_lists) ? m.assigned_watch_lists : Array.isArray(m.lists) ? m.lists : [];
+        const watchLists = rawLists.map((x) => (typeof x === "string" ? x : obj(x) && (x.name || x.label) ? String(x.name || x.label) : "")).filter(Boolean);
+        return {
+          id, name: m.name || m.email || "Member", initials: initialsOf(m.name || m.email || ""), email: m.email || "",
+          role: normRoleLabel(m.role, m.tier), rawRole: m.role || "", tier: m.tier || "",
+          me: !!(SG.account && SG.account.id && String(SG.account.id) === id),
+          watchLists,
+          live: memberLiveCache.has(id) ? { ...memberLiveCache.get(id) } : normLive(liveRaw),
+          resolved: rules ? { rules, digest_schedule: AP.schedule(m.digest_schedule) } : null,
+          summary: obj(m.summary) || null,
+          status: /^(inheriting|custom|admin_set)$/.test(m.status) ? m.status : "inheriting",
+          locked: Number(m.locked_count) || 0,
+          channels: { in_app: { ready: true, active: ruleActive("in_app") !== null ? ruleActive("in_app") : (ch.in_app ? (obj(ch.in_app) ? ch.in_app.active !== false : !!ch.in_app) : true), blocked: false }, email: pill("email"), sms: pill("sms"), push: pill("push") },
+          src: null,
+        };
       }) };
       return { mode: r.status === 404 || r.ok ? "none" : "failed", members: [] };
     }
@@ -643,16 +795,33 @@
     const L = readLocal();
     const mates = db(() => SG.db.team.teammates, []) || [];
     const me = db(() => SG.db.team.me, null);
-    return { mode: "demo", members: mates.map((m) => {
+    return { mode: "demo", members: mates.map((m, idx) => {
       const mine = me && m.id === me.id;
       const pol = mine ? L.me || {} : L.members[m.id] || {}, k = (mine ? L.consent.me : L.consent[m.id]) || {};
+      const resolved = AP.resolve(L.org, pol, k);
       const cells = [];
       for (const c of CATS) for (const ch of CHS) { const x = pol.rules && pol.rules[c] && pol.rules[c][ch]; if (x && AP.validCadence(ch, x.cadence)) cells.push(x); }
       const status = cells.some((x) => x.set_by === "admin") || pol.digest_schedule_set_by === "admin" ? "admin_set" : cells.length || pol.digest_schedule ? "custom" : "inheriting";
-      return { id: m.id, name: m.name, initials: m.initials || initialsOf(m.name), email: "", role: m.role || "", status, locked: cells.filter((x) => x.locked_by_admin).length, src: m.src, me: !!mine,
-        channels: { email: { ready: !(k.email && k.email.suppressed), blocked: !!(k.email && k.email.suppressed) },
-          sms: { ready: !!(k.sms && k.sms.verified && !k.sms.opted_out), blocked: !!(k.sms && k.sms.opted_out) },
-          push: { ready: !!(k.push && k.push.device_count > 0), blocked: false } } };
+      const chActive = (chKey) => CATS.some((c) => resolved.rules[c][chKey].cadence !== "off" && resolved.rules[c][chKey].deliverable);
+      const emailReady = !(k.email && k.email.suppressed);
+      const smsReady = !!(k.sms && k.sms.verified && !k.sms.opted_out);
+      const pushReady = !!(k.push && k.push.device_count > 0);
+      return {
+        id: m.id, name: m.name, initials: m.initials || initialsOf(m.name),
+        email: (k.email && k.email.address) || DEMO_EMAILS[idx] || "",
+        role: DEMO_ROLES[idx] || "Team Leader",
+        rawRole: m.role || "",
+        watchLists: DEMO_LISTS[idx] || [],
+        live: AP.memberLivePrefs(m.id),
+        resolved,
+        status, locked: cells.filter((x) => x.locked_by_admin).length, src: m.src, me: !!mine,
+        channels: {
+          in_app: { ready: true, active: chActive("in_app"), blocked: false },
+          email: { ready: emailReady, active: emailReady && chActive("email"), blocked: !!(k.email && k.email.suppressed) },
+          sms: { ready: smsReady, active: smsReady && chActive("sms"), blocked: !!(k.sms && k.sms.opted_out) },
+          push: { ready: pushReady, active: pushReady && chActive("push"), blocked: false },
+        },
+      };
     }) };
   };
   /* the sample account's own member id, so the Team tab opens "me" on the same drawer */
@@ -661,6 +830,6 @@
   AP.memberClient = (id) => (!signedIn() && id === AP.sampleMeId() ? AP.client("me") : AP.client("member", id));
   /* the org switch or another account: drop every cached client */
   /* a new account or organization: every client starts over, and a surface holding one picks up its successor */
-  AP.reset = () => { clients.clear(); if (SG.emit) SG.emit("alert-policy", { what: "reset" }); };
+  AP.reset = () => { clients.clear(); memberLiveCache.clear(); if (SG.emit) SG.emit("alert-policy", { what: "reset" }); };
   if (SG.on) { SG.on("workspace", (p) => { if (p && p.what === "me") AP.reset(); }); }
 })();

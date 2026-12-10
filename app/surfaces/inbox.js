@@ -57,14 +57,16 @@
     amendment_status_changed: "Amendment", vote_recorded: "Roll call", topic_match: "New bill", action_added: "Action", important_action: "Action",
     document_added: "Meeting document", document_removed: "Meeting document", document_revised: "Meeting document",
     review_comment: "Review reply", guest_review_comment: "Review reply", sponsor_changed: "Sponsor", version_added: "New version", committee_referred: "Referred", recommended_for_study: "Interim study",
+    watchlist_bill_added: "Added to watch list", new_bill_filed: "New filing",
     bill_run_ping: "Bill called", topic_match_ping: "Topic match", hearing_recap_ready: "Meeting recap",
   };
   const kindOf = (a) => KIND[a.event_type] || String(a.event_type || "Update").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
-  /* Distinct at-a-glance icon & semantic category per alert type: Review reply, New bill, Meeting document, Agenda,
-     Hearing, Amendment, Bill move. W106J: a new bill and a meeting document (exhibit) each get their own tile, by
-     colour and by shape (styles/alerts.css) */
+  /* Distinct at-a-glance icon & semantic category per alert type: Review reply, Added to watch list, New filing, New bill,
+     Meeting document, Agenda, Hearing, Amendment, Bill move. */
   const categoryOf = (a) => {
     const t = String((a && a.event_type) || "");
+    if (t === "watchlist_bill_added") return { cat: "list-add", icon: "plus", label: "Added to watch list", badge: "Added to watch list" };
+    if (t === "new_bill_filed") return { cat: "new-filing", icon: "doc", label: "New filing", badge: "New filing" };
     if (t === "bill_run_ping") return { cat: "live", icon: "record", label: "Bill called" };
     if (t === "topic_match_ping") return { cat: "topic", icon: "bell", label: "Topic match" };
     if (t === "hearing_recap_ready") return { cat: "recap", icon: "doc", label: "Meeting recap" };
@@ -264,6 +266,12 @@
         const y = n(p.yeas), no = n(p.nays);
         return `${bill}: roll call${y != null && no != null ? `, ${y} yea, ${no} nay` : ""}`;
       }
+      case "watchlist_bill_added": {
+        const list = p.watchlist_name || p.list_name || (a.groups && a.groups[0]) || "your watch list";
+        const who = p.added_by_name ? ` by ${p.added_by_name}` : "";
+        return `${bill} added to ${list}${who}`;
+      }
+      case "new_bill_filed": return `${bill}: ${p.title || p.bill_title || "new bill filed"}`;
       case "topic_match": return `${bill}: a new bill that matches ${a.groups && a.groups[0] ? a.groups[0] : "your list"}`;
       case "action_added": case "important_action": return `${bill}: ${p.action_description || "new action"}`;
       case "sponsor_changed": return `${bill}: ${p.sponsor_name || "a sponsor"} ${p.change === "removed" ? "removed as" : "added as"} sponsor`;
@@ -310,7 +318,22 @@
     if (MEETING[a.event_type]) return null;
     return (a.event_type === "version_added" && web(p.pdf_url)) || billPage(a);
   };
+  const markupRoute = (a) => {
+    const p = a.payload || {};
+    const listId = p.watchlist_id || p.list_id || "";
+    const key = a.bill_id && a.session_code ? `${a.session_code}:${a.bill_id}` : "";
+    const C = SG.lane && SG.lane.college;
+    if (key && C && typeof C.markupRoute === "function") {
+      const r = C.markupRoute(key, listId);
+      if (r && r !== "#/bills") return r;
+    }
+    const base = billRoute(a) || (key ? `#/bill/${encodeURIComponent(key)}` : null);
+    if (!base) return null;
+    return `${base}?text=latest&full=1&markup=1${listId ? `&from=list:${encodeURIComponent(listId)}` : ""}`;
+  };
   const routeOf = (a) => {
+    if (a.event_type === "watchlist_bill_added") return markupRoute(a) || billRoute(a) || billPage(a);
+    if (a.event_type === "new_bill_filed") return billRoute(a) || billPage(a);
     if ((a.event_type === "bill_run_ping" || a.event_type === "topic_match_ping") && a.payload && a.payload.hearing_key) {
       const off = a.payload.hearing_offset_sec;
       return off != null && Number.isFinite(Number(off))
@@ -341,15 +364,18 @@
     const action = (label, value, icon) => ui.button(label, { kind: "quiet", size: "s", icon,
       attrs: `data-ib-mark="${value}" data-al-id="${esc(id)}" aria-label="${esc(label + ": " + title)}"` });
     const excerpt = a.payload && a.payload.excerpt ? `<span class="ib-live-excerpt">${esc(a.payload.excerpt)}</span>` : "";
+    const badge = cat.badge ? `<span class="ib-badge ib-badge--${cat.cat}" data-ui>${esc(cat.badge)}</span>` : "";
+    const markupHref = a.event_type === "watchlist_bill_added" ? reach(markupRoute(a) || href) : null;
     const body = `<span class="ib-dot${st === "new" ? " ib-dot--new" : ""}" aria-hidden="true"></span>` +
       `<span class="ib-tile ib-tile--${cat.cat}" data-ib-cat="${cat.cat}" title="${esc(cat.label)}" aria-hidden="true">${ui.icon(cat.icon)}</span><span class="ib-txt">` +
-      `<span class="ib-headline">${a.bill_id ? `<b class="ib-subj">${esc(a.bill_id)}</b>` : ""}<span class="ib-name">${esc(title)}</span></span>` +
+      `<span class="ib-headline">${a.bill_id ? `<b class="ib-subj">${esc(a.bill_id)}</b>` : ""}${badge}<span class="ib-name">${esc(title)}</span></span>` +
       excerpt +
       `<span class="ib-kind"${triage?.label ? ` data-print-triage="${esc(triage.label)}"` : ""}>${esc([...a.groups, kindOf(a), SG.time.clock(a.created_at)].join(" · "))}` +
       `<span class="vh" data-ui> ${st === "new" ? "New" : st === "done" ? "Done" : "Read"}</span></span></span>`;
     const main = href ? `<a class="ib-row" href="${esc(href)}" data-al-open="${esc(id)}"${href.startsWith("#") ? "" : ' target="_blank" rel="noopener"'}${tag(src)}>${body}</a>` :
       `<div class="ib-row"${tag(src)}>${body}</div>`;
-    return `<div class="ib-item ib-item--${st}" data-al-state="${st}">${main}<span class="ib-acts">` +
+    const markupAct = markupHref ? `<a class="sg-btn sg-btn--secondary sg-btn--s ib-markup-cta" href="${esc(markupHref)}" data-al-open="${esc(id)}" data-ui>Mark up</a>` : "";
+    return `<div class="ib-item ib-item--${st}" data-al-state="${st}">${main}<span class="ib-acts">${markupAct}` +
       (st === "new" ? action("Mark read", "read", "read") : "") +
       (st === "done" ? action("Undo", "undone", "again") : action("Done", "done", "check")) + `</span></div>`;
   };

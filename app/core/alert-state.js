@@ -65,13 +65,17 @@
 
   // Each row groups inbox events with the event types supported by the email cadence API.
   AS.events = [
+    { id: "list_add", label: "Watch-list additions", detail: "Bills added to watch lists you lead or follow", filter: "List adds", icon: "plus", mail: ["watchlist_bill_added"] },
     { id: "status", label: "Bill status & floor votes", detail: "Passage, defeat and roll calls", filter: "Votes & status", icon: "count", mail: ["status_changed", "vote_recorded", "important_action", "fiscal_impact_posted"] },
     { id: "amend", label: "Amendments filed", detail: "New amendments and engrossed versions", filter: "Amendments", icon: "amend", mail: ["amendment_filed", "agenda_amendment"] },
     { id: "agenda", label: "Committee agendas & hearings", detail: "Agenda changes, hearings and bills pulled from deferred", filter: "Agendas", icon: "calendar", mail: ["hearing_scheduled", "agenda_changed", "agenda_published", "agenda_revised", "document_added", "document_removed", "document_revised", "recommended_for_study"] },
     { id: "review", label: "Guest review replies", detail: "Expert responses and overdue reminders", filter: "Reviews", icon: "person", mail: [] },
     { id: "bill", label: "Watch list keyword matches", detail: "New bills matching your list keywords", filter: "Bills", icon: "list", mail: ["topic_match"] },
+    { id: "new_bill", label: "Every new bill filed", detail: "New and pre-filed bills across the legislature", filter: "New filings", icon: "doc", mail: ["new_bill_filed"] },
   ];
   AS.eventId = (type) => {
+    if (type === "watchlist_bill_added") return "list_add";
+    if (type === "new_bill_filed") return "new_bill";
     if (type === "fiscal_impact_posted") return "status";
     if (/amend|version_added/.test(type)) return "amend";
     if (/agenda|hearing|document_|deferred|recommended_for_study|bill_run_ping/.test(type)) return "agenda";
@@ -84,6 +88,7 @@
     const level = SG.lane?.onboarding?.alerts() || "Major";
     const override = matrix?.[id]?.app;
     if (matrix?.[id]?.level === level && typeof override === "boolean") return override;
+    if (id === "new_bill") return false;
     return level !== "Off" && (level !== "Major" || id !== "bill");
   };
   AS.setMatrix = (changes) => {

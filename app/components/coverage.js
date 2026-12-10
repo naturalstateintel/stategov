@@ -314,21 +314,17 @@
       }
       state.items = next;
     }
-    if (typeof body.live_alerts_enabled === "boolean") {
-      state.live_alerts_enabled = body.live_alerts_enabled;
-    } else if (typeof body.auto_cover_tracked === "boolean") {
-      state.live_alerts_enabled = body.auto_cover_tracked;
-    }
     if (typeof body.auto_cover_tracked === "boolean") {
       state.auto_cover_tracked = body.auto_cover_tracked;
       state.tracked_bills_enabled = body.auto_cover_tracked;
-    } else {
-      state.auto_cover_tracked = state.live_alerts_enabled;
-      state.tracked_bills_enabled = state.live_alerts_enabled;
+    } else if (typeof body.live_alerts_enabled === "boolean") {
+      state.auto_cover_tracked = body.live_alerts_enabled;
+      state.tracked_bills_enabled = body.live_alerts_enabled;
     }
     if (typeof body.topic_alerts_enabled === "boolean") {
       state.topic_alerts_enabled = body.topic_alerts_enabled;
     }
+    state.live_alerts_enabled = !!(state.tracked_bills_enabled || state.topic_alerts_enabled);
     if (Array.isArray(body.default_channels) && body.default_channels.length) {
       state.default_channels = normChannels(body.default_channels);
     }
@@ -415,10 +411,12 @@
 
   const patchPreferencesApi = async () => {
     if (!signedIn()) return { ok: false, status: 0, local: true };
+    const billsOn = !!(state.live_alerts_enabled && state.tracked_bills_enabled);
+    const topicsOn = !!(state.live_alerts_enabled && state.topic_alerts_enabled);
     return SG.platform.patch("/hearing-coverage/preferences", {
-      live_alerts_enabled: state.live_alerts_enabled,
-      auto_cover_tracked: state.live_alerts_enabled && state.tracked_bills_enabled,
-      topic_alerts_enabled: state.live_alerts_enabled && state.topic_alerts_enabled,
+      live_alerts_enabled: billsOn,
+      auto_cover_tracked: billsOn,
+      topic_alerts_enabled: topicsOn,
       default_channels: state.default_channels,
     }, { timeout: 8000 });
   };
@@ -583,6 +581,41 @@
     emitCoverage({ what: "preferences" });
     patchPreferencesApi();
     return state.default_channels.slice();
+  };
+
+  CV.setPrefs = (patch = {}, from) => {
+    if (!patch || typeof patch !== "object") return CV.prefs();
+    if (typeof patch.live_alerts_enabled === "boolean") {
+      state.live_alerts_enabled = patch.live_alerts_enabled;
+      if (state.live_alerts_enabled && !state.tracked_bills_enabled && !state.topic_alerts_enabled) {
+        state.tracked_bills_enabled = true;
+        state.topic_alerts_enabled = true;
+      }
+    }
+    if (typeof patch.auto_cover_tracked === "boolean") {
+      state.tracked_bills_enabled = patch.auto_cover_tracked;
+      if (patch.auto_cover_tracked) state.live_alerts_enabled = true;
+    } else if (typeof patch.tracked_bills_enabled === "boolean") {
+      state.tracked_bills_enabled = patch.tracked_bills_enabled;
+      if (patch.tracked_bills_enabled) state.live_alerts_enabled = true;
+    }
+    if (typeof patch.topic_alerts_enabled === "boolean") {
+      state.topic_alerts_enabled = patch.topic_alerts_enabled;
+      if (patch.topic_alerts_enabled) state.live_alerts_enabled = true;
+    }
+    if (!state.tracked_bills_enabled && !state.topic_alerts_enabled) {
+      state.live_alerts_enabled = false;
+    }
+    if (Array.isArray(patch.default_channels) && patch.default_channels.length) {
+      state.default_channels = normChannels(patch.default_channels);
+    }
+    state.auto_cover_tracked = state.live_alerts_enabled && state.tracked_bills_enabled;
+    emitCoverage({ what: "preferences" });
+    patchPreferencesApi();
+    if (from && ui && ui.toast && typeof patch.toast === "string" && patch.toast) {
+      ui.toast(patch.toast, { icon: "check", from });
+    }
+    return CV.prefs();
   };
 
   CV.save = (hearingOrKey, patch = {}) => {
@@ -1021,7 +1054,10 @@
           `<div class="cv-ch-row cv-ch-row--two" role="group" aria-label="Delivery channels">${chBtns}</div>` +
         `</section>` +
         queuedSec +
-        `<div class="cv-sheet-foot cv-sheet-foot--end">` +
+        `<div class="cv-sheet-foot">` +
+          `<a class="cv-sheet-all-link" href="#/settings?section=alerts" data-cv-close-nav data-cv-all-settings data-ui>` +
+            `<span>All notification settings</span>${ui.icon("chev-r")}` +
+          `</a>` +
           ui.button("Done", { kind: "primary", size: "s", attrs: "data-close" }) +
         `</div></div>`;
     };
