@@ -281,7 +281,7 @@
     if (!st.init) return; /* nothing is written before the account's copy has been read once */
     if (prune(st)) emitLists();
     const api = P();
-    let wrote = false, bad = null, refused = 0;
+    let wrote = false, bad = null, refused = 0, blocked = false;
     /* the reader's role cannot make this change: the organization's copy comes back on the next read */
     const refuse = (id, alerts) => { if (alerts) st.alerts[id] = REFUSED; else { st.docs[id] = REFUSED; delete st.seen[id]; } refused++; };
     const mine = lists(), pv = privs(st);
@@ -307,9 +307,10 @@
       const have = new Set(mine.map((l) => l.id));
       for (const id of Object.keys(st.docs).filter((x) => isList(x) && !have.has(x) && st.docs[x] !== REFUSED)) {
         if (!deletedHere(id)) { delete st.docs[id]; delete st.seen[id]; delete st.alerts[id]; delete pv[id]; continue; }
-        const r = await api.del(lp(id, "", org() && !!pv[id]));
+        const r = await api.del(lp(id, "", org() && !!pv[id]), { headers: { "x-sg-delete-reason": "manual" } });
         if (r.ok || r.status === 404) { delete st.docs[id]; delete st.seen[id]; delete st.alerts[id]; delete pv[id]; wrote = true; }
         else if (r.status === 403) refuse(id);
+        else if (r.status === 429) { blocked = true; bad = r; break; }
         else { bad = r; break; }
       }
     }
@@ -348,6 +349,7 @@
       }
     }
     keep(st);
+    if (blocked) { say("error", "bulk_delete_blocked"); setTimeout(() => S.pull(), 0); return; }
     if (bad) { fail(bad); return; }
     /* what the account now says each written group was last changed at, so a later read can tell its change from ours */
     if (wrote) {

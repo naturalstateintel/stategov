@@ -481,13 +481,16 @@
     .filter((b) => b.filed > since && b.filed <= today() && (session === "all" || !session || b.session === session))
     .map((b) => b.key);
   /* the lists whose goals say what they are for: a reader's own list's goals, or a sample list's rule */
-  const goalLists = () => (db(() => C().lists(), []) || []).map((l) => ({ l, goals: [...(l.goals || []), ...(l.rule_text ? [l.rule_text] : [])] })).filter((x) => x.goals.length);
-  R.canRelate = () => goalLists().length > 0;
+  const goalLists = (allowIds) => (db(() => C().lists(), []) || [])
+    .filter((l) => !allowIds || allowIds.has(l.id))
+    .map((l) => ({ l, goals: [...(l.goals || []), ...(l.rule_text ? [l.rule_text] : [])] }))
+    .filter((x) => x.goals.length);
+  R.canRelate = (allowIds) => goalLists(allowIds).length > 0;
   /* why a bill is likely relevant: [{list, words}], each list whose goals share words with the bill's title (the same
      reading the list's suggestions use, components/college.js). A starting point, not a reading of the bill. */
-  R.relevance = (k, memo) => {
+  R.relevance = (k, memo, allowIds) => {
     const key = C().key(k), out = [];
-    const reads = memo && memo.reads ? memo.reads : goalLists().map((x) => ({ l: x.l, rd: x.goals.map((g) => db(() => C().readGoal(g, x.l.mute), null)).filter(Boolean) }));
+    const reads = memo && memo.reads ? memo.reads : goalLists(allowIds).map((x) => ({ l: x.l, rd: x.goals.map((g) => db(() => C().readGoal(g, x.l.mute), null)).filter(Boolean) }));
     if (memo && !memo.reads) memo.reads = reads;
     for (const x of reads) {
       const words = [];
@@ -832,7 +835,9 @@
     /* a bill that moved: any step since the cutoff. The weekly report lists a bill filed this week under Newly filed, so
        there it counts as moved only for a step past its filing; the tally and the Moved section count the same bills */
     let moved = (r) => r.moves.length > 0;
-    const canRel = v.kind === "weekly" && R.canRelate();
+    /* When filtered to one or a subset of watch lists, keep Newly filed within those lists so bills on other lists never leak in */
+    const scopedIds = scope ? new Set([scope.id]) : some ? new Set(some.map((s) => s.id)) : null;
+    const canRel = v.kind === "weekly" && !scopedIds && R.canRelate();
     if (v.kind === "final") {
       const law = rows.filter((r) => r.out.group === "law");
       const read = (r) => facts(r.k);
@@ -860,9 +865,13 @@
       const isNew = R.secOn(v, "new");
       if (isNew) {
         const memo = {};
-        const keysNew = R.filings(v.since, session);
+        const keysNew = scopedIds
+          ? keys.filter((k) => { const b = c.bill(k); return !!b && b.filed > v.since && b.filed <= today(); })
+          : R.filings(v.since, session);
         /* newest filing first, then by number */
-        fresh = keysNew.map((k) => ({ ...row(k), filed: (c.bill(k) || {}).filed || "", lists: c.listsOf(k), rel: canRel ? R.relevance(k, memo) : [] }))
+        fresh = keysNew.map((k) => ({ ...row(k), filed: (c.bill(k) || {}).filed || "",
+          lists: scopedIds ? c.listsOf(k).filter((l) => scopedIds.has(l.id)) : c.listsOf(k),
+          rel: canRel ? R.relevance(k, memo) : [] }))
           .sort((x, y) => (x.filed < y.filed ? 1 : x.filed > y.filed ? -1 : byId(x, y)));
         if (v.pri !== "all") fresh = fresh.filter((r) => R.priKeep(v.pri, r));
         freshAll = fresh.length;
@@ -874,8 +883,13 @@
       const span = `from ${R.date(v.since)} through ${R.date(today())}`;
       groups = [
         isNew && sec("new", "Newly filed this week", fresh, [], {
-          intro: freshAll ? `${v.pri === "all" ? "Every bill filed" : "Filings matching the priority filter"}${sessWords} ${span}, on a list or not.${v.newRel && canRel ? " Only the ones whose titles match a list's goals, and any already on a list." : ""}` : "",
-          none: !freshAll ? (v.pri === "all" ? `No bills were filed${sessWords} ${span}.` : `No filings matched the priority filter ${span}.`) : !fresh.length ? `${freshAll.toLocaleString("en-US")} ${freshAll === 1 ? "bill was" : "bills were"} filed${sessWords} ${span}. None of their titles match a list's goals.` : "" }),
+          intro: freshAll ? (scopedIds
+            ? `${v.pri === "all" ? "Bills" : "Bills matching the priority filter"} ${scopeOn} filed${sessWords} ${span}.`
+            : `${v.pri === "all" ? "Every bill filed" : "Filings matching the priority filter"}${sessWords} ${span}, on a list or not.${v.newRel && canRel ? " Only the ones whose titles match a list's goals, and any already on a list." : ""}`) : "",
+          none: !freshAll ? (scopedIds
+            ? (v.pri === "all" ? `No bills ${scopeOn} were filed${sessWords} ${span}.` : `No filings ${scopeOn} matched the priority filter ${span}.`)
+            : (v.pri === "all" ? `No bills were filed${sessWords} ${span}.` : `No filings matched the priority filter ${span}.`))
+            : !fresh.length ? `${freshAll.toLocaleString("en-US")} ${freshAll === 1 ? "bill was" : "bills were"} filed${sessWords} ${span}. None of their titles match a list's goals.` : "" }),
         R.secOn(v, "moved") && sec("moved", "Moved this week", rows.filter(moved), []),
         R.secOn(v, "still") && sec("still", "No movement this week", rows.filter((r) => !r.moves.length), []),
       ].filter(Boolean);
@@ -979,7 +993,7 @@
       if (pr.some((r) => r.clips.length)) srcs.push(["Clips", "the chambers' hearing video"]);
       if (drafts) srcs.push(["Draft room", draftWords(drafts)]);
     }
-    if (shown.some((g) => g.id === "new")) srcs.push(["Newly filed", "every bill in the Legislature's record filed in these seven days, and the day it was filed"]);
+    if (shown.some((g) => g.id === "new")) srcs.push(["Newly filed", scopedIds ? `bills ${scopeOn} filed in these seven days, and the day each was filed` : "every bill in the Legislature's record filed in these seven days, and the day it was filed"]);
     /* an empty report explains nothing it does not show */
     if (!inn.length && !fresh.some((r) => !r.left)) { notes.length = 0; srcs.length = 1; if (drafts) srcs.push(["Draft room", draftWords(drafts)]); }
 
@@ -1092,7 +1106,7 @@
         r.clips.length ? ["Clips", r.clips.map((x) => `Clip \u00b7 ${x.len}, ${x.where}, ${R.date(x.d)}`).join("; ")] : null,
       ].filter(Boolean).map(([k, t]) => `<p${P({ ...small, margin: "6px 0 0" })}><span${P({ color: T.ink3 })}>${esc(k)}</span>&nbsp;&nbsp;${esc(t)}</p>`).join("");
       const impact = r.impact ? `<p${P({ "font-family": sans, "font-size": "14px", "line-height": "21px", color: T.ink, margin: "8px 0 0", "padding-left": "12px", "border-left": `2px solid ${acc}` })}><b${P({ color: accText })}>Impact</b>&nbsp;&nbsp;${esc(r.impact)}</p>` : "";
-      const lists = r.lists && r.lists.length ? `<p${P({ ...small, "font-size": "12px", margin: "6px 0 0", color: T.ink3 })}>Already on ${esc(r.lists.map((l) => l.name).join(", "))}</p>` : "";
+      const lists = !m.scope && r.lists && r.lists.length ? `<p${P({ ...small, "font-size": "12px", margin: "6px 0 0", color: T.ink3 })}>Already on ${esc(r.lists.map((l) => l.name).join(", "))}</p>` : "";
       const pdf = r.pdf ? `<p${P({ ...small, "font-size": "12px", margin: "6px 0 0" })}><a href="${esc(r.pdf)}"${P({ color: T.ink2, "text-decoration": "underline" })}>${esc(r.pdfLabel)}</a></p>` : "";
       return `<tr><td${P({ padding: "16px 0", "border-bottom": `1px solid ${T.rule}` })}>${top}${name}${sum}${moves}${meta(r, cols)}${proof}${lists}${impact}${note}${pdf}</td></tr>`;
     };

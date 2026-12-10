@@ -329,6 +329,53 @@
   /* ---------- the per-workspace record of what the server last said ---------- */
   const st = () => { if (!W.isOrg()) return null; const v = SG.store.get(stKey(me.workspace), null); return v && v.v === 1 ? v : { v: 1, init: false, moved: false, docs: {} }; };
   const keep = (s) => SG.store.set(stKey(me.workspace), s);
+  /* explicit delete tombstones for this workspace (purged by clearCache and auth.js ORG_COPY): a record missing from
+     local cache is deleted on the server only when an interactive change in this session recorded its removal */
+  const delKey = () => (W.isOrg() ? `workspace_deleted@${me.workspace}` : null);
+  const delMap = () => { const k = delKey(); if (!k) return {}; const v = SG.store.get(k, null); return obj(v); };
+  const saveDelMap = (m) => { const k = delKey(); if (k) SG.store.set(k, m); };
+  const isDeletedHere = (kind, id) => { const m = delMap(); return !!(m[kind] && m[kind][id]); };
+  const markDeleted = (kind, id) => {
+    if (!W.isOrg() || !kind || !id) return;
+    const m = delMap();
+    m[kind] = { ...obj(m[kind]), [id]: Date.now() };
+    saveDelMap(m);
+  };
+  const unmarkDeleted = (kind, id) => {
+    if (!W.isOrg() || !kind || !id) return;
+    const m = delMap();
+    if (!m[kind] || !(id in m[kind])) return;
+    const next = { ...m[kind] };
+    delete next[id];
+    if (Object.keys(next).length) m[kind] = next; else delete m[kind];
+    saveDelMap(m);
+  };
+  W.markDeleted = markDeleted;
+  W.unmarkDeleted = unmarkDeleted;
+  let pulledOnce = false;
+  const recordEventDeletes = (ev) => {
+    if (!W.isOrg() || !pulledOnce || applying) return;
+    const s = st();
+    if (!s || !s.init) return;
+    let dirty = false;
+    const m = delMap();
+    for (const k of KINDS) {
+      if (k.event !== ev) continue;
+      const D = obj(s.docs[k.name]);
+      const L = k.local();
+      for (const id of Object.keys(D)) {
+        if (!(id in L)) {
+          if (!m[k.name] || !m[k.name][id]) { m[k.name] = { ...obj(m[k.name]), [id]: Date.now() }; dirty = true; }
+        } else if (m[k.name] && m[k.name][id]) {
+          const next = { ...m[k.name] };
+          delete next[id];
+          if (Object.keys(next).length) m[k.name] = next; else delete m[k.name];
+          dirty = true;
+        }
+      }
+    }
+    if (dirty) saveDelMap(m);
+  };
 
   /* every device key this workspace caches: a reader who changes organization must not carry one's cache to another */
   const CACHED = ["bill_review", "bill_status", "bill_priority", "org_notes", "workspace_scoped_notes", "report_brand", "saved_reports", "feedback", "list_routing", "my_lists", "list_alerts", "my_lists_removed", "bill_marks", "org_marks"];
@@ -341,9 +388,10 @@
       const pre = "sg1:" + (SG.account ? `u:${SG.account.id}:` : "");
       for (let i = localStorage.length - 1; i >= 0; i--) {
         const k = localStorage.key(i);
-        if (k && k.startsWith(pre) && /^(sync_state|feedback_sync)@/.test(k.slice(pre.length))) localStorage.removeItem(k);
+        if (k && k.startsWith(pre) && /^(sync_state|feedback_sync|workspace_deleted)@/.test(k.slice(pre.length))) localStorage.removeItem(k);
       }
     } catch (e) { /* storage blocked */ }
+    pulledOnce = false;
   };
 
   /* ---------- one call at a time ---------- */
@@ -461,11 +509,14 @@
       let moved = false;
       for (const [id, o] of Object.entries(S)) {
         const d = D[id], l = L[id];
-        const localDirty = l !== undefined ? canon(l) !== (d && d.c) : !!d;
+        /* a missing local record is treated as a local delete only when an explicit tombstone exists in
+           workspace_deleted@<org>, never when local cache was cleared or purged */
+        const localDirty = l !== undefined ? canon(l) !== (d && d.c) : (!!d && isDeletedHere(k.name, id));
         const serverMoved = !d || d.rev !== o.rev || (k.name === "levels" && d.c !== canon(o.payload));
         if (!first && localDirty && !serverMoved) continue; /* changed only here: written next */
         if (l === undefined || canon(l) !== canon(o.payload)) { next[id] = o.payload; moved = true; }
         D[id] = { c: canon(o.payload), rev: o.rev, p: o.payload };
+        if (isDeletedHere(k.name, id)) unmarkDeleted(k.name, id);
       }
       for (const id of Object.keys(L)) {
         if (S[id]) continue;
@@ -480,6 +531,7 @@
       if (moved || k.allRows) { const more = k.apply(next, k.allRows ? k.allRows(ws) : null); if (moved || more === true) changed.push(k); }
     }
     s.init = true;
+    pulledOnce = true;
     keep(s);
     if (changed.length) emitAll(changed);
     await push();
@@ -491,7 +543,7 @@
     if (!W.isOrg()) return;
     const s = st();
     if (!s.init) return;
-    let bad = null, refused = 0, conflicts = 0, wrote = false;
+    let bad = null, refused = 0, conflicts = 0, wrote = false, blocked = false, needPull = false;
     const changed = new Set();
     for (const k of KINDS) {
       if (bad) break;
@@ -500,6 +552,7 @@
       const undo = { ...L };
       let reverted = false;
       for (const [id, p] of Object.entries(L)) {
+        if (isDeletedHere(k.name, id)) unmarkDeleted(k.name, id);
         const c = canon(p), d = D[id];
         if (d && (d.c === c || d.skip === c)) continue;
         if (!may(k, id)) { if (d) undo[id] = d.p; else delete undo[id]; reverted = true; refused++; continue; }
@@ -514,10 +567,14 @@
       }
       if (!bad) for (const id of Object.keys(D)) {
         if (id in L) continue;
-        if (!may(k, id)) { undo[id] = D[id].p; reverted = true; refused++; continue; }
-        const r = k.del ? await P().del(k.del(id)) : await P().put(k.put(id), k.delBody(id));
-        if (r.ok || r.status === 404) { delete D[id]; wrote = true; }
-        else if (r.status === 403) { undo[id] = D[id].p; reverted = true; refused++; }
+        if (!isDeletedHere(k.name, id)) { delete D[id]; needPull = true; continue; }
+        if (!may(k, id)) { undo[id] = D[id].p; reverted = true; refused++; unmarkDeleted(k.name, id); continue; }
+        const r = k.del
+          ? await P().del(k.del(id), { headers: { "x-sg-delete-reason": "manual" } })
+          : await P().put(k.put(id), k.delBody(id));
+        if (r.ok || r.status === 404) { delete D[id]; unmarkDeleted(k.name, id); wrote = true; }
+        else if (r.status === 403) { undo[id] = D[id].p; reverted = true; refused++; unmarkDeleted(k.name, id); }
+        else if (r.status === 429) { blocked = true; bad = r; unmarkDeleted(k.name, id); break; }
         else { bad = r; break; }
       }
       if (reverted) { k.apply(undo); changed.add(k); }
@@ -525,6 +582,8 @@
     if (wrote || !bad) s.savedAt = Date.now();
     keep(s);
     if (changed.size) emitAll([...changed]);
+    if (blocked) { say("error", "Too many deletions in a short period. Remaining deletions were paused."); setTimeout(() => W.pull(), 0); return; }
+    if (needPull && !bad) setTimeout(() => W.pull(), 0);
     if (bad) { say(bad.status === 0 ? "offline" : "error", reason(bad)); return; }
     if (refused) { say("refused", `Your role in ${W.orgName()} (${me.role}) cannot change that, so it was put back.`); return; }
     if (conflicts) { say("conflict", `Someone else in ${W.orgName()} changed that first. Their version is shown.`); return; }
@@ -537,7 +596,7 @@
   W.pull = () => { lastPull = Date.now(); return queue(pull); };
   W.push = () => queue(push);
   W.flush = () => { clearTimeout(timer); return queue(push); };
-  ["bills:review", "reports", "feedback", "amend-alerts", "marks"].forEach((ev) => SG.on(ev, (p) => { if (!(p && (p.from === "sync" || p.what === "pull" || p.what === "sync" || p.what === "read"))) soon(); }));
+  ["bills:review", "reports", "feedback", "amend-alerts", "marks"].forEach((ev) => SG.on(ev, (p) => { if (!(p && (p.from === "sync" || p.what === "pull" || p.what === "sync" || p.what === "read"))) { recordEventDeletes(ev); soon(); } }));
 
   /* leaving an organization (signed in with none): its cache must not ride into the reader's own account */
   const leave = () => {

@@ -165,9 +165,9 @@
       : ui.button(r.impact ? "Edit impact" : "Add impact", { kind: "quiet", size: "s", cls: "rp-noprint rp-addn", attrs: `data-rp="impact" data-key="${esc(r.k)}" aria-label="${esc(r.impact ? "Edit the impact of " : "Add the impact of ")}${esc(r.id)}"` });
     /* a new filing: the lists it is already on (a quiet line), why it may matter, and a way onto a list */
     const fresh = Array.isArray(r.lists);
-    const onLists = fresh && r.lists.length ? `<p class="rp-on"${tag(r.lists.map((l) => l.src))}>Already on ${esc(r.lists.map((l) => l.name).join(", "))}</p>` : "";
+    const onLists = fresh && !m.scope && r.lists.length ? `<p class="rp-on"${tag(r.lists.map((l) => l.src))}>Already on ${esc(r.lists.map((l) => l.name).join(", "))}</p>` : "";
     const rel = fresh && r.rel && r.rel.length && !r.lists.length ? `<p class="rp-rel rp-noprint"${tag(r.rel.map((x) => x.list.src))}>Title matches ${esc(r.rel[0].words.join(" and "))} in the goals of ${esc(r.rel.map((x) => x.list.name).slice(0, 2).join(" and "))}</p>` : "";
-    const addable = fresh && o.edit ? (C().lists() || []).filter((l) => !r.lists.some((x) => x.id === l.id)) : [];
+    const addable = fresh && !m.scope && !m.some && o.edit ? (C().lists() || []).filter((l) => !r.lists.some((x) => x.id === l.id)) : [];
     const add = addable.length ? `<label class="rp-addl rp-noprint"><span class="rp-vh" data-ui>Add ${esc(r.id)} to a list</span><span class="bl-sel rp-sel rp-sel--s"><select data-rp-add="${esc(r.key)}" data-ui><option value="">Add to a list</option>` +
       addable.map((l) => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("") + `</select>${ui.icon("chev", "bl-sel-i")}</span></label>` : "";
     /* W106F: grouped by watch list, a bill in more than one section names the other lists, so the counts add up */
@@ -529,11 +529,25 @@
         return { title: "Reports", tab: "reports" };
       }
       const id = route.params.id;
-      let cur;
+      let cur, pendingScope = null;
+      /* Remember a requested list scope if lists have not finished syncing yet, so college sync restores it instead of staying on "all" */
+      const trackPending = (raw, norm) => {
+        if (!raw) return null;
+        const asked = Array.isArray(raw.scopes) ? raw.scopes.filter((x) => typeof x === "string" && x) : [];
+        if (asked.length && (norm.lost || ((norm.scopes || []).length < asked.length && !(asked.length === 1 && norm.scope === asked[0])))) {
+          return { scope: raw.scope || "all", scopes: asked.slice(), noteScope: raw.noteScope, notes: raw.notes };
+        }
+        if (norm.lost && raw.scope && raw.scope !== "all" && raw.scope !== "every") {
+          return { scope: raw.scope, scopes: [], noteScope: raw.noteScope, notes: raw.notes };
+        }
+        return null;
+      };
       if (id === "new") {
         const kind = q.kind === "session" ? "final" : q.kind;
-        cur = R().draft({ scope: q.scope || q.list, kind, session: q.session || (kind === "list" ? "all" : ""),
-          since: q.since, pri: q.needsAction === "1" ? "action" : "all", secs: q.kind === "session" ? { notlaw: true } : {} });
+        const rawDraft = { scope: q.scope || q.list, kind, session: q.session || (kind === "list" ? "all" : ""),
+          since: q.since, pri: q.needsAction === "1" ? "action" : "all", secs: q.kind === "session" ? { notlaw: true } : {} };
+        cur = R().draft(rawDraft);
+        pendingScope = trackPending(rawDraft, cur);
       } else {
         const got = R().get(id);
         if (!got) {
@@ -543,6 +557,7 @@
           return { title: "Reports", tab: "reports" };
         }
         cur = R().norm(got);
+        pendingScope = trackPending(got, cur);
         if (cur.lost && got.notes) SG.store.clientNotes.remember(got.noteScope || got.scope, got.notes);
       }
       if (SG.shell && SG.shell.back) SG.shell.back("#/reports", { label: "Reports" });
@@ -821,6 +836,7 @@
       /* W105D (#103): a change to the watch lists. One list is the old single scope (its own notes); two or more, or
          all, use the general notes, and a list's notes are remembered before they leave the report */
       const setScope = (patch) => {
+        pendingScope = null;
         const one = patch.scopes && patch.scopes.length ? null : R().scope(patch.scope);
         const noteScope = one ? one.id : "all";
         editing = null;
@@ -1095,14 +1111,24 @@
       window.addEventListener("beforeprint", before);
       window.addEventListener("afterprint", after);
       window.addEventListener("resize", onResize);
+      const resolvePending = () => {
+        if (!pendingScope) return;
+        const next = R().norm({ ...cur, scope: pendingScope.scope, scopes: pendingScope.scopes,
+          ...(pendingScope.noteScope ? { noteScope: pendingScope.noteScope } : {}),
+          ...(pendingScope.notes ? { notes: pendingScope.notes } : {}) });
+        if (!next.lost || (next.scopes || []).length > (cur.scopes || []).length) {
+          cur = next;
+          pendingScope = trackPending(pendingScope, cur);
+        }
+      };
       /* the account's copy arrived, or the branding changed elsewhere: read it again (never while a note is open) */
       const onReports = (p) => {
         if (!p || p.quiet || editing || editingImpact) return;
         if (p.from === "sync") flush();
-        if (p.from === "sync" && cur.id) { const got = R().get(cur.id); if (!got) { location.replace("#/reports"); return; } cur = R().norm(got); }
+        if (p.from === "sync" && cur.id) { const got = R().get(cur.id); if (!got) { location.replace("#/reports"); return; } cur = R().norm(got); pendingScope = trackPending(got, cur); }
         if (p.from === "sync" || p.what === "brand") paint();
       };
-      const offs = [SG.on("reports", onReports), SG.on("college", () => { if (!editing && !editingImpact) paint(); }), SG.on("bills:review", () => { if (!editing && !editingImpact) paint(); }), SG.on("report-share:cc", () => { if (!editing && !editingImpact) paint(); })];
+      const offs = [SG.on("reports", onReports), SG.on("college", () => { resolvePending(); if (!editing && !editingImpact) paint(); }), SG.on("bills:review", () => { if (!editing && !editingImpact) paint(); }), SG.on("report-share:cc", () => { if (!editing && !editingImpact) paint(); })];
       return {
         title: "Reports", tab: "reports",
         cleanup() {

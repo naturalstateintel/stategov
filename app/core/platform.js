@@ -66,7 +66,10 @@
   P.call = async (method, path, body, o = {}) => {
     const requestedBy = owner();
     if (!P.base()) return done(0, null, "unconfigured");
-    const headers = body !== undefined && body !== null ? { "content-type": "application/json" } : {};
+    const headers = {
+      ...(o.headers && typeof o.headers === "object" ? o.headers : {}),
+      ...(body !== undefined && body !== null ? { "content-type": "application/json" } : {}),
+    };
     if (!o.anonymous) {
       let t = null;
       try { t = await SG.auth.token(); } catch (e) { t = null; }
