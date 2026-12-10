@@ -90,6 +90,13 @@
 
   /* ---------- the device copy ---------- */
   const lists = () => { const v = SG.store.get("my_lists", []); return Array.isArray(v) ? v.filter((l) => l && isList(l.id)) : []; };
+  const wsHere = () => (org() && SG.workspace.tenant()) || "user";
+  /* a list absent from my_lists is only deleted on the account when this device recorded an explicit delete in
+     my_lists_removed (components/college.js deleteList), never when my_lists was cleared or purged from cache */
+  const deletedHere = (id) => {
+    const v = SG.store.get("my_lists_removed", []), ws = wsHere();
+    return Array.isArray(v) && v.some((r) => r && r.list && r.list.id === id && r.ws === ws);
+  };
   const followMap = () => { const v = SG.store.get("follows", {}); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; };
   const listAlerts = () => { const v = SG.store.get("list_alerts", {}); return v && typeof v === "object" ? v : {}; };
   const level = () => { const v = SG.store.get("alerts", "Major"); return LEVELS.includes(v) ? v : "Major"; };
@@ -295,10 +302,11 @@
         else { bad = r; break; }
       }
     }
-    /* a list deleted here: gone from the account too */
+    /* a list deleted here: gone from the account too (only when this device recorded an explicit delete) */
     if (!bad) {
       const have = new Set(mine.map((l) => l.id));
       for (const id of Object.keys(st.docs).filter((x) => isList(x) && !have.has(x) && st.docs[x] !== REFUSED)) {
+        if (!deletedHere(id)) { delete st.docs[id]; delete st.seen[id]; delete st.alerts[id]; delete pv[id]; continue; }
         const r = await api.del(lp(id, "", org() && !!pv[id]));
         if (r.ok || r.status === 404) { delete st.docs[id]; delete st.seen[id]; delete st.alerts[id]; delete pv[id]; wrote = true; }
         else if (r.status === 403) refuse(id);
@@ -376,8 +384,9 @@
       /* a carried group the app never wrote has no change time: it moved when what it holds changed */
       const serverMoved = g.updated_at ? g.updated_at !== st.seen[g.id] : sc !== st.docs[g.id];
       if (!l) {
-        /* deleted here since the last write, and not changed on the account since: the delete stands (push sends it) */
-        if (!first && st.docs[g.id] && !serverMoved) continue;
+        /* deleted here since the last write, and not changed on the account since: the delete stands (push sends it),
+           only when this device recorded an explicit delete (never when my_lists was cleared or purged) */
+        if (!first && st.docs[g.id] && !serverMoved && deletedHere(g.id)) continue;
         mine = [sv, ...mine]; listsChanged = true;
       } else {
         const dirty = canon(listDoc(l)) !== st.docs[g.id];

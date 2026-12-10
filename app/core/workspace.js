@@ -337,6 +337,13 @@
     CACHED.forEach((k) => SG.store.set(k, EMPTY[k]));
     SG.store.set("sync_state", null);
     SG.store.set("feedback_sync", null);
+    try {
+      const pre = "sg1:" + (SG.account ? `u:${SG.account.id}:` : "");
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(pre) && /^(sync_state|feedback_sync)@/.test(k.slice(pre.length))) localStorage.removeItem(k);
+      }
+    } catch (e) { /* storage blocked */ }
   };
 
   /* ---------- one call at a time ---------- */

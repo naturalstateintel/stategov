@@ -186,7 +186,7 @@
      the organization's copy and the calendar feed's private address, which the server gives back on the next sign-in,
      and keeps the reader's own things on the device. The entitlements GET /me gave (workspace_entitlements, core/features.js)
      go in both cases: the server gives them back on the next sign-in */
-  const ORG_COPY = /^(bill_review|bill_status|org_notes|report_brand|saved_reports|feedback|list_routing|my_lists|my_lists_removed|list_alerts|bill_marks|bill_priority|org_marks|sync_state|feedback_sync|calendar_feed_url|workspace_.*)$/;
+  const ORG_COPY = /^(bill_review|bill_status|org_notes|report_brand|saved_reports|feedback|list_routing|my_lists|my_lists_removed|list_alerts|bill_marks|bill_priority|org_marks|sync_state(@.*)?|feedback_sync(@.*)?|calendar_feed_url|workspace_.*)$/;
   const purge = (id, all, feedOnly) => {
     if (!id) return;
     try {
