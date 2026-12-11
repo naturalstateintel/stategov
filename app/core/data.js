@@ -176,10 +176,12 @@
   const personLite = (x) => {
     const l = legRec(x);
     if (!l) return null;
+    const sen = Number.isInteger(l.seniority) && l.seniority > 0 ? l.seniority : null;
     return {
       id: "leg:" + l.id, legislator_id: l.id, arkleg_member_id: l.arkleg_member_id, slug: l.slug,
-      name: l.full_name, display_name: nbName(l.display_name), last_name: l.last_name, title: l.title,
+      name: l.full_name, display_name: nbName(l.display_name), first_name: l.first_name, last_name: l.last_name, title: l.title,
       chamber: l.chamber, chamber_name: l.chamber_name, district: l.district, district_label: l.district_label,
+      seniority: sen,
       route: `#/legislator/${l.slug}`, portrait: portraitOf(l, "full"), src: ["leg:" + l.id],
       /* W106H: the member's party letter when the record carries one (R, D, I); the ink letter (people.js) reads it */
       ...(/^[RDI]$/.test(String(l.party || "").trim().toUpperCase()) ? { party: String(l.party).trim().toUpperCase() } : {}),

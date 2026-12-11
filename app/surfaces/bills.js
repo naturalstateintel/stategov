@@ -20,7 +20,7 @@
   const fLong = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "long" });
 
   /* ---------- the list's view, synced with the URL hash query and kept on this device ---------- */
-  const DEF = { session: "all", view: "recent", chamber: "all", state: "all", approp: false, list: "all", priority: "all", sort: "default", agenda: false, subject: "all", q: "" };
+  const DEF = { session: "all", view: "recent", chamber: "all", state: "all", hideApprop: false, list: "all", priority: "all", sort: "default", agenda: false, subject: "all", q: "" };
   /* W106J: #/bills opens on the live session (2027 regular) when the address names none; All sessions and the past
      sessions stay one pick away in the Session picker, and a pick goes into the address (?session=all) */
   const liveDefault = () => {
@@ -29,7 +29,9 @@
   };
   const getView = () => {
     /* W106A: a session the reader picked holds even when Past sessions (Settings) hides it from the default list */
-    return { ...DEF, session: liveDefault(), ...(db(() => SG.store.get("bills_view", {}), {}) || {}), q: viewQ, subject: viewSubject };
+    const saved = db(() => SG.store.get("bills_view", {}), {}) || {};
+    const { approp: _legacyApprop, ...rest } = saved;
+    return { ...DEF, session: liveDefault(), ...rest, q: viewQ, subject: viewSubject };
   };
   let viewQ = "";
   let viewSubject = "all";
@@ -42,7 +44,7 @@
     if (v.session && v.session !== liveDefault()) p.set("session", v.session);
     if (v.chamber && v.chamber !== DEF.chamber) p.set("chamber", v.chamber);
     if (v.state && v.state !== DEF.state) p.set("state", v.state);
-    if (v.approp) p.set("approp", "1");
+    if (v.hideApprop) p.set("hide_approp", "1");
     if (v.list && v.list !== DEF.list) p.set("list", v.list);
     if (v.priority && v.priority !== DEF.priority) p.set("priority", v.priority);
     if (v.sort && v.sort !== DEF.sort) p.set("sort", v.sort);
@@ -169,7 +171,7 @@
     return baseOf(v).filter((b) => {
       if (v.session !== "all" && b.session !== v.session) return false;
       if (v.chamber !== "all" && b.chamber !== v.chamber) return false;
-      if (!v.approp && b.approp && !qs.length && v.view !== "mine" && !onList) return false;
+      if (v.hideApprop && b.approp && !qs.length && v.view !== "mine" && !onList) return false;
       if (v.view === "mine" && !isMine(b)) return false;
       if (!o.anyState && v.state !== "all" && B().stage(b).state !== v.state) return false;
       if (qs.length) { const h = hay(b); if (!qs.every((w) => h.includes(w))) return false; }
@@ -387,7 +389,7 @@
     `<span class="sg-switch-t" aria-hidden="true"></span><span class="sg-switch-l">${esc(label)}</span></button>`;
   /* the filters off their default, in the order the popover lists them: the toggle's count and the chips under the bar */
   /* W106A: the session is the bar's own picker, not a filter: Clear all and the chips leave it */
-  const CLEAR = { list: "all", chamber: "all", subject: "all", priority: "all", sort: "default", approp: false, agenda: false };
+  const CLEAR = { list: "all", chamber: "all", subject: "all", priority: "all", sort: "default", hideApprop: false, agenda: false };
   const activeFilters = (v) => {
     const out = [], l = listOf(v);
     if (l) out.push({ k: "list", label: l.name });
@@ -395,7 +397,7 @@
     if (v.subject !== "all") { const s = SG.subjects.list().find((x) => x.slug === v.subject); out.push({ k: "subject", label: s ? s.label : v.subject }); }
     if (v.priority && v.priority !== "all") out.push({ k: "priority", label: v.priority === "none" ? "No priority" : `${B().priorityLabel(v.priority)} priority` });
     if (v.sort === "priority") out.push({ k: "sort", label: "By priority" });
-    if (v.approp) out.push({ k: "approp", label: "Appropriations" });
+    if (v.hideApprop) out.push({ k: "hideApprop", label: "Appropriations hidden" });
     if (v.agenda) out.push({ k: "agenda", label: "On agenda" });
     return out;
   };
@@ -412,14 +414,20 @@
       sel("Subject", subjectOptions(v), v.subject, "bl-fsel--subject") +
       sel("Priority", [{ value: "all", label: "Any priority" }, ...B().PRIORITIES, { value: "none", label: "No priority" }], v.priority || "all") +
       sel("Sort", [{ value: "default", label: "Default order" }, { value: "priority", label: "By priority" }], v.sort === "priority" ? "priority" : "default") +
-      `</div><div class="bl-filt-sws">` + swHTML("approp", v.approp, "Appropriations") + swHTML("agenda", v.agenda, "On agenda") + `</div>` +
+      `</div><div class="bl-filt-sws">` + swHTML("hideApprop", v.hideApprop, "Hide appropriations") + swHTML("agenda", v.agenda, "On agenda") + `</div>` +
       `<div class="bl-filt-f">${n ? `<button class="bl-filt-x" type="button" data-bills-clear="all" data-ui>Clear all</button>` : ""}` +
       `<button class="sg-btn sg-btn--secondary sg-btn--s bl-filt-done" type="button" data-bills-filt-t data-ui><span>Done</span></button></div></div></div>`;
   };
-  /* each filter that is on, as a chip under the bar; its x clears it */
+  /* W109-B: 1-click opt-in toggle pill right on #/bills (appropriations shown by default), paired with active filter chips */
+  const appropTogHTML = (v) => {
+    const on = !!v.hideApprop;
+    return `<button class="bl-approp-tog" type="button" data-bills-f="hideApprop" data-val="${on ? "0" : "1"}" data-bills-approp-tog aria-pressed="${on}" data-ui>` +
+      `<span>${on ? "Appropriations hidden · Show" : "Hide appropriations"}</span></button>`;
+  };
   const chipsHTML = (v) => {
     const on = activeFilters(v);
-    return `<div class="bl-chips" data-bills-chips${on.length ? "" : " hidden"}>` + on.map((x) =>
+    const otherChips = on.filter((x) => x.k !== "hideApprop");
+    return `<div class="bl-chips" data-bills-chips>` + appropTogHTML(v) + otherChips.map((x) =>
       `<button class="bl-chip" type="button" data-bills-clear="${esc(x.k)}" aria-label="${esc(`Clear ${x.label}`)}" data-ui><span>${esc(x.label)}</span>${ui.icon("x")}</button>`).join("") +
       (on.length > 1 ? `<button class="bl-chip bl-chip--all" type="button" data-bills-clear="all" data-ui>Clear all</button>` : "") + `</div>`;
   };
@@ -431,12 +439,15 @@
     const n = !settled() ? 0 : ses && ses !== "all" ? snap().list.filter((b) => b.session === ses).length : mineCount();
     return n ? `Tracked ${n}` : "Tracked";
   };
-  const toolsHTML = (v) =>
+  const isPhone = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 719px)").matches;
+  const scopeHTML = (v) =>
+    `<div class="bl-tools-scope" data-bills-scope>` +
+    ui.seg([{ value: "recent", label: "Recent" }, { value: "all", label: "All" }, { value: "mine", label: trackedLabel() }], v.view, { name: "view", segId: "bills-view", aria: "Which bills", attrs: 'data-bills-f="view"' }) +
+    sessHTML(v) + `</div>`;
+  const toolsHTML = (v, phone = isPhone()) =>
     `<div class="bl-tools" data-bills-tools>` +
     `<label class="bl-q-w">${ui.icon("search", "bl-q-i")}<input class="bl-q" type="search" data-bills-q placeholder="Search bills, sponsors or bill text" aria-label="Search bills, sponsors or bill text" autocomplete="off" value="${esc(v.q)}">${SG.singleKeys() ? ui.kbd("/") : ""}</label>` +
-    `<div class="bl-tools-r">` +
-    ui.seg([{ value: "recent", label: "Recent" }, { value: "all", label: "All" }, { value: "mine", label: trackedLabel() }], v.view, { name: "view", aria: "Which bills", attrs: 'data-bills-f="view"' }) +
-    sessHTML(v) + filtHTML(v) + `</div></div>` + chipsHTML(v);
+    `<div class="bl-tools-r">${phone ? "" : scopeHTML(v)}${filtHTML(v)}</div></div>`;
 
   /* ---------- the Bills page (W102C): the bar and the list first; where they stand, the latest filed and tracked in the rail ---------- */
   const SHOW = 3;
@@ -491,7 +502,7 @@
     const bar = `<div class="bl-sb-bar bl-stand-bar" role="img" aria-label="${esc(STATES.map((x) => `${n[x.value]} ${x.label.toLowerCase()}`).join(", "))}"${tag(list.map((b) => b.src))}>` +
       STATES.map((x) => n[x.value] ? `<span class="bl-sb-seg bl-sb-seg--${x.value}${v.state !== "all" && v.state !== x.value ? " is-off" : ""}" style="flex-grow:${(n[x.value] / tot).toFixed(4)}"></span>` : "").join("") + `</div>`;
     const scopeNote = list.length < total
-      ? `<p class="bl-stages-note" data-ui>${esc(list.length)} of ${esc(total)} bills${!v.approp && !qOf(v).trim() && v.view !== "mine" && !listOf(v) ? " · appropriations hidden" : " in view"}</p>`
+      ? `<p class="bl-stages-note" data-ui>${esc(list.length)} of ${esc(total)} bills${v.hideApprop && !qOf(v).trim() && v.view !== "mine" && !listOf(v) ? " · appropriations hidden" : " in view"}</p>`
       : "";
     return bar + scopeNote + `<div class="bl-stages" role="group" aria-label="Filter by stage">` + STATES.map((x) => {
       const on = v.state === x.value, src = list.filter((b) => B().stage(b).state === x.value).map((b) => b.src);
@@ -514,7 +525,8 @@
   const routedHTML = () => {
     const k = SG.lane && SG.lane.desk, w = (B().weeks() || [])[0];
     if (!w || !k || !k.routingRules) return "";
-    const { rules, groups } = routeGroups(B().inWeek(w).filter((b) => !b.resolution && !b.approp));
+    const hideApprop = !!getView().hideApprop;
+    const { rules, groups } = routeGroups(B().inWeek(w).filter((b) => !b.resolution && !(hideApprop && b.approp)));
     const to = groups.filter((g) => g.name);
     if (!rules.length || !to.length) return "";
     return ui.panel({ title: "Routed this week", cls: "bl-desk",
@@ -529,7 +541,8 @@
     if (!digitLanes()) return routedHTML();
     const w = (B().weeks() || [])[0];
     if (!w) return "";
-    const list = B().inWeek(w).filter((b) => !b.resolution && !b.approp);
+    const hideApprop = !!getView().hideApprop;
+    const list = B().inWeek(w).filter((b) => !b.resolution && !(hideApprop && b.approp));
     const by = new Map();
     list.forEach((b) => { const a = db(() => B().assignee(b), null); if (!a || !a.mate) return; if (!by.has(a.mate.name)) by.set(a.mate.name, { a, list: [] }); by.get(a.mate.name).list.push(b); });
     if (!by.size) return "";
@@ -565,11 +578,14 @@
   };
   const listPage = (v) => {
     const kick = kickHTML(v);
+    const phone = isPhone();
     /* W106F: no header buttons (Draft room has its own place in the nav; the review desk and the weekly report live in
        Reviews and Reports) */
     return ui.page({
       title: "Bills", wide: true, cls: "bl bl-b", attrs: "data-mark-scope", kicker: kick, lead: sumHTML(),
-      body: `<div class="bl-tools-w" id="bl-find">${toolsHTML(v)}</div>` +
+      body: `<div class="bl-tools-w" id="bl-find">${toolsHTML(v, phone)}</div>` +
+        `<div class="bl-mob-sub" data-bills-mob-sub>${phone ? scopeHTML(v) : ""}</div>` +
+        chipsHTML(v) +
         `<div class="bl-grid">` +
         `<section class="bl-find" aria-labelledby="bl-find-h"><h2 class="bl-vh" id="bl-find-h" data-ui>Find a bill</h2><div class="bl-results" data-bills-list>${listHTML(v)}</div></section>` +
         `<aside class="bl-rail" id="bl-rail" aria-label="Where they stand, latest filed and tracked">${railHTML(v)}</aside></div>`,
@@ -618,7 +634,8 @@
         const reword = !!rq.session && !!patch.session && (patch.session !== rq.session || (patch.view && patch.view !== rq.view));
         if (rq.chamber && ["all", "H", "S"].includes(rq.chamber)) patch.chamber = rq.chamber;
         if (rq.state && ["all", "open", "law", "dead"].includes(rq.state)) patch.state = rq.state;
-        if (rq.approp === "1" || rq.approp === "0") patch.approp = rq.approp === "1";
+        if (rq.hide_approp === "1" || rq.hide_approp === "0") patch.hideApprop = rq.hide_approp === "1";
+        else if (rq.approp === "1" || rq.approp === "0") patch.hideApprop = rq.approp === "0";
         if (rq.list) patch.list = rq.list;
         if (rq.priority) patch.priority = rq.priority;
         if (rq.sort && ["default", "priority"].includes(rq.sort)) patch.sort = rq.sort;
@@ -652,8 +669,14 @@
           const el = root.querySelector("[data-bills-list]");
           if (!el) return paint();
           el.innerHTML = listHTML(getView());
-          const mb = root.querySelector('.bl-tools [data-bills-f="view"][data-val="mine"]');
-          if (mb) { const want = trackedLabel(), lab = mb.querySelector("span:last-child") || mb; if (lab.textContent !== want) lab.textContent = want; }
+          const mb = root.querySelector('[data-bills-f="view"][data-val="mine"]');
+          if (mb) {
+            const want = trackedLabel(), lab = mb.querySelector("span:last-child") || mb;
+            if (lab.textContent !== want) {
+              lab.textContent = want;
+              if (ui.syncSegs) ui.syncSegs(mb.closest(".sg-seg"), { force: true });
+            }
+          }
           const sm = root.querySelector("[data-bills-sum]");
           if (sm) { const next = sumHTML(); if (sm.outerHTML !== next) sm.outerHTML = next; }
           const v0 = getView();
@@ -683,9 +706,15 @@
         /* the stage bar and the Session menu's first choice follow the text hits as they arrive */
         const paintCounts = (v) => {
           const subject = root.querySelector('[data-bills-s="Subject"]');
-          if (subject) subject.innerHTML = optionsHTML(subjectOptions(v), v.subject);
+          if (subject) {
+            const nextSub = optionsHTML(subjectOptions(v), v.subject);
+            if (subject.innerHTML !== nextSub) subject.innerHTML = nextSub;
+          }
           const sb = root.querySelector("[data-bills-sbw]");
-          if (sb) sb.innerHTML = stagesHTML(v);
+          if (sb) {
+            const nextSb = stagesHTML(v);
+            if (sb.innerHTML !== nextSb) sb.innerHTML = nextSb;
+          }
           /* the Session picker's counts follow the other filters; its options are rewritten in place, so focus stays */
           const ss = root.querySelector('[data-bills-s="Session"]');
           if (ss) {
@@ -693,8 +722,10 @@
             tmp.innerHTML = sessHTML(v);
             const next = tmp.querySelector("select");
             const same = next && [...next.options].map((o) => o.value).join() === [...ss.options].map((o) => o.value).join();
-            if (same) { [...next.options].forEach((o, i) => { ss.options[i].textContent = o.textContent; }); ss.value = next.value; }
-            else if (next) { const had = document.activeElement === ss; ss.closest(".bl-sess").replaceWith(tmp.firstElementChild); if (had) root.querySelector('[data-bills-s="Session"]')?.focus({ preventScroll: true }); }
+            if (same) {
+              [...next.options].forEach((o, i) => { if (ss.options[i].textContent !== o.textContent) ss.options[i].textContent = o.textContent; });
+              if (ss.value !== next.value) ss.value = next.value;
+            } else if (next) { const had = document.activeElement === ss; ss.closest(".bl-sess").replaceWith(tmp.firstElementChild); if (had) root.querySelector('[data-bills-s="Session"]')?.focus({ preventScroll: true }); }
           }
         };
         const askText = () => {
@@ -733,23 +764,57 @@
             }, 450);
           });
         };
+        const placeScope = () => {
+          const scope = root.querySelector("[data-bills-scope]");
+          const mob = root.querySelector("[data-bills-mob-sub]");
+          const right = root.querySelector(".bl-tools-r");
+          const filt = right && right.querySelector("[data-bills-filt]");
+          if (!scope || !mob || !right) return;
+          if (isPhone()) {
+            if (scope.parentNode !== mob) mob.appendChild(scope);
+          } else if (scope.parentNode !== right) {
+            right.insertBefore(scope, filt || null);
+          }
+        };
+        if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+          const mq = window.matchMedia("(max-width: 719px)");
+          const onMq = () => { placeScope(); if (ui.syncSegs) requestAnimationFrame(() => ui.syncSegs(root, { force: true })); };
+          if (mq.addEventListener) { mq.addEventListener("change", onMq); offs.push(() => mq.removeEventListener("change", onMq)); }
+        }
         /* the bar follows the view: the scope's pressed button, the Filters popover and its count, the chips; focus stays on
            the control that had it */
         const syncTools = () => {
           const v = getView();
-          root.querySelectorAll('.bl-tools [data-bills-f="view"]').forEach((b) => b.setAttribute("aria-pressed", String(v.view === b.getAttribute("data-val"))));
+          root.querySelectorAll('[data-bills-f="view"]').forEach((b) => {
+            const want = String(v.view === b.getAttribute("data-val"));
+            if (b.getAttribute("aria-pressed") !== want) b.setAttribute("aria-pressed", want);
+          });
           const f = root.querySelector("[data-bills-filt]");
           if (f) {
-            const a = document.activeElement;
-            const key = a && f.contains(a) ? (a.getAttribute("data-bills-s") ? `[data-bills-s="${a.getAttribute("data-bills-s")}"]`
-              : a.getAttribute("data-bills-f") ? `[data-bills-f="${a.getAttribute("data-bills-f")}"]` : a.classList.contains("bl-filt-done") ? ".bl-filt-done" : ".bl-filt-b") : null;
-            f.outerHTML = filtHTML(v);
-            fitFilt();
-            const again = key && (root.querySelector(`[data-bills-filt] ${key}`) || root.querySelector(".bl-filt-b"));
-            if (again) { try { again.focus({ preventScroll: true }); } catch (x) { /* gone */ } }
+            const nextF = filtHTML(v);
+            if (f.outerHTML !== nextF) {
+              const a = document.activeElement;
+              const key = a && f.contains(a) ? (a.getAttribute("data-bills-s") ? `[data-bills-s="${a.getAttribute("data-bills-s")}"]`
+                : a.getAttribute("data-bills-f") ? `[data-bills-f="${a.getAttribute("data-bills-f")}"]` : a.classList.contains("bl-filt-done") ? ".bl-filt-done" : ".bl-filt-b") : null;
+              f.outerHTML = nextF;
+              fitFilt();
+              const again = key && (root.querySelector(`[data-bills-filt] ${key}`) || root.querySelector(".bl-filt-b"));
+              if (again) { try { again.focus({ preventScroll: true }); } catch (x) { /* gone */ } }
+            }
           }
           const c = root.querySelector("[data-bills-chips]");
-          if (c) c.outerHTML = chipsHTML(v);
+          if (c) {
+            const nextC = chipsHTML(v);
+            if (c.outerHTML !== nextC) {
+              const a = document.activeElement;
+              const wasApprop = !!(a && c.contains(a) && a.hasAttribute("data-bills-approp-tog"));
+              c.outerHTML = nextC;
+              if (wasApprop) {
+                const again = root.querySelector("[data-bills-approp-tog]");
+                if (again) { try { again.focus({ preventScroll: true }); } catch (x) { /* gone */ } }
+              }
+            }
+          }
         };
         /* the Filters popover opens and closes in place; Escape or a click outside it closes it */
         /* the popover never runs under the phone's tab bar or off the screen: it scrolls inside the room it has */
@@ -858,7 +923,7 @@
           if (!b || !root.contains(b)) return;
           e.preventDefault();
           const f = b.getAttribute("data-bills-f"), val = b.getAttribute("data-val");
-          setView({ [f]: f === "approp" || f === "agenda" ? val === "1" : val });
+          setView({ [f]: f === "hideApprop" || f === "approp" || f === "agenda" ? val === "1" : val });
           syncTools();
           paintList();
           if (b.hasAttribute("data-bills-jump")) jumpTo(b.getAttribute("data-bills-jump"));

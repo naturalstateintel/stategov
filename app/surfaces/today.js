@@ -1037,6 +1037,147 @@
   /* the floor calendars card (components/floor.js): one line a calendar, only on a day a floor calendar lists a bill you
      track. The desk rail puts it first, above Amendments; the phone puts it under the Now card */
   const floorCard = () => (typeof ui.floorTodayCard === "function" ? ui.floorTodayCard() : "");
+  /* W109-C: quiet always-visible "On the floor & in committee" docket strip on #/today so floor calendars and committee
+     agendas never vanish silently during interim, pre-session, or empty workspaces */
+  const safeSrc = (...xs) => {
+    const P = SG.prov || window.__PROV__ || {};
+    const a = ui.ids(...xs).filter((i) => P[i]);
+    return a.length ? ` data-src="${esc(a.join(" "))}"` : " data-ui";
+  };
+  const nextSessionStart = () => {
+    const nx = db(() => SG.db.session && SG.db.session.next, null);
+    const list = (window.__SESSIONS__ && Array.isArray(window.__SESSIONS__.sessions) ? window.__SESSIONS__.sessions : []);
+    const rec = (nx && nx.code ? list.find((s) => s && s.code === nx.code) : null)
+      || list.find((s) => s && s.status === "upcoming" && s.convened);
+    if (!rec || !rec.convened || !/^\d{4}-\d{2}-\d{2}$/.test(rec.convened)) return null;
+    const todayYmd = SG.time.ymd(SG.clock.now());
+    if (rec.convened <= todayYmd) return null;
+    const label = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" }).format(new Date(`${rec.convened}T12:00:00Z`));
+    return { date: label, ymd: rec.convened, name: rec.name || (nx && nx.name) || "", src: (nx && nx.src) || (SG.db.session && SG.db.session.src) || [CLOCK] };
+  };
+  const docketModel = () => {
+    const d = SG.time.ymd(SG.clock.now());
+    const F = SG.lane && SG.lane.floor && SG.lane.floor.ready && SG.lane.floor.ready() ? SG.lane.floor : null;
+    const types = F ? db(() => F.types(d), []) || [] : [];
+    const tallyChamber = (want) => {
+      const matched = types.filter((x) => want.includes(x.t));
+      const postedKeys = new Set();
+      const trackedKeys = new Set();
+      const src = [];
+      let demo = false;
+      const hits = [];
+      for (const x of matched) {
+        const ref = F.src(d, x.t);
+        const ks = db(() => F.keys(d, x.t), []) || [];
+        ks.forEach((k) => postedKeys.add(k));
+        const c = db(() => F.count(ref), null);
+        if (c) {
+          (c.keys || []).forEach((k) => trackedKeys.add(k));
+          if (c.demo) demo = true;
+          if (c.src) src.push(...c.src);
+          if (c.n > 0) hits.push({ ref, title: F.TITLE[x.t] || x.name, n: c.n, src: c.src, demo: c.demo });
+        }
+        src.push(ref);
+      }
+      const primary = matched.find((x) => x.t.length === 1) || matched[0] || null;
+      return {
+        posted: postedKeys.size || matched.reduce((t, x) => t + (x.n || 0), 0),
+        tracked: trackedKeys.size,
+        ref: primary ? F.src(d, primary.t) : null,
+        src,
+        demo,
+        hits,
+      };
+    };
+    const house = tallyChamber(["H", "HB"]);
+    const senate = tallyChamber(["S", "SB"]);
+    const week = db(() => L.week(), []) || [];
+    const cmteKeys = new Set();
+    const cmteHits = [];
+    const cmteSrc = [];
+    let cmteDemo = false;
+    for (const h of week) {
+      if (h.src) cmteSrc.push(h.src);
+      if (!F || !h.hearing_id) continue;
+      const ref = `agenda:${h.hearing_id}`;
+      const c = db(() => F.count(ref), null);
+      if (c && c.n > 0) {
+        (c.keys || []).forEach((k) => cmteKeys.add(k));
+        if (c.demo) cmteDemo = true;
+        if (c.src) cmteSrc.push(...c.src);
+        cmteHits.push({ ref, title: h.short || h.title || "Committee meeting", n: c.n, src: c.src, demo: c.demo });
+      }
+    }
+    return {
+      house,
+      senate,
+      cmte: { meetings: week.length, tracked: cmteKeys.size, src: cmteSrc, demo: cmteDemo, hits: cmteHits.slice(0, 3) },
+      start: nextSessionStart(),
+      demo: house.demo || senate.demo || cmteDemo,
+    };
+  };
+  const docketSec = () => {
+    const dm = docketModel();
+    const calOk = can("calendar") && allow("#/calendar");
+    const billsOk = allow("#/bills");
+    const amendOk = can("amendments") && allow("#/amendments");
+    const bucket = ({ label, count, sub, href, active, src }) => {
+      const inner = `<span class="td-docket-lbl" data-ui>${esc(label)}</span>` +
+        `<span class="td-docket-val${active ? " is-active" : ""}"${safeSrc(src)}>${esc(String(count))}</span>` +
+        `<span class="td-docket-sub"${safeSrc(src)}>${esc(sub)}</span>`;
+      return href && allow(href)
+        ? `<a class="td-docket-cell" href="${esc(href)}">${inner}</a>`
+        : `<div class="td-docket-cell">${inner}</div>`;
+    };
+    const floorSub = (ch) => (ch.tracked > 0
+      ? `${ch.tracked === 1 ? "Tracked bill" : "Tracked bills"} · ${ch.posted} posted`
+      : ch.posted > 0 ? `${ch.posted} posted` : "No floor calendar");
+    const cmteSub = dm.cmte.tracked > 0
+      ? `${dm.cmte.tracked === 1 ? "Tracked bill" : "Tracked bills"} · ${dm.cmte.meetings} ${dm.cmte.meetings === 1 ? "meeting" : "meetings"}`
+      : dm.cmte.meetings > 0 ? `${dm.cmte.meetings === 1 ? "Upcoming meeting" : "Upcoming meetings"}` : "No meetings ahead";
+    const hHref = dm.house.ref && calOk ? `#/calendar?bills=${encodeURIComponent(dm.house.ref)}` : calOk ? "#/calendar" : billsOk ? "#/bills" : null;
+    const sHref = dm.senate.ref && calOk ? `#/calendar?bills=${encodeURIComponent(dm.senate.ref)}` : calOk ? "#/calendar" : billsOk ? "#/bills" : null;
+    const cHref = dm.cmte.tracked > 0 && calOk ? "#/calendar?tracked=1" : calOk ? "#/calendar" : billsOk ? "#/bills" : null;
+    const grid = `<div class="td-docket-grid">` +
+      bucket({ label: "House Floor", count: dm.house.tracked, sub: floorSub(dm.house), href: hHref, active: dm.house.tracked > 0, src: dm.house.src.length ? dm.house.src : [CLOCK] }) +
+      bucket({ label: "Senate Floor", count: dm.senate.tracked, sub: floorSub(dm.senate), href: sHref, active: dm.senate.tracked > 0, src: dm.senate.src.length ? dm.senate.src : [CLOCK] }) +
+      bucket({ label: "Committees", count: dm.cmte.tracked > 0 ? dm.cmte.tracked : dm.cmte.meetings, sub: cmteSub, href: cHref, active: dm.cmte.tracked > 0, src: dm.cmte.src.length ? dm.cmte.src : [CLOCK] }) +
+      `</div>`;
+    const activeHits = [...dm.house.hits, ...dm.senate.hits, ...dm.cmte.hits];
+    const hitsHtml = activeHits.length && calOk
+      ? `<ul class="td-docket-hits">${activeHits.map((x) => `<li><a class="td-docket-hit" href="${esc(`#/calendar?bills=${encodeURIComponent(x.ref)}`)}"${safeSrc(x.src)}>` +
+          `<span class="td-docket-hit-n">${esc(x.title)}</span><span class="td-docket-hit-c">${esc(`${x.n} ${x.n === 1 ? "tracked bill" : "tracked bills"}`)}</span></a></li>`).join("")}</ul>`
+      : "";
+    const totalFloorPosted = dm.house.posted + dm.senate.posted;
+    const totalFloorTracked = dm.house.tracked + dm.senate.tracked;
+    let statusText = "None posted for your watch lists yet.";
+    let statusSrc = [CLOCK];
+    if (totalFloorPosted === 0) {
+      if (dm.start) {
+        statusText = `No tracked bills on House or Senate floor calendars yet. Session opens ${dm.start.date}.`;
+        statusSrc = dm.start.src;
+      } else {
+        statusText = "No tracked bills on House or Senate floor calendars yet.";
+      }
+    } else if (totalFloorTracked === 0) {
+      statusText = "Floor calendars posted today. None match your watch lists yet.";
+      statusSrc = [...dm.house.src, ...dm.senate.src];
+    } else {
+      statusText = `${totalFloorTracked} tracked ${totalFloorTracked === 1 ? "bill" : "bills"} on today's floor calendars.`;
+      statusSrc = [...dm.house.src, ...dm.senate.src];
+    }
+    const links = [
+      calOk ? `<a class="td-docket-link" href="#/calendar" data-ui>Calendar</a>` : "",
+      billsOk ? `<a class="td-docket-link" href="#/bills" data-ui>Bills</a>` : "",
+      amendOk ? `<a class="td-docket-link" href="#/amendments" data-ui>Amendments</a>` : "",
+    ].filter(Boolean).join("");
+    const sig = `${dm.house.tracked}:${dm.house.posted}:${dm.senate.tracked}:${dm.senate.posted}:${dm.cmte.tracked}:${dm.cmte.meetings}`;
+    return `<section class="td-sec td-docket" data-sec="docket" data-docket-sig="${esc(sig)}" aria-labelledby="td-docket-h">` +
+      `<header class="td-sec-h"><h2 class="sg-sec" id="td-docket-h" data-ui>On the floor &amp; in committee</h2>${dm.demo ? ui.flag("demo", { inline: true }) : ""}</header>` +
+      `<div class="td-docket-box">${grid}${hitsHtml}<div class="td-docket-foot"><p class="td-docket-note"${safeSrc(statusSrc)}>${esc(statusText)}</p>` +
+      (links ? `<nav class="td-docket-links" aria-label="Daily docket links">${links}</nav>` : "") +
+      `</div></div></section>`;
+  };
   /* Tal, Pixel 7 (Dec 1): an empty bucket is not drawn. The Amendments card only when a tracked bill had one in 30 days */
   const amendN = () => {
     const C = SG.lane && SG.lane.college;
@@ -1118,11 +1259,11 @@
   const phone = (M, open) => {
     if (!quiet(M)) {
       const more = phoneMore(M);
-      return `<div class="td td--phone" data-mark-scope>${listsSec(true)}${liveCard(M)}${jumpHtml(M, !!more)}${floorCard()}` +
+      return `<div class="td td--phone" data-mark-scope>${listsSec(true)}${liveCard(M)}${jumpHtml(M, !!more)}${docketSec()}${floorCard()}` +
         moSlot(M, false) + sinceSec(M, true, open) + prefileSec(true) + guideHtml(M, true) + (more ? `<div class="td-more" data-td-next>${more}</div>` : "") + threadsSec(M) + dayLine(true, true) + endOf(M, true, { upShown: !!nextRail(M) }) + `</div>`;
     }
     const week = upcoming(), wk = weekSec(week);
-    return `<div class="td td--phone td--quiet" data-mark-scope>${listsSec(true)}${upSec(L.nextMeeting())}${stripSec(L.lastMet())}${jumpHtml(M, !!wk)}${floorCard()}` +
+    return `<div class="td td--phone td--quiet" data-mark-scope>${listsSec(true)}${upSec(L.nextMeeting())}${docketSec()}${stripSec(L.lastMet())}${jumpHtml(M, !!wk)}${floorCard()}` +
       prefileSec(true) + moSlot(M, false) + sinceSec(M, true, open, true) + guideHtml(M, true) +
       repliesCard() + (wk ? `<div data-td-next>${wk}</div>` : "") + threadsSec(M) + collegeCard() + endOf(M, true, { upShown: !!wk }) + `</div>`;
   };
@@ -1132,13 +1273,13 @@
          and the rail beside it (the next meeting and the week's meetings, quietRail), so nothing stretches across the page.
          The day by the clock waits for a day with a room on, as it does on the phone (no lone untimed row) */
       const wk = weekSec(upcoming());
-      return `<div class="td td--desk td--quiet" data-mark-scope>${listsSec(false)}${stripSec(L.lastMet())}${jumpHtml(M, false)}` +
+      return `<div class="td td--desk td--quiet" data-mark-scope>${listsSec(false)}${docketSec()}${stripSec(L.lastMet())}${jumpHtml(M, false)}` +
         prefileSec(false) + moSlot(M, true) + sinceSec(M, false, open, true) + guideHtml(M, false) +
         `<div data-rail-fold></div>` + threadsSec(M) + endOf(M, true, { upShown: !!wk }) + `</div>`;
     }
     const heroHtml = liveHero(M).replace('<div class="sg-hero-foot"><span></span>', `<div class="sg-hero-foot"><div class="td-voice-slot">${showQuote(M) ? voice(M, "s") : ""}</div>`);
     /* the rail folds under the feed from 1024 to 1279, so the rows start on the first screen there too; "Coming up" is the rail's */
-    return `<div class="td td--desk" data-mark-scope>${listsSec(false)}${heroHtml}${jumpHtml(M, true)}` + moSlot(M, true) + sinceSec(M, false, open) + prefileSec(false) +
+    return `<div class="td td--desk" data-mark-scope>${listsSec(false)}${heroHtml}${jumpHtml(M, true)}${docketSec()}` + moSlot(M, true) + sinceSec(M, false, open) + prefileSec(false) +
       guideHtml(M, false) + `<div data-rail-fold></div>` + threadsSec(M) + dayLine(false) + endOf(M, true, { upShown: !!nextRail(M) }) + `</div>`;
   };
 
@@ -1783,6 +1924,7 @@
           patchKpis();
           arrivals();
           patchMoments();
+          patchDocket();
           const want = M2.threads.map((x) => x.f.ref).join(" ");
           const box = root.querySelector(".td-threads");
           const have = box ? [...box.querySelectorAll(".td-th[data-ref]")].map((el) => el.dataset.ref).join(" ") : "";
@@ -1815,9 +1957,20 @@
         clearTimeout(colT);
         colT = setTimeout(() => {
           if (!root.isConnected) return;
+          patchDocket();
           const have = root.querySelector('[data-sec="lists"]'), want = /data-wl-sig="([^"]*)"/.exec(listsSec(!isDesk) || "");
           if ((have ? have.getAttribute("data-wl-sig") : null) !== (want ? SG.h(`<i data-x="${want[1]}"></i>`).getAttribute("data-x") : null)) paint();
         }, 80);
+      };
+      const patchDocket = () => {
+        const cur = root.querySelector('[data-sec="docket"]');
+        if (!cur) return;
+        const html = docketSec();
+        const want = /data-docket-sig="([^"]*)"/.exec(html || "");
+        if (want && cur.getAttribute("data-docket-sig") === want[1]) return;
+        const n = SG.h(html);
+        cur.replaceWith(n);
+        ui.wire(n);
       };
       const offCollege = SG.on("college", onCollege);
       root.addEventListener("click", onClick);

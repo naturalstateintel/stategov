@@ -6,6 +6,8 @@
    narrow by chamber, party (an ink letter, shown only when the record carries one), any committee (the row then says
    the member's role on it) or the members you follow; sort by recent activity, bills sponsored, last name or district.
    Each row follows the member in one click. The record's vacant seat is listed as vacant.
+   Phone (W107B): the bar is the search and one Filters pill that counts what is on; chamber, party, committee, sort and
+   Following open in a bottom sheet, so the roster starts right under the bar.
    Committees: every committee the record lists, by chamber. Search by name or by a leader's name, narrow by chamber.
    Each row names its chair (or co-chairs) from the roster and its next posted meeting when one is on the record; with
    no meeting posted the row says nothing about meetings.
@@ -101,7 +103,7 @@
      district. One tight filter bar: search, chamber, party (when the record carries one), every committee, Following.
      Each row follows or unfollows the member in one click; the row itself opens the profile. */
   const PDEF = { view: "list", chamber: "all", party: "all", committee: "all", following: false, sort: "activity", q: "" };
-  const SORTS = [["activity", "Recent activity"], ["bills", "Bills sponsored"], ["name", "Last name"], ["district", "District"]];
+  const SORTS = [["activity", "Recent activity"], ["seniority", "Seniority"], ["bills", "Bills sponsored"], ["name", "Last name"], ["district", "District"]];
   let pView = { ...PDEF };
   const PL = () => (SG.lane && SG.lane.people) || {};
   const people = () => db(() => SG.db.people(), []) || [];
@@ -139,8 +141,17 @@
   };
   const hasParty = () => roster().some((r) => r.party);
   const lastName = (p) => String(p.last_name || p.name || "");
+  const firstName = (p) => String(p.first_name || p.name || "");
+  const senVal = (p) => (Number.isInteger(p && p.seniority) && p.seniority > 0 ? p.seniority : Infinity);
   const SORT_BY = {
     activity: (a, b) => (b.act ? msOf(b.act.at) : 0) - (a.act ? msOf(a.act.at) : 0) || lastName(a.p).localeCompare(lastName(b.p)),
+    seniority: (a, b) => {
+      const sa = senVal(a.p), sb = senVal(b.p);
+      if (sa !== sb) return sa - sb;
+      const ca = a.p.chamber === "S" ? 0 : a.p.chamber === "H" ? 1 : 2;
+      const cb = b.p.chamber === "S" ? 0 : b.p.chamber === "H" ? 1 : 2;
+      return ca - cb || lastName(a.p).localeCompare(lastName(b.p)) || firstName(a.p).localeCompare(firstName(b.p));
+    },
     bills: (a, b) => b.bills - a.bills || lastName(a.p).localeCompare(lastName(b.p)),
     name: (a, b) => lastName(a.p).localeCompare(lastName(b.p)) || String(a.p.name).localeCompare(String(b.p.name)),
     district: (a, b) => (a.p.chamber === b.p.chamber ? 0 : a.p.chamber === "S" ? -1 : 1) || +a.p.district - +b.p.district,
@@ -157,6 +168,12 @@
     else if (lead.length) role = `<span class="dir-ro-r is-lead"${tag(lead[0].src)}>${esc(`${GAVEL[lead[0].role]} ${lead[0].c.short}`)}</span>`;
     else if (n) role = `<span class="dir-ro-r"${tag(r.seats[0].src)}>${esc(r.seats[0].c.short)}</span>`;
     const party = r.party ? `<abbr class="people-party" title="${esc(r.party.name)}"${tag(r.party.src)}>${r.party.letter}</abbr>` : "";
+    const sen = Number.isInteger(p.seniority) && p.seniority > 0 ? p.seniority : null;
+    const senBadge = v.sort === "seniority" && sen != null
+      /* both chambers in one list: the rank names its chamber ("Senate #1"). The phone drops the word, as the district line
+         right beside the rank already says it */
+      ? `<span class="dir-sen-rank" data-dir-seniority="${sen}"${tag(p.src)}>${v.chamber === "all" && CH_NAME[p.chamber] ? `<span class="dir-sen-ch">${esc(CH_NAME[p.chamber])} </span>` : ""}#${sen}</span>`
+      : "";
     const a = r.act;
     const fresh = a && PL().isNew ? PL().isNew(p.id, a.at) : false;
     const act = a
@@ -166,20 +183,24 @@
       `<button type="button" class="dir-fol" data-dir-follow="${esc(p.id)}" aria-pressed="${on}" aria-label="${esc(`${on ? "Following" : "Follow"} ${name}`)}" title="${on ? "Following" : "Follow"}">${ui.icon(on ? "save-on" : "save")}</button>` +
       `<a class="dir-ro-a" href="${esc(p.route)}"${tag(p.src)}>` +
       ui.portrait(p, { size: "m", square: true, alt: "", cls: "dir-face" }) +
-      `<span class="dir-ro-who"><span class="dir-ro-n"${tag(p.src)}>${esc(name)}</span><span class="dir-ro-s"><span${tag(p.src)}>${esc(p.district_label || "")}</span>${party}</span></span>` +
+      `<span class="dir-ro-who"><span class="dir-ro-n${senBadge ? " dir-ro-n--ranked" : ""}"${tag(p.src)}>${senBadge}<span class="dir-ro-name">${esc(name)}</span></span><span class="dir-ro-s"><span${tag(p.src)}>${esc(p.district_label || "")}</span>${party}</span></span>` +
       `<span class="dir-ro-role">${role}${seats}</span>` +
       `<span class="dir-ro-bills"${tag(r.sp ? Object.values(r.sp.by).flat().map((x) => x.src) : p.src)}>${r.bills}</span>` +
       `<span class="dir-ro-act">${act}</span>${ui.icon("chev-r", "dir-ro-chev")}</a></li>`;
   };
   const vacantRow = (x) => `<li class="dir-ro dir-ro--vac"${tag(x.src)}><span class="dir-fol" aria-hidden="true"></span><div class="dir-ro-a"><span class="sg-portrait sg-portrait--m sg-portrait--sq dir-face" aria-hidden="true"></span>` +
     `<span class="dir-ro-who"><span class="dir-ro-n"${tag(x.src)}>Vacant seat</span><span class="dir-ro-s"><span${tag(x.src)}>${esc(x.district_label || "")}</span></span></span></div></li>`;
-  const peopleList = (v) => {
+  /* who the view keeps: the roster, the committee it is narrowed to and the members that pass every filter */
+  const peopleHits = (v) => {
     const all = roster();
     const on = v.committee !== "all" ? committeeOf(v.committee) : null;
     const onIds = on ? new Set((on.roster || []).map((r) => r.legislator_id)) : null;
     const ok = (r) => (v.chamber === "all" || r.p.chamber === v.chamber) && (v.party === "all" || (r.party && r.party.letter === v.party)) &&
       (!onIds || onIds.has(r.p.legislator_id)) && (!v.following || followed(r.p.id)) && personHit(r.p, v.q);
-    const hit = all.filter(ok);
+    return { all, on, hit: all.filter(ok) };
+  };
+  const peopleList = (v) => {
+    const { all, on, hit } = peopleHits(v);
     if (v.view === "map") return ui.peopleCapitolMap({
       people: all.map((r) => r.p), vacancies: vacancies(), committees: records().list, matches: hit.map((r) => r.p),
       committee: on, selected: v.selected, nearby: v.selected ? v.nearby : [],
@@ -201,6 +222,30 @@
       `<div class="dir-roster">${head}<ul class="sg-list dir-list dir-ro-list" aria-label="Members">${hit.map((r) => personRow(r, v)).concat(vac.map(vacantRow)).join("")}</ul></div>`;
   };
   const folTog = (v) => `<button type="button" class="dir-tog" data-dir-tog="following" aria-pressed="${!!v.following}" data-ui>${ui.icon(v.following ? "save-on" : "save")}<span>Following</span></button>`;
+  const CHAMBERS = [{ value: "all", label: "Both" }, { value: "S", label: "Senate" }, { value: "H", label: "House" }];
+  const PARTIES = [{ value: "all", label: "All" }, { value: "R", label: "R", aria: "Republican" }, { value: "D", label: "D", aria: "Democrat" }];
+  const cmOpts = () => [{ value: "all", label: "Every committee" }].concat(records().list.map((c) => ({ value: c.slug, label: c.short })));
+  const sortOpts = () => SORTS.map(([value, label]) => ({ value, label }));
+  /* what the phone's Filters pill counts: every control in the sheet that is off its default */
+  const filtN = (v) => (v.chamber !== "all" ? 1 : 0) + (v.party && v.party !== "all" ? 1 : 0) + (v.committee !== "all" ? 1 : 0) + (v.following ? 1 : 0) + (v.sort !== PDEF.sort ? 1 : 0);
+  /* the pill names itself from its own words: "Filters", or "Filters 2 on" with the count it shows */
+  const filtBtn = (v) => {
+    const n = filtN(v);
+    return `<button type="button" class="dir-filt${n ? " is-on" : ""}" data-dir-filt aria-haspopup="dialog" data-ui>` +
+      `<i class="dir-filt-i" aria-hidden="true"></i><span>Filters</span><span class="dir-filt-n" data-dir-filt-n${n ? "" : " hidden"}><span data-dir-filt-c>${n || ""}</span><span class="dir-vh"> on</span></span></button>`;
+  };
+  const showLabel = (v) => { const n = peopleHits(v).hit.length; return n === 1 ? "Show 1 member" : `Show ${n} members`; };
+  const filterSheet = (v) => {
+    const grp = (label, body) => `<div class="dir-fs-g"><span class="dir-fs-l" data-ui>${esc(label)}</span>${body}</div>`;
+    return `<div class="dir-fs" data-dir-sheet>` +
+      grp("Chamber", ui.seg(CHAMBERS, v.chamber, { segId: "dir-fs-chamber", aria: "Chamber", attrs: 'data-dir-f="chamber"' })) +
+      (hasParty() ? grp("Party", ui.seg(PARTIES, v.party, { segId: "dir-fs-party", aria: "Party", attrs: 'data-dir-f="party"' })) : "") +
+      (records().list.length ? grp("Committee", sel("Committee", "committee", cmOpts(), v.committee)) : "") +
+      grp("Sort", sel("Sort", "sort", sortOpts(), v.sort)) +
+      `<div class="dir-fs-g dir-fs-g--sw">${ui.switch({ label: "Following", on: !!v.following, name: "dir-following" })}</div>` +
+      `<div class="dir-fs-acts">` + ui.button("Reset", { kind: "quiet", attrs: `data-dir-reset${filtN(v) ? "" : " disabled"}` }) +
+      ui.button(showLabel(v), { kind: "primary", attrs: "data-close data-dir-done" }) + `</div></div>`;
+  };
   const peoplePage = (v) => {
     const all = people();
     const nS = all.filter((p) => p.chamber === "S").length, nH = all.filter((p) => p.chamber === "H").length;
@@ -210,12 +255,13 @@
       (vac.length ? `<span class="pg-kick-i"${tag(vac.map((x) => x.src))}>${esc(vac.length === 1 ? "1 seat vacant" : `${vac.length} seats vacant`)}</span>` : "");
     const cms = records().list;
     const tools = `<div class="dir-tools dir-tools--p">` + search(v, { placeholder: "Search by name or district", aria: "Search people" }) +
-      ui.seg([{ value: "all", label: "Both" }, { value: "S", label: "Senate" }, { value: "H", label: "House" }], v.chamber, { name: "chamber", aria: "Chamber", attrs: 'data-dir-f="chamber"' }) +
-      (hasParty() ? ui.seg([{ value: "all", label: "All" }, { value: "R", label: "R", aria: "Republican" }, { value: "D", label: "D", aria: "Democrat" }], v.party, { name: "party", aria: "Party", attrs: 'data-dir-f="party"' }) : "") +
-      (cms.length ? sel("Committee", "committee", [{ value: "all", label: "Every committee" }].concat(cms.map((c) => ({ value: c.slug, label: c.short }))), v.committee) : "") +
+      filtBtn(v) +
+      ui.seg(CHAMBERS, v.chamber, { name: "chamber", aria: "Chamber", attrs: 'data-dir-f="chamber"' }) +
+      (hasParty() ? ui.seg(PARTIES, v.party, { name: "party", aria: "Party", attrs: 'data-dir-f="party"' }) : "") +
+      (cms.length ? sel("Committee", "committee", cmOpts(), v.committee) : "") +
       folTog(v) +
       `<span class="dir-tools-sp"></span>` +
-      sel("Sort", "sort", SORTS.map(([value, label]) => ({ value, label })), v.sort) +
+      sel("Sort", "sort", sortOpts(), v.sort) +
       ui.seg([{ value: "list", label: "List" }, { value: "map", label: "Map" }], v.view, { name: "people-view", aria: "Directory view", attrs: "data-dir-view" }) + `</div>`;
     return frame("People", kicker, `${tools}<div class="dir-results" data-dir-list aria-live="${v.view === "map" ? "off" : "polite"}">${peopleList(v)}</div>`, "dir--people");
   };
@@ -447,6 +493,66 @@
       el.innerHTML = html;
     };
     paint();
+    /* the bar follows the view in place: a control is written only when it differs, so no switch is redrawn under a tap */
+    const setAttr = (el, k, val) => { if (el && el.getAttribute(k) !== val) el.setAttribute(k, val); };
+    const syncTools = () => {
+      const v = o.get();
+      root.querySelectorAll(".dir-tools [data-dir-f]").forEach((b) => setAttr(b, "aria-pressed", String(String(v[b.getAttribute("data-dir-f")]) === b.getAttribute("data-val"))));
+      root.querySelectorAll(".dir-tools [data-dir-s]").forEach((s) => { const val = String(v[s.getAttribute("data-dir-s")]); if (s.value !== val) s.value = val; });
+      const tg = root.querySelector('.dir-tools [data-dir-tog="following"]');
+      if (tg) { setAttr(tg, "aria-pressed", String(!!v.following)); setAttr(tg.querySelector("use"), "href", v.following ? "#i-save-on" : "#i-save"); }
+      const fb = root.querySelector("[data-dir-filt]");
+      if (!fb) return;
+      const n = filtN(v), badge = fb.querySelector("[data-dir-filt-n]"), num = fb.querySelector("[data-dir-filt-c]");
+      if (fb.classList.contains("is-on") !== n > 0) fb.classList.toggle("is-on", n > 0);
+      if (num && n && num.textContent !== String(n)) num.textContent = String(n);
+      if (badge && badge.hidden !== !n) badge.hidden = !n;
+    };
+    /* one filter or the sort changes: the committee picked from a menu is the map's selection, as it always was */
+    const applyFilter = (k, val) => {
+      setView({ ...o.get(), selected: k === "committee" && val !== "all" ? val : null, nearby: [], [k]: val });
+      paintList();
+      syncTools();
+    };
+    /* the phone's Filters sheet (W107B): the same controls as the desk bar, each one changing the roster behind the sheet */
+    let sheet = null;
+    const openFilters = (from) => {
+      if (sheet) return;
+      const rec = ui.sheet(filterSheet(o.get()), { title: "Filters", label: "Filters", from, as: "sheet", onClose: () => { if (sheet === rec) sheet = null; } });
+      sheet = rec;
+      const panel = rec.panel;
+      const syncSheet = () => {
+        const v = o.get();
+        panel.querySelectorAll("[data-dir-f]").forEach((b) => setAttr(b, "aria-pressed", String(String(v[b.getAttribute("data-dir-f")]) === b.getAttribute("data-val"))));
+        panel.querySelectorAll("[data-dir-s]").forEach((s) => { const val = String(v[s.getAttribute("data-dir-s")]); if (s.value !== val) s.value = val; });
+        setAttr(panel.querySelector('[data-switch="dir-following"]'), "aria-checked", String(!!v.following));
+        const done = panel.querySelector("[data-dir-done] > span"), label = showLabel(v);
+        if (done && done.textContent !== label) done.textContent = label;
+        const reset = panel.querySelector("[data-dir-reset]");
+        if (reset && reset.disabled !== !filtN(v)) reset.disabled = !filtN(v);
+      };
+      panel.addEventListener("click", (e) => {
+        const b = e.target.closest && e.target.closest("[data-dir-f]");
+        if (b) { applyFilter(b.getAttribute("data-dir-f"), b.getAttribute("data-val")); syncSheet(); return; }
+        if (e.target.closest && e.target.closest("[data-dir-reset]")) {
+          const v = o.get();
+          setView({ ...v, selected: null, nearby: [], chamber: PDEF.chamber, party: PDEF.party, committee: PDEF.committee, following: PDEF.following, sort: PDEF.sort });
+          paintList();
+          syncTools();
+          syncSheet();
+          panel.querySelector("[data-dir-done]")?.focus({ preventScroll: true });
+        }
+      });
+      panel.addEventListener("change", (e) => {
+        const k = e.target && e.target.getAttribute && e.target.getAttribute("data-dir-s");
+        if (k) { applyFilter(k, e.target.value); syncSheet(); }
+      });
+      panel.addEventListener("sg:switch", (e) => {
+        if (!e.detail || e.detail.name !== "dir-following") return;
+        applyFilter("following", !!e.detail.on);
+        syncSheet();
+      });
+    };
     let t = null;
     const onInput = (e) => {
       if (!e.target || !e.target.hasAttribute || !e.target.hasAttribute("data-dir-q")) return;
@@ -457,6 +563,8 @@
     const onClick = (e) => {
       const t0 = e.target && e.target.closest ? e.target : null;
       if (!t0) return;
+      const ft = isPeople && t0.closest("[data-dir-filt]");
+      if (ft && root.contains(ft)) { e.preventDefault(); openFilters(ft); return; }
       const toggle = t0.closest("[data-dir-view]");
       if (toggle) {
         const view = toggle.dataset.val;
@@ -481,12 +589,8 @@
       const tg = t0.closest("[data-dir-tog]");
       if (tg && root.contains(tg)) {
         e.preventDefault();
-        const k = tg.getAttribute("data-dir-tog"), val = !o.get()[k];
-        setView({ ...o.get(), selected: null, [k]: val });
-        tg.setAttribute("aria-pressed", String(val));
-        const use = tg.querySelector("use");
-        if (use) use.setAttribute("href", val ? "#i-save-on" : "#i-save");
-        paintList();
+        const k = tg.getAttribute("data-dir-tog");
+        applyFilter(k, !o.get()[k]);
         return;
       }
       if (t0.closest("[data-dir-clear]")) {
@@ -529,15 +633,12 @@
       const b = t0.closest("[data-dir-f]");
       if (!b || !root.contains(b)) return;
       e.preventDefault();
-      setView({ ...o.get(), selected: null, [b.getAttribute("data-dir-f")]: b.getAttribute("data-val") });
-      root.querySelectorAll(`[data-dir-f="${b.getAttribute("data-dir-f")}"]`).forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-      paintList();
+      applyFilter(b.getAttribute("data-dir-f"), b.getAttribute("data-val"));
     };
     const onChange = (e) => {
       const k = e.target && e.target.getAttribute && e.target.getAttribute("data-dir-s");
       if (!k) return;
-      setView({ ...o.get(), selected: k === "committee" && e.target.value !== "all" ? e.target.value : null, nearby: [], [k]: e.target.value });
-      paintList();
+      applyFilter(k, e.target.value);
     };
     /* Escape in the search box clears it first, then leaves it */
     const onKey = (e) => {
@@ -548,17 +649,15 @@
     root.addEventListener("click", onClick);
     root.addEventListener("change", onChange);
     root.addEventListener("keydown", onKey);
-    const offs = [() => { root.removeEventListener("input", onInput); root.removeEventListener("click", onClick); root.removeEventListener("change", onChange); root.removeEventListener("keydown", onKey); clearTimeout(t); }];
+    const offs = [() => { root.removeEventListener("input", onInput); root.removeEventListener("click", onClick); root.removeEventListener("change", onChange); root.removeEventListener("keydown", onKey); clearTimeout(t); if (sheet) ui.closeLayer(sheet, true); }];
     /* a follow set anywhere (Undo on the toast, the profile, the sidebar) shows on its row */
     if (isPeople) offs.push(SG.on("follows", () => paintList()));
     if (isPeople) offs.push(SG.lane.people.bindCapitolMap(root, (selected, filter, nearby) => {
       const view = { ...o.get(), selected, nearby };
-      if (filter) {
-        view.committee = selected;
-        root.querySelector("[data-dir-s=committee]").value = selected;
-      }
+      if (filter) view.committee = selected;
       setView(view);
       paintList();
+      if (filter) syncTools();
     }));
     /* the meeting lines follow the clock (a meeting starts, the next one is posted) */
     let lastTick = 0;

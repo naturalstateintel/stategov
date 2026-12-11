@@ -102,12 +102,12 @@
 
 .sg-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2);
-  height: 40px; padding: 0 16px; border-radius: var(--r-row);
+  height: 40px; padding: 0 16px; border-radius: var(--r-control);
   font-size: var(--t-15); font-weight: 600; white-space: nowrap; user-select: none;
-  transition: transform var(--dur-1) var(--ease-spring), background-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+  transition: transform var(--dur-press) var(--ease-spring), background-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out), border-color var(--dur-press) var(--ease-out), filter var(--dur-press) var(--ease-out);
 }
 .sg-btn .sg-i { width: 18px; height: 18px; }
-.sg-btn:active { transform: scale(var(--press-btn)); }
+.sg-btn:active { transform: scale(var(--press-tactile)); }
 /* primary: a solid ink fill with no edge or drop (W30A neutral system); secondary is raised paper on one hairline */
 .sg-btn--primary { background: var(--ink); color: var(--raised); box-shadow: none; }
 .sg-btn--primary:hover { background: color-mix(in oklab, var(--ink) 88%, var(--raised)); }
@@ -145,11 +145,42 @@
 .sg-field--brass .sg-btn--secondary, .sg-field--brass .sg-btn--quiet { background: var(--on-brass-rule); color: var(--on-brass); box-shadow: none; }
 .sg-btn[disabled] { opacity: .45; pointer-events: none; }
 
+/* Morphing copy pill (SG.ui.copyBtn): copies text and morphs smoothly into solid ink with a spring checkmark */
+.sg-copy {
+  position: relative;
+  border-radius: var(--r-pill);
+  transition: transform var(--dur-press) var(--ease-spring), background-color var(--dur-spring) var(--ease-spring), color var(--dur-spring) var(--ease-spring), box-shadow var(--dur-spring) var(--ease-spring);
+}
+.sg-copy-ic {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+}
+.sg-copy-ic--check { display: none; }
+.sg-copy.is-copied {
+  background: var(--ink);
+  color: var(--raised);
+  box-shadow: none;
+}
+.sg-copy.is-copied:hover {
+  background: var(--ink);
+  color: var(--raised);
+}
+.sg-copy.is-copied .sg-copy-ic--copy { display: none; }
+.sg-copy.is-copied .sg-copy-ic--check {
+  display: inline-flex;
+  animation: sg-copy-pop var(--dur-spring) var(--ease-bounce) both;
+}
+@keyframes sg-copy-pop {
+  0% { opacity: 0; transform: scale(.55) rotate(-14deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+
+kbd { white-space: nowrap; }
 .sg-kbd {
   display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 20px; padding: 0 5px;
   border-radius: calc(var(--r-chip) - 3px); border: 1px solid var(--rule-strong); border-bottom-width: 2px;
   background: var(--raised2); color: var(--ink3);
   font-family: var(--font); font-size: var(--t-13); font-weight: 600; line-height: 1; letter-spacing: .02em;
+  white-space: nowrap;
 }
 
 .sg-flag {
@@ -177,7 +208,7 @@
 
 /* ---------- day bars (16 x 5) ---------- */
 .sg-bars { display: inline-grid; grid-template-columns: repeat(var(--n, 5), var(--daybar-w)); column-gap: var(--daybar-gap); row-gap: 4px; align-items: start; justify-items: center; }
-.sg-bar { display: block; width: var(--daybar-w); height: var(--daybar-h); border-radius: 1px; background: var(--bar-off); }
+.sg-bar { display: block; width: var(--daybar-w); height: var(--daybar-h); border-radius: 1px; background: var(--bar-off); transition: background-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out); }
 .sg-bar.is-on { background: var(--calm-bar); }
 .sg-bar.is-today { box-shadow: 0 0 0 1px var(--calm-today); }
 .sg-bars-lab { font-size: var(--t-13); font-weight: 500; color: var(--ink3); line-height: 1; white-space: nowrap; }
@@ -520,7 +551,7 @@
 .sg-count--paper .sg-count-need, .sg-count--paper .sg-count-basis { color: var(--ink3); }
 
 /* the "..." control */
-.sg-more { color: var(--ink3); }
+.sg-more { color: var(--ink3); transition: color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out); }
 .sg-more:hover { color: var(--ink); }
 
 /* ---------- deck container: vertical snap, quiet position indicator ---------- */
@@ -707,7 +738,7 @@
 /* B's card head: 17 semibold, tight */
 .sg-panel-t { font-size: var(--t-17); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-snug); }
 .sg-panel-k { display: flex; align-items: center; gap: var(--s-2); font-size: var(--t-13); font-weight: 600; color: var(--ink3); }
-.sg-panel-link { font-size: var(--t-13); font-weight: 600; color: var(--ink2); padding: 4px 6px; margin: -4px -6px; border-radius: var(--r-chip); }
+.sg-panel-link { font-size: var(--t-13); font-weight: 600; color: var(--ink2); padding: 4px 6px; margin: -4px -6px; border-radius: var(--r-chip); transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out); }
 .sg-panel-link:hover { background: var(--hover); color: var(--ink); }
 .sg-panel-sep { height: 1px; background: var(--rule); margin: 2px 0; }
 .sg-rail-count .sg-lamps { margin: 2px 0 0; }
@@ -758,7 +789,7 @@
   font-size: var(--t-15); line-height: var(--lh-snug); color: var(--ink); text-align: start;
   transition: background-color var(--dur-1) var(--ease-out);
 }
-.sg-menu-i .sg-i { width: 18px; height: 18px; color: var(--ink2); }
+.sg-menu-i .sg-i { width: 18px; height: 18px; color: var(--ink2); transition: color var(--dur-1) var(--ease-out); }
 /* labels wrap, never truncate (rule 28); an inline mark (Demo) wraps to its own line when space runs out */
 .sg-menu-i > span { flex: 1; min-width: 0; text-wrap: pretty; }
 .sg-menu-i > span > .sg-flag { margin-inline-start: var(--s-1); }
@@ -805,31 +836,80 @@
 .sg-dialog { width: min(var(--dialog-w), calc(100% - var(--s-6))); border-radius: var(--r-hero); color: var(--ink); padding: var(--s-2) 0 var(--s-3); }
 
 /* All / Major / Off: each option as wide as its label (never under --seg-min, never wrapped). --wide fills its row with
-   equal options (a menu, the clock); --fill fills its row on a phone and sizes to its labels from 1024 */
+   equal options (a menu, the clock); --fill fills its row on a phone and sizes to its labels from 1024.
+   W107: gliding spring .sg-seg-thumb (synced by SG.ui.syncSegs) + full-width equal-column touch targets below 720px. */
 .sg-seg {
+  position: relative; isolation: isolate;
   display: inline-grid; grid-auto-flow: column; grid-auto-columns: auto; gap: 2px; height: 32px; padding: 2px;
-  border-radius: var(--r-chip); background: var(--pressed);
+  border-radius: var(--r-control); background: var(--pressed);
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
 }
+.sg-seg-thumb {
+  position: absolute; top: 2px; bottom: 2px; left: 0; z-index: 0;
+  width: 0; border-radius: calc(var(--r-control) - 2px);
+  background: var(--raised); box-shadow: var(--shadow-thumb);
+  pointer-events: none; opacity: 0;
+  transform: translateX(0);
+  transition: transform var(--dur-spring) var(--ease-spring), width var(--dur-spring) var(--ease-spring), opacity var(--dur-press) var(--ease-out);
+  will-change: transform, width;
+}
+.sg-seg.is-thumb-ready > .sg-seg-thumb { opacity: 1; }
+.sg-seg.is-thumb-instant > .sg-seg-thumb { transition: none; }
 .sg-seg > button {
+  position: relative; z-index: 1;
   display: flex; align-items: center; justify-content: center; text-align: center;
-  min-width: var(--seg-min); padding: 0 10px; border-radius: calc(var(--r-chip) - 2px); white-space: nowrap;
+  min-width: var(--seg-min); padding: 0 10px; border-radius: calc(var(--r-control) - 2px); white-space: nowrap;
   font-size: var(--t-13); font-weight: 600; color: var(--ink2);
-  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  transition: background-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-spring);
 }
 .sg-seg > button:hover { color: var(--ink); }
-.sg-seg > button[aria-pressed="true"] { background: var(--raised); color: var(--ink); box-shadow: var(--shadow-object); }
-/* dark: the selected segment is raised with a lighter fill than its track, as iOS does (OWN-E33) */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .sg-seg:where(:not(.sg-seg--pills, .sg-seg--underline)) > button[aria-pressed="true"] { background: color-mix(in oklab, var(--ink) 24%, var(--raised)); box-shadow: var(--shadow-object), inset 0 1px 0 color-mix(in oklab, var(--ink) 14%, transparent); }
+.sg-seg > button:active:enabled { transform: scale(var(--press-tactile)); }
+.sg-seg > button[aria-pressed="true"],
+.sg-seg > button[aria-selected="true"] { background: var(--raised); color: var(--ink); box-shadow: var(--shadow-thumb); }
+.sg-seg.is-thumb-ready:not(.sg-seg--pills):not(.sg-seg--underline) > button[aria-pressed="true"],
+.sg-seg.is-thumb-ready:not(.sg-seg--pills):not(.sg-seg--underline) > button[aria-selected="true"] {
+  background: transparent; box-shadow: none;
 }
-[data-theme="dark"] .sg-seg:where(:not(.sg-seg--pills, .sg-seg--underline)) > button[aria-pressed="true"] { background: color-mix(in oklab, var(--ink) 24%, var(--raised)); box-shadow: var(--shadow-object), inset 0 1px 0 color-mix(in oklab, var(--ink) 14%, transparent); }
+/* dark: the selected segment thumb is raised with a lighter fill than its track, as iOS does (OWN-E33) */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .sg-seg:where(:not(.sg-seg--pills, .sg-seg--underline)) > .sg-seg-thumb { background: color-mix(in oklab, var(--ink) 20%, var(--raised)); box-shadow: var(--shadow-thumb); }
+  :root:not([data-theme="light"]) .sg-seg:not(.is-thumb-ready):where(:not(.sg-seg--pills, .sg-seg--underline)) > button[aria-pressed="true"],
+  :root:not([data-theme="light"]) .sg-seg:not(.is-thumb-ready):where(:not(.sg-seg--pills, .sg-seg--underline)) > button[aria-selected="true"] { background: color-mix(in oklab, var(--ink) 20%, var(--raised)); box-shadow: var(--shadow-thumb); }
+}
+[data-theme="dark"] .sg-seg:where(:not(.sg-seg--pills, .sg-seg--underline)) > .sg-seg-thumb { background: color-mix(in oklab, var(--ink) 20%, var(--raised)); box-shadow: var(--shadow-thumb); }
+[data-theme="dark"] .sg-seg:not(.is-thumb-ready):where(:not(.sg-seg--pills, .sg-seg--underline)) > button[aria-pressed="true"],
+[data-theme="dark"] .sg-seg:not(.is-thumb-ready):where(:not(.sg-seg--pills, .sg-seg--underline)) > button[aria-selected="true"] { background: color-mix(in oklab, var(--ink) 20%, var(--raised)); box-shadow: var(--shadow-thumb); }
 .sg-seg--wide { display: grid; width: 100%; grid-auto-columns: 1fr; }
+.sg-seg--tabs { height: 36px; padding: 3px; background: var(--raised2); box-shadow: inset 0 0 0 var(--line) var(--rule); }
+.sg-seg--tabs > .sg-seg-thumb { top: 3px; bottom: 3px; border-radius: calc(var(--r-control) - 3px); }
+.sg-seg--tabs > button { padding: 0 var(--s-3h); border-radius: calc(var(--r-control) - 3px); font-size: var(--t-13); font-weight: var(--w-medium); }
+.sg-seg--tabs > button[aria-selected="true"],
+.sg-seg--tabs > button[aria-pressed="true"] { font-weight: var(--w-semi); color: var(--ink); }
+.sg-seg--tri {
+  height: auto; padding: 3px; border-radius: var(--r-control);
+  background: var(--raised2); box-shadow: inset 0 0 0 var(--line) var(--rule);
+  grid-auto-columns: 1fr; gap: 0;
+}
+.sg-seg--tri > .sg-seg-thumb { top: 3px; bottom: 3px; border-radius: calc(var(--r-control) - 3px); }
+.sg-seg--tri > button {
+  min-height: 28px; min-width: 66px; padding: 0 var(--s-2h);
+  border-radius: calc(var(--r-control) - 3px);
+  font-size: var(--t-12); font-weight: var(--w-medium); line-height: 1;
+}
+.sg-seg--tri > button[aria-pressed="true"],
+.sg-seg--tri > button[aria-selected="true"] { font-weight: var(--w-semi); color: var(--ink); }
+.sg-seg--tri > button[data-val="immediate"][aria-pressed="true"] { color: var(--tracked-ink); }
+.sg-seg--tri > button[data-val="off"][aria-pressed="true"] { color: var(--ink2); }
+.sg-seg--tri > button:disabled { opacity: .55; cursor: default; }
+.sg-seg--tri.sg-seg--wl > button { min-width: 78px; }
 @container shell (width < 1024px) {
   .sg-seg--fill { display: grid; width: 100%; }
   .sg-seg--fill > button { min-width: 0; }
 }
 /* Preference presets and status navigation share the segmented control's input behavior. */
 .sg-seg.sg-seg--pills, .sg-seg.sg-seg--underline { width: fit-content; max-width: 100%; height: auto; padding: 0; background: none; box-shadow: none; }
+.sg-seg--pills > .sg-seg-thumb, .sg-seg--underline > .sg-seg-thumb { display: none; }
 .sg-seg--pills { gap: var(--s-1h); }
 .sg-seg--pills > button { min-height: var(--s-6); padding-inline: var(--s-3); border-radius: var(--r-pill); background: var(--raised); box-shadow: var(--ring); }
 .sg-seg--pills > button small { margin-left: var(--s-1h); font-size: var(--t-12); font-weight: var(--w-regular); }
@@ -842,7 +922,8 @@
   .sg-seg--pills > button small { margin-left: 0; }
 }
 /* phone: every small button and segment is a full 44 touch target (Apple HIG, WCAG 2.5.5); min-height wins over any
-   surface's fixed height, so the desktop sizes above stay as they are */
+   surface's fixed height, so the desktop sizes above stay as they are. Below 720px, .sg-seg expands full-width with
+   equal columns so no segment collapses into a narrow left sliver. */
 @media (max-width: 720px), (pointer: coarse) {
   .sg-btn { min-height: var(--hit); }
   .sg-btn--s, .sg-btn--icon, .sg-btn--icon.sg-btn--s { min-width: var(--hit); }
@@ -853,12 +934,22 @@
   /* the panel's corner link: 44 tall, the negative margin gives it back so the panel head keeps its height */
   .sg-panel-link { display: inline-flex; align-items: center; min-height: var(--hit); margin-block: -13px; }
 }
+@media (max-width: 720px) {
+  .sg-seg:where(:not(.sg-seg--pills):not(.sg-seg--underline)) {
+    display: grid; width: 100%; height: auto;
+    grid-auto-columns: minmax(0, 1fr);
+    min-height: calc(var(--hit) + var(--s-1));
+  }
+  .sg-seg:where(:not(.sg-seg--pills):not(.sg-seg--underline)) > button {
+    min-width: 0; min-height: var(--hit); padding-inline: var(--s-2);
+  }
+}
 .sg-menu--sheet .sg-seg { height: 44px; border-radius: var(--r-row); }
 .sg-menu--sheet .sg-seg > button { font-size: var(--t-15); border-radius: calc(var(--r-row) - 2px); }
 
 /* Sources sheet */
 .sg-src { display: grid; padding: 0 8px; }
-.sg-src-i { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s-3); align-items: center; padding: 12px; border-top: 1px solid var(--rule); border-radius: var(--r-row); }
+.sg-src-i { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s-3); align-items: center; padding: 12px; border-top: 1px solid var(--rule); border-radius: var(--r-row); transition: background-color var(--dur-1) var(--ease-out); }
 .sg-src-i:first-child { border-top: 0; }
 a.sg-src-i:hover { background: var(--hover); }
 .sg-src-k { display: block; font-size: var(--t-13); font-weight: 600; color: var(--ink3); margin-bottom: 2px; }
@@ -903,7 +994,7 @@ a.sg-src-i:hover { background: var(--hover); }
 }
 .sg-toast > span { flex: 1; min-width: 0; padding: 6px 0; }
 .sg-toast .sg-i { width: 18px; height: 18px; color: var(--on-field-2); }
-.sg-toast-undo { height: 36px; padding: 0 12px; border-radius: var(--r-row); font-weight: 600; color: var(--on-field); box-shadow: inset 0 0 0 1px var(--on-field-rule); }
+.sg-toast-undo { height: 36px; padding: 0 12px; border-radius: var(--r-row); font-weight: 600; color: var(--on-field); box-shadow: inset 0 0 0 1px var(--on-field-rule); transition: background-color var(--dur-1) var(--ease-out), transform var(--dur-press) var(--ease-spring); }
 .sg-toast-undo:hover { background: var(--on-field-glass); }
 
 /* the brass line: lands above the reader without moving them */
@@ -940,6 +1031,7 @@ a.sg-src-i:hover { background: var(--hover); }
   width: 100%; padding: 0 var(--s-3);
   border: var(--line) solid var(--rule-strong); border-radius: var(--r-row); background: var(--raised); color: var(--ink);
   font-family: var(--font); font-size: var(--t-17);
+  transition: border-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
 }
 .sg-input { height: var(--hit); }
 .sg-textarea { min-height: calc(var(--hit) * 2); padding-block: var(--s-2h); line-height: var(--lh-body); resize: vertical; }
@@ -1042,34 +1134,134 @@ a.sg-src-i:hover { background: var(--hover); }
 }
 .sg-defer--pulled { height: auto; padding: 0; background: none; box-shadow: none; font-style: italic; }
 
-/* ---------- W101A shared primitives: switch, select, horizontal scroller, compact empty, wrapping meta part ---------- */
-/* a switch (SG.ui.switch): a 34 by 20 track, a 14 thumb that slides on the spring easing; checked is the ink track. The
-   button is the hit area: 24 tall on the desk, 44 where the pointer is coarse. Durations are tokens, so reduced motion
-   moves the thumb in one frame */
+/* ---------- W101A + W107 shared primitives: tactile switch, select, spring inset accordion, horizontal scroller ---------- */
+/* a switch (SG.ui.switch): a 38 by 22 track, a 16 thumb that glides on --ease-bounce with subtle press-stretch detent;
+   checked is the ink track. The button is the hit area: 24 tall on the desk, 44 on mobile/touch. */
 .sg-switch {
   display: inline-flex; align-items: center; gap: var(--s-2h); min-height: 24px; padding: 0;
   border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--t-14); text-align: left; cursor: pointer;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
 }
 .sg-switch-t {
-  position: relative; flex: none; width: 34px; height: 20px; border-radius: var(--r-pill);
+  position: relative; flex: none; width: 38px; height: 22px; border-radius: var(--r-pill);
   background: var(--pressed); box-shadow: var(--edge-input);
-  transition: background-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+  transition: background-color var(--dur-spring) var(--ease-out), box-shadow var(--dur-spring) var(--ease-out);
 }
 .sg-switch-t::before {
-  content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: var(--r-round);
-  background: var(--on-field); box-shadow: var(--shadow-object);
-  transition: transform var(--dur-2) var(--ease-spring), background-color var(--dur-1) var(--ease-out);
+  content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: var(--r-pill);
+  background: var(--on-field); box-shadow: var(--shadow-thumb);
+  will-change: transform, width;
+  transition: transform var(--dur-spring) var(--ease-bounce), width var(--dur-press) var(--ease-spring), background-color var(--dur-press) var(--ease-out);
 }
 .sg-switch[aria-checked="true"] .sg-switch-t { background: var(--ink); box-shadow: none; }
-.sg-switch[aria-checked="true"] .sg-switch-t::before { transform: translateX(14px); background: var(--ground); }
+.sg-switch[aria-checked="true"] .sg-switch-t::before { transform: translateX(16px); background: var(--ground); }
+.sg-switch:not(:disabled):active .sg-switch-t::before { width: 19px; }
+.sg-switch[aria-checked="true"]:not(:disabled):active .sg-switch-t::before { transform: translateX(13px); }
 .sg-switch:disabled { color: var(--ink3); cursor: default; }
 .sg-switch:disabled .sg-switch-t { opacity: .45; }
 .sg-switch-l { min-width: 0; overflow-wrap: break-word; }
-@media (pointer: coarse) {
+@media (max-width: 720px), (pointer: coarse) {
   .sg-switch { min-height: var(--hit); }
   .sg-switch--bare { min-width: var(--hit); justify-content: center; }
 }
-@media (prefers-reduced-motion: reduce) { .sg-switch-t, .sg-switch-t::before { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .sg-switch-t, .sg-switch-t::before, .sg-seg-thumb, .sg-seg > button, .sg-btn, .sg-copy, .sg-copy.is-copied .sg-copy-ic--check { transition: none; animation: none; }
+  .sg-btn:active, .sg-seg > button:active { transform: none; }
+}
+
+/* Spring inset accordion (.sg-acc / .sg-acc-item / SG.ui.disclosure): smooth 0fr -> 1fr grid transition expanding into
+   a warm-stone inset surface (var(--side)) with rotating chevron and crisp staggered body fade. */
+.sg-acc { display: grid; gap: var(--s-2); min-width: 0; }
+.sg-acc-item {
+  display: grid;
+  min-width: 0;
+  border-radius: var(--r-card-in);
+  background: transparent;
+  transition: background-color var(--dur-spring) var(--ease-spring), box-shadow var(--dur-spring) var(--ease-spring);
+}
+.sg-acc-item[data-open="true"],
+details.sg-acc-item[open] {
+  background: var(--side);
+}
+.sg-acc-item--plain[data-open="true"] {
+  background: transparent;
+}
+.sg-acc-head,
+details.sg-acc-item > summary.sg-acc-head {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s-2);
+  width: 100%; min-height: var(--hit); padding: var(--s-2h) var(--s-4);
+  border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left;
+  list-style: none; cursor: pointer;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  transition: background-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out);
+}
+details.sg-acc-item > summary::-webkit-details-marker { display: none; }
+.sg-acc-head:hover { background: var(--hover); }
+.sg-acc-head:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); }
+.sg-acc-head-l { display: inline-flex; align-items: center; gap: var(--s-2); min-width: 0; font-size: var(--t-14); font-weight: var(--w-medium); }
+.sg-acc-head-l > svg { width: var(--icon-sm); height: var(--icon-sm); color: var(--ink3); flex: none; }
+.sg-acc-chev {
+  width: var(--icon-sm); height: var(--icon-sm); color: var(--ink3); flex: none;
+  transition: transform var(--dur-spring) var(--ease-spring);
+}
+.sg-acc-item[data-open="true"] > .sg-acc-head .sg-acc-chev,
+details.sg-acc-item[open] > summary .sg-acc-chev {
+  transform: rotate(180deg);
+}
+.sg-acc-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition: grid-template-rows var(--dur-spring) var(--ease-spring), opacity var(--dur-press) var(--ease-out), visibility var(--dur-spring) var(--ease-linear);
+}
+.sg-acc-item[data-open="true"] > .sg-acc-panel,
+details.sg-acc-item[open] > .sg-acc-panel {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+}
+@starting-style {
+  .sg-acc-item[data-open="true"] > .sg-acc-panel,
+  details.sg-acc-item[open] > .sg-acc-panel {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+.sg-acc-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+.sg-acc-body {
+  display: grid; gap: var(--s-3);
+  padding: var(--s-3) var(--s-4) var(--s-4);
+  opacity: 0;
+  transform: translateY(calc(-1 * var(--s-1)));
+  transition: opacity var(--dur-spring) var(--ease-out), transform var(--dur-spring) var(--ease-spring);
+}
+.sg-acc-item[data-open="true"] > .sg-acc-panel > .sg-acc-inner > .sg-acc-body,
+details.sg-acc-item[open] > .sg-acc-panel > .sg-acc-inner > .sg-acc-body {
+  opacity: 1;
+  transform: translateY(0);
+}
+@starting-style {
+  .sg-acc-item[data-open="true"] > .sg-acc-panel > .sg-acc-inner > .sg-acc-body,
+  details.sg-acc-item[open] > .sg-acc-panel > .sg-acc-inner > .sg-acc-body {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--s-1)));
+  }
+}
+@keyframes sg-panel-in {
+  from { opacity: 0; transform: translateY(var(--s-1)); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.sg-panel-in {
+  animation: sg-panel-in var(--dur-1) var(--ease-spring) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sg-acc-item, .sg-acc-chev, .sg-acc-panel, .sg-acc-body { transition: none; }
+  .sg-panel-in { animation: none; }
+}
 
 /* a select (SG.ui.select): the native control in one wrapper, 32 high and 13px on the desk; 16px and 44 high only where the
    pointer is coarse, so iOS never zooms and a desk never gets the phone's type. The ghost variant (dense tables) has no edge
@@ -1090,7 +1282,7 @@ a.sg-src-i:hover { background: var(--hover); }
   .sg-select > select:hover { box-shadow: var(--edge-input), var(--ring-strong); }
   .sg-select--ghost > select:hover { background: var(--hover); box-shadow: var(--edge-input); }
 }
-@media (pointer: coarse) {
+@media (max-width: 720px), (pointer: coarse) {
   .sg-select > select { height: auto; min-height: var(--hit); font-size: var(--t-16); }
 }
 
@@ -1142,6 +1334,7 @@ a.sg-src-i:hover { background: var(--hover); }
 .tk {
   display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; border-radius: 4px;
   background: var(--tracked); color: var(--on-tracked); font-size: 11px; font-weight: var(--w-bold); font-style: normal; line-height: 1; letter-spacing: 0;
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
 }
 .tk::before { content: "T"; }
 .tk--sm { width: 14px; height: 14px; border-radius: 3.5px; font-size: 10px; }
@@ -1164,7 +1357,7 @@ a.sg-src-i:hover { background: var(--hover); }
 .sg-scan:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .sg-scan[aria-pressed="true"] { background: var(--tracked); color: var(--on-tracked); box-shadow: none; }
 .sg-scan[aria-pressed="true"] .tk { background: var(--on-tracked); color: var(--tracked); }
-.sg-scan-n { font-weight: var(--w-medium); color: var(--ink3); }
+.sg-scan-n { font-weight: var(--w-medium); color: var(--ink3); transition: color var(--dur-1) var(--ease-out); }
 .sg-scan[aria-pressed="true"] .sg-scan-n { color: var(--on-tracked); }
 @media (max-width: 599px) { .sg-scan { height: 44px; } }
 

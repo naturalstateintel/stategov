@@ -1556,6 +1556,9 @@
     }
     const facts = [
       p.district_label ? ["Seat", esc(p.district_label), p.src] : null,
+      Number.isInteger(p.seniority) && p.seniority > 0
+        ? ["Seniority", esc(`#${p.seniority} in ${p.chamber_name || (p.chamber === "S" ? "Senate" : "House")}`), p.src]
+        : null,
       gav ? ["Gavels", esc(gav), lead.map((c) => c.src)] : null,
       ...ses.map(([k, val, src]) => [esc(k), esc(val), src]),
     ].filter(Boolean);

@@ -27,6 +27,11 @@
 
 @media (prefers-reduced-motion: reduce) {
   .mo-light, .mo-wake { display: none; }
+  .mo-spring { transition: none; animation: none; }
+}
+/* Tactile spring utility: smooth state transitions with canonical spring tokens */
+.mo-spring {
+  transition: transform var(--dur-spring) var(--ease-spring), opacity var(--dur-press) var(--ease-out);
 }
 @media print {
   .mo-light, .mo-wake { display: none; }

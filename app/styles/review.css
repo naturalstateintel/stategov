@@ -38,8 +38,10 @@ body { background: var(--ground); color: var(--ink); }
 .rv-done-acts { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .rv-done-b { color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 .rv-bar-end { display: inline-flex; align-items: center; gap: var(--s-2); margin-left: auto; }
-.rv-theme { display: inline-grid; place-items: center; width: var(--btn-h); height: var(--btn-h); padding: 0; border: 0; border-radius: var(--r-pill); background: none; color: var(--ink2); cursor: pointer; }
+.rv-theme { display: inline-grid; place-items: center; width: var(--btn-h); height: var(--btn-h); padding: 0; border: 0; border-radius: var(--r-pill); background: none; color: var(--ink2); cursor: pointer;
+  transition: background-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-spring); }
 .rv-theme:hover { background: var(--hover); color: var(--ink); }
+.rv-theme:active { transform: scale(var(--press-tactile)); }
 .rv-theme:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: 1px; }
 .rv-theme > svg { grid-area: 1 / 1; }
 .rv-theme .rv-theme-sun, .rv-theme[aria-pressed="true"] .rv-theme-moon { visibility: hidden; }
@@ -54,7 +56,8 @@ body { background: var(--ground); color: var(--ink); }
 
 /* a link that is a button: in-page moves never touch the address, which carries the token */
 .rv-link { display: inline; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer;
-  text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rule-strong); }
+  text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rule-strong);
+  transition: color var(--dur-press) var(--ease-out), text-decoration-color var(--dur-press) var(--ease-out); }
 /* a taller hit area for the standalone links (24px with a mouse, 44px by touch); the negative margin keeps the line where it was */
 .rv-link, .rv-pdf { --hit-pad: var(--s-1); display: inline-block; padding-block: var(--hit-pad); margin-block: calc(-1 * var(--hit-pad)); }
 .rv-link:hover { text-decoration-color: currentColor; }
@@ -94,13 +97,16 @@ body { background: var(--ground); color: var(--ink); }
 .rv-asked { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
 .rv-asked-l { font-size: var(--t-13); color: var(--ink3); }
 .rv-pill { display: inline-flex; align-items: center; min-height: var(--btn-h-sm); padding: var(--s-1) var(--s-3); border: 0; border-radius: var(--r-pill); background: var(--raised);
-  box-shadow: var(--ring); font: inherit; font-size: var(--t-14); font-weight: var(--w-medium); color: var(--ink); cursor: pointer; white-space: nowrap; }
+  box-shadow: var(--ring); font: inherit; font-size: var(--t-14); font-weight: var(--w-medium); color: var(--ink); cursor: pointer; white-space: nowrap;
+  transition: background-color var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-spring); }
 .rv-pill:hover { background: var(--hover); }
+.rv-pill:active { transform: scale(var(--press-tactile)); }
 .rv-pill:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: 2px; }
 .rv-pill--off { cursor: default; color: var(--ink2); }
-.rv-pdf { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--btn-h-sm); border-radius: var(--r-small); font-size: var(--t-14); font-weight: var(--w-medium);
+.rv-pill--off:active { transform: none; }
+.rv-pdf { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--btn-h-sm); border-radius: var(--r-control); font-size: var(--t-14); font-weight: var(--w-medium);
   text-decoration: none; color: var(--ink); }
-.rv-pdf-t { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rule-strong); }
+.rv-pdf-t { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rule-strong); transition: text-decoration-color var(--dur-press) var(--ease-out); }
 .rv-pdf:hover .rv-pdf-t { text-decoration-color: currentColor; }
 
 .rv-h2 { font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink2); }
@@ -145,14 +151,16 @@ body { background: var(--ground); color: var(--ink); }
 .rv-cap { padding-left: calc(var(--gut) + var(--s-2)); font-weight: var(--w-semi); }
 .rv-cap + .rv-ln, .rv-cap + .rv-pg { margin-top: var(--s-2); }
 /* the line's padding sits on its two cells, not the row, so the number's button fills the row's full height (44px by touch) */
-.rv-ln { position: relative; display: grid; grid-template-columns: var(--gut) minmax(0, 1fr); column-gap: var(--s-2); border-radius: var(--r-small); cursor: pointer; }
+.rv-ln { position: relative; display: grid; grid-template-columns: var(--gut) minmax(0, 1fr); column-gap: var(--s-2); border-radius: var(--r-small); cursor: pointer;
+  transition: background-color var(--dur-press) var(--ease-out); }
 .rv-ln:hover { background: var(--hover); }
 .rv-ln--blank { height: .6em; padding-block: 0; overflow: hidden; cursor: default; }
 .rv-ln--blank:hover { background: none; }
 .rv-ln--blank .rv-ln-n { visibility: hidden; }
 .rv-ln--sec .rv-ln-t { font-weight: var(--w-semi); }
 .rv-ln-n { display: flex; align-items: flex-start; justify-content: flex-end; padding: calc(.18em + var(--ln-pad)) 0 var(--ln-pad); font-size: var(--t-12); line-height: inherit; text-align: right; color: var(--ink3);
-  font-variant-numeric: tabular-nums; user-select: none; -webkit-user-select: none; border-radius: var(--r-small); }
+  font-variant-numeric: tabular-nums; user-select: none; -webkit-user-select: none; border-radius: var(--r-small);
+  transition: color var(--dur-press) var(--ease-out), background-color var(--dur-press) var(--ease-out); }
 /* on a lit row (hover, a jump) the number steps up to ink2 so it keeps its contrast on the wash */
 .rv-ln:where(:hover, [data-hit]) .rv-ln-n { color: var(--ink2); }
 .rv-ln-n:hover { color: var(--ink); }
@@ -190,11 +198,13 @@ body { background: var(--ground); color: var(--ink); }
    changes only colours (fill, ring, dot), never weight or size, so nothing around it moves. */
 .rv-vs { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .rv-v { position: relative; display: inline-flex; align-items: center; gap: var(--s-2); min-height: var(--btn-h-desk); padding: 0 var(--s-3h) 0 var(--s-3); border-radius: var(--r-pill);
-  background: var(--raised); box-shadow: var(--ring); font-size: var(--t-15); font-weight: var(--w-medium); color: var(--ink); cursor: pointer; white-space: nowrap; }
+  background: var(--raised); box-shadow: var(--ring); font-size: var(--t-15); font-weight: var(--w-medium); color: var(--ink); cursor: pointer; white-space: nowrap;
+  transition: background-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-spring); }
 .rv-v:hover { background: var(--hover); }
-@media (pointer: coarse) { .rv-v { min-height: var(--hit); } }
+.rv-v:active { transform: scale(var(--press-tactile)); }
+@media (max-width: 720px), (pointer: coarse) { .rv-v { min-height: var(--hit); } }
 .rv-v input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.rv-v-dot { flex: none; width: var(--dot); height: var(--dot); border-radius: var(--r-pill); background: var(--ink3); }
+.rv-v-dot { flex: none; width: var(--dot); height: var(--dot); border-radius: var(--r-pill); background: var(--ink3); transition: box-shadow var(--dur-press) var(--ease-out); }
 .rv-v--supports .rv-v-dot, .rv-v--amended .rv-v-dot { background: var(--yea); }
 .rv-v--concerns .rv-v-dot { background: var(--ochre); }
 .rv-v--opposes .rv-v-dot { background: var(--nay); }
@@ -292,7 +302,7 @@ body { background: var(--ground); color: var(--ink); }
   .rv-flag { display: block; margin: 0; }
 }
 /* by touch: each printed line is a 44px row, so a tap lands on the line meant */
-@media (pointer: coarse) {
+@media (max-width: 720px), (pointer: coarse) {
   .rv-lines { --ln-pad: var(--s-2); }
   .rv-pill, .rv-pdf { min-height: var(--hit); }
   .rv-ln:not(.rv-ln--blank) { min-height: var(--hit); }
@@ -300,7 +310,8 @@ body { background: var(--ground); color: var(--ink); }
   .rv-ask-go .rv-link { margin-block: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .rv-ln[data-hit], .rv-dock { transition: none; }
+  .rv-theme, .rv-link, .rv-pill, .rv-pdf-t, .rv-ln, .rv-ln-n, .rv-ln[data-hit], .rv-v, .rv-v-dot, .rv-dock { transition: none; }
+  .rv-theme:active, .rv-pill:active, .rv-v:active { transform: none; }
 }
 
 @media print {

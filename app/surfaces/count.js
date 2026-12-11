@@ -92,7 +92,7 @@
         root.innerHTML = `<div class="count count-page">${ui.empty({ icon: "count", title: "No count for this bill", action: fcRoute ? { label: `Open the ${fc.bill} ${fc.name} count`, href: fcRoute } : teamBack() })}</div>`;
         return { title: "Count", tab: parentTab };
       }
-      const st = { tab: route.query && route.query.tab === "committee" && M.comRows.length ? "committee" : "floor", filter: "all", q: "", open: null, pins: null, voted: !!M.res, railDetail: false, at: "members", more: new Set() };
+      const st = { tab: route.query && route.query.tab === "committee" && M.comRows.length ? "committee" : "floor", filter: "all", q: "", finding: false, open: null, pins: null, voted: !!M.res, railDetail: false, at: "members", more: new Set() };
       /* redesign B: the Committee and Floor tabs and the All and Yours filter sit in the list's first heading */
       /* a catalog bill's count is a floor count until a committee is picked (or its record names one) */
       st.head = () => `<div class="count-controls">${M.catalog && !M.comRows.length ? "" : ui.seg(TABS, st.tab, { name: "count-tab", aria: "Count in" })}${ui.seg(FILTERS, st.filter, { name: "count-filter", aria: "Show" })}</div>`;
@@ -144,8 +144,10 @@
         `<div data-rail-fold></div>` +
         /* Tal (Nov 6): a sticky section bar, Members and Notes, so the notes are one tap from anywhere in the list */
         /* W102C: the member search rides the sticky bar, so a name is one keystroke away anywhere in the list */
-        `<div class="count-jump-wrap"><div class="count-jump-bar" data-count-jump-bar>${jumpBar()}</div>` +
-        `<label class="count-q count-find">${ui.icon("search")}<input type="search" data-count-q placeholder="Find a member" aria-label="Find a member by name or district" autocomplete="off" value="${SG.esc(st.q)}"></label></div>` +
+        /* W107B: on a phone the field folds behind the bar's search button (count.css), open while it has the focus or a name */
+        `<div class="count-jump-wrap${st.finding || st.q ? " is-finding" : ""}" data-count-jw><div class="count-jump-bar" data-count-jump-bar>${jumpBar()}</div>` +
+        `<button type="button" class="count-find-t" data-count-find-t aria-expanded="${!!(st.finding || st.q)}" aria-controls="count-find" aria-label="Find a member" data-ui>${ui.icon("search")}</button>` +
+        `<label class="count-q count-find" id="count-find">${ui.icon("search")}<input type="search" data-count-q placeholder="Find a member" aria-label="Find a member by name or district" autocomplete="off" value="${SG.esc(st.q)}"></label></div>` +
         `<div data-count-cards>${cards()}</div>` +
         /* a catalog bill: the committee it is counted in, picked from the chamber's standing committees */
         (M.catalog && M.mode !== "whip" ? `<div class="count-com-w" data-count-com-w>${ui.countComPick(M)}</div>` : "") +
@@ -218,11 +220,54 @@
         const h = L.chamberHref(M, M.c.chamber) + (st.tab === "committee" ? "&tab=committee" : "");
         if (location.hash !== h) history.replaceState(history.state, "", h);
       };
+      /* W107B: the Committee and Floor tabs and the filter keep their own nodes through a repaint. The list draws them again
+         in its first heading; the ones already on screen take that place with the pick written in place, so the switch
+         under the finger is never rebuilt and its thumb glides */
+      const keepControls = (fn) => {
+        const old = root.querySelector(".count-controls");
+        fn();
+        const fresh = root.querySelector(".count-controls");
+        if (!old || !fresh || old === fresh) return;
+        const a = [...old.querySelectorAll(":scope > .sg-seg")], b = [...fresh.querySelectorAll(":scope > .sg-seg")];
+        if (a.length !== b.length || old.children.length !== fresh.children.length ||
+          a.some((seg, i) => seg.getAttribute("data-seg") !== b[i].getAttribute("data-seg") || seg.querySelectorAll(":scope > button").length !== b[i].querySelectorAll(":scope > button").length)) return;
+        a.forEach((seg, i) => {
+          const want = b[i].querySelector(':scope > button[aria-pressed="true"]');
+          const val = want ? want.getAttribute("data-val") : null;
+          seg.querySelectorAll(":scope > button").forEach((x) => { const on = String(x.getAttribute("data-val") === val); if (x.getAttribute("aria-pressed") !== on) x.setAttribute("aria-pressed", on); });
+        });
+        fresh.replaceWith(old);
+      };
+      /* one row after the reader's own mark: Yes, Maybe, No keep their nodes (the pressed fill eases in under the finger and
+         the focus stays put); the words beside them, the holder and the hidden pill are swapped only when they changed */
+      const patchRow = (li, html) => {
+        const tmp = document.createElement("template");
+        tmp.innerHTML = html;
+        const next = tmp.content.firstElementChild;
+        const segA = li.querySelector(".count-row-acts > .count-row-seg"), segB = next && next.querySelector(".count-row-acts > .count-row-seg");
+        const mainA = li.querySelector(":scope > .count-row-main"), mainB = next && next.querySelector(":scope > .count-row-main");
+        if (!segA || !segB || !mainA || !mainB) return false;
+        const bA = [...segA.children], bB = [...segB.children];
+        if (bA.length !== bB.length) return false;
+        const open = li.classList.contains("is-open");
+        if (li.className !== next.className + (open ? " is-open" : "")) { li.className = next.className; if (open) li.classList.add("is-open"); }
+        if (mainA.innerHTML !== mainB.innerHTML) mainA.innerHTML = mainB.innerHTML;
+        bA.forEach((b, i) => { const on = bB[i].getAttribute("aria-pressed"); if (b.getAttribute("aria-pressed") !== on) b.setAttribute("aria-pressed", on); });
+        const actsA = segA.parentElement, actsB = segB.parentElement;
+        const rest = (acts, seg) => [...acts.children].filter((c) => c !== seg);
+        if (rest(actsA, segA).map((c) => c.outerHTML).join("") !== rest(actsB, segB).map((c) => c.outerHTML).join("")) {
+          const before = [...actsB.children].slice(0, [...actsB.children].indexOf(segB)), after = [...actsB.children].slice([...actsB.children].indexOf(segB) + 1);
+          rest(actsA, segA).forEach((c) => c.remove());
+          before.forEach((c) => actsA.insertBefore(c, segA));
+          after.forEach((c) => actsA.appendChild(c));
+        }
+        return true;
+      };
       const paintAll = () => {
         M = L.model(bill, ch, session) || M;
         watch();
         st.voted = !!M.res;
-        root.innerHTML = skeleton();
+        keepControls(() => { root.innerHTML = skeleton(); });
         side();
         S = sigs();
         syncMemberRows();
@@ -382,7 +427,12 @@
             });
           } else if (N.groups !== O.groups) keepPlace(() => { list.innerHTML = ui.countList(M, st); }, skip);
           else {
-            keepPlace(() => changed.forEach((k) => { const li = list.querySelector(`.count-row[data-key="${q(k)}"]`), r = rowOf(k); if (li && r) li.outerHTML = ui.countRow(M, r, { tab: st.tab }); }), skip);
+            keepPlace(() => changed.forEach((k) => {
+              const li = list.querySelector(`.count-row[data-key="${q(k)}"]`), r = rowOf(k);
+              if (!li || !r) return;
+              const html = ui.countRow(M, r, { tab: st.tab });
+              if (!(o.mark === k && patchRow(li, html))) li.outerHTML = html;
+            }), skip);
             /* OWN-O30: a pinned row keeps its place, but each group head counts the marks as they are now ("Unmarked 21"
                the moment the hero says 21), rolled in place */
             const tmp = document.createElement("div");
@@ -544,7 +594,7 @@
           case "count-jump": ev.preventDefault(); jumpTo(b.dataset.val); break;
           case "count-rule": if (ui.closeLayers && b.closest("[role=menu]")) ui.closeLayers(true); openRule(b); break;
           case "count-more": openMore(b); break;
-          case "count-all": { ev.preventDefault(); st.more.add(b.dataset.val); const list = $("[data-count-list]"); if (list) list.innerHTML = ui.countList(M, st); S = sigs(); syncMemberRows(); break; }
+          case "count-all": { ev.preventDefault(); st.more.add(b.dataset.val); const list = $("[data-count-list]"); if (list) keepControls(() => { list.innerHTML = ui.countList(M, st); }); S = sigs(); syncMemberRows(); break; }
           case "count-rule-set": ev.preventDefault(); SG.emit("seg", { name: "count-rule", value: b.dataset.val, el: b.parentElement }); break;
           case "count-share": if (ui.closeLayers) ui.closeLayers(true); share(b); break;
           case "count-print": ev.preventDefault(); if (ui.closeLayers && b.closest("[role=menu]")) ui.closeLayers(true); paintSheet(); try { window.print(); } catch (e) { /* print unavailable */ } break;
@@ -614,10 +664,49 @@
       offs.push(() => root.removeEventListener("change", onChange));
       /* the member list and the bar's count, after a filter or the search */
       function paintList() {
-        const list = $("[data-count-list]"); if (list) list.innerHTML = ui.countList(M, st);
-        const bar = $("[data-count-jump-bar]"); if (bar) bar.innerHTML = jumpBar();
+        const list = $("[data-count-list]"); if (list) keepControls(() => { list.innerHTML = ui.countList(M, st); });
+        const bar = $("[data-count-jump-bar]"), jb = jumpBar();
+        if (bar && bar.innerHTML !== jb) bar.innerHTML = jb;
         S = sigs(); syncMemberRows();
       }
+      /* W107B: the phone's folded search. The button opens the field and gives it the focus; pressed again, or left empty,
+         the field folds back and an entered name is cleared with it */
+      const setFinding = (on, o = {}) => {
+        const wrap = $("[data-count-jw]"), btn = $("[data-count-find-t]"), inp = $("[data-count-q]");
+        st.finding = !!on;
+        if (wrap) wrap.classList.toggle("is-finding", st.finding || !!st.q);
+        if (btn && btn.getAttribute("aria-expanded") !== String(st.finding || !!st.q)) btn.setAttribute("aria-expanded", String(st.finding || !!st.q));
+        if (on && inp) inp.focus({ preventScroll: true });
+        else if (o.focus && btn) btn.focus({ preventScroll: true });
+      };
+      let findTap = false;
+      /* a press on the button blurs the field first: the fold waits for the click, so one tap closes it and never reopens it.
+         A press that ends anywhere else (dragged off, turned into a scroll) lets the fold go */
+      const onFindDown = (ev) => { if (ev.target && ev.target.closest && ev.target.closest("[data-count-find-t]")) findTap = true; };
+      const onFindUp = (ev) => { if (!(ev.target && ev.target.closest && ev.target.closest("[data-count-find-t]"))) findTap = false; };
+      const onFindClick = (ev) => {
+        const b = ev.target && ev.target.closest ? ev.target.closest("[data-count-find-t]") : null;
+        if (!b || !root.contains(b)) return;
+        ev.preventDefault();
+        findTap = false;
+        const open = b.getAttribute("aria-expanded") === "true";
+        if (open && st.q) { const inp = $("[data-count-q]"); if (inp) inp.value = ""; st.q = ""; st.pins = null; paintList(); }
+        setFinding(!open, { focus: open });
+      };
+      const onFindOut = (ev) => {
+        const inp = ev.target && ev.target.matches && ev.target.matches("[data-count-q]") ? ev.target : null;
+        if (!inp || findTap || inp.value) return;
+        setFinding(false);
+      };
+      root.addEventListener("pointerdown", onFindDown);
+      document.addEventListener("pointerup", onFindUp);
+      document.addEventListener("pointercancel", onFindUp);
+      root.addEventListener("click", onFindClick);
+      root.addEventListener("focusout", onFindOut);
+      offs.push(() => {
+        root.removeEventListener("pointerdown", onFindDown); document.removeEventListener("pointerup", onFindUp); document.removeEventListener("pointercancel", onFindUp);
+        root.removeEventListener("click", onFindClick); root.removeEventListener("focusout", onFindOut);
+      });
       /* the member search: the list narrows as you type; Enter opens the first match, Escape clears */
       let qT = 0;
       const onInput = (ev) => {
@@ -637,6 +726,7 @@
         const inp = ev.target && ev.target.matches && ev.target.matches("[data-count-q]") ? ev.target : null;
         if (!inp || !root.contains(inp)) return;
         if (ev.key === "Escape" && inp.value) { ev.preventDefault(); inp.value = ""; st.q = ""; paintList(); return; }
+        if (ev.key === "Escape" && st.finding) { ev.preventDefault(); setFinding(false, { focus: true }); return; }
         if (ev.key !== "Enter") return;
         ev.preventDefault();
         clearTimeout(qT);

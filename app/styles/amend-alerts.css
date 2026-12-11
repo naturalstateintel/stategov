@@ -6,7 +6,7 @@
 .aa-sec { margin-top: var(--s-5); }
 .aa-sec-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); }
 .aa-sec-h > .aa-sec-t { margin: 0; font-size: var(--t-22); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-snug); color: var(--ink); }
-.aa-sec-a { color: inherit; text-decoration: none; }
+.aa-sec-a { color: inherit; text-decoration: none; transition: color var(--dur-press) var(--ease-out); }
 .aa-sec-a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .aa-sec-h .bl-sec-n { font-size: var(--t-13); }
 .aa-who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin: var(--s-1h) 0 0; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); }
@@ -28,9 +28,9 @@
 .aa-row-done { display: inline-flex; align-items: center; gap: 3px; font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); }
 .aa-row-done-i { width: 14px; height: 14px; }
 .aa-row-side { display: flex; align-items: center; gap: var(--s-2); align-self: center; }
-.aa-row-t { font-size: var(--t-14); line-height: var(--lh-snug); overflow-wrap: break-word; text-wrap: pretty; }
+.aa-row-t { font-size: var(--t-14); line-height: var(--lh-snug); overflow-wrap: break-word; text-wrap: pretty; transition: color var(--dur-press) var(--ease-out); }
 .aa-row-m { display: flex; flex-wrap: wrap; align-items: center; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); }
-.aa-row-pdf { align-self: center; font-size: var(--t-13); color: var(--ink2); white-space: nowrap; text-decoration: none; }
+.aa-row-pdf { align-self: center; font-size: var(--t-13); color: var(--ink2); white-space: nowrap; text-decoration: none; transition: color var(--dur-press) var(--ease-out); }
 .aa-row-pdf:hover { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; }
 .aa-quiet { margin: var(--s-4) 0 0; max-width: var(--ch-dek); font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); }
 @container shell (max-width: 719px) {
@@ -75,11 +75,12 @@
 .aa-pv { display: grid; gap: var(--s-3); }
 .aa-pv-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
 .aa-pv-sels { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.aa-pv-body { display: grid; gap: var(--s-3); }
 .aa-pv-note { margin: 0; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink2); text-wrap: pretty; }
 .aa-pv-h { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s-1) var(--s-3); margin: 0; padding-bottom: var(--s-2); box-shadow: var(--hair-b); font-size: var(--t-14); }
 .aa-pv-h dt { color: var(--ink3); }
 .aa-pv-h dd { margin: 0; color: var(--ink); font-weight: var(--w-semi); overflow-wrap: break-word; }
-.aa-mail { border-radius: var(--r-small); overflow: hidden; box-shadow: inset 0 0 0 1px var(--rule); }
+.aa-mail { border-radius: var(--r-card-in); overflow: hidden; box-shadow: inset 0 0 0 1px var(--rule); }
 .aa-mail-f { display: block; width: 100%; height: min(560px, 60vh); border: 0; background: var(--mail-paper); }
 .aa-mail-t { margin: 0; padding: var(--s-3); max-height: min(560px, 60vh); overflow: auto; font-family: var(--mono); font-size: var(--t-13); line-height: var(--lh-body); white-space: pre-wrap; color: var(--ink); background: var(--raised); }
 .aa-pv-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
@@ -120,7 +121,7 @@
   .aa-hears-b { min-height: var(--hit); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .aa-hears-b, .aa-hears-i { transition: none; }
+  .aa-hears-b, .aa-hears-i, .aa-sec-a, .aa-row-t, .aa-row-pdf, .aa-cl-b, .aa-cl-b .aa-cl-i, .aa-act-pdf { transition: none; }
   .aa-hears-b:hover .aa-hears-i { translate: none; }
 }
 /* below the desk's two columns the amendments come before the rail, so the first rows sit above the fold (W103A) */
@@ -142,8 +143,8 @@
 .aa-quiet .cd-link { padding-block: 4px; }
 
 /* ---------- Changed lines: one amendment's changes, inline under its row (SG-79). Collapsed by default ---------- */
-.aa-cl-b { gap: var(--s-1); color: var(--ink2); }
-.aa-cl-b .aa-cl-i { width: 14px; height: 14px; transition: transform var(--dur-1) var(--ease-out); }
+.aa-cl-b { gap: var(--s-1); color: var(--ink2); transition: background-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out); }
+.aa-cl-b .aa-cl-i { width: 14px; height: 14px; transition: transform var(--dur-press) var(--ease-spring); }
 .aa-cl-b[aria-expanded="true"] { color: var(--ink); background: var(--hover); }
 .aa-cl-b[aria-expanded="true"] .aa-cl-i { transform: rotate(180deg); }
 .aa-cl-b:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -193,14 +194,14 @@
 /* ---------- Template 3 index on the neutral light and dark system: the selects at the toolbar height on a text
    field's edge, the status dot in a row's meta, and a crisp Changed lines card (SG-79) ---------- */
 .aa-sel select {
-  height: var(--btn-h-sm); min-height: var(--btn-h-sm); border-radius: var(--r-chip); box-shadow: var(--edge-input);
+  height: var(--btn-h-sm); min-height: var(--btn-h-sm); border-radius: var(--r-control); box-shadow: var(--edge-input);
 }
 @container shell (max-width: 767px) {
   .aa-sel select { height: var(--hit); min-height: var(--hit); }
 }
 .aa-row-m .aa-st-dot { font-size: inherit; color: var(--ink2); }
 /* Changed lines: an inset card on one hairline edge; added and struck words keep their wash across a line break */
-.aa-cl { border-radius: var(--r-chip); background: var(--raised2); box-shadow: var(--edge-object); }
+.aa-cl { border-radius: var(--r-card-in); background: var(--raised2); box-shadow: var(--edge-object); }
 .aa-cl-h, .aa-cl-k, .aa-cl-facts dt { font-weight: var(--w-medium); }
 .aa-cl-diff { gap: var(--s-1h); }
 .aa-cl-ln + .aa-cl-ln { padding-top: var(--s-1h); box-shadow: inset 0 var(--line) 0 var(--rule); }
@@ -268,7 +269,7 @@
 }
 /* Read opens the reader: the one outlined action in a row; the PDF and the list button stay quiet words */
 .am-b .cd-am-acts { gap: var(--s-1); }
-.am-b .cd-am-acts > .aa-act-pdf { color: var(--ink2); }
+.am-b .cd-am-acts > .aa-act-pdf { color: var(--ink2); transition: color var(--dur-press) var(--ease-out); }
 .am-b .cd-am-acts > .aa-act-pdf:hover { color: var(--ink); }
 /* W104B: a later amendment to the same bill keeps its bill number for screen readers only; the phone hit-box rules above
    must not pull it back on screen as a clipped "HB101" */

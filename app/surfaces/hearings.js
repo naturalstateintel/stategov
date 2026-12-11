@@ -462,12 +462,21 @@
       const spy = () => {
         if (io) { io.disconnect(); io = null; }
         if (typeof IntersectionObserver === "undefined") return;
-        const links = [...root.querySelectorAll("[data-hrs-jump]")];
-        if (!links.length) return;
+        const btns = [...root.querySelectorAll("[data-hrs-jump]")];
+        if (!btns.length) return;
         io = new IntersectionObserver((es) => es.forEach((e) => {
-          if (e.isIntersecting) links.forEach((a) => a.toggleAttribute("aria-current", a.getAttribute("data-hrs-jump") === e.target.id));
+          if (!e.isIntersecting) return;
+          let changed = false;
+          btns.forEach((b) => {
+            const on = String(b.getAttribute("data-hrs-jump") === e.target.id);
+            if (b.getAttribute("aria-pressed") !== on) { b.setAttribute("aria-pressed", on); changed = true; }
+          });
+          if (changed && ui.syncSegs) {
+            const seg = btns[0].closest(".sg-seg");
+            if (seg) ui.syncSegs(seg);
+          }
         }), { rootMargin: "-30% 0px -60% 0px" });
-        links.forEach((a) => { const el = document.getElementById(a.getAttribute("data-hrs-jump")); if (el && a.getClientRects().length) io.observe(el); });
+        btns.forEach((b) => { const el = document.getElementById(b.getAttribute("data-hrs-jump")); if (el && b.getClientRects().length) io.observe(el); });
       };
 
       /* the kicker: the replay's day, then counts only (on air) */
@@ -484,22 +493,69 @@
       };
       const sessSel = (s) => (Object.keys(s.counts).length || session !== "all"
         ? `<label class="hrs-sess"><span class="vh" data-ui>Session</span>${ui.sessionSelect(s.counts, session, { all: s.base.length, attrs: "data-hrs-sess" })}</label>` : "");
+      const sheetFilterCount = () => (cmte !== "all" ? 1 : 0) + (session !== "all" ? 1 : 0);
+      const filterBtnHtml = () => {
+        const n = sheetFilterCount();
+        return `<button class="sg-btn sg-btn--secondary hrs-filter-btn" type="button" data-hrs-filters aria-haspopup="dialog" aria-label="${esc(n ? `Filters (${n} active)` : "Filters")}" data-ui>` +
+          `${ui.icon("settings")}<span>Filters</span>${n ? `<span class="hrs-filter-n">${n}</span>` : ""}</button>`;
+      };
       const byline = (s) => {
         const seg = ui.seg(CHAMBERS, chamber, { aria: "Chamber", name: "hrs-ch", attrs: "data-hrs-ch" });
         const searchBar = `<div class="hrs-q-w" data-ui>${ui.icon("search", "hrs-q-i")}` +
           `<input class="hrs-q" type="search" data-hrs-q placeholder="Search hearings or spoken words" aria-label="Search hearings and transcripts" autocomplete="off" spellcheck="false" value="${esc(query)}">` +
           `<button class="hrs-q-clear" type="button" data-hrs-clear aria-label="Clear search" data-ui${query ? "" : " hidden"}>${ui.icon("x")}</button></div>`;
-        return `<div class="hrs-by"><div class="hrs-tools">${searchBar}<div class="hrs-by-a">${seg}` +
+        return `<div class="hrs-by"><div class="hrs-tools"><div class="hrs-q-row">${searchBar}<span class="hrs-filter-slot" data-hrs-filter-slot>${filterBtnHtml()}</span></div><div class="hrs-by-a">${seg}` +
           `<span class="hrs-cmte" data-hrs-cmte-slot>${cmteSel(s)}</span><span class="hrs-sess-w" data-hrs-sess-slot>${sessSel(s)}</span></div></div></div>`;
       };
       /* the pickers follow the record as the archive arrives and the other filters move; the focused one keeps focus */
       const paintTools = (s) => {
-        [["[data-hrs-cmte-slot]", cmteSel(s), "[data-hrs-cmte]"], ["[data-hrs-sess-slot]", sessSel(s), "[data-hrs-sess]"]].forEach(([slot, html, sel]) => {
+        [["[data-hrs-cmte-slot]", cmteSel(s), "[data-hrs-cmte]"], ["[data-hrs-sess-slot]", sessSel(s), "[data-hrs-sess]"], ["[data-hrs-filter-slot]", filterBtnHtml(), "[data-hrs-filters]"]].forEach(([slot, html, sel]) => {
           const el = root.querySelector(slot);
           if (!el || el.innerHTML === html) return;
           const had = el.contains(document.activeElement);
           el.innerHTML = html;
           if (had) { const f = el.querySelector(sel); if (f) f.focus(); }
+        });
+      };
+      const openFiltersSheet = (from) => {
+        const s = lastState || state();
+        const sessHtml = sessSel(s);
+        const body = `<div class="hrs-fsheet">` +
+          `<div class="hrs-fsheet-f"><label class="sg-form-l" data-ui>Committee</label>${cmteSel(s)}</div>` +
+          (sessHtml ? `<div class="hrs-fsheet-f"><label class="sg-form-l" data-ui>Session</label>${sessHtml}</div>` : "") +
+          `<div class="hrs-fsheet-acts">` +
+          ui.button("Clear filters", { kind: "quiet", attrs: `data-hrs-sheet-clear${filtered() ? "" : " hidden"}` }) +
+          ui.button("Done", { kind: "primary", attrs: "data-hrs-sheet-done" }) +
+          `</div></div>`;
+        const rec = ui.sheet(body, { title: "Filter hearings", from, as: SG.shell && SG.shell.isDesk && SG.shell.isDesk(root) ? "dialog" : "sheet" });
+        const panel = rec && rec.panel;
+        if (!panel) return;
+        const syncClear = () => {
+          const cb = panel.querySelector("[data-hrs-sheet-clear]");
+          if (cb) cb.hidden = !filtered();
+        };
+        panel.addEventListener("change", (ev) => {
+          const el = ev.target && ev.target.closest ? ev.target.closest("[data-hrs-cmte],[data-hrs-sess]") : null;
+          if (!el) return;
+          if (el.hasAttribute("data-hrs-cmte")) cmte = el.value === "all" ? "all" : cmteKey(el.value.replace(/-/g, " ")) || "all";
+          else session = el.value === "all" ? "all" : SG.sessions.code(el.value) || "all";
+          refilter();
+          syncClear();
+        });
+        panel.addEventListener("click", (ev) => {
+          if (ev.target.closest && ev.target.closest("[data-hrs-sheet-clear]")) {
+            chamber = "All"; cmte = "all"; session = "all";
+            panel.querySelectorAll("[data-hrs-cmte],[data-hrs-sess]").forEach((sel) => { sel.value = "all"; });
+            root.querySelectorAll("[data-hrs-ch]").forEach((b) => {
+              const on = String(b.getAttribute("data-val") === "All");
+              if (b.getAttribute("aria-pressed") !== on) b.setAttribute("aria-pressed", on);
+            });
+            refilter();
+            syncClear();
+            ui.closeLayer(rec);
+          } else if (ev.target.closest && ev.target.closest("[data-hrs-sheet-done]")) {
+            ui.closeLayer(rec);
+          }
         });
       };
 
@@ -612,10 +668,19 @@
         }
         const recHtml = `<section class="hrs-sec hrs-rec" id="hrs-rec" aria-labelledby="hrs-rec-h">${countHead(s, earlier)}${listHtml}</section>`;
         if (!hasToday) {
-          return `<nav class="hrs-jump hrs-jump--solo" aria-label="On this page"><a href="#hrs-rec" data-hrs-jump="hrs-rec" aria-current="true">Hearings</a><a class="hrs-ph" href="#hrs-next" data-hrs-jump="hrs-next">Coming up</a></nav>` +
+          const jumpSeg = ui.seg([
+            { value: "hrs-rec", label: "Hearings", attrs: 'data-hrs-jump="hrs-rec"' },
+            { value: "hrs-next", label: "Coming up", attrs: 'data-hrs-jump="hrs-next" class="hrs-ph"' },
+          ], "hrs-rec", { name: "hrs-jump", aria: "On this page", cls: "hrs-jump-seg" });
+          return `<nav class="hrs-jump hrs-jump--solo" aria-label="On this page">${jumpSeg}</nav>` +
             `<div class="hrs-grid hrs-grid--past">${recHtml}${rail(s)}</div>`;
         }
-        return `<nav class="hrs-jump" aria-label="On this page"><a href="#hrs-today" data-hrs-jump="hrs-today" aria-current="true">Today</a><a class="hrs-ph" href="#hrs-next" data-hrs-jump="hrs-next">Coming up</a><a href="#hrs-rec" data-hrs-jump="hrs-rec">Hearings</a></nav>` +
+        const jumpSeg = ui.seg([
+          { value: "hrs-today", label: "Today", attrs: 'data-hrs-jump="hrs-today"' },
+          { value: "hrs-next", label: "Coming up", attrs: 'data-hrs-jump="hrs-next" class="hrs-ph"' },
+          { value: "hrs-rec", label: "Hearings", attrs: 'data-hrs-jump="hrs-rec"' },
+        ], "hrs-today", { name: "hrs-jump", aria: "On this page", cls: "hrs-jump-seg" });
+        return `<nav class="hrs-jump" aria-label="On this page">${jumpSeg}</nav>` +
           `<div class="hrs-grid">${todayHtml}${rail(s)}${recHtml}</div>`;
       };
 
@@ -626,6 +691,7 @@
         last = s.key;
         bodyEl.innerHTML = bodyHtml(s, precomputed);
         spy();
+        if (ui.syncSegs) ui.syncSegs(root);
       };
 
       const paint = (s) => {
@@ -644,6 +710,7 @@
             });
           }
           spy();
+          if (ui.syncSegs) ui.syncSegs(root);
           return;
         }
         /* replay tick or archive page: update the header and the body in place so the search input keeps focus */
@@ -705,8 +772,13 @@
       };
 
       const onClick = (e) => {
-        const t = e.target.closest("[data-hrs-ch],[data-hrs-more],[data-hrs-jump],[data-hrs-clear],[data-hrs-clear-f],[data-hrs-tm-all]");
+        const t = e.target.closest("[data-hrs-ch],[data-hrs-more],[data-hrs-jump],[data-hrs-clear],[data-hrs-clear-f],[data-hrs-tm-all],[data-hrs-filters]");
         if (!t || !root.contains(t)) return;
+        if (t.hasAttribute("data-hrs-filters")) {
+          e.preventDefault();
+          openFiltersSheet(t);
+          return;
+        }
         if (t.hasAttribute("data-hrs-clear")) {
           e.preventDefault();
           clearSearch(true);
@@ -714,7 +786,10 @@
         }
         if (t.hasAttribute("data-hrs-clear-f")) {
           chamber = "All"; cmte = "all"; session = "all";
-          root.querySelectorAll("[data-hrs-ch]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-val") === "All")));
+          root.querySelectorAll("[data-hrs-ch]").forEach((b) => {
+            const on = String(b.getAttribute("data-val") === "All");
+            if (b.getAttribute("aria-pressed") !== on) b.setAttribute("aria-pressed", on);
+          });
           refilter();
           /* the button is gone with the filters; focus lands on the count that replaced it */
           const head = root.querySelector("#hrs-rec-h");
@@ -725,7 +800,12 @@
           e.preventDefault();
           const el = document.getElementById(t.getAttribute("data-hrs-jump"));
           if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-          root.querySelectorAll("[data-hrs-jump]").forEach((a) => a.toggleAttribute("aria-current", a === t));
+          const seg = t.closest(".sg-seg");
+          root.querySelectorAll("[data-hrs-jump]").forEach((b) => {
+            const on = String(b === t);
+            if (b.getAttribute("aria-pressed") !== on) b.setAttribute("aria-pressed", on);
+          });
+          if (seg && ui.syncSegs) ui.syncSegs(seg);
           return;
         }
         if (t.hasAttribute("data-hrs-tm-all")) {
@@ -744,7 +824,12 @@
         }
         if (t.hasAttribute("data-hrs-ch")) {
           chamber = t.getAttribute("data-val");
-          t.parentNode.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === t)));
+          t.parentNode.querySelectorAll("button").forEach((b) => {
+            const on = String(b === t);
+            if (b.getAttribute("aria-pressed") !== on) b.setAttribute("aria-pressed", on);
+          });
+          const seg = t.closest(".sg-seg");
+          if (seg && ui.syncSegs) ui.syncSegs(seg);
           refilter();
           return;
         }

@@ -803,3 +803,124 @@ body[data-route="today"] .sg-shell .sg-app > .sg-phead[data-own-title]:not([data
   -webkit-mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--s-4)), color-mix(in srgb, var(--ink) 45%, transparent));
   mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--s-4)), color-mix(in srgb, var(--ink) 45%, transparent));
 }
+
+/* W109-C: always-visible quiet "On the floor & in committee" docket strip */
+.td .td-docket { min-width: 0; }
+.td .td-docket-box {
+  display: grid;
+  border-radius: var(--r-card);
+  background: var(--raised);
+  box-shadow: var(--shadow-object), var(--edge-object);
+  overflow: hidden;
+}
+.td .td-docket-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.td .td-docket-cell {
+  display: grid;
+  align-content: start;
+  gap: var(--s-0);
+  min-width: 0;
+  padding: var(--s-3) var(--s-4);
+  color: var(--ink);
+  text-decoration: none;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+.td .td-docket-cell + .td-docket-cell { box-shadow: inset var(--line) 0 0 var(--rule); }
+.td a.td-docket-cell:hover { background: var(--hover); }
+.td a.td-docket-cell:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); }
+.td .td-docket-lbl {
+  font-size: var(--t-12);
+  font-weight: var(--w-semi);
+  letter-spacing: .02em;
+  color: var(--ink2);
+}
+.td .td-docket-val {
+  font-size: var(--t-22);
+  font-weight: var(--w-semi);
+  line-height: var(--lh-head);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.td .td-docket-val.is-active { color: var(--tracked-ink); }
+.td .td-docket-sub {
+  font-size: var(--t-12);
+  line-height: var(--lh-snug);
+  color: var(--ink3);
+}
+.td .td-docket-hits {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  box-shadow: var(--hair-t);
+}
+.td .td-docket-hits > li + li { box-shadow: var(--hair-t); }
+.td .td-docket-hit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: var(--hit);
+  padding: var(--s-2) var(--s-4);
+  color: var(--ink);
+  text-decoration: none;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+.td .td-docket-hit:hover { background: var(--hover); }
+.td .td-docket-hit:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); }
+.td .td-docket-hit-n { font-size: var(--t-14); font-weight: var(--w-semi); min-width: 0; }
+.td .td-docket-hit-c { font-size: var(--t-13); font-weight: var(--w-semi); color: var(--tracked-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.td .td-docket-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-1) var(--s-4);
+  padding: var(--s-2h) var(--s-4);
+  box-shadow: var(--hair-t);
+  background: var(--ground);
+}
+.td .td-docket-note {
+  margin: 0;
+  font-size: var(--t-13);
+  line-height: var(--lh-snug);
+  color: var(--ink2);
+}
+.td .td-docket-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-3);
+}
+.td .td-docket-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  font-size: var(--t-13);
+  font-weight: var(--w-semi);
+  color: var(--ink);
+  text-decoration: none;
+}
+.td .td-docket-link:hover { text-decoration: underline; text-underline-offset: var(--s-1); }
+.td .td-docket-link:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: var(--line-strong); border-radius: var(--r-small); }
+
+@media (max-width: 639px) {
+  .td .td-docket-grid { grid-template-columns: minmax(0, 1fr); }
+  .td .td-docket-cell {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "lbl val" "sub val";
+    align-items: center;
+    column-gap: var(--s-3);
+    row-gap: 0;
+    min-height: var(--hit);
+    padding: var(--s-2h) var(--s-3h);
+  }
+  .td .td-docket-cell + .td-docket-cell { box-shadow: var(--hair-t); }
+  .td .td-docket-lbl { grid-area: lbl; font-size: var(--t-14); color: var(--ink); }
+  .td .td-docket-sub { grid-area: sub; }
+  .td .td-docket-val { grid-area: val; font-size: var(--t-19); text-align: right; }
+  .td .td-docket-foot { padding: var(--s-2h) var(--s-3h); gap: var(--s-1) var(--s-3); }
+  .td .td-docket-links { width: 100%; justify-content: flex-start; gap: 0 var(--s-4); }
+  .td .td-docket-link { min-height: var(--hit); }
+}

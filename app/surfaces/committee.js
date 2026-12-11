@@ -42,7 +42,7 @@
   const cmText = cmCase; /* plain text: committee names carry no "<" */
   const district = (r) => String(r.district_label || (r.district ? `District ${r.district}` : "")).replace(/^(Senate|House) /, "");
   const chev = () => ui.icon("chev-r", "cmte-chev");
-  const secH = (title, aside, id) => `<div class="cmte-sec-h"><h2${id ? ` id="${esc(id)}"` : ""}>${esc(title)}</h2>${aside ? `<span class="cmte-aside">${aside}</span>` : ""}</div>`;
+  const secH = (title, aside, id, cls) => `<div class="cmte-sec-h${cls ? " " + cls : ""}"><h2${id ? ` id="${esc(id)}"` : ""}>${esc(title)}</h2>${aside ? `<span class="cmte-aside">${aside}</span>` : ""}</div>`;
   /* the outcome as one verb for a row's badge ("Recommended for passage" reads "Recommended") */
   const verbOf = (t) => String(t || "").replace(/^Recommended for passage$/i, "Recommended").replace(/^(\w+)\b.{24,}$/, "$1");
   const dateOf = (m) => m.started_at || (m.scheduled && m.scheduled.at) || (m.date ? `${m.date}T12:00:00-06:00` : null);
@@ -110,6 +110,8 @@
       v.bills.length ? ["Bills", "cmte-bills", v.bills.length] : null,
       ["Members", "cmte-members", (v.leaders || []).length + (v.members || []).length],
     ].filter(Boolean);
+    /* W107B: one section is no choice, so a lone tab ("Members 54") draws no bar at all */
+    if (links.length < 2) return "";
     /* W32C: an underline tab bar; the first section is current on load and a click moves aria-current */
     return `<nav class="cmte-jump" aria-label="On this page">${links.map(([t, id, n], i) => `<a href="#${id}" data-cmte-jump="${id}"${i ? "" : ' aria-current="true"'} data-ui>${esc(t)}${n ? `<span class="cmte-jump-n">${esc(n)}</span>` : ""}</a>`).join("")}</nav>`;
   };
@@ -215,27 +217,63 @@
     const d = /([A-Z][a-z]+ \d{1,2}), \d{4}/.exec(t);
     return d ? `Member per the ${d[1]} agenda` : "Member per the agenda";
   };
-  const memberRow = (r, slug, cache) => {
+  const senVal = (r) => (Number.isInteger(r && r.seniority) && r.seniority > 0 ? r.seniority : Infinity);
+  const chRank = (r) => (r && r.chamber === "S" ? 0 : r && r.chamber === "H" ? 1 : 2);
+  const roleRank = (r) => (RANK[(r && r.role) || "member"] ?? 9);
+  const nameParts = (r) => {
+    const last = String((r && r.last_name) || "").trim();
+    const first = String((r && r.first_name) || "").trim();
+    if (last) return [last, first];
+    const parts = bare(r).replace(/^(?:Sen\.|Rep\.)\s+/i, "").trim().split(/\s+/).filter(Boolean);
+    return [parts[parts.length - 1] || "", parts.slice(0, -1).join(" ")];
+  };
+  const cmpName = (a, b) => {
+    const [al, af] = nameParts(a), [bl, bf] = nameParts(b);
+    return al.localeCompare(bl) || af.localeCompare(bf);
+  };
+  const sortMembers = (list, mode) => {
+    const arr = list.slice();
+    if (mode === "seniority") {
+      return arr.sort((a, b) => {
+        const sa = senVal(a), sb = senVal(b);
+        if (sa !== sb) return sa - sb;
+        return chRank(a) - chRank(b) || roleRank(a) - roleRank(b) || cmpName(a, b);
+      });
+    }
+    if (mode === "name") return arr.sort(cmpName);
+    return arr.sort((a, b) => roleRank(a) - roleRank(b) || cmpName(a, b));
+  };
+  const memberRow = (r, slug, cache, opts = {}) => {
     const g = cache[r.legislator_id] || (cache[r.legislator_id] = gavelsOf(r, slug));
     const top = g[0];
     const end = top ? `${top.role === "vice_chair" ? `${GAVEL[top.role]} ${top.short}` : `${GAVEL[top.role]} ${top.short}`}${g.length > 1 ? ` +${g.length - 1}` : ""}` : "";
     const role = r.listed_by === "agenda" ? agendaLabel(r) : r.role && r.role !== "member" ? ROLE[r.role] : "";
+    const sen = Number.isInteger(r.seniority) && r.seniority > 0 ? r.seniority : null;
+    const senMeta = sen != null ? `#${sen} seniority` : "";
+    const chWord = r.chamber === "S" ? "Senate" : r.chamber === "H" ? "House" : "";
+    const rankLabel = sen != null ? (opts.chamber === "J" && chWord ? `${chWord} #${sen}` : `#${sen}`) : "";
+    const rankPill = opts.sort === "seniority" && rankLabel ? `<span class="cmte-rank" data-cmte-rank="${sen}"${tag(r.id, r.src)}>${esc(rankLabel)}</span>` : "";
     const pA = can("people");
     return `<div class="cmte-row"><${pA ? "a" : "div"} class="cmte-row-b cmte-mem"${pA ? ` href="${esc(r.route || "#/people")}"` : ""}${srcAttr(r.src, r.id)}>` +
       ui.portrait(r, { size: "m", square: true, alt: "", cls: "cmte-face cmte-face--md" }) +
-      `<span class="cmte-what"${tag(r.id, r.src)}>${esc(bare(r))}<small>${esc([role, district(r)].filter(Boolean).join(" · "))}</small></span>` +
+      `<span class="cmte-what"${tag(r.id, r.src)}><span class="cmte-mem-h">${rankPill}<span class="cmte-mem-n">${esc(bare(r))}</span></span><small>${esc([role, district(r), senMeta].filter(Boolean).join(" · "))}</small></span>` +
       `<span class="cmte-end"${top ? tag(top.src) : " data-ui"}>${esc(end)}</span></${pA ? "a" : "div"}></div>`;
   };
   const roster = (v, x) => {
-    const all = (v.leaders || []).concat(v.members || []);
-    if (!all.length) return "";
+    const raw = (v.leaders || []).concat(v.members || []);
+    if (!raw.length) return "";
+    const sort = x.open.rosterSort || "role";
+    const all = sortMembers(raw, sort);
     const max = 12;
     const open = !!x.open.roster;
     const shown = open ? all : all.slice(0, max);
     const cache = (x.open.gavels = x.open.gavels || {});
     const word = v.c.chamber === "S" ? "senators" : v.c.chamber === "H" ? "representatives" : "members";
-    return secH("Members", `<span data-ui>${esc(`${all.length} ${all.length === 1 ? word.replace(/s$/, "") : word}`)}</span>`, "cmte-members") +
-      `<div class="cmte-rows">${shown.map((r) => memberRow(r, v.c.slug, cache)).join("")}` +
+    const aside = `<span class="cmte-roster-ctrl"><span class="cmte-roster-n" data-ui>${esc(`${all.length} ${all.length === 1 ? word.replace(/s$/, "") : word}`)}</span>` +
+      ui.seg([{ value: "role", label: "Role" }, { value: "seniority", label: "Seniority" }, { value: "name", label: "Name" }], sort,
+        { name: "cmte-roster-sort", aria: "Sort members", attrs: "data-cmte-sort" }) + `</span>`;
+    return secH("Members", aside, "cmte-members", "cmte-sec-h--roster") +
+      `<div class="cmte-rows">${shown.map((r) => memberRow(r, v.c.slug, cache, { sort, chamber: v.c.chamber })).join("")}` +
       (all.length > max ? `<div class="cmte-more"><button class="sg-btn sg-btn--quiet sg-btn--s" type="button" data-people-roster aria-expanded="${open}" data-ui>${open ? "Show fewer" : `Show all ${all.length}`}</button></div>` : "") +
       `</div>`;
   };
@@ -385,6 +423,31 @@
             el.setAttribute("tabindex", "-1");
             el.focus({ preventScroll: true });
             el.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" });
+          }
+          return;
+        }
+        const sb = t.closest("[data-cmte-sort]");
+        if (sb && root.contains(sb)) {
+          e.preventDefault();
+          const val = sb.getAttribute("data-val");
+          if (val && (page.ctx.open.rosterSort || "role") !== val) {
+            page.ctx.open.rosterSort = val;
+            /* W107B: only the rows change with the sort. The switch under the finger stays the same node (its thumb glides),
+               and the section's cached markup moves with the rows so the next tick finds nothing to repaint */
+            const box = root.querySelector('[data-people-sec="roster"]');
+            const rows = box && box.querySelector(":scope > .cmte-rows");
+            const html = page.ctx.view ? roster(page.ctx.view, page.ctx) : "";
+            const tmp = document.createElement("template");
+            tmp.innerHTML = html;
+            const next = tmp.content.querySelector(".cmte-rows");
+            if (rows && next) {
+              rows.innerHTML = next.innerHTML;
+              box.__html = html;
+              sb.parentElement.querySelectorAll("[data-cmte-sort]").forEach((b) => { const on = String(b === sb); if (b.getAttribute("aria-pressed") !== on) b.setAttribute("aria-pressed", on); });
+            } else {
+              page.update(["roster"]);
+              root.querySelector(`[data-cmte-sort][data-val="${CSS.escape(val)}"]`)?.focus({ preventScroll: true });
+            }
           }
           return;
         }

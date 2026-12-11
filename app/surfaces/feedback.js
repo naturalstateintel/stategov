@@ -265,11 +265,20 @@
       `<span class="fb-sum-n"${tag(src)}>${count[k]}</span><span class="fb-sum-l" data-ui>${esc(label)}</span></button>`).join("")}</div>`;
   };
 
+  const billsInner = (st) => {
+    const list = filter === "all" ? st : st.filter(FILTERS[filter]);
+    const sync = SG.feedbackStore.status();
+    const foot = !SG.account ? "" : sync.state === "offline" ? "No connection." : sync.state === "error" || sync.state === "full" ? "Your requests did not save to your account." : "";
+    const showAll = filter !== "all" ? ui.button("Show all", { kind: "quiet", size: "s", attrs: 'data-fb-f="1" data-val="all"' }) : "";
+    return `<div class="fb-sec-hd"><h2 class="fb-sec-h" id="fb-bills-h" data-ui>By bill</h2>${showAll}</div>` +
+      (list.length ? list.map((x) => request(x.r)).join("") : `<p class="fb-none" data-ui>None here.</p>`) +
+      (foot ? `<p class="cd-foot" data-ui>${esc(foot)}</p>` : "");
+  };
+
   const page = () => {
     const f = F(), all = f.requests();
     const st = all.map((r) => ({ r, c: f.counts(r) }));
     if (filter !== "all" && !FILTERS[filter]) filter = "all";
-    const list = filter === "all" ? st : st.filter(FILTERS[filter]);
     const src = all.map(f.src);
     const bills = new Set(all.map((r) => r.key)).size;
     const kicker = all.length ? `<span class="pg-kick-n"${tag(src)}>${n(bills, "bill")} out for review</span>` : "";
@@ -288,12 +297,7 @@
     const needsSec = `<section class="fb-sec fb-needs" id="fb-needs" aria-labelledby="fb-needs-h"><h2 class="fb-sec-h" id="fb-needs-h" data-ui>Needs you</h2>` +
       (pts.length ? `<ul class="fb-points">${pts.slice(0, 6).map((x) => `<li><span class="fb-pt-k${x.k ? ` fb-pt-k--${x.k}` : ""}" aria-hidden="true"></span><div class="fb-pt-b">${x.html}</div>${w ? x.act : ""}</li>`).join("")}</ul>`
         : `<p class="fb-none" data-ui>Nothing needs you.</p>`) + `</section>`;
-    const sync = SG.feedbackStore.status();
-    const foot = !SG.account ? "" : sync.state === "offline" ? "No connection." : sync.state === "error" || sync.state === "full" ? "Your requests did not save to your account." : "";
-    const showAll = filter !== "all" ? ui.button("Show all", { kind: "quiet", size: "s", attrs: 'data-fb-f="1" data-val="all"' }) : "";
-    const billsSec = `<section class="fb-sec fb-bills" id="fb-bills" aria-labelledby="fb-bills-h"><div class="fb-sec-hd"><h2 class="fb-sec-h" id="fb-bills-h" data-ui>By bill</h2>${showAll}</div>` +
-      (list.length ? list.map((x) => request(x.r)).join("") : `<p class="fb-none" data-ui>None here.</p>`) +
-      (foot ? `<p class="cd-foot" data-ui>${esc(foot)}</p>` : "") + `</section>`;
+    const billsSec = `<section class="fb-sec fb-bills" id="fb-bills" aria-labelledby="fb-bills-h">${billsInner(st)}</section>`;
     return frame(strip(st, src) + jump + `<div class="fb-grid">${needsSec}${rail(st)}${billsSec}${rel}</div>`);
   };
   SG.surface("feedback", {
@@ -303,6 +307,17 @@
       if (SG.shell && SG.shell.back) SG.shell.back("#/bills");
       if (F().live()) C().loadReviews(true);
       const paint = () => keepFocus(root, () => { root.innerHTML = page(); ui.wire && ui.wire(root); });
+      const paintFilter = () => {
+        const sec = root.querySelector("#fb-bills");
+        if (!sec) { paint(); return; }
+        const f = F(), st = f.requests().map((r) => ({ r, c: f.counts(r) }));
+        root.querySelectorAll(".fb-sum [data-fb-f]").forEach((b) => {
+          const on = String(b.getAttribute("data-val") === filter);
+          if (b.getAttribute("aria-pressed") !== on) b.setAttribute("aria-pressed", on);
+        });
+        sec.innerHTML = billsInner(st);
+        ui.wire && ui.wire(sec);
+      };
       paint();
       const onClick = (e) => {
         const j = e.target && e.target.closest ? e.target.closest("[data-fb-jump]") : null;
@@ -311,7 +326,7 @@
           e.preventDefault();
           let to = root.querySelector(j.getAttribute("href"));
           /* a request the By bill filter hides comes back under All first */
-          if (!to && filter !== "all") { filter = "all"; paint(); to = root.querySelector(j.getAttribute("href")); }
+          if (!to && filter !== "all") { filter = "all"; paintFilter(); to = root.querySelector(j.getAttribute("href")); }
           if (to) {
             const heading = to.querySelector("h2,h3") || to;
             heading.tabIndex = -1;
@@ -319,7 +334,10 @@
             to.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" });
           }
           const bar = root.querySelector("[data-fb-jumpbar]");
-          if (bar && bar.contains(j)) bar.querySelectorAll("a").forEach((a) => (a === j ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")));
+          if (bar && bar.contains(j)) bar.querySelectorAll("a").forEach((a) => {
+            if (a === j) { if (a.getAttribute("aria-current") !== "true") a.setAttribute("aria-current", "true"); }
+            else if (a.hasAttribute("aria-current")) a.removeAttribute("aria-current");
+          });
           return;
         }
         const cp = e.target && e.target.closest ? e.target.closest('[data-fb="copy-req"]') : null;
@@ -333,7 +351,7 @@
         if (!t || !root.contains(t)) return;
         const v = t.getAttribute("data-val");
         filter = v === filter ? "all" : v;
-        paint();
+        paintFilter();
         /* a filter from the strip brings the list it filters into view */
         if (t.closest(".fb-sum")) { const b = root.querySelector("#fb-bills"); if (b && b.getBoundingClientRect().top > innerHeight) b.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" }); }
       };

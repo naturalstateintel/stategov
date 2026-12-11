@@ -1903,14 +1903,337 @@
       { icon: "share", label: "Share", act: "share" },
     ], { sheet: o.sheet, head, ref: r, follow: tgt, label: "Actions" });
   };
-  ui.seg = (options = [], value, o = {}) =>
-    `<div class="sg-seg${["pills", "underline"].includes(o.style) ? " sg-seg--" + o.style : ""}${o.wide ? " sg-seg--wide" : ""}${o.fill ? " sg-seg--fill" : ""}" role="group"${o.aria ? ` aria-label="${esc(o.aria)}"` : ""}${o.name ? ` data-seg="${esc(o.name)}"` : ""}>` +
-    options.map((x) => {
-      const v = typeof x === "object" ? x.value : x, l = typeof x === "object" ? x.label : x;
-      /* attrs on an option or on o.attrs ride on each button, so a lane can keep its own data-act and keys */
-      const at = `${o.attrs ? " " + o.attrs : ""}${typeof x === "object" && x.attrs ? " " + x.attrs : ""}${typeof x === "object" && x.aria ? ` aria-label="${esc(x.aria)}"` : ""}`;
-      return `<button type="button" data-val="${esc(v)}" aria-pressed="${String(v) === String(value)}"${at} data-ui>${esc(l)}${x.note ? `<small>${esc(x.note)}</small>` : ""}</button>`;
-    }).join("") + `</div>`;
+  ui.seg = (options = [], value, o = {}) => {
+    const flat = ["pills", "underline"].includes(o.style);
+    const thumb = flat ? "" : '<span class="sg-seg-thumb" aria-hidden="true"></span>';
+    return `<div class="sg-seg${flat ? " sg-seg--" + o.style : ""}${o.wide ? " sg-seg--wide" : ""}${o.fill ? " sg-seg--fill" : ""}${o.cls ? " " + esc(o.cls) : ""}" role="group"${o.aria ? ` aria-label="${esc(o.aria)}"` : ""}${o.name ? ` data-seg="${esc(o.name)}"` : ""}${o.segId ? ` data-seg-id="${esc(o.segId)}"` : ""}>` +
+      thumb +
+      options.map((x) => {
+        const v = typeof x === "object" ? x.value : x, l = typeof x === "object" ? x.label : x;
+        /* attrs on an option or on o.attrs ride on each button, so a lane can keep its own data-act and keys */
+        const at = `${o.attrs ? " " + o.attrs : ""}${typeof x === "object" && x.attrs ? " " + x.attrs : ""}${typeof x === "object" && x.aria ? ` aria-label="${esc(x.aria)}"` : ""}`;
+        return `<button type="button" data-val="${esc(v)}" aria-pressed="${String(v) === String(value)}"${at} data-ui>${esc(l)}${x.note ? `<small>${esc(x.note)}</small>` : ""}</button>`;
+      }).join("") + `</div>`;
+  };
+
+  /* SG.ui.syncSegs(root): positions every .sg-seg-thumb smoothly using transform + width.
+     Batches all DOM reads before writes (zero Read-Write layout thrashing), memoizes applied
+     geometry so unchanged controls are a zero-write no-op, and remembers previous thumb
+     geometry by stable key across innerHTML repaints. */
+  const SEG_SEL = ".sg-seg:not(.sg-seg--pills):not(.sg-seg--underline), .sal-tri";
+  const segCache = new Map();
+  const segApplied = new WeakMap();
+  const segKeyOf = (seg) => {
+    const explicit = seg.getAttribute("data-seg-id") || seg.getAttribute("data-seg");
+    if (explicit) return explicit;
+    const grpBtn = seg.querySelector("button[data-sal-group], button[data-sal-wl], button[data-sal-role], button[data-al-tab]");
+    if (grpBtn) {
+      const scope = seg.closest("[data-sal-mem-id]")?.getAttribute("data-sal-mem-id") || seg.closest("[data-al-view]")?.getAttribute("data-al-view") || "";
+      const k = grpBtn.getAttribute("data-sal-group") || grpBtn.getAttribute("data-sal-wl") || (grpBtn.hasAttribute("data-sal-role") ? "role" : "tab");
+      return `${scope}:${k}`;
+    }
+    return seg.getAttribute("aria-label") || "";
+  };
+  const syncSegList = (input, { force = false } = {}) => {
+    const segs = [];
+    const seen = new Set();
+    for (const seg of input) {
+      if (!seg || seen.has(seg) || !seg.isConnected) continue;
+      if (seg.classList.contains("sg-seg--pills") || seg.classList.contains("sg-seg--underline")) continue;
+      seen.add(seg);
+      segs.push(seg);
+    }
+    if (!segs.length) return;
+
+    /* Phase 0: filter unchanged ready segs BEFORE any DOM insert or layout read, then batch missing thumb insertions */
+    const items = [];
+    for (const seg of segs) {
+      const active = seg.querySelector(':scope > button[aria-pressed="true"], :scope > button[aria-selected="true"]');
+      const ready = seg.classList.contains("is-thumb-ready");
+      if (!force && ready && !seg._sgSegRaf && !seg._sgSegRaf2) {
+        const applied = segApplied.get(seg);
+        if (applied && active && applied.active === active) continue;
+      }
+      let thumb = seg.querySelector(":scope > .sg-seg-thumb");
+      if (!thumb) {
+        thumb = document.createElement("span");
+        thumb.className = "sg-seg-thumb";
+        thumb.setAttribute("aria-hidden", "true");
+        seg.prepend(thumb);
+      }
+      items.push({ seg, thumb, active, x: 0, w: 0 });
+    }
+    if (!items.length) return;
+
+    /* Phase 1: perform all layout reads in one pass with zero DOM writes */
+    for (const it of items) {
+      if (it.active) {
+        const w = it.active.offsetWidth;
+        it.w = w;
+        if (w > 0) it.x = it.active.offsetLeft;
+      }
+    }
+
+    /* Phase 2: perform all DOM and style writes after every read is complete */
+    const now = Date.now();
+    for (const it of items) {
+      const { seg, thumb, active, x, w } = it;
+      if (!active || w <= 0) {
+        if (seg.classList.contains("is-thumb-ready")) seg.classList.remove("is-thumb-ready");
+        segApplied.delete(seg);
+        continue;
+      }
+      const fresh = !seg.classList.contains("is-thumb-ready");
+      if ((seg._sgSegRaf || seg._sgSegRaf2) && seg._sgSegTarget &&
+          Math.abs(seg._sgSegTarget.x - x) <= 0.5 && Math.abs(seg._sgSegTarget.w - w) <= 0.5) {
+        continue;
+      }
+      if (!fresh && !seg._sgSegRaf && !seg._sgSegRaf2) {
+        const applied = segApplied.get(seg);
+        if (applied && Math.abs(applied.x - x) <= 0.5 && Math.abs(applied.w - w) <= 0.5) {
+          segApplied.set(seg, { active, x, w });
+          continue;
+        }
+      }
+      const key = segKeyOf(seg);
+      const prev = key ? segCache.get(key) : null;
+      if (seg._sgSegRaf) { cancelAnimationFrame(seg._sgSegRaf); seg._sgSegRaf = 0; }
+      if (seg._sgSegRaf2) { cancelAnimationFrame(seg._sgSegRaf2); seg._sgSegRaf2 = 0; }
+      seg._sgSegTarget = { x, w };
+      if (fresh) {
+        if (prev && now - prev.at < 700 && (Math.abs(prev.x - x) > 0.5 || Math.abs(prev.w - w) > 0.5)) {
+          /* Double rAF: frame 1 paints at prev.x/prev.w; frame 2 removes is-thumb-instant and animates to x/w so WebKit/iOS Safari never coalesces start and end into 1 paint */
+          seg.classList.add("is-thumb-instant");
+          thumb.style.transform = `translateX(${prev.x}px)`;
+          thumb.style.width = `${prev.w}px`;
+          seg.classList.add("is-thumb-ready");
+          segApplied.set(seg, { active, x: prev.x, w: prev.w });
+          seg._sgSegRaf = requestAnimationFrame(() => {
+            seg._sgSegRaf = 0;
+            if (!seg.isConnected) return;
+            seg._sgSegRaf2 = requestAnimationFrame(() => {
+              seg._sgSegRaf2 = 0;
+              seg._sgSegTarget = null;
+              if (!seg.isConnected) return;
+              const cur = seg.querySelector(':scope > button[aria-pressed="true"], :scope > button[aria-selected="true"]');
+              if (!cur) return;
+              const cw = cur.offsetWidth;
+              if (cw <= 0) return;
+              const cx = cur.offsetLeft;
+              seg.classList.remove("is-thumb-instant");
+              thumb.style.transform = `translateX(${cx}px)`;
+              thumb.style.width = `${cw}px`;
+              segApplied.set(seg, { active: cur, x: cx, w: cw });
+              if (key) segCache.set(key, { x: cx, w: cw, at: Date.now() });
+            });
+          });
+        } else {
+          seg.classList.add("is-thumb-instant");
+          thumb.style.transform = `translateX(${x}px)`;
+          thumb.style.width = `${w}px`;
+          seg.classList.add("is-thumb-ready");
+          segApplied.set(seg, { active, x, w });
+          seg._sgSegRaf = requestAnimationFrame(() => {
+            seg._sgSegRaf = 0;
+            if (!seg.isConnected) return;
+            seg._sgSegRaf2 = requestAnimationFrame(() => {
+              seg._sgSegRaf2 = 0;
+              seg._sgSegTarget = null;
+              if (!seg.isConnected) return;
+              seg.classList.remove("is-thumb-instant");
+            });
+          });
+        }
+      } else {
+        seg._sgSegTarget = null;
+        if (seg.classList.contains("is-thumb-instant")) seg.classList.remove("is-thumb-instant");
+        thumb.style.transform = `translateX(${x}px)`;
+        thumb.style.width = `${w}px`;
+        segApplied.set(seg, { active, x, w });
+      }
+      if (key) segCache.set(key, { x, w, at: now });
+    }
+  };
+  ui.syncSegs = (root, opts) => {
+    if (typeof document === "undefined") return;
+    if (Array.isArray(root) || root instanceof Set) {
+      syncSegList(root, opts);
+      return;
+    }
+    const host = root && root.querySelectorAll ? root : document;
+    const list = [];
+    if (host !== document && host.matches && host.matches(SEG_SEL)) list.push(host);
+    host.querySelectorAll(SEG_SEL).forEach((el) => list.push(el));
+    if (list.length) syncSegList(list, opts);
+  };
+  if (typeof document !== "undefined" && !ui._segBound) {
+    ui._segBound = true;
+    let segRaf = 0;
+    let pendingAll = false;
+    let pendingForce = false;
+    const pendingSegs = new Set();
+    const scheduleFlush = () => {
+      if (segRaf) return;
+      segRaf = requestAnimationFrame(() => {
+        segRaf = 0;
+        if (pendingAll) {
+          const force = pendingForce;
+          pendingAll = false;
+          pendingForce = false;
+          pendingSegs.clear();
+          ui.syncSegs(document, { force });
+        } else if (pendingSegs.size) {
+          const batch = [...pendingSegs];
+          pendingSegs.clear();
+          syncSegList(batch);
+        }
+      });
+    };
+    const queueSeg = (seg) => {
+      if (!seg || pendingAll) return;
+      pendingSegs.add(seg);
+      scheduleFlush();
+    };
+    const queueSubtree = (node) => {
+      if (!node || node.nodeType !== 1 || pendingAll) return;
+      let hit = false;
+      if (node.matches && node.matches(SEG_SEL)) { pendingSegs.add(node); hit = true; }
+      if (node.querySelectorAll) {
+        const found = node.querySelectorAll(SEG_SEL);
+        if (found.length) { found.forEach((s) => pendingSegs.add(s)); hit = true; }
+      }
+      if (hit) scheduleFlush();
+    };
+    const scheduleAll = (force = false) => {
+      pendingAll = true;
+      if (force) pendingForce = true;
+      scheduleFlush();
+    };
+    document.addEventListener("click", (e) => {
+      const btn = e.target && e.target.closest && e.target.closest(".sg-seg > button, .sal-tri > button");
+      if (!btn) return;
+      const seg = btn.parentElement;
+      if (seg && seg.matches && seg.matches(SEG_SEL)) queueSeg(seg);
+    });
+    window.addEventListener("resize", () => scheduleAll(true), { passive: true });
+    const startObs = () => {
+      if (!document.body || typeof MutationObserver !== "function") return;
+      const obs = new MutationObserver((muts) => {
+        for (const m of muts) {
+          if (m.type === "attributes") {
+            if (m.attributeName === "hidden") {
+              queueSubtree(m.target);
+            } else if (m.target && m.target.parentElement && m.target.parentElement.matches && m.target.parentElement.matches(SEG_SEL)) {
+              queueSeg(m.target.parentElement);
+            }
+          } else if (m.type === "childList" && m.addedNodes.length) {
+            for (const n of m.addedNodes) {
+              if (n.nodeType === 1) queueSubtree(n);
+            }
+          }
+        }
+      });
+      obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-pressed", "aria-selected", "hidden"] });
+      scheduleAll();
+    };
+    if (document.body) startObs(); else document.addEventListener("DOMContentLoaded", startObs);
+  }
+
+  /* SG.ui.copyBtn({ text, label, copiedLabel, size, kind, cls, attrs, aria }): tactile morphing copy pill.
+     Copies text via navigator.clipboard.writeText (with fallback) and morphs smoothly into solid ink
+     with a spring checkmark for 1.8s. */
+  ui.copyBtn = ({ text = "", label = "Copy", copiedLabel = "Copied", size = "s", kind = "secondary", cls = "", attrs = "", aria = "" } = {}) =>
+    `<button type="button" class="sg-btn sg-btn--${esc(kind)}${size ? " sg-btn--" + esc(size) : ""} sg-copy${cls ? " " + esc(cls) : ""}"` +
+    ` data-sg-copy="${esc(text)}" data-sg-copy-label="${esc(label)}" data-sg-copy-done="${esc(copiedLabel)}"` +
+    `${aria ? ` aria-label="${esc(aria)}"` : ""}${attrs ? " " + attrs : ""} data-ui>` +
+    `<span class="sg-copy-ic sg-copy-ic--copy" aria-hidden="true">${ui.icon("copy")}</span>` +
+    `<span class="sg-copy-ic sg-copy-ic--check" aria-hidden="true">${ui.icon("check")}</span>` +
+    `<span class="sg-copy-label">${esc(label)}</span></button>`;
+  if (typeof document !== "undefined" && !ui._copyBound) {
+    ui._copyBound = true;
+    const fallbackCopy = (text) => {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand("copy");
+        ta.remove();
+        return !!ok;
+      } catch (e) { return false; }
+    };
+    const writeCopy = (text) => {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        return navigator.clipboard.writeText(text).then(() => true, () => fallbackCopy(text));
+      }
+      return Promise.resolve(fallbackCopy(text));
+    };
+    document.addEventListener("click", (e) => {
+      const btn = e.target && e.target.closest && e.target.closest("[data-sg-copy]");
+      if (!btn || btn.disabled) return;
+      e.preventDefault();
+      const text = btn.getAttribute("data-sg-copy") || "";
+      const doneLabel = btn.getAttribute("data-sg-copy-done") || "Copied";
+      const origLabel = btn.getAttribute("data-sg-copy-label") || "Copy";
+      const origAria = btn.hasAttribute("data-sg-copy-aria") ? btn.getAttribute("data-sg-copy-aria") : (btn.getAttribute("aria-label") || "");
+      if (origAria && !btn.hasAttribute("data-sg-copy-aria")) btn.setAttribute("data-sg-copy-aria", origAria);
+      writeCopy(text).then((ok) => {
+        if (!btn.isConnected) return;
+        if (!ok) {
+          if (ui.toast) ui.toast("Copying is blocked here", { from: btn });
+          return;
+        }
+        const lbl = btn.querySelector(".sg-copy-label");
+        btn.classList.add("is-copied");
+        btn.setAttribute("data-copied", "true");
+        if (lbl) lbl.textContent = doneLabel;
+        if (origAria) btn.setAttribute("aria-label", doneLabel);
+        if (btn._sgCopyTimer) clearTimeout(btn._sgCopyTimer);
+        btn._sgCopyTimer = setTimeout(() => {
+          btn._sgCopyTimer = 0;
+          if (!btn.isConnected) return;
+          btn.classList.remove("is-copied");
+          btn.removeAttribute("data-copied");
+          if (lbl) lbl.textContent = origLabel;
+          if (origAria) btn.setAttribute("aria-label", origAria);
+        }, 1800);
+      });
+    });
+  }
+
+  /* SG.ui.disclosure({ id, title, icon, body, open, cls, summaryAttrs, attrs }): Spring Inset Accordion primitive.
+     Button-driven .sg-acc-item[data-open="true|false"] so CSS grid-template-rows 0fr <-> 1fr animates smoothly on
+     BOTH open and close across iOS Safari, Android Chrome, and desktop. */
+  let accSeq = 0;
+  ui.disclosure = ({ id = "", title = "", icon = "", body = "", open = false, cls = "", summaryAttrs = "", attrs = "" } = {}) => {
+    const pid = id ? `${id}-panel` : `sg-acc-p-${++accSeq}`;
+    return `<div class="sg-acc-item${cls ? " " + esc(cls) : ""}"${id ? ` id="${esc(id)}"` : ""} data-open="${!!open}"${attrs ? " " + attrs : ""}>` +
+      `<button type="button" class="sg-acc-head" data-sg-acc-toggle aria-expanded="${!!open}" aria-controls="${esc(pid)}"${summaryAttrs ? " " + summaryAttrs : ""} data-ui>` +
+        `<span class="sg-acc-head-l">${icon ? ui.icon(icon) : ""}<span>${esc(title)}</span></span>` +
+        `${ui.icon("chev", "sg-acc-chev")}` +
+      `</button>` +
+      `<div class="sg-acc-panel" id="${esc(pid)}"${open ? "" : " inert"}><div class="sg-acc-inner"><div class="sg-acc-body">${body}</div></div></div>` +
+    `</div>`;
+  };
+  if (typeof document !== "undefined" && !ui._accBound) {
+    ui._accBound = true;
+    document.addEventListener("click", (e) => {
+      const btn = e.target && e.target.closest && e.target.closest("[data-sg-acc-toggle]");
+      if (!btn || btn.disabled) return;
+      const item = btn.closest(".sg-acc-item");
+      if (!item) return;
+      e.preventDefault();
+      const on = item.getAttribute("data-open") !== "true";
+      item.setAttribute("data-open", String(on));
+      btn.setAttribute("aria-expanded", String(on));
+      const panel = item.querySelector(":scope > .sg-acc-panel");
+      if (panel) panel.inert = !on;
+      if (on && panel) requestAnimationFrame(() => ui.syncSegs(panel));
+    });
+  }
 
   const KIND_WORD = { record: "Record", snapshot: "", derived: "Derived", generated: "Generated", demo: "Demo", setting: "Your setting" };
   const kindWord = (s) => (s.kind === "asset"
@@ -2409,9 +2732,13 @@
         const k = kd(), cm = k.city && k.city.next, c = k.countH;
         return flex((cm ? ui.unknown(cm.time_text, { src: cm.src }) : "") + (c && c.totals.unknown ? ui.unknown(`${c.totals.unknown} ${unmarkedWord()}`, { src: c.src }) : ""), "gap:var(--s-5)");
       } },
-    { id: "seg", group: "Atoms", name: "All, Major, Off", helper: "SG.ui.seg", variants: ["compact: each option as wide as its label", "wide: equal options across the row", "fill: the full row on a phone, sized to its labels from 1024", "attrs on an option or o.attrs ride on each button (a lane keeps its own data-act)"],
+    { id: "seg", group: "Atoms", name: "All, Major, Off", helper: "SG.ui.seg · SG.ui.syncSegs", variants: ["compact: each option as wide as its label with gliding spring thumb", "wide: equal options across the row", "fill: the full row on a phone, sized to its labels from 1024", "mobile (<720px): full-width equal columns at 44px touch height"],
       demo: () => stack(ui.seg(["All", "Major", "Off"], "Major", { aria: "Follow level" }) + narrow(ui.seg(["All", "Major", "Off"], "All", { aria: "Follow level", wide: true }), "var(--rail-w)") +
         ui.seg(["New and seen", "New", "Seen", "Done", "All"], "New and seen", { aria: "Show", fill: true })) },
+    { id: "copy-btn", group: "Atoms", name: "Morphing copy pill", helper: "SG.ui.copyBtn({text, label, copiedLabel, size, attrs})", variants: ["copies to clipboard and morphs into solid ink Copied with spring checkmark for 1.8s"],
+      demo: () => flex(ui.copyBtn({ text: "https://app.stategov.io/calendar/feed.ics", label: "Copy link", copiedLabel: "Copied" }) + ui.copyBtn({ text: "HB1001", label: "Copy", size: "s" })) },
+    { id: "disclosure", group: "Blocks", name: "Spring inset accordion", helper: "SG.ui.disclosure({title, icon, body, open})", variants: ["0fr to 1fr spring grid expansion into a warm-stone inset surface", "rotating chevron and staggered body fade"],
+      demo: () => narrow(`<div class="sg-acc">${ui.disclosure({ title: "Fine-tune by channel and category", icon: "settings", body: '<p data-ui>Controls inside expand smoothly with spring height glide.</p>' })}</div>`, "420px") },
     { id: "landed", group: "Atoms", name: "New above", helper: "SG.ui.landed", variants: ["one new", "several new", "one new with its own words: SG.ui.landed(1, {text, src})"],
       demo: () => narrow(stack(ui.landed(1) + ui.landed(3) + ui.landed(1, { text: "Senate vote on HB1001", src: "bill:2026S1:HB1001" })), "420px") },
 

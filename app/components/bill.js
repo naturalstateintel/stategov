@@ -2082,33 +2082,136 @@
       `<div class="bill-sec-h"><h2 class="sg-sec" id="bill-cas-h" data-ui>Committee votes</h2></div><ol class="bill-ca-list">${xs.map(row).join("")}</ol></section>`;
   };
 
-  /* ---------- Code sections touched (F-124, platform B-09) ----------
-     SG.ui.billCodes(bill, {level, sub}): the Arkansas Code sections the bill touches (SG.db.codeCitations), one hairline
-     chip each ("§ 26-51-201", with its verb when the record or the SECTION's opening sentence says it: amends, adds,
-     repeals, enacts). A chip opens #/search with the section, scoped to Bills, to find every bill that cites it; a
-     chapter-only citation searches the chapter. The first eight show; Show N more opens the rest (kept open across
-     re-renders). Every chip cites the text or record it was read from. No citations, no section. */
+  /* ---------- Code sections amended vs. passing cross-references (F-124, W109-B) ----------
+     SG.ui.billCodes(bill, {level, sub}): partitions Arkansas Code citations strictly into:
+     - Operative edits (amends, adds, repeals, enacts): rendered prominently under "Code sections amended"
+       (or "Code sections changed" when adds/repeals/enacts without amends).
+     - Passing cross-references (references, null, or any non-operative verb): kept out of operative chips and
+       placed in a collapsed-by-default W107 disclosure ("Also mentions (N)").
+     A bill with only passing references renders only the collapsed disclosure with no "Code sections amended" heading.
+     Every chip opens #/search?q=<section>&scope=bills and carries its provenance (data-src). No citations, no section. */
   const CODE_SHOW = 8;
+  const OPERATIVE_VERBS = new Set(["amends", "adds", "repeals", "enacts"]);
   const codeOpen = new Set();
+  const codeMentionsOpen = new Set();
+  const codeBillKey = (bill) => String((bill && (bill.key || bill.ref || bill.label)) || bill || "").replace(/^bill:/, "");
+  const codeNormRows = (bill) => {
+    const k = codeBillKey(bill);
+    const cat = typeof bill === "object" && bill && Array.isArray(bill.code_citations) && bill.code_citations.length
+      ? bill
+      : (k && BBL() && typeof BBL().get === "function" ? db(() => BBL().get(k), null) : null);
+    const given = cat && Array.isArray(cat.code_citations) && cat.code_citations.length ? cat.code_citations : null;
+    if (!given) return db(() => SG.db.codeCitations(bill), []) || [];
+    const fallbackSrc = ids(bill && bill.src, bill && bill.ref, cat && cat.src, k ? `bill:${k}` : null).filter((i) => P()[i]);
+    const by = new Map();
+    for (const r of given) {
+      if (!r || typeof r !== "object") continue;
+      let t = r.title != null ? String(r.title).trim() : "";
+      let ch = r.chapter != null ? String(r.chapter).trim() : "";
+      let baseSec = null;
+      let sub = r.subsection != null ? String(r.subsection).trim() : "";
+      const rawSec = r.section != null ? String(r.section).trim() : "";
+      if (t && ch) {
+        if (!/^[1-9]\d{0,3}$/.test(t) || +t > 28 || !/^[1-9]\d{0,3}$/.test(ch)) continue;
+        if (rawSec) {
+          const m = /^([1-9]\d{0,3})((?:\([a-zA-Z0-9-]+\))*)$/.exec(rawSec);
+          if (!m) continue;
+          baseSec = m[1];
+          if (m[2]) sub = m[2];
+        }
+      } else {
+        const raw = String(r.cite || r.citation || r.key || rawSec || "").trim();
+        const mSec = /(\d{1,2})-(\d{1,3})-(\d{1,4})((?:\([a-zA-Z0-9-]+\))*)/.exec(raw);
+        const mCh = !mSec ? /(\d{1,2})-(\d{1,3})\b/.exec(raw) : null;
+        if (mSec) {
+          t = mSec[1]; ch = mSec[2]; baseSec = mSec[3];
+          if (mSec[4]) sub = mSec[4];
+        } else if (mCh) {
+          t = mCh[1]; ch = mCh[2];
+        } else continue;
+        if (+t > 28) continue;
+      }
+      if (sub && !/^\(/.test(sub)) sub = `(${sub})`;
+      const baseKey = baseSec ? `${t}-${ch}-${baseSec}` : `${t}-${ch}`;
+      const key = baseSec ? `${baseKey}${sub}` : baseKey;
+      const cite = baseSec ? `§ ${key}` : `Title ${t}, Chapter ${ch}`;
+      const verb = String(r.action_verb || "").trim().toLowerCase() || null;
+      const rSrc = ids(r.src).filter((i) => P()[i]);
+      const src = rSrc.length ? rSrc : fallbackSrc;
+      const prev = by.get(key);
+      if (!prev) {
+        by.set(key, { title: t, chapter: ch, section: baseSec, subsection: sub || null, action_verb: verb, key, q: baseKey, cite, src, from: "record" });
+      } else {
+        if (!OPERATIVE_VERBS.has(prev.action_verb) && OPERATIVE_VERBS.has(verb)) prev.action_verb = verb;
+        else if (!prev.action_verb && verb) prev.action_verb = verb;
+        prev.src = ids(prev.src, src);
+      }
+    }
+    return [...by.values()];
+  };
   ui.billCodes = (bill, o = {}) => {
-    const xs = db(() => SG.db.codeCitations(bill), []) || [];
+    const xs = codeNormRows(bill);
     if (!xs.length) return "";
-    const k = String((bill && (bill.key || bill.ref || bill.label)) || bill || "").replace(/^bill:/, "");
+    const operative = [];
+    const opKeys = new Set();
+    for (const c of xs) {
+      const v = String((c && c.action_verb) || "").toLowerCase();
+      if (OPERATIVE_VERBS.has(v)) {
+        operative.push({ ...c, action_verb: v });
+        opKeys.add(c.key);
+      }
+    }
+    const mentions = xs.filter((c) => c && !OPERATIVE_VERBS.has(String(c.action_verb || "").toLowerCase()) && !opKeys.has(c.key));
+    if (!operative.length && !mentions.length) return "";
+    const k = codeBillKey(bill);
     const open = codeOpen.has(k);
     const h = o.level === 3 ? "h3" : "h2";
     const nb = (s) => String(s).replace(/ /g, "\u00a0");
-    const chip = (c, i) => `<li class="bill-code"${i >= CODE_SHOW && !open ? " hidden" : ""}>` +
-      `<a class="bill-code-a" href="#/search?q=${encodeURIComponent(c.q)}&amp;scope=bills" data-code="${esc(c.key)}"${tag(c.src)}>` +
-      `<span class="bill-code-c">${esc(nb(c.cite))}</span>${c.action_verb ? `<span class="bill-code-v">${esc(c.action_verb)}</span>` : ""}</a></li>`;
-    const rest = xs.length - CODE_SHOW;
-    const more = rest > 0 && !open ? `<button type="button" class="bill-code-more" data-code-more="${esc(k)}" aria-expanded="false" data-ui>Show ${rest} more</button>` : "";
-    return `<section class="bill-sec bill-codes${o.sub ? " bill-codes--sub" : ""}" aria-labelledby="bill-codes-h" data-codes="${esc(k)}">` +
-      `<div class="bill-sec-h"><${h} class="${o.sub ? "bill-codes-h3" : "sg-sec"}" id="bill-codes-h" data-ui>Code sections touched</${h}></div>` +
-      `<ul class="bill-code-list" id="bill-codes-l">${xs.map(chip).join("")}</ul>${more}</section>`;
+    const opChip = (c, i) => `<li class="bill-code"${i >= CODE_SHOW && !open ? " hidden" : ""}>` +
+      `<a class="bill-code-a" href="#/search?q=${encodeURIComponent(c.q)}&amp;scope=bills" data-code="${esc(c.key)}" data-code-kind="operative"${tag(c.src)}>` +
+      `<span class="bill-code-c">${esc(nb(c.cite))}</span><span class="bill-code-v">${esc(c.action_verb)}</span></a></li>`;
+    const refChip = (c) => `<li class="bill-code bill-code--ref">` +
+      `<a class="bill-code-a bill-code-a--ref" href="#/search?q=${encodeURIComponent(c.q)}&amp;scope=bills" data-code="${esc(c.key)}" data-code-kind="reference"${tag(c.src)}>` +
+      `<span class="bill-code-c">${esc(nb(c.cite))}</span></a></li>`;
+    let opHTML = "";
+    if (operative.length) {
+      const hasAmends = operative.some((c) => c.action_verb === "amends");
+      const heading = hasAmends ? "Code sections amended" : "Code sections changed";
+      const rest = operative.length - CODE_SHOW;
+      const more = rest > 0 && !open ? `<button type="button" class="bill-code-more" data-code-more="${esc(k)}" aria-expanded="false" data-ui>Show ${rest} more</button>` : "";
+      opHTML = `<div class="bill-sec-h"><${h} class="${o.sub ? "bill-codes-h3" : "sg-sec"}" id="bill-codes-h" data-ui>${heading}</${h}></div>` +
+        `<ul class="bill-code-list" id="bill-codes-l" data-code-operative-list>${operative.map(opChip).join("")}</ul>${more}`;
+    }
+    const safeId = `bill-codes-mentions-${k.replace(/[^a-zA-Z0-9_-]/g, "-") || "cur"}`;
+    const mentionsHTML = mentions.length
+      ? ui.disclosure({
+          id: safeId,
+          title: `Also mentions (${mentions.length})`,
+          body: `<ul class="bill-code-list bill-code-list--mentions" data-code-mentions-list>${mentions.map(refChip).join("")}</ul>`,
+          open: codeMentionsOpen.has(k),
+          cls: "bill-code-mentions",
+          summaryAttrs: `data-code-mentions-toggle="${esc(k)}"`,
+          attrs: `data-code-mentions="${esc(k)}"`,
+        })
+      : "";
+    const ariaAttr = operative.length ? 'aria-labelledby="bill-codes-h"' : 'aria-label="Code sections mentioned"';
+    const cls = `bill-sec bill-codes${o.sub ? " bill-codes--sub" : ""}${!operative.length ? " bill-codes--mentions-only" : ""}`;
+    return `<section class="${cls}" ${ariaAttr} data-codes="${esc(k)}">${opHTML}${mentionsHTML}</section>`;
   };
   if (!window.__sgBillCodesBound) {
     window.__sgBillCodesBound = true;
     document.addEventListener("click", (e) => {
+      const mt = e.target && e.target.closest ? e.target.closest("[data-code-mentions-toggle]") : null;
+      if (mt) {
+        const key = mt.getAttribute("data-code-mentions-toggle");
+        const item = mt.closest(".sg-acc-item");
+        queueMicrotask(() => {
+          if (!item || !key) return;
+          if (item.getAttribute("data-open") === "true") codeMentionsOpen.add(key);
+          else codeMentionsOpen.delete(key);
+        });
+        return;
+      }
       const b = e.target && e.target.closest ? e.target.closest("[data-code-more]") : null;
       if (!b) return;
       e.preventDefault();
@@ -2173,9 +2276,9 @@
       helper: "SG.ui.billStakeholders(billOrDraft) · SG.db.impactedStakeholders(billOrDraft)",
       variants: ["Hearing witnesses", "Registered lobbyists and clients", "Demo matches"],
       demo: () => page(ui.billStakeholders("HB1001")) });
-    kit.add({ id: "bill-codes", group: "Blocks", name: "Code sections touched", frame: "phone",
-      helper: "SG.ui.billCodes(bill, {level, sub}) · SG.db.codeCitations(bill) · SG.db.billsByCode(q): each chip opens #/search?q=26-51-201&scope=bills",
-      variants: ["the sections HB1001 amends and adds to, read from its text", "none: no section"],
+    kit.add({ id: "bill-codes", group: "Blocks", name: "Code sections amended", frame: "phone",
+      helper: "SG.ui.billCodes(bill, {level, sub}) · SG.db.codeCitations(bill) · SG.db.billsByCode(q): operative edits prominently; passing references in collapsed Also mentions",
+      variants: ["operative sections HB1001 amends and adds to, read from its text", "passing cross-references collapsed in Also mentions", "none: no section"],
       demo: () => page(ui.billCodes("HB1001")) });
     kit.add({ id: "bill-now", group: "Blocks", name: "Bill now card", frame: "phone",
       helper: "SG.ui.billNow(model, {fresh, quiet}) · SG.ui.billLamps(vote, {needed, moved, layout, animate, lit}) · SG.lane.bill.head(model) · SG.lane.bill.rollOrder(members)",

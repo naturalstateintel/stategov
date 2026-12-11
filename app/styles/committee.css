@@ -12,10 +12,10 @@
 .cmte-faces .cmte-face + .cmte-face { margin-left: calc(-1 * var(--s-2)); }
 .cmte-spons-t { font-size: var(--t-14); color: var(--ink2); }
 .cmte-spons-t a { text-decoration: none; color: inherit; }
-.cmte-spons-t b { color: var(--ink); font-weight: var(--w-medium); }
-.cmte-spons-t a:hover b { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+.cmte-spons-t b { color: var(--ink); font-weight: var(--w-medium); text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: text-decoration-color var(--dur-press) var(--ease-out); }
+.cmte-spons-t a:hover b { text-decoration-color: var(--rule-strong); }
 .cmte-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
-/* Print rides beside Follow on a desk and keeps its own row on a phone */
+/* Print rides the Follow row at every width (W107B): on a phone the switch takes the room between the label and Print */
 .cmte-acts-b { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
 .cmte-follow-l { font-size: var(--t-13); color: var(--ink3); font-weight: var(--w-medium); }
 
@@ -43,6 +43,10 @@
 .cmte-page [data-people-sec="bills"], .cmte-page [data-people-sec="roster"] { margin-top: var(--s-7); }
 .cmte-page [data-people-sec="jump"] + [data-people-sec="glance"] + [data-people-sec="next"],
 .cmte-page [data-people-sec="jump"] + [data-people-sec="glance"][hidden] + [data-people-sec="next"][hidden] + [data-people-sec="last"] { margin-top: 0; }
+/* W107B: with one section the jump bar is not drawn; the first block under the head keeps the distance the bar gave it */
+.cmte-page [data-people-sec="jump"][hidden] + [data-people-sec="glance"]:not([hidden]) { margin-top: var(--s-5); }
+.cmte-page [data-people-sec="jump"][hidden] + [data-people-sec="glance"][hidden] + [data-people-sec="next"]:not([hidden]),
+.cmte-page [data-people-sec="jump"][hidden] + [data-people-sec="glance"][hidden] + [data-people-sec="next"][hidden] + [data-people-sec="last"] { margin-top: var(--s-6); }
 .cmte-sec-h { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--s-1h) var(--s-2h); margin: 0 0 var(--s-4); }
 .cmte-sec-h h2 { margin: 0; font-size: var(--t-22); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-snug); scroll-margin-top: calc(var(--s-8) + var(--s-2)); }
 /* W106F: a jump lands each section clear of the sticky stack (the phone head and the bar on a phone) */
@@ -50,6 +54,17 @@
 .cmte-page .cmte-row { scroll-margin-top: calc(var(--s-8) + var(--s-2)); }
 @container shell (width < 1024px) { .cmte-page .cmte-row { scroll-margin-top: calc(var(--phead-h) + var(--safe-t) + var(--hit) + var(--s-4)); } }
 .cmte-aside { margin-left: auto; font-size: var(--t-13); color: var(--ink3); }
+.cmte-sec-h--roster { align-items: center; }
+.cmte-roster-ctrl { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-2) var(--s-3); }
+.cmte-roster-n { font-size: var(--t-13); color: var(--ink3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cmte-mem-h { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s-1h); min-width: 0; }
+.cmte-mem-n { min-width: 0; }
+.cmte-rank {
+  display: inline-flex; align-items: center; padding: 1px var(--s-1h); border-radius: var(--r-small);
+  background: var(--calm-badge); color: var(--calm-badge-ink); box-shadow: inset 0 0 0 var(--line) var(--rule);
+  font-size: var(--t-12); font-weight: var(--w-semi); line-height: 1.35; letter-spacing: var(--track-meta);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
 .cmte-quiet { margin: 0; font-size: var(--t-14); color: var(--ink3); }
 
 .cmte-meet { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-3); align-items: center; margin: calc(-1 * var(--s-2)) 0 var(--s-5); font-size: var(--t-14); color: var(--ink2); }
@@ -57,7 +72,7 @@
 .cmte-meet-a { display: flex; gap: var(--s-2); margin-left: auto; }
 
 .cmte-stills { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); margin: 0 0 var(--s-5); }
-.cmte-still { position: relative; display: block; border-radius: var(--r-row); overflow: hidden; aspect-ratio: 16 / 9; background: var(--pressed); }
+.cmte-still { position: relative; display: block; border-radius: var(--r-card-in); overflow: hidden; aspect-ratio: 16 / 9; background: var(--pressed); }
 .cmte-still img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .cmte-still-t { position: absolute; left: var(--s-2); bottom: var(--s-2); padding: 1px var(--s-1h); border-radius: var(--r-small); background: var(--capsule-glass); color: var(--on-field); font-size: var(--t-12); font-weight: var(--w-medium); }
 
@@ -66,14 +81,14 @@
 .cmte-grp-h { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); padding-bottom: var(--s-2); }
 .cmte-grp-h h3 { margin: 0; font-size: var(--t-15); font-weight: var(--w-semi); }
 .cmte-grp-h span { font-size: var(--t-12); color: var(--ink3); white-space: nowrap; }
-.cmte-rows { border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); overflow: hidden; }
+.cmte-rows { border-radius: var(--r-card-out); background: var(--raised); box-shadow: var(--edge-object); overflow: hidden; }
 .cmte-row + .cmte-row { box-shadow: inset 0 var(--line) 0 var(--rule); }
-.cmte-row-b { width: 100%; display: grid; align-items: baseline; gap: var(--s-3); padding: var(--s-3) var(--s-4); border: 0; background: none; text-align: left; color: inherit; text-decoration: none; font: inherit; }
+.cmte-row-b { width: 100%; display: grid; align-items: baseline; gap: var(--s-3); padding: var(--s-3) var(--s-4); border: 0; background: none; text-align: left; color: inherit; text-decoration: none; font: inherit; transition: background-color var(--dur-press) var(--ease-out); }
 button.cmte-row-b, a.cmte-row-b { cursor: pointer; }
 button.cmte-row-b:hover, a.cmte-row-b:hover { background: var(--hover); }
 .cmte-n { font-size: var(--t-13); color: var(--ink3); font-weight: var(--w-medium); white-space: nowrap; }
 .cmte-cite { font-size: var(--t-13); color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cmte-what { font-size: var(--t-15); color: var(--ink); min-width: 0; }
+.cmte-what { font-size: var(--t-15); color: var(--ink); min-width: 0; text-decoration-color: transparent; transition: text-decoration-color var(--dur-press) var(--ease-out); }
 .cmte-what small { display: block; font-size: var(--t-13); color: var(--ink3); margin-top: 1px; }
 .cmte-end { font-size: var(--t-13); color: var(--ink3); text-align: right; }
 /* W32C: what the committee did with a bill is a 6px dot and plain words (.sg-status-dot), never a filled badge */
@@ -84,9 +99,9 @@ button.cmte-row-b:hover, a.cmte-row-b:hover { background: var(--hover); }
 .cmte-item--plain .cmte-cite, .cmte-item--plain .cmte-verb-c { display: none; }
 .cmte-item--plain .cmte-what { grid-column: 2 / 5; }
 .cmte-diff { padding: 0 var(--s-4) var(--s-4); }
-.cmte-law { margin: 0; padding: var(--s-3) var(--s-4) var(--s-3) var(--s-7); border-radius: var(--r-row); background: var(--raised2); box-shadow: inset 0 0 0 var(--line) var(--rule); font-size: var(--t-14); line-height: 1.6; color: var(--ink2); }
+.cmte-law { margin: 0; padding: var(--s-3) var(--s-4) var(--s-3) var(--s-7); border-radius: var(--r-card-in); background: var(--raised2); box-shadow: inset 0 0 0 var(--line) var(--rule); font-size: var(--t-14); line-height: 1.6; color: var(--ink2); }
 /* W106J: a meeting's exhibits, one raised sheet of rows: the file tile, the key over the name, the way to the PDF */
-.cmte-exs-c { border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); overflow: hidden; }
+.cmte-exs-c { border-radius: var(--r-card-out); background: var(--raised); box-shadow: var(--edge-object); overflow: hidden; }
 .cmte-exs { list-style: none; margin: 0; padding: 0; }
 .cmte-exs > li + li { box-shadow: var(--hair-t); }
 .cmte-ex {
@@ -95,7 +110,7 @@ button.cmte-row-b:hover, a.cmte-row-b:hover { background: var(--hover); }
   transition: background-color var(--dur-1) var(--ease-out);
 }
 .cmte-ex:hover { background: var(--hover); }
-.cmte-ex:hover .cmte-ex-t { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+.cmte-ex:hover .cmte-ex-t { text-decoration-color: var(--rule-strong); }
 .cmte-ex:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); }
 .cmte-ex-ic {
   position: relative; display: grid; place-items: center; width: 32px; height: 40px; border-radius: var(--r-small);
@@ -105,7 +120,7 @@ button.cmte-row-b:hover, a.cmte-row-b:hover { background: var(--hover); }
 .cmte-ex-ic > b { position: absolute; left: 50%; bottom: 3px; transform: translateX(-50%); font-size: 9px; font-weight: var(--w-bold); letter-spacing: var(--track-caps); line-height: 1; color: var(--ink2); }
 .cmte-ex-b { display: grid; gap: 1px; min-width: 0; }
 .cmte-ex-k { font-size: var(--t-12); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink3); font-variant-numeric: tabular-nums; }
-.cmte-ex-t { font-size: var(--t-15); line-height: var(--lh-snug); overflow-wrap: anywhere; }
+.cmte-ex-t { font-size: var(--t-15); line-height: var(--lh-snug); overflow-wrap: anywhere; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: text-decoration-color var(--dur-press) var(--ease-out); }
 .cmte-ex-go { width: var(--icon-sm); height: var(--icon-sm); color: var(--ink3); }
 .cmte-grp-h + .cmte-exs-c, .cmte-meet + .cmte-exw, .cmte-stills + .cmte-exw { margin-top: 0; }
 .cmte-more { display: flex; justify-content: center; padding: var(--s-2h); box-shadow: inset 0 var(--line) 0 var(--rule); }
@@ -118,7 +133,8 @@ button.cmte-row-b:hover, a.cmte-row-b:hover { background: var(--hover); }
 .cmte-sub { grid-template-columns: minmax(0, 1fr) var(--icon-sm); padding: var(--s-2h) 0; }
 .cmte-rows--flat { background: none; box-shadow: none; border-radius: 0; margin-top: calc(-1 * var(--s-2)); }
 .cmte-rows--flat a.cmte-row-b:hover { background: none; }
-.cmte-rows--flat a.cmte-row-b:hover .cmte-what { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+.cmte-rows--flat a.cmte-row-b .cmte-what { text-decoration: underline; text-underline-offset: 3px; }
+.cmte-rows--flat a.cmte-row-b:hover .cmte-what { text-decoration-color: var(--rule-strong); }
 
 /* ---------- rail cards ---------- */
 .cmte-card + .cmte-card { margin-top: var(--s-4); }
@@ -140,14 +156,15 @@ button.cmte-row-b:hover, a.cmte-row-b:hover { background: var(--hover); }
 .cmte-path .is-here { color: var(--ink); font-weight: var(--w-medium); }
 .cmte-path .is-here .cmte-pip { background: var(--ground); box-shadow: 0 0 0 var(--line-strong) var(--calm-today); }
 .cmte-path-t { min-width: 0; line-height: var(--lh-snug); color: inherit; text-decoration: none; }
-.cmte-path-t:hover { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+a.cmte-path-t { text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: text-decoration-color var(--dur-press) var(--ease-out); }
+a.cmte-path-t:hover { text-decoration-color: var(--rule-strong); }
 .cmte-path-t small { display: block; font-size: var(--t-12); color: var(--ink3); font-weight: var(--w-regular); }
 .cmte-when { font-size: var(--t-12); color: var(--ink3); white-space: nowrap; text-align: right; }
 /* the record: flat property rows (sg-prop-list) under the panel's title */
 .cmte-props { margin-top: calc(-1 * var(--s-2)); }
 .cmte-prop { min-height: calc(var(--s-6) + var(--s-2)); align-items: center; }
-.cmte-prop a { color: inherit; text-decoration: none; }
-.cmte-prop a:hover { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+.cmte-prop a { color: inherit; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: text-decoration-color var(--dur-press) var(--ease-out); }
+.cmte-prop a:hover { text-decoration-color: var(--rule-strong); }
 /* the panel body already gaps its children; the last row keeps its own padding, so no extra margin above the links */
 .cmte-links { display: flex; gap: var(--s-2); margin-top: 0; }
 .cmte-glance { margin-top: var(--s-2); }
@@ -155,10 +172,10 @@ button.cmte-row-b:hover, a.cmte-row-b:hover { background: var(--hover); }
 /* ---------- phone ---------- */
 @media (max-width: 1023px) {
   .cmte-title { font-size: var(--t-30); line-height: var(--t-30-lh); }
-  .cmte-acts { margin-left: 0; width: 100%; }
-  .cmte-acts > .sg-seg { flex: 1; }
-  .cmte-acts-b { flex: 1 1 100%; flex-wrap: nowrap; }
-  .cmte-acts-b > .sg-btn { flex: 1; }
+  .cmte-acts { margin-left: 0; width: 100%; flex-wrap: nowrap; }
+  .cmte-acts > .sg-seg { flex: 1 1 0; width: auto; min-width: 0; }
+  .cmte-acts-b { flex: none; flex-wrap: nowrap; }
+  .cmte-acts-b > .sg-btn { flex: none; }
   .cmte-jump { margin: var(--s-4) calc(-1 * var(--gutter)) var(--s-4); padding: 0 var(--gutter); gap: var(--s-3); }
   .cmte-page [data-people-sec="jump"] { margin-block: var(--s-4); }
   .cmte-page [data-people-sec="jump"] > .cmte-jump { margin-block: 0; }
@@ -184,7 +201,17 @@ button.cmte-row-b:hover, a.cmte-row-b:hover { background: var(--hover); }
   .cmte-mem .cmte-face { grid-row: 1 / span 2; }
   .cmte-mem .cmte-end { grid-area: 2 / 2; text-align: left; max-width: none; }
   .cmte-mem .cmte-end:empty { display: none; }
+  .cmte-sec-h--roster .cmte-aside { margin-left: 0; width: 100%; }
+  .cmte-roster-ctrl { width: 100%; justify-content: space-between; }
   .cmte-sub { padding: var(--s-2h) 0; }
+}
+/* W107B: on a phone the Members head is two rows. The title with its count at the far end, then Role, Seniority, Name
+   as one switch across the row (the kit's full-width .sg-seg, 44px segments, its thumb gliding between them) */
+@media (max-width: 720px) {
+  .cmte-sec-h--roster { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--s-2h) var(--s-3); }
+  .cmte-sec-h--roster .cmte-aside, .cmte-sec-h--roster .cmte-roster-ctrl { display: contents; }
+  .cmte-sec-h--roster .cmte-roster-n { grid-area: 1 / 2; }
+  .cmte-sec-h--roster .sg-seg { grid-area: 2 / 1 / auto / -1; }
 }
 
 /* ---------- w5d craft pass ---------- */
@@ -203,6 +230,8 @@ button.cmte-row-b:hover, a.cmte-row-b:hover { background: var(--hover); }
   /* thumb controls: 44px */
   .cmte-acts .sg-seg { height: auto; }
   .cmte-acts .sg-seg > button { min-height: var(--hit); }
+  .cmte-roster-ctrl .sg-seg { height: auto; }
+  .cmte-roster-ctrl .sg-seg > button { min-height: var(--hit); }
   .cmte-page .sg-btn { min-height: var(--hit); }
   .cmte-jump a { min-height: var(--hit); padding: 0 var(--s-1); font-size: var(--t-14); }
   .cmte-page .people-rbill { min-height: var(--hit); align-content: center; }

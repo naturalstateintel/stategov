@@ -1081,7 +1081,7 @@
     panel.addEventListener("click", (e) => {
       const nav = e.target && e.target.closest ? e.target.closest("[data-cv-close-nav]") : null;
       if (nav) {
-        if (rec.close) rec.close();
+        ui.closeLayer(rec);
         return;
       }
       const t = e.target && e.target.closest

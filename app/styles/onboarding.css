@@ -551,6 +551,7 @@
    every depth; on the phone the layer scrolls and the header sticks ---------- */
 .st-layer {
   position: fixed; inset: 0; z-index: var(--z-layer); display: grid; place-items: center; overflow: hidden; overscroll-behavior: contain;
+  contain: layout style;
   padding: var(--s-6);
 }
 @container shell (min-width: 1024px) { .st-layer { padding-left: calc(var(--sidebar-w) + var(--s-6)); } }
@@ -571,22 +572,40 @@
 .st-x-btn { margin-left: auto; }
 .st-done { display: none; }
 .st-body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 200px minmax(0, 1fr); }
-.st-nav { align-self: stretch; align-content: start; display: grid; gap: 2px; padding: var(--s-4) var(--s-3); overflow-y: auto; box-shadow: inset calc(-1 * var(--line)) 0 0 var(--rule); }
+.st-nav { position: relative; isolation: isolate; align-self: stretch; align-content: start; display: grid; gap: 2px; padding: var(--s-4) var(--s-3); overflow-y: auto; box-shadow: inset calc(-1 * var(--line)) 0 0 var(--rule); }
+.st-nav-thumb {
+  position: absolute; top: 0; left: 0; z-index: 0;
+  width: 0; height: 0; border-radius: var(--r-control);
+  background: var(--pressed); pointer-events: none; opacity: 0;
+  transform: translate3d(0, 0, 0);
+  transition: transform var(--dur-spring) var(--ease-spring), width var(--dur-spring) var(--ease-spring), height var(--dur-spring) var(--ease-spring), opacity var(--dur-press) var(--ease-out);
+  will-change: transform, width, height;
+}
+.st-nav.st-nav--ready > .st-nav-thumb { opacity: 1; }
+.st-nav.st-nav--instant > .st-nav-thumb { transition: none; }
 /* the shared scroller fades the phone's chip row; on desktop the nav is a plain column */
 @container shell (min-width: 1024px) {
   .st-nav.sg-scroll-x { display: grid; align-items: stretch; overflow-x: visible; overflow-y: auto; -webkit-mask-image: none; mask-image: none; animation: none; }
 }
 .st-nav-a {
-  display: flex; align-items: center; gap: var(--s-2h); height: var(--nav-h); padding: 0 var(--s-2h); border-radius: var(--r-row);
+  position: relative; z-index: 1;
+  display: flex; align-items: center; gap: var(--s-2h); height: var(--nav-h); padding: 0 var(--s-2h); border-radius: var(--r-control);
   font-size: var(--t-14); color: var(--ink2); text-align: left; white-space: nowrap;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  transition: background-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-spring);
 }
+.st-nav-a:active { transform: scale(var(--press-tactile)); }
 .st-nav-a > svg { width: var(--icon-sm); height: var(--icon-sm); }
 .st-nav-a:hover { background: var(--hover); color: var(--ink); }
 .st-nav-a[aria-current] { background: var(--pressed); color: var(--ink); font-weight: var(--w-medium); }
+.st-nav.st-nav--ready > .st-nav-a[aria-current] { background: transparent; }
 .st-main { display: grid; min-width: 0; min-height: 0; align-content: start; overflow-y: auto; overscroll-behavior: contain; padding: var(--s-5) var(--s-6) var(--s-7); }
 
-/* who you are */
-.st-me { display: flex; align-items: center; gap: var(--s-3); padding-bottom: var(--s-5); box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule); }
+/* who you are: unified raised card matching Settings sections */
+.st-me {
+  display: flex; align-items: center; gap: var(--s-3); padding: var(--s-4); margin-bottom: var(--s-4);
+  border-radius: var(--r-card-out); background: var(--raised); box-shadow: var(--ring), var(--shadow-object);
+}
 .st-me-t { display: grid; gap: var(--s-0); flex: 1; min-width: 0; }
 .st-me-n { display: flex; align-items: center; gap: var(--s-2); min-width: 0; font-size: var(--t-17); font-weight: var(--w-semi); letter-spacing: var(--track-tight); word-spacing: normal; }
 .st-me-s { font-size: var(--t-13); color: var(--ink2); overflow-wrap: break-word; }
@@ -600,13 +619,15 @@
 .st-sec-h { display: flex; align-items: center; gap: var(--s-2); margin-bottom: var(--s-3); }
 .st-h { margin: 0; font-size: var(--t-19); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-head); word-spacing: normal; }
 .st-sec-a { display: inline-flex; align-items: center; gap: var(--s-2); margin-left: auto; font-size: var(--t-13); color: var(--ink2); }
-.st-rows { display: grid; border-radius: var(--r-card); background: var(--raised); box-shadow: var(--ring); overflow: hidden; }
-.st-sub-h { margin: var(--s-5) 0 var(--s-2); font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink2); }
+.st-rows { display: grid; border-radius: var(--r-card-out); background: var(--raised); box-shadow: var(--ring), var(--shadow-object); overflow: hidden; }
+.st-sub-h { margin: var(--s-5) 0 var(--s-2); font-size: var(--t-12); font-weight: var(--w-semi); letter-spacing: var(--track-caps); text-transform: uppercase; color: var(--ink3); padding-inline: var(--s-1); }
 
 /* one row: icon, label (and its line), then a value and chevron or a segment */
 .st-r {
   display: grid; grid-template-columns: var(--icon) minmax(0, 1fr) auto; align-items: center; gap: var(--s-1) var(--s-3);
   width: 100%; min-height: 56px; padding: var(--s-3) var(--s-4); color: var(--ink); text-align: left; text-decoration: none;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  transition: background-color var(--dur-press) var(--ease-out);
 }
 .st-rows > * + *, .st-rows > [data-ob-acct]:empty + * { box-shadow: inset 0 var(--line) 0 var(--rule); }
 a.st-r:hover, button.st-r:hover { background: var(--hover); }
@@ -617,21 +638,22 @@ a.st-r:hover, button.st-r:hover { background: var(--hover); }
 .st-r-v { display: inline-flex; align-items: center; gap: var(--s-1h); max-width: 40vw; font-size: var(--t-14); color: var(--ink2); white-space: nowrap; }
 .st-r-v > span:first-child:not(.st-r-go) { overflow: hidden; text-overflow: ellipsis; }
 .st-r-go { display: grid; place-items: center; color: var(--ink3); }
-.st-r-go > svg { width: var(--icon-sm); height: var(--icon-sm); transition: transform var(--dur-2) var(--ease-out); }
+.st-r-go > svg { width: var(--icon-sm); height: var(--icon-sm); transition: transform var(--dur-spring) var(--ease-spring); }
 .st-r-c { display: grid; width: 240px; }
 /* a switch or a quiet select trails its row at its own size */
 .st-r--sw .st-r-c { width: auto; justify-items: end; }
 .st-r--noic { grid-template-columns: minmax(0, 1fr) auto; }
 .st-r[data-st-mate] { grid-template-columns: auto minmax(0, 1fr) auto; }
 
-/* expanding rows: Send feedback and Where this comes from */
-.st-x[data-open] .st-r-go > svg, details.st-x[open] > summary .st-r-go > svg { transform: rotate(180deg); }
+/* expanding rows: Spring Inset Accordions for Seat, Calendar sync, Send feedback, Sources, and Access diagnostics */
+.st-x[data-open="true"] > .st-r .st-r-go > svg,
+details.st-x[open] > summary .st-r-go > svg { transform: rotate(180deg); }
 /* W45A: Access diagnostics is a native <details>; its summary row is a pointer row with no browser disclosure marker */
 details.st-x > summary { list-style: none; cursor: pointer; }
 details.st-x > summary::-webkit-details-marker { display: none; }
 details.st-x > summary:hover { background: var(--hover); }
 details.st-x > summary:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); }
-.st-x-b { display: grid; gap: var(--s-3); padding: 0 var(--s-4) var(--s-4) calc(var(--s-4) + var(--icon) + var(--s-3)); }
+.st-x-b { display: grid; gap: var(--s-3); padding: var(--s-3) var(--s-4) var(--s-4) calc(var(--s-4) + var(--icon) + var(--s-3)); }
 .st-x-b[hidden] { display: none; }
 .st-x-b .ob-line, .st-x-b .ob-srcs { padding: 0; font-size: var(--t-14); }
 .st-fb-k { display: grid; max-width: 320px; }
@@ -639,18 +661,19 @@ details.st-x > summary:focus-visible { outline: var(--line-strong) solid var(--f
 .st-fb .sg-form-err { padding: 0; }
 /* Account's foot: the danger zone, one quiet bordered strip with the delete action in the no colour */
 .st-danger {
-  display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); margin-top: var(--s-7); padding: var(--s-3) var(--s-4);
-  border-radius: var(--r-card); box-shadow: inset 0 0 0 var(--line) var(--rule-strong);
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); margin-top: var(--s-6); padding: var(--s-4);
+  border-radius: var(--r-card-out); background: var(--raised); box-shadow: inset 0 0 0 var(--line) var(--rule-strong), var(--shadow-object);
 }
 .st-danger-t { display: grid; gap: var(--s-0); flex: 1 1 14em; min-width: 0; }
 .st-danger-h { margin: 0; font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); }
 .st-danger-s { font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); }
 .st-danger-b {
-  flex: none; min-height: var(--btn-h-sm); padding: 0 var(--s-3); border: 0; border-radius: var(--r-chip); background: none;
+  flex: none; min-height: var(--btn-h-sm); padding: 0 var(--s-3); border: 0; border-radius: var(--r-control); background: none;
   box-shadow: inset 0 0 0 var(--line) var(--rule-strong); color: var(--nay-ink); font: inherit; font-size: var(--t-13); font-weight: var(--w-medium); cursor: pointer;
-  transition: background-color var(--dur-1) var(--ease-out);
+  transition: background-color var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-spring);
 }
 .st-danger-b:hover { background: var(--hover); }
+.st-danger-b:active { transform: scale(var(--press-tactile)); }
 .st-danger-b:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: var(--line-strong); }
 .st-delete-actions { display: flex; justify-content: flex-end; gap: var(--s-2); }
 .st-delete-actions button[type="submit"]:enabled { background: var(--nay-ink); color: var(--raised); }
@@ -659,8 +682,8 @@ details.st-x > summary:focus-visible { outline: var(--line-strong) solid var(--f
 
 .st-out { display: none; }
 
-@media (pointer: coarse) {
-  .st-layer .sg-btn, .st-layer .st-nav-a, .st-layer .sg-seg > button, .st-danger-b { min-height: var(--hit); min-width: var(--hit); }
+@media (max-width: 720px), (pointer: coarse) {
+  .st-layer .sg-btn, .st-layer .st-nav-a, .st-layer .sg-seg > button, .st-danger-b, .st-al-lock, .st-al-up { min-height: var(--hit); min-width: var(--hit); }
   .st-layer .sg-seg { min-height: calc(var(--hit) + var(--s-1)); }
 }
 
@@ -668,37 +691,38 @@ details.st-x > summary:focus-visible { outline: var(--line-strong) solid var(--f
   .st-layer { --st-header-h: calc(var(--hit) + var(--s-3)); display: block; overflow-y: auto; padding: calc(var(--safe-t) + var(--s-7)) 0 0; }
   .st-modal { display: block; width: auto; height: auto; min-height: calc(100% - var(--s-2)); overflow: visible; border-radius: var(--r-sheet) var(--r-sheet) 0 0; }
   .st-grab { display: block; position: relative; z-index: calc(var(--z-raise) + 1); width: 36px; height: 5px; margin: 0 auto; transform: translateY(var(--s-2)); border-radius: var(--r-pill); background: var(--rule-strong); }
-  /* stuck, the header sits under the status bar (top: the layer's own padding less the safe area), and a band of ground
-     fills the status bar above it, shown only once the header has stuck ([data-st-stuck], settings.js), so the sheet's
-     rounded top and the screen under it stay clear at rest */
-  .st-top { position: sticky; top: calc(-1 * var(--s-7)); min-height: var(--st-header-h); justify-content: center; padding: var(--s-3) var(--gutter); margin-top: -5px; border-radius: 0; }
-  .st-top::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: var(--safe-t); background: var(--ground); visibility: hidden; pointer-events: none; }
-  .st-layer[data-st-stuck] .st-top::before { visibility: visible; }
+  /* W107: eliminate the 104px dual sticky header on mobile. .st-top scrolls away naturally at the top of the sheet,
+     leaving ONE compact 56px sticky section-pill bar (.st-nav) with generous vertical padding so focus rings never clip. */
+  .st-top { position: relative; top: auto; min-height: var(--st-header-h); justify-content: center; padding: var(--s-3) var(--gutter); margin-top: -5px; border-radius: 0; box-shadow: none; background: var(--ground); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .st-grab + .st-top { border-radius: var(--r-sheet) var(--r-sheet) 0 0; }
   .st-t { font-size: var(--t-17); }
   .st-x-btn { display: none; }
   .st-done { display: inline-flex; position: absolute; right: var(--gutter); }
   .st-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 var(--gutter) calc(var(--safe-b, 0px) + var(--s-7)); }
   .st-nav {
-    position: sticky; top: calc(var(--st-header-h) - var(--s-7)); z-index: var(--z-raise); display: flex; gap: var(--s-1); overflow-x: auto; scrollbar-width: none;
-    margin: 0 calc(-1 * var(--gutter)); padding: var(--s-2) var(--gutter); box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule);
+    position: sticky; top: calc(-1 * var(--s-7)); z-index: var(--z-raise); display: flex; align-items: center; gap: var(--s-1h);
+    overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+    margin: 0 calc(-1 * var(--gutter)); padding: var(--s-1h) var(--gutter);
+    background: var(--ground); -webkit-backdrop-filter: none; backdrop-filter: none;
+    box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule);
   }
-  /* the chip row is the shared scroller (.sg-scroll-x): it fades at the edge it can still scroll toward, never a cut "Con" */
-  .st-nav { overflow-y: hidden; align-items: center; }
+  .st-nav::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: var(--safe-t); background: var(--ground); visibility: hidden; pointer-events: none; }
+  .st-layer[data-st-stuck] .st-nav::before { visibility: visible; }
   .st-nav::-webkit-scrollbar { display: none; }
-  /* each tab is a 44 target; its pill stays 30 tall (a ::before), and the bar's padding gives back the extra 14 */
-  .st-nav { padding-block: var(--s-0); }
+  /* each tab is a 44px touch target inside 6px vertical bar padding; inset focus ring sits inside the 44px box so overflow-x: auto never clips it */
   .st-nav-a {
-    position: relative; isolation: isolate; flex: none; height: var(--hit); padding: 0 var(--s-2h); border-radius: var(--r-chip);
+    position: relative; isolation: isolate; flex: none; height: var(--hit); padding: 0 var(--s-3); border-radius: var(--r-control);
     font-size: var(--t-13); font-weight: var(--w-medium);
   }
-  .st-nav-a::before { content: ""; position: absolute; inset: 7px 0; z-index: -1; border-radius: var(--r-chip); }
+  .st-nav-a::before { content: ""; position: absolute; inset: var(--s-1) 0; z-index: -1; border-radius: var(--r-control); transition: background-color var(--dur-press) var(--ease-out); }
   .st-nav-a:hover, .st-nav-a[aria-current] { background: none; }
   .st-nav-a:hover::before { background: var(--hover); }
   .st-nav-a[aria-current]::before { background: var(--pressed); }
+  .st-nav.st-nav--ready > .st-nav-a[aria-current]::before { background: transparent; }
+  .st-nav-a:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); }
   .st-nav-a > svg { display: none; }
   .st-main { overflow: visible; padding: var(--s-4) 0 0; }
-  .st-me { flex-wrap: wrap; }
+  .st-me { flex-wrap: wrap; padding: var(--s-3h); }
   .st-me-out { display: none; }
   .st-me-a { display: none; }
   .st-me-a:has(> :not(.st-me-out)) { display: flex; flex-basis: 100%; margin-left: calc(var(--s-3) + var(--initials-lg)); }
@@ -709,11 +733,11 @@ details.st-x > summary:focus-visible { outline: var(--line-strong) solid var(--f
   .st-r--sw .st-r-c { grid-column: auto; width: auto; }
   .st-r--noic .st-r-c { grid-column: 1 / -1; }
   .st-r--noic.st-r--sw .st-r-c { grid-column: auto; }
-  .st-x-b { padding: 0 var(--s-3) var(--s-3); }
+  .st-x-b { padding: var(--s-2h) var(--s-3) var(--s-3); }
   .st-out { display: flex; margin-top: var(--s-6); }
   .st-out > .sg-btn { flex: 1; }
 }
-@media (prefers-reduced-motion: reduce) { .st-r-go > svg, .st-al-rti { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .st-r-go > svg, .st-al-rti, .st-nav-thumb { transition: none; } }
 
 .st-hot { display: grid; gap: var(--s-2); padding: var(--s-4); }
 .st-hot-phone, .st-hot-pins li { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); }

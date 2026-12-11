@@ -474,8 +474,12 @@
         document.querySelectorAll(".bill-follow[data-follow]").forEach((f) => {
           if (f.getAttribute("data-follow") !== ref) return;
           const hint = f.querySelector(".bill-follow-hint");
-          if (hint) hint.textContent = L.followHint(lvl);
-          f.querySelectorAll(".sg-seg > button[data-val]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-val") === lvl)));
+          const wantHint = L.followHint(lvl);
+          if (hint && hint.textContent !== wantHint) hint.textContent = wantHint;
+          f.querySelectorAll(".sg-seg > button[data-val]").forEach((b) => {
+            const want = String(b.getAttribute("data-val") === lvl);
+            if (b.getAttribute("aria-pressed") !== want) b.setAttribute("aria-pressed", want);
+          });
         });
         parts.head.last = norm(ui.billHead(st.m, { level: lvl, bar: true }));
         parts.acts.last = norm(ui.billActs(st.m, { level: lvl, lean: true }));
@@ -814,7 +818,11 @@
       };
       const showTab = (k, quiet) => {
         curTab = k;
-        art.querySelectorAll("[data-bill-jump]").forEach((a) => { if (a.getAttribute("data-bill-jump") === k) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
+        art.querySelectorAll("[data-bill-jump]").forEach((a) => {
+          const on = a.getAttribute("data-bill-jump") === k;
+          if (on) { if (a.getAttribute("aria-current") !== "true") a.setAttribute("aria-current", "true"); }
+          else if (a.hasAttribute("aria-current")) a.removeAttribute("aria-current");
+        });
         const sec = art.querySelector(`#bill-panel-${k}`);
         if (k === "review" && !quiet) toInsp(true);
         else if (sec && !quiet) land(sec, true);
@@ -934,10 +942,12 @@
         if (!btn || !art.contains(btn)) return;
         const phone = getComputedStyle(parts.send.el).display === "none";
         const send = phone ? proxy(parts.send.el.querySelector('[data-cd="send"]')) : null;
+        const amendEl = art.querySelector(".bill-bar > .dr-amend");
+        const amend = phone && amendEl && getComputedStyle(amendEl).display === "none" ? proxy(amendEl, { icon: ui.icon("draft") }) : null;
         const share = proxy(parts.share.el.querySelector('[data-cd="share"]'));
         const read = { label: "Read the text", icon: ui.icon("doc"), run: () => openReader(reader.key() || st.txVer, btn) };
         const org = db(() => SG.lane.college.isOrg(), false);
-        const top = (org ? [send, read, listItem(), share] : [read, listItem(), share]).filter(Boolean);
+        const top = (org ? [send, read, amend, listItem(), share] : [read, amend, listItem(), share]).filter(Boolean);
         const foot = org ? [] : [send].filter(Boolean);
         e.preventDefault();
         e.stopPropagation();

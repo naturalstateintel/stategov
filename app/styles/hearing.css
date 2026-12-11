@@ -1364,6 +1364,31 @@ a.hearing-upx-day:hover .hearing-upx-dt > :first-child { text-decoration: underl
   .hearing-page[data-y] .hearing-stick { position: relative; }
 }
 
+/* W107C: smooth tactile transitions across hearing interactive controls (zero 0ms snaps) */
+.hearing-ib, .hearing-early-b, .hearing-seg, .hearing-seg-t, .hearing-hit, .hearing-link, .hearing-sec-link,
+.hearing-live-clip, .hearing-live-t, .hearing-cal-t, .hearing-cal-vote, .hearing-day-n, .hearing-cm,
+.hearing-follow, .hearing-rec-next, .hearing-allspk, .hearing-also a, .hearing-arc-at, .hearing-bar,
+.hearing-by-t a, .hearing-card-t, .hearing-ch-t a, .hearing-ex-t, .hearing-fix, .hearing-prep-m,
+.hearing-rb-fol, .hearing-rb-n, .hearing-rm-a, .hearing-room-cm, .hearing-room-copy, .hearing-room-tg,
+.hearing-spk-name, .hearing-spk-name--plain, .hearing-spk-xt, .hearing-who-n, .hearing-ytab,
+.hearing-upx-dt, .hearing-upx-ex, .hearing-upx-foot, .hearing-upx-go, .hearing-upx-mem, .hearing-upx-more {
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out),
+    text-decoration-color var(--dur-1) var(--ease-out), transform var(--dur-press) var(--ease-spring),
+    opacity var(--dur-1) var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hearing-ib, .hearing-early-b, .hearing-seg, .hearing-seg-t, .hearing-hit, .hearing-link, .hearing-sec-link,
+  .hearing-live-clip, .hearing-live-t, .hearing-cal-t, .hearing-cal-vote, .hearing-day-n, .hearing-cm,
+  .hearing-follow, .hearing-rec-next, .hearing-allspk, .hearing-also a, .hearing-arc-at, .hearing-bar,
+  .hearing-by-t a, .hearing-card-t, .hearing-ch-t a, .hearing-ex-t, .hearing-fix, .hearing-prep-m,
+  .hearing-rb-fol, .hearing-rb-n, .hearing-rm-a, .hearing-room-cm, .hearing-room-copy, .hearing-room-tg,
+  .hearing-spk-name, .hearing-spk-name--plain, .hearing-spk-xt, .hearing-who-n, .hearing-ytab,
+  .hearing-upx-dt, .hearing-upx-ex, .hearing-upx-foot, .hearing-upx-go, .hearing-upx-mem, .hearing-upx-more {
+    transition: none;
+  }
+}
+
 @page hearing-brief { size: letter portrait; margin: 0.5in 0.55in; }
 @media print {
   html:root:has(.hearing-page:not(.hearing-room)) {

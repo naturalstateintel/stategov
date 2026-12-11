@@ -13,7 +13,18 @@
   min-width: 0;
 }
 .st-prefs .st-al-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
   margin: 0;
+}
+.st-al-tabs-end {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  flex: none;
 }
 .st-prefs .st-al-panel {
   display: grid;
@@ -64,13 +75,47 @@
 .sal-card {
   display: grid;
   min-width: 0;
-  border-radius: var(--r-card);
+  border-radius: var(--r-card-out);
   background: var(--raised);
   box-shadow: var(--ring), var(--shadow-object);
   overflow: hidden;
 }
 .sal-card > * + * {
   box-shadow: var(--hair-t);
+}
+
+/* Connections -> inline Calendar sync feed URL box (with SG.ui.copyBtn) */
+.st-feed-box {
+  display: grid;
+  gap: var(--s-2h);
+  min-width: 0;
+}
+.st-feed-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-2h);
+  border-radius: var(--r-card-in);
+  background: var(--raised);
+  box-shadow: var(--ring);
+  min-width: 0;
+}
+.st-feed-url {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: var(--t-13);
+  color: var(--ink2);
+}
+.st-feed-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
 }
 
 /* ---------- Section 1: Where alerts go (Channels, Daily summary, Quiet hours) ---------- */
@@ -102,14 +147,16 @@
   gap: var(--s-1);
   padding: var(--s-2h) var(--s-3);
   border: 0;
-  border-radius: var(--r-row);
+  border-radius: var(--r-card-in);
   background: var(--ground);
   box-shadow: var(--ring);
   color: var(--ink);
   font: inherit;
   text-align: left;
   min-width: 0;
-  transition: background-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: background-color var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-spring);
 }
 button.sal-ch-card {
   cursor: pointer;
@@ -117,6 +164,9 @@ button.sal-ch-card {
 button.sal-ch-card:hover {
   background: var(--hover);
   box-shadow: var(--ring-strong);
+}
+button.sal-ch-card:active {
+  transform: scale(var(--press-tactile));
 }
 button.sal-ch-card:focus-visible {
   outline: var(--line-strong) solid var(--focus);
@@ -171,6 +221,7 @@ button.sal-ch-card[data-on="true"]:hover {
   border-radius: var(--r-round);
   background: var(--bar-off);
   flex: none;
+  transition: background-color var(--dur-press) var(--ease-out);
 }
 .sal-ch-card[data-on="true"] .sal-ch-dot {
   background: var(--yea-ink);
@@ -186,6 +237,7 @@ button.sal-ch-card[data-on="true"]:hover {
   font-weight: var(--w-semi);
   color: var(--ink3);
   white-space: nowrap;
+  transition: color var(--dur-press) var(--ease-out);
 }
 .sal-ch-state .sg-i {
   width: 12px;
@@ -236,7 +288,7 @@ button.sal-ch-card[data-on="true"]:hover {
 /* Delivery schedule + Quiet hours rows inside Where alerts go */
 .sal-sched-row {
   display: grid;
-  gap: var(--s-2h);
+  gap: 0;
   padding: var(--s-3h) var(--s-4);
   min-width: 0;
 }
@@ -258,6 +310,7 @@ button.sal-ch-card[data-on="true"]:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-2);
+  padding-top: var(--s-2h);
   padding-inline-start: calc(32px + var(--s-3));
   min-width: 0;
 }
@@ -408,7 +461,12 @@ button.sal-ch-card[data-on="true"]:hover {
   font-size: var(--t-12);
   font-weight: var(--w-medium);
   cursor: pointer;
-  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: background-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-spring);
+}
+.sal-subpill:active {
+  transform: scale(var(--press-tactile));
 }
 .sal-subpill:hover {
   background: var(--hover);
@@ -429,64 +487,16 @@ button.sal-ch-card[data-on="true"]:hover {
   height: 12px;
   flex: none;
 }
+.sal-subpill .sal-subpill-chk {
+  display: none;
+}
+.sal-subpill[aria-pressed="true"] .sal-subpill-chk {
+  display: inline-block;
+}
 
-/* 3-way Segmented Pill Control (Instant | Summary | Off) */
+/* 3-way Segmented Pill Control layout (visuals & gliding thumb live in components.css .sg-seg--tri) */
 .sal-tri {
-  display: inline-grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  align-items: stretch;
-  padding: 3px;
-  border-radius: var(--r-row);
-  background: var(--raised2);
-  box-shadow: inset 0 0 0 var(--line) var(--rule);
   flex: none;
-}
-.sal-tri-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  min-height: 28px;
-  min-width: 66px;
-  padding: 0 var(--s-2h);
-  border: 0;
-  border-radius: calc(var(--r-row) - 3px);
-  background: transparent;
-  color: var(--ink2);
-  font: inherit;
-  font-size: var(--t-12);
-  font-weight: var(--w-medium);
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
-}
-.sal-tri-btn:hover:not([aria-pressed="true"]):enabled {
-  color: var(--ink);
-}
-.sal-tri-btn:focus-visible {
-  outline: var(--line-strong) solid var(--focus);
-  outline-offset: var(--line);
-}
-.sal-tri-btn[aria-pressed="true"] {
-  background: var(--raised);
-  color: var(--ink);
-  font-weight: var(--w-semi);
-  box-shadow: var(--ring), var(--shadow-object);
-}
-.sal-tri-btn[data-val="immediate"][aria-pressed="true"] {
-  color: var(--tracked-ink);
-}
-.sal-tri-btn[data-val="off"][aria-pressed="true"] {
-  color: var(--ink2);
-}
-.sal-tri-btn:disabled {
-  opacity: .55;
-  cursor: default;
-}
-.sal-tri--wl .sal-tri-btn {
-  min-width: 78px;
 }
 
 /* Lock tag on a row when org admin locked it */
@@ -506,23 +516,31 @@ button.sal-ch-card[data-on="true"]:hover {
   height: 11px;
 }
 
-/* Power-user Fine-tune disclosure */
+/* Power-user Fine-tune Spring Inset Accordion */
 .sal-ft {
-  background: var(--ground);
+  background: var(--side);
+  border-radius: 0;
 }
 .sal-ft-sum {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--s-2);
-  min-height: 44px;
+  width: 100%;
+  min-height: var(--hit);
   padding: var(--s-2h) var(--s-4);
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
   list-style: none;
   cursor: pointer;
   font-size: var(--t-13);
   font-weight: var(--w-medium);
   color: var(--ink2);
-  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: background-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out);
 }
 .sal-ft-sum::-webkit-details-marker {
   display: none;
@@ -549,8 +567,9 @@ button.sal-ch-card[data-on="true"]:hover {
   width: var(--icon-sm);
   height: var(--icon-sm);
   color: var(--ink3);
-  transition: transform var(--dur-2) var(--ease-out);
+  transition: transform var(--dur-spring) var(--ease-spring);
 }
+.sal-ft[data-open="true"] > .sal-ft-sum .sal-ft-chev,
 .sal-ft[open] > .sal-ft-sum .sal-ft-chev {
   transform: rotate(180deg);
 }
@@ -558,7 +577,7 @@ button.sal-ch-card[data-on="true"]:hover {
   display: grid;
   gap: var(--s-3);
   padding: var(--s-3) var(--s-4) var(--s-4);
-  background: var(--raised);
+  background: var(--side);
   box-shadow: var(--hair-t);
   min-width: 0;
   overflow-x: auto;
@@ -577,17 +596,23 @@ button.sal-ch-card[data-on="true"]:hover {
   gap: var(--s-1h);
 }
 .sal-preset-btn {
-  min-height: 28px;
+  min-height: 30px;
   padding: 0 var(--s-2h);
   border: 0;
   border-radius: var(--r-pill);
-  background: var(--raised2);
+  background: var(--raised);
   box-shadow: var(--ring);
   color: var(--ink2);
   font: inherit;
   font-size: var(--t-12);
   font-weight: var(--w-medium);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: background-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-spring);
+}
+.sal-preset-btn:active {
+  transform: scale(var(--press-tactile));
 }
 .sal-preset-btn:hover {
   background: var(--hover);
@@ -668,6 +693,10 @@ button.sal-ch-card[data-on="true"]:hover {
   font-weight: var(--w-medium);
   text-decoration: none;
   cursor: pointer;
+  transition: background-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-spring);
+}
+.sal-util-link:active {
+  transform: scale(var(--press-tactile));
 }
 .sal-util-link:hover {
   background: var(--hover);
@@ -707,7 +736,8 @@ button.sal-ch-card[data-on="true"]:hover {
 }
 .sal-defaults-editor {
   display: grid;
-  background: var(--ground);
+  background: var(--side);
+  box-shadow: var(--hair-t);
 }
 .sal-defaults-editor > * + * {
   box-shadow: var(--hair-t);
@@ -741,12 +771,13 @@ button.sal-ch-card[data-on="true"]:hover {
   min-height: 36px;
   padding: 0 var(--s-3) 0 calc(var(--s-3) + 15px + var(--s-2));
   border: 0;
-  border-radius: var(--r-row);
+  border-radius: var(--r-control);
   background: var(--raised);
   box-shadow: var(--ring-strong);
   color: var(--ink);
   font: inherit;
   font-size: var(--t-14);
+  transition: box-shadow var(--dur-press) var(--ease-out);
 }
 .sal-search-input::placeholder {
   color: var(--ink3);
@@ -756,39 +787,7 @@ button.sal-ch-card[data-on="true"]:hover {
   outline-offset: var(--line);
 }
 .sal-role-pills {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px;
-  border-radius: var(--r-row);
-  background: var(--raised2);
-  box-shadow: inset 0 0 0 var(--line) var(--rule);
   flex: none;
-}
-.sal-role-pill {
-  min-height: 28px;
-  padding: 0 var(--s-2h);
-  border: 0;
-  border-radius: calc(var(--r-row) - 3px);
-  background: transparent;
-  color: var(--ink2);
-  font: inherit;
-  font-size: var(--t-12);
-  font-weight: var(--w-medium);
-  white-space: nowrap;
-  cursor: pointer;
-}
-.sal-role-pill:hover {
-  color: var(--ink);
-}
-.sal-role-pill[aria-pressed="true"] {
-  background: var(--raised);
-  color: var(--ink);
-  font-weight: var(--w-semi);
-  box-shadow: var(--ring), var(--shadow-object);
-}
-.sal-role-pill:focus-visible {
-  outline: var(--line-strong) solid var(--focus);
-  outline-offset: var(--line);
 }
 
 /* Roster rows */
@@ -967,20 +966,20 @@ button.sal-ch-card[data-on="true"]:hover {
   font-weight: var(--w-semi);
 }
 
-/* Inline Member Editor */
+/* Inline Member Editor (warm-stone inset accordion surface) */
 .sal-mem-editor {
   display: grid;
   gap: var(--s-3);
-  padding: var(--s-4);
-  background: var(--ground);
+  padding: var(--s-3h) var(--s-4) var(--s-4);
+  background: var(--side);
   box-shadow: var(--hair-t);
   min-width: 0;
 }
 .sal-mem-ed-card {
   display: grid;
-  border-radius: var(--r-row);
+  border-radius: var(--r-card-in);
   background: var(--raised);
-  box-shadow: var(--ring);
+  box-shadow: var(--ring), var(--shadow-object);
   overflow: hidden;
   min-width: 0;
 }
@@ -1002,7 +1001,7 @@ button.sal-ch-card[data-on="true"]:hover {
 }
 
 /* ---------- Responsive: Mobile 390px and Narrow Containers ---------- */
-@media (max-width: 719px) {
+@media (max-width: 720px) {
   .sal-ch-block,
   .sal-sched-row,
   .sal-rule-row,
@@ -1027,13 +1026,9 @@ button.sal-ch-card[data-on="true"]:hover {
     grid-column: auto;
     justify-content: flex-end;
   }
-  .sal-tri {
+  .sal-tri,
+  .sal-role-pills {
     width: 100%;
-  }
-  .sal-tri-btn {
-    min-width: 0;
-    min-height: 34px;
-    padding-inline: var(--s-1h);
   }
   .sal-wl-row {
     grid-template-columns: minmax(0, 1fr);
@@ -1041,24 +1036,54 @@ button.sal-ch-card[data-on="true"]:hover {
   .sal-inline-controls {
     padding-inline-start: 0;
   }
+  /* Align Edit button on the member header row (top-right) instead of stranding alone below */
   .sal-mem-row {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+  }
+  .sal-mem-main {
+    display: contents;
+  }
+  .sal-mem-top {
+    grid-column: 2;
+    align-self: center;
   }
   .sal-mem-act {
+    grid-column: 3;
+    grid-row: 1;
+    align-self: start;
+  }
+  .sal-mem-wls,
+  .sal-mem-strips {
     grid-column: 1 / -1;
-    display: flex;
-    justify-content: flex-end;
   }
   .sal-ch-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+  .sal-search-input,
+  .sal-select {
+    font-size: var(--t-16);
+  }
 }
 
-@media (pointer: coarse) {
-  .sal-tri-btn,
+@media (max-width: 720px), (pointer: coarse) {
   .sal-subpill,
-  .sal-role-pill,
-  .sal-select {
+  .sal-preset-btn,
+  .sal-select,
+  .sal-search-input,
+  .sal-util-link,
+  .sal-ch-btn,
+  .sal-ch-manage,
+  .sal-muted-link {
     min-height: var(--hit);
   }
+  .sal-muted-link,
+  .sal-ch-manage {
+    display: inline-flex;
+    align-items: center;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sal-ch-card, .sal-subpill, .sal-preset-btn, .sal-util-link, .sal-ft-chev { transition: none; }
+  .sal-ch-card:active, .sal-subpill:active, .sal-preset-btn:active, .sal-util-link:active { transform: none; }
 }

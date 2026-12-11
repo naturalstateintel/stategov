@@ -3,17 +3,30 @@
    weight beside a rail that leads with Next, a count head with Clear filters, a page at a time behind Load older
    hearings. Phone: one column, the tools wrap, the rail after the archive behind the jump row. While searching, matching
    hearings then verbatim transcript matches replace Today and the archive beside the rail. */
-.hrs-by { display: grid; gap: var(--s-3); margin-top: calc(-1 * var(--s-2)); }
+.hrs-by { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); margin-top: calc(-1 * var(--s-2)); min-width: 0; }
 .wt-tabs + .hrs-by, .hrs-pg--embed .hrs-by { margin-top: var(--s-4); }
 .hrs-sum-w:empty { display: none; }
 .hrs-sum { font-size: var(--t-14); color: var(--ink2); }
 .hrs-sum b { color: var(--ink); font-weight: var(--w-medium); }
-.hrs-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.hrs-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); min-width: 0; width: 100%; }
 @media (min-width: 1280px) { .hrs-tools { flex-wrap: nowrap; } }
+.hrs-q-row { display: flex; align-items: center; gap: var(--s-2); flex: 1 1 260px; max-width: 420px; min-width: 0; }
 .hrs-q-w {
-  position: relative; display: flex; align-items: center; flex: 1 1 260px; max-width: 420px; min-width: 0; height: 32px;
+  position: relative; display: flex; align-items: center; flex: 1 1 0; min-width: 0; height: 32px;
   padding: 0 2px 0 32px; border-radius: var(--r-chip); background: var(--raised); box-shadow: var(--edge-input);
+  transition: box-shadow var(--dur-1) var(--ease-out);
 }
+.hrs-filter-slot { display: none; flex: none; }
+.hrs-filter-n {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 18px; height: 18px; padding: 0 var(--s-1); border-radius: var(--r-pill);
+  background: var(--ink); color: var(--raised); font-size: var(--t-11); font-weight: var(--w-semi);
+  font-variant-numeric: tabular-nums; line-height: 1;
+}
+.hrs-fsheet { display: grid; gap: var(--s-4); padding: var(--s-1) var(--s-4) var(--s-4); }
+.hrs-fsheet-f { display: grid; gap: var(--s-1h); min-width: 0; }
+.hrs-fsheet-f .hrs-cmte-sel, .hrs-fsheet-f .hrs-sess, .hrs-fsheet-f .sg-select { width: 100%; }
+.hrs-fsheet-acts { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-2); padding-top: var(--s-2); box-shadow: var(--hair-t); }
 .hrs-q-w:focus-within { box-shadow: var(--edge-input), inset 0 0 0 1.5px var(--focus); }
 .hrs-q-i { position: absolute; left: 10px; width: 14px; height: 14px; color: var(--ink3); pointer-events: none; }
 .hrs-q { flex: 1; min-width: 0; height: 100%; border: 0; background: none; font: inherit; font-size: var(--t-13); color: var(--ink); outline: none; }
@@ -35,15 +48,8 @@
 /* W106A: the Session picker beside the chamber filter (the shared .sg-select Bills and Amendments use) */
 .hrs-sess { display: flex; min-width: 0; }
 
-/* the jump tabs (W31B): an underline tab bar on the rule, as Today's; the current tab is ink at medium weight on a 2px ink bar */
-.hrs-jump { position: sticky; top: 0; z-index: 3; margin: var(--s-5) 0 var(--s-6); padding: 0; background: var(--ground-88, var(--ground)); backdrop-filter: var(--blur-soft); -webkit-backdrop-filter: var(--blur-soft); box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule); display: flex; gap: var(--s-4); overflow-x: auto; scrollbar-width: none; }
-.hrs-jump a {
-  flex: none; padding: 0 var(--s-1); border-radius: 0; font-size: var(--t-13); font-weight: var(--w-regular); color: var(--ink2); text-decoration: none;
-  box-shadow: inset 0 calc(-2 * var(--line)) 0 transparent; transition: color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
-}
-.hrs-jump a:hover { color: var(--ink); }
-.hrs-jump a[aria-current] { color: var(--ink); font-weight: var(--w-medium); box-shadow: inset 0 calc(-2 * var(--line)) 0 var(--ink); }
-.hrs-jump a:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); }
+/* the jump control (W107C): a tactile .sg-seg segmented control (no duplicate underline tab bar below .wt-tabs) */
+.hrs-jump { margin: var(--s-4) 0 var(--s-5); display: flex; align-items: center; }
 .hrs-ph { display: none; }
 
 .hrs-grid { display: grid; grid-template-columns: minmax(0, 1fr) var(--rail-w); grid-template-areas: "today rail" "rec rail"; grid-template-rows: auto 1fr; column-gap: var(--s-7); align-items: start; }
@@ -74,7 +80,7 @@
 .hrs-grp-h span { font-size: var(--t-12); color: var(--ink3); white-space: nowrap; }
 .hrs-rows { border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); overflow: hidden; }
 .hrs-row + .hrs-row { box-shadow: inset 0 var(--line) 0 var(--rule); }
-.hrs-row-b { width: 100%; display: grid; grid-template-columns: 112px 76px minmax(0, 1fr) auto var(--icon-sm, 16px); align-items: start; gap: var(--s-3); padding: var(--s-3) var(--s-4); border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.hrs-row-b { width: 100%; display: grid; grid-template-columns: 112px 76px minmax(0, 1fr) auto var(--icon-sm, 16px); align-items: start; gap: var(--s-3); padding: var(--s-3) var(--s-4); border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; transition: background-color var(--dur-1) var(--ease-out); }
 .hrs-row-b:hover { background: var(--hover); }
 .hrs-row-b:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); border-radius: 0; }
 .hrs-thumb { display: block; width: 112px; aspect-ratio: 16 / 9; border-radius: var(--r-small); overflow: hidden; background: var(--pressed); }
@@ -137,13 +143,13 @@
 .hrs-air :is(.hearing-live-in, .onair-card) { border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); }
 .hrs-now { display: grid; gap: var(--s-1); padding-bottom: var(--s-4); margin-bottom: var(--s-4); box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--rule); }
 .hrs-now-l { font-size: var(--t-12); color: var(--ink3); font-weight: var(--w-medium); }
-.hrs-nx-t { font-size: var(--t-19); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-snug); color: var(--ink); text-decoration: none; }
+.hrs-nx-t { font-size: var(--t-19); font-weight: var(--w-semi); letter-spacing: var(--track-tight); line-height: var(--lh-snug); color: var(--ink); text-decoration: none; transition: color var(--dur-1) var(--ease-out); }
 .hrs-nx-t:hover { text-decoration: underline; }
 .hrs-nx-s { font-size: var(--t-13); color: var(--ink2); }
 .hrs-wk { list-style: none; margin: 0; padding: 0; display: grid; }
 .hrs-wk-d { padding: var(--s-3) 0 var(--s-1); font-size: var(--t-12); font-weight: var(--w-semi); color: var(--ink3); }
 .hrs-wk-d:first-child { padding-top: 0; }
-.hrs-wk a { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: var(--s-2); padding: var(--s-1h) var(--s-2); margin: 0 calc(-1 * var(--s-2)); border-radius: var(--r-small); text-decoration: none; font-size: var(--t-14); color: var(--ink); }
+.hrs-wk a { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: var(--s-2); padding: var(--s-1h) var(--s-2); margin: 0 calc(-1 * var(--s-2)); border-radius: var(--r-small); text-decoration: none; font-size: var(--t-14); color: var(--ink); transition: background-color var(--dur-1) var(--ease-out); }
 .hrs-wk a:hover { background: var(--hover); }
 .hrs-wk time { color: var(--ink2); white-space: nowrap; }
 .hrs-wk span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -151,15 +157,14 @@
 .hrs-links > * { flex: 1; }
 
 @media (max-width: 1023px) {
-  .hrs-jump { top: calc(var(--phead-h, 56px) + var(--safe-t, 0px)); }
   .hrs-sec, .hrs-rail { scroll-margin-top: calc(var(--phead-h, 56px) + var(--safe-t, 0px) + 56px); }
-  .hrs-q-w { flex: 1 1 100%; max-width: none; }
+  .hrs-q-row { flex: 1 1 100%; max-width: none; }
   .hrs-tools { flex-wrap: wrap; }
   .hrs-by-a { margin-left: 0; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .hrs-by-a .sg-seg { grid-column: 1 / -1; }
   .hrs-cmte-sel, .hrs-cmte .sg-select, .hrs-sess-w .hrs-sess { width: 100%; }
   .hrs-cmte:has(+ .hrs-sess-w:empty) { grid-column: 1 / -1; }
-  .hrs-ph { display: initial; }
+  .hrs-ph { display: flex; }
   .hrs-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "today" "rail" "rec"; }
   .hrs-grid--srch { grid-template-columns: minmax(0, 1fr); grid-template-areas: "srch" "rail"; }
   .hrs-grid--past { grid-template-columns: minmax(0, 1fr); grid-template-areas: "rec" "rail"; }
@@ -188,24 +193,38 @@
 }
 .hrs-tag { justify-self: start; margin-top: 2px; font-size: var(--t-13); font-weight: var(--w-regular); color: var(--ink3); white-space: nowrap; }
 
-/* desktop: the jump links clear the 24px pointer target with room to spare */
-.hrs-jump a { min-height: 36px; display: inline-flex; align-items: center; }
-.hrs-jump a.hrs-ph { display: none; }
+/* desktop: hide mobile-only jump option */
+.hrs-jump .hrs-ph { display: none; }
 .hrs-p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* phone ergonomics (w5d): the search field, chamber filter and jump row are thumb controls, so each is a full 44px target;
-   mobile input font is 16px to prevent iOS Safari zoom */
+/* phone ergonomics (W107C): compact Search + Filters sheet trigger + gliding chamber & jump segmented controls
+   so hearing rows appear immediately above the fold, with 44px touch targets everywhere */
 @media (max-width: 1023px) {
   .hrs-by-a .sg-seg { height: auto; }
   .hrs-by-a .sg-seg > button, .hrs-air .sg-btn { min-height: var(--hit); }
-  .hrs-jump { gap: var(--s-4); margin-inline: calc(-1 * var(--s-4)); padding: 0 var(--s-4); }
-  .hrs-jump a { display: inline-flex; align-items: center; min-height: var(--hit); padding: 0 var(--s-1); font-size: var(--t-14); }
-  .hrs-jump a.hrs-ph { display: inline-flex; }
+  .hrs-jump .hrs-ph { display: flex; }
 }
-@media (max-width: 767px), (pointer: coarse) {
-  .hrs-q-w { height: var(--hit); padding: 0 0 0 36px; }
+@media (max-width: 719px) {
+  .wt-tabs + .hrs-by, .hrs-pg--embed .hrs-by { margin-top: 0; }
+  .hrs-tools { gap: var(--s-1h); }
+  .hrs-q-row { flex: 1 1 100%; width: 100%; max-width: 100%; min-width: 0; }
+  .hrs-filter-slot { display: inline-flex; }
+  .hrs-filter-btn { padding-inline: var(--s-2h); }
+  .hrs-by-a > .hrs-cmte, .hrs-by-a > .hrs-sess-w { display: none; }
+  .hrs-jump, .hrs-jump--solo { margin: var(--s-1h) 0 var(--s-2); }
+  .hrs-count:not(:has(.hrs-clear-f)) {
+    position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap;
+  }
+  .hrs-grp-h { padding-bottom: var(--s-1); }
+}
+@media (max-width: 720px), (pointer: coarse) {
+  .hrs-q-w { height: var(--hit); padding: 0 var(--s-1h) 0 36px; }
   .hrs-q-i { left: 12px; }
   .hrs-q { font-size: var(--t-16); }
-  .hrs-q-clear { width: var(--hit); height: var(--hit); }
+  .hrs-q-clear { width: var(--hit); height: var(--hit); margin-right: calc(-1 * var(--s-1h)); }
+  .hrs-nx-t { display: inline-flex; align-items: center; min-height: var(--hit); }
+  .hrs-wk a, .hrs-wk-row > a { min-height: var(--hit); align-items: center; }
+  .hrs-clear-f { min-height: var(--hit); padding-inline: var(--s-3); }
 }
 
 .hearing-kick-i { text-wrap: balance; }

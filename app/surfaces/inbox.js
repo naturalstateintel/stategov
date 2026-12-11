@@ -18,7 +18,7 @@
   const SG = window.SG;
   const ui = SG.ui;
   /* W106J: the alert tiles' new kinds and the page's rhythm live in styles/alerts.css, linked once */
-  if (!document.querySelector('link[href="styles/alerts.css"]')) {
+  if (!document.querySelector('link[href*="styles/alerts.css"]')) {
     const l = document.createElement("link");
     l.rel = "stylesheet"; l.href = "styles/alerts.css";
     document.head.appendChild(l);
@@ -433,7 +433,9 @@
       `<div class="cv-pings-deck-grid${multi ? " cv-pings-deck-grid--multi" : ""}">${active.map((p) => CV.pingCardHtml(p, { dismissible: true })).join("")}</div>` +
     `</section>`;
   };
-  const page = (show, category, query) => {
+  const page = (show, category, query, opts = {}) => {
+    const phone = !!opts.phone;
+    const searchOpen = !!(opts.searchOpen || query);
     const demo = sampleAccount();
     const baseList = demo ? sampleAlerts() : items;
     const covRows = coverageAlerts();
@@ -461,13 +463,17 @@
     const since = demo ? null : IB.sinceLabel();
     const badge = `<span class="ib-unread"${tag(source)}>${k} unread</span>` +
       (since ? `<span class="ib-since" data-ib-since${tag(seenSrc())}>${esc(since)}</span>` : "");
-    /* the sample inbox leads with Sign in, the one step that turns these into the reader's own alerts */
-    const actions = (demo && signin ? ui.button("Sign in", { ...signin, size: "s" }) : "") +
-      livePill +
-      ui.button("Mark all seen", { kind: "quiet", size: "s", attrs: `data-ib-act="seen"${k ? "" : " disabled"}` }) +
-      ui.button("Notification settings", { kind: "secondary", size: "s", icon: "settings", href: "#/settings?section=alerts", attrs: "data-ib-settings" });
+    /* the sample inbox leads with Sign in on desktop; on mobile (<720px), secondary actions live in the More sheet so alert #1 sits cleanly above the fold */
+    const actions = phone
+      ? livePill +
+        ui.button("Search alerts", { kind: "secondary", size: "s", icon: "search", iconOnly: true, cls: "ib-mob-btn", attrs: `data-ib-search-toggle aria-expanded="${searchOpen}"` }) +
+        ui.button("More alert actions", { kind: "secondary", size: "s", icon: "more", iconOnly: true, cls: "ib-mob-btn", attrs: 'data-ib-more aria-haspopup="dialog"' })
+      : (demo && signin ? ui.button("Sign in", { ...signin, size: "s" }) : "") +
+        livePill +
+        ui.button("Mark all seen", { kind: "quiet", size: "s", attrs: `data-ib-act="seen"${k ? "" : " disabled"}` }) +
+        ui.button("Notification settings", { kind: "secondary", size: "s", icon: "settings", href: "#/settings?section=alerts", attrs: "data-ib-settings" });
     const tabs = ui.seg([{value: "all", label: "All"}, {value: "new", label: "Unread"}, {value: "done", label: "Done"}],
-      show === "open" ? "all" : show, { aria: "Alert status", name: "ib-show", style: "underline", attrs: "data-ib-show" });
+      show === "open" ? "all" : show, { aria: "Alert status", name: "ib-show", attrs: "data-ib-show" });
     const statusRows = list.filter(a => AS().match(stateOf(a), show));
     const typed = id => statusRows.filter(a => AS().eventId(a.event_type) === id);
     const active = category !== "all" && typed(category).length ? category : "all";
@@ -475,7 +481,9 @@
       const matches = id === "all" ? statusRows : typed(id);
       return matches.length || id === "all" ? `<button type="button" class="ib-filter" data-ib-category="${id}" aria-pressed="${active === id}" data-ui>${esc(filter)} <span${tag(demo ? matches.map(a => a.src) : countSrc())}>${matches.length}</span></button>` : "";
     }).join("");
-    const tools = `<div class="ib-toolbar">${tabs}<label class="ib-search">${ui.icon("search")}<input type="text" role="searchbox" aria-label="Search alerts" placeholder="Search alerts" data-ib-search value="${esc(query)}"></label></div>` +
+    const searchClear = query ? `<button type="button" class="ib-search-x" data-ib-search-clear aria-label="Clear search" data-ui>${ui.icon("x")}</button>` : "";
+    const searchField = `<label class="ib-search${phone && !searchOpen ? " ib-search--collapsed" : ""}">${ui.icon("search")}<input type="text" role="searchbox" aria-label="Search alerts" placeholder="Search alerts" data-ib-search value="${esc(query)}">${searchClear}</label>`;
+    const tools = `<div class="ib-toolbar">${tabs}${!phone || searchOpen ? searchField : ""}</div>` +
       `<div class="ib-filters sg-scroll-x" role="group" aria-label="Event type">${categories}</div>`;
     const term = query.trim().toLowerCase();
     const rows = (active === "all" ? statusRows : typed(active)).filter(a =>
@@ -497,8 +505,9 @@
       if (SG.shell && SG.shell.back) SG.shell.back("#/today");
       glyph();
       const q = route.query || {};
+      const mqPhone = typeof matchMedia === "function" ? matchMedia("(max-width: 719px)") : { matches: false, addEventListener() {}, removeEventListener() {} };
       let show = AS() && AS().filterOk(q.show) ? q.show : "all";
-      let last = "", category = "all", lastShow = show, query = "", timer, dead = false;
+      let last = "", category = "all", lastShow = show, query = "", searchOpen = false, timer, dead = false;
       let pendingSeenCommit = null;
       const flushPendingSeen = () => {
         if (!pendingSeenCommit) return;
@@ -520,7 +529,7 @@
       };
       const paint = () => {
         if (dead) return;
-        const html = page(show, category, query);
+        const html = page(show, category, query, { phone: mqPhone.matches, searchOpen });
         if (html === last) return;
         /* keep focus on the control that changed the page */
         const f = document.activeElement;
@@ -539,6 +548,7 @@
         last = html;
         root.innerHTML = html;
         ui.wire(root);
+        if (ui.syncSegs) ui.syncSegs(root);
         const nextFilters = root.querySelector(".ib-filters");
         const nextActive = nextFilters?.querySelector('[data-ib-category][aria-pressed="true"]') || null;
         const nextPressed = nextActive?.dataset.ibCategory || "";
@@ -553,12 +563,118 @@
         if (target && target.matches("[data-ib-category]")) revealChip(target);
         else if (nextActive && (statusChanged || (prevPressed && nextPressed && nextPressed !== prevPressed))) revealChip(nextActive);
       };
+      const markAllSeen = (fromEl) => {
+        const isDemo = sampleAccount();
+        const covUnseenIds = coverageAlerts().filter(visible).filter((a) => stateOf(a) === "new").map(markId);
+        const baseUnseenIds = (isDemo ? sampleAlerts() : (items || [])).filter(visible).filter((a) => stateOf(a) === "new").map(markId);
+        const unseenIds = [...new Set([...covUnseenIds, ...baseUnseenIds])];
+        if (!unseenIds.length) return;
+        flushPendingSeen();
+        unseenIds.forEach((mid) => optimisticSeen.add(mid));
+        paintCounts();
+        paint();
+        const commit = () => {
+          unseenIds.forEach((mid) => optimisticSeen.delete(mid));
+          if (isDemo) AS().see(unseenIds);
+          else {
+            if (covUnseenIds.length) AS().see(covUnseenIds);
+            if (baseUnseenIds.length) IB.markSeen();
+          }
+        };
+        const commitTimer = setTimeout(() => {
+          if (pendingSeenCommit && pendingSeenCommit.timer === commitTimer) {
+            pendingSeenCommit = null;
+            commit();
+          }
+        }, 6000);
+        pendingSeenCommit = { timer: commitTimer, commit };
+        if (ui.toast) {
+          ui.toast("Marked all seen", {
+            icon: "check",
+            from: fromEl,
+            undo: () => {
+              if (pendingSeenCommit && pendingSeenCommit.timer === commitTimer) {
+                clearTimeout(commitTimer);
+                pendingSeenCommit = null;
+              }
+              unseenIds.forEach((mid) => optimisticSeen.delete(mid));
+              paintCounts();
+              paint();
+            },
+          });
+        }
+      };
+      const openMoreSheet = (from) => {
+        const demo = sampleAccount();
+        const baseList = demo ? sampleAlerts() : (items || []);
+        const covRows = coverageAlerts();
+        const list = [...covRows, ...baseList].filter(visible);
+        const k = list.filter((a) => stateOf(a) === "new").length;
+        const cfg = window.SG_CONFIG || {};
+        const appUrl = String(cfg.appUrl || "").replace(/\/+$/, "");
+        const hasAuth = !!(SG.auth && SG.auth.available());
+        const signinHref = !hasAuth && cfg.edition !== "community" && appUrl
+          ? appUrl + "/signin.html?back=" + encodeURIComponent(appUrl + "/#/alerts")
+          : "";
+        const body = `<div class="sg-menu sg-menu--sheet" role="menu">` +
+          (demo && (hasAuth || signinHref)
+            ? (hasAuth
+                ? `<button type="button" class="sg-menu-i" data-ib-sheet-signin data-ui>${ui.icon("person")}<span>Sign in</span></button>`
+                : `<a class="sg-menu-i" href="${esc(signinHref)}" data-ui>${ui.icon("person")}<span>Sign in</span></a>`)
+            : "") +
+          `<button type="button" class="sg-menu-i" data-ib-sheet-seen${k ? "" : " disabled"} data-ui>${ui.icon("check")}<span>Mark all seen</span>${k ? `<span class="sg-menu-aside">${k}</span>` : ""}</button>` +
+          `<a class="sg-menu-i" href="#/settings?section=alerts" data-ib-sheet-settings data-ui>${ui.icon("settings")}<span>Notification settings</span></a>` +
+          `</div>`;
+        const rec = ui.sheet(body, { title: "Alert actions", from, as: "sheet" });
+        const panel = rec && rec.panel;
+        if (!panel) return;
+        panel.addEventListener("click", (ev) => {
+          const el = ev.target && ev.target.closest ? ev.target.closest("[data-ib-sheet-seen],[data-ib-sheet-settings],[data-ib-sheet-signin]") : null;
+          if (!el) return;
+          if (el.hasAttribute("data-ib-sheet-seen")) {
+            ev.preventDefault();
+            ui.closeLayer(rec);
+            markAllSeen(from);
+            return;
+          }
+          if (el.hasAttribute("data-ib-sheet-signin")) {
+            ev.preventDefault();
+            ui.closeLayer(rec);
+            if (SG.auth && SG.auth.enter) SG.auth.enter().catch(() => {});
+            return;
+          }
+          if (el.hasAttribute("data-ib-sheet-settings")) {
+            ui.closeLayer(rec);
+          }
+        });
+      };
       const onInput = (e) => {
         if (!e.target.matches("[data-ib-search]")) return;
         clearTimeout(timer);
         timer = setTimeout(() => { query = e.target.value; paint(); }, 150);
       };
       const onClick = (e) => {
+        if (e.target.closest("[data-ib-search-toggle]")) {
+          e.preventDefault();
+          searchOpen = !searchOpen;
+          if (!searchOpen && query) query = "";
+          paint();
+          if (searchOpen) root.querySelector("[data-ib-search]")?.focus({ preventScroll: true });
+          return;
+        }
+        if (e.target.closest("[data-ib-search-clear]")) {
+          e.preventDefault();
+          query = "";
+          paint();
+          root.querySelector("[data-ib-search]")?.focus({ preventScroll: true });
+          return;
+        }
+        const moreBtn = e.target.closest("[data-ib-more]");
+        if (moreBtn && root.contains(moreBtn)) {
+          e.preventDefault();
+          openMoreSheet(moreBtn);
+          return;
+        }
         if (e.target.closest("[data-ib-retry]")) {
           const refresh = IB.refresh();
           paint();
@@ -577,41 +693,7 @@
         if (!t || !root.contains(t)) return;
         e.preventDefault();
         if (t.getAttribute("data-ib-act") === "seen") {
-          const isDemo = sampleAccount();
-          const currentList = (isDemo ? sampleAlerts() : (items || [])).filter(visible);
-          const unseenIds = currentList.filter((a) => stateOf(a) === "new").map(markId);
-          if (!unseenIds.length) return;
-          flushPendingSeen();
-          unseenIds.forEach((mid) => optimisticSeen.add(mid));
-          paintCounts();
-          paint();
-          const commit = () => {
-            unseenIds.forEach((mid) => optimisticSeen.delete(mid));
-            if (isDemo) AS().see(unseenIds);
-            else IB.markSeen();
-          };
-          const commitTimer = setTimeout(() => {
-            if (pendingSeenCommit && pendingSeenCommit.timer === commitTimer) {
-              pendingSeenCommit = null;
-              commit();
-            }
-          }, 6000);
-          pendingSeenCommit = { timer: commitTimer, commit };
-          if (ui.toast) {
-            ui.toast("Marked all seen", {
-              icon: "check",
-              from: t,
-              undo: () => {
-                if (pendingSeenCommit && pendingSeenCommit.timer === commitTimer) {
-                  clearTimeout(commitTimer);
-                  pendingSeenCommit = null;
-                }
-                unseenIds.forEach((mid) => optimisticSeen.delete(mid));
-                paintCounts();
-                paint();
-              },
-            });
-          }
+          markAllSeen(t);
           return;
         }
         if (t.dataset.ibMark === "read") { AS().see(t.dataset.alId); return; }
@@ -622,9 +704,17 @@
       const onSeg = (x) => { if (x && x.name === "ib-show" && root.contains(x.el) && AS().filterOk(x.value)) { show = x.value; category = "all"; paint(); } };
       root.addEventListener("input", onInput);
       root.addEventListener("click", onClick);
+      if (mqPhone.addEventListener) mqPhone.addEventListener("change", paint);
+      else if (mqPhone.addListener) mqPhone.addListener(paint);
       paint();
       if (on()) IB.refresh().then(paint);
-      const offs = [SG.on("seg", onSeg), SG.on("inbox", paint), SG.on("coverage:pings", paint), SG.on("alert-marks", () => { paintCounts(); paint(); })];
+      const offs = [
+        () => {
+          if (mqPhone.removeEventListener) mqPhone.removeEventListener("change", paint);
+          else if (mqPhone.removeListener) mqPhone.removeListener(paint);
+        },
+        SG.on("seg", onSeg), SG.on("inbox", paint), SG.on("coverage:pings", paint), SG.on("alert-marks", () => { paintCounts(); paint(); }),
+      ];
       return { title: "Alerts", tab: "alerts", cleanup: () => { flushPendingSeen(); dead = true; clearTimeout(timer); root.removeEventListener("input", onInput); root.removeEventListener("click", onClick); offs.forEach((off) => off()); if (SG.shell.rail) SG.shell.rail(null); } };
     },
   });

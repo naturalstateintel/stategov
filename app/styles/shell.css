@@ -441,6 +441,18 @@ html[data-frame="ios"] { --safe-top: var(--device-top); --safe-bottom: var(--dev
   background: var(--edge-field);
 }
 
+/* While a full-screen layer/modal covers the shell, wall off the inert background tree from layout/paint and pause its live glass blurs */
+.sg-app[inert] { contain: layout style paint; }
+.sg-app[inert] .sg-tabs,
+.sg-app[inert] .sg-circle,
+.sg-app[inert] .sg-edge-b,
+.sg-app[inert] .sg-phead-back,
+.sg-app[inert] .sg-phead::before,
+.sg-app[inert] .sg-glass {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
 body[data-chrome="focus"] .sg-cap, body[data-chrome="focus"] .sg-edge-b { display: none; }
 /* no chrome at all (set-up): no bar, capsule, sidebar or top bar; the page starts under the status bar */
 body[data-chrome="none"] .sg-phead, body[data-chrome="none"] .sg-cap, body[data-chrome="none"] .sg-edge-b { display: none; }

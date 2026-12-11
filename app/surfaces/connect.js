@@ -58,8 +58,11 @@
       ],
       note: ["IT admins approve custom connectors in the Power Platform admin center and agents in the Microsoft 365 admin center."],
     },
+    /* W107B: the picker says "Claude Code" (the longer name ran into the control's edge on a phone); the accessible name
+       keeps the whole of it */
     cli: {
-      label: "Claude Code / CLI",
+      label: "Claude Code",
+      aria: "Claude Code / CLI",
       steps: [
         ["Run the command below in your terminal to add StateGov to your user configuration."],
         ["Run ", { m: "claude" }, ". In the session, enter ", { m: "/mcp" }, ", select ", { m: "stategov" }, ", then select ", { m: "Authenticate" }, "."],
@@ -84,7 +87,12 @@
     ["Sponsor & Vote History Check", "For the latest completed Arkansas regular session, find the lead sponsors of the Revenue Stabilization Act and show its House and Senate roll calls. Include vote totals, each lead sponsor's recorded vote where available, and official source links."],
   ];
 
-  const parts = (xs) => xs.map((x) => (typeof x === "string" ? esc(x) : `<span class="cn-m">${esc(x.m)}</span>`)).join("");
+  /* a menu or button name is a keycap (<kbd>): one box that never breaks across two lines (connect.css) */
+  const parts = (xs) => xs.map((x) => (typeof x === "string" ? esc(x) : `<kbd class="cn-m">${esc(x.m)}</kbd>`)).join("");
+  /* W107B: every copy on the page is the kit's morphing copy pill (SG.ui.copyBtn): it writes the clipboard and turns to
+     "Copied" in place. data-cn-copy and data-cn-what stay on the button as the page's own hooks */
+  const copyBtn = (text, what, o = {}) => ui.copyBtn({ text, label: o.label || "Copy", copiedLabel: "Copied", size: o.size == null ? "s" : o.size, kind: o.kind || "secondary",
+    aria: o.aria || "", attrs: `data-cn-copy="${esc(text)}" data-cn-what="${esc(what)}"` });
   const pick = () => { const v = SG.store.get(PICK_KEY, "claude"); return ORDER.includes(v) ? v : "claude"; };
   const signedIn = () => !!SG.account;
   const canSign = () => !!(SG.auth && typeof SG.auth.available === "function" && SG.auth.available());
@@ -96,7 +104,7 @@
   const addressBar = () => {
     if (showAddress()) {
       return `<div class="cn-addr" aria-label="Your StateGov address"><code class="cn-url" data-cn-url data-ui>${esc(MCP_URL)}</code>` +
-        ui.button("Copy address", { kind: "secondary", icon: "copy", attrs: `data-cn-copy="${esc(MCP_URL)}" data-cn-what="Address"` }) +
+        copyBtn(MCP_URL, "Address", { label: "Copy address", size: "" }) +
         `</div>`;
     }
     if (!MCP_URL) return `<div class="cn-addr cn-addr--off"><span class="cn-url cn-url--off" data-ui>MCP server address unavailable</span></div>`;
@@ -113,7 +121,7 @@
       `</ol>` +
       (a.note ? `<p class="cn-note" data-cn-note data-ui>${parts(a.note)}</p>` : "") +
       (snippet ? `<div class="cn-config"><div class="cn-config-h"><strong data-ui>${esc(a.snippet.label)}</strong>` +
-        ui.button("Copy config", { kind: "secondary", size: "s", icon: "copy", attrs: `data-cn-copy="${esc(snippet)}" data-cn-what="Configuration"` }) +
+        copyBtn(snippet, "Configuration", { label: "Copy config" }) +
         `</div><pre><code data-ui>${esc(snippet)}</code></pre></div>` : "");
   };
 
@@ -161,7 +169,7 @@
   const prompts = () =>
     `<section class="pg-sec cn-sec" id="cn-asks" aria-label="What to ask"><div class="pg-sec-h"><h2 class="sg-sec" data-ui>What to ask</h2></div><ul class="cn-asks">` +
     ASKS.filter(([, , feature]) => !feature || can(feature)).map(([title, prompt]) => `<li class="cn-ask"><div><h3 data-ui>${esc(title)}</h3><p class="cn-q" data-ui>${esc(prompt)}</p></div>` +
-      ui.button("Copy", { kind: "quiet", size: "s", icon: "copy", iconOnly: true, aria: `Copy ${title}`, attrs: `data-cn-copy="${esc(prompt)}" data-cn-what="Prompt"` }) +
+      copyBtn(prompt, "Prompt", { aria: `Copy ${title}` }) +
       `</li>`).join("") +
     `</ul></section>`;
 
@@ -177,7 +185,7 @@
       (SG.itHandoff ? ui.button("IT handoff sheet", { kind: "secondary", icon: "report", cls: "cn-sec-btn", attrs: "data-it-sheet" }) : ""),
     lead: (locked ? upgradeCard() : addressBar()) + jump(locked),
     body: (locked ? "" : `<section class="pg-sec cn-sec" id="cn-add" aria-label="Add StateGov"><div class="pg-sec-h"><h2 class="sg-sec" data-ui>Add StateGov</h2></div>` +
-      `<div class="cn-pick">${ui.seg(ORDER.map((x) => ({ value: x, label: AIS[x].label })), k, { name: "connect-ai", aria: "Your assistant", wide: true })}</div>` +
+      `<div class="cn-pick" data-cn-pick>${ui.seg(ORDER.map((x) => ({ value: x, label: AIS[x].label, aria: AIS[x].aria })), k, { name: "connect-ai", aria: "Your assistant", wide: true })}</div>` +
       `<div class="cn-how" data-cn-how>${stepList(k)}</div></section>`) + catalog() + prompts() +
       /* the shell rail is hidden below 1024: the same panels sit here on a phone */
       `<div class="cn-rail-in" data-cn-rail-in></div>`,
@@ -188,14 +196,6 @@
   const rail = (list) => (list ? connSection(list) : "") +
     (signedIn() && who() ? `<section class="sg-panel cn-panel" aria-label="Account"><dl class="sg-prop-list cn-facts"><div class="sg-prop-row"><dt class="sg-prop-k" data-ui>Signs in as</dt><dd class="sg-prop-v" data-ui>${esc(who())}</dd></div></dl></section>` : "");
 
-  /* the clipboard, else a toast that says how to copy by hand; the address is selectable either way */
-  const copy = (text, what, from) => {
-    const said = (ok) => ui.toast(ok ? `${what} copied` : "Copying is blocked here. Press and hold the text to copy it.", ok ? { icon: "check", from, near: from } : { icon: "copy", from });
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => said(true), () => said(false));
-      else said(false);
-    } catch (e) { said(false); }
-  };
 
   SG.surface("connect", {
     routes: ["/connect"],
@@ -204,6 +204,32 @@
       let k = pick();
       root.innerHTML = page(k, needsUpgrade());
       ui.wire(root);
+      /* W107B: on a phone the six assistants are one strip that scrolls sideways. The picked one is brought into view, and
+         each end fades only while there is more of the strip past it */
+      const strip = root.querySelector("[data-cn-pick]");
+      const calm = () => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } };
+      let fadeRaf = 0;
+      const fade = () => {
+        fadeRaf = 0;
+        if (!strip || !strip.isConnected) return;
+        const max = strip.scrollWidth - strip.clientWidth, x = strip.scrollLeft;
+        const at = max <= 1 ? "none" : x <= 1 ? "end" : x >= max - 1 ? "start" : "both";
+        if (strip.getAttribute("data-fade") !== at) strip.setAttribute("data-fade", at);
+      };
+      const onStrip = () => { if (!fadeRaf) fadeRaf = requestAnimationFrame(fade); };
+      const reveal = (smooth) => {
+        const b = strip && strip.querySelector('.sg-seg > button[aria-pressed="true"]');
+        if (!b || strip.scrollWidth - strip.clientWidth <= 1) return;
+        const sr = strip.getBoundingClientRect(), br = b.getBoundingClientRect(), pad = 24;
+        const dx = br.left < sr.left + pad ? br.left - sr.left - pad : br.right > sr.right - pad ? br.right - sr.right + pad : 0;
+        if (dx) strip.scrollBy({ left: dx, behavior: smooth && !calm() ? "smooth" : "auto" });
+      };
+      if (strip) {
+        strip.addEventListener("scroll", onStrip, { passive: true });
+        window.addEventListener("resize", onStrip, { passive: true });
+        reveal(false);
+        fade();
+      }
       let live = true, list = [], loaded = false;
       const paintConns = () => {
         const html = rail(loaded ? list : null);
@@ -282,17 +308,21 @@
           if (!ORDER.includes(v) || v === k) return;
           k = v;
           SG.store.set(PICK_KEY, k);
-          root.querySelectorAll('[data-seg="connect-ai"] > button').forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-val") === k)));
+          root.querySelectorAll('[data-seg="connect-ai"] > button').forEach((b) => { const on = String(b.getAttribute("data-val") === k); if (b.getAttribute("aria-pressed") !== on) b.setAttribute("aria-pressed", on); });
           const how = root.querySelector("[data-cn-how]");
           if (how) how.innerHTML = stepList(k);
-          return;
+          reveal(true);
         }
-        const c = e.target.closest && e.target.closest("[data-cn-copy]");
-        if (c) { e.preventDefault(); copy(c.getAttribute("data-cn-copy"), c.getAttribute("data-cn-what") || "Text", c); }
       };
       /* the connections sit in the shell rail, outside root, and in root on a phone */
       document.addEventListener("click", onClick);
-      return { title: "Connect your AI", tab: "settings", cleanup: () => { live = false; document.removeEventListener("click", onClick); if (SG.shell && SG.shell.rail) SG.shell.rail(null); } };
+      return { title: "Connect your AI", tab: "settings", cleanup: () => {
+        live = false;
+        document.removeEventListener("click", onClick);
+        window.removeEventListener("resize", onStrip);
+        cancelAnimationFrame(fadeRaf);
+        if (SG.shell && SG.shell.rail) SG.shell.rail(null);
+      } };
     },
   });
 })();

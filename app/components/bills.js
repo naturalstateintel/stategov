@@ -62,10 +62,10 @@
   B.catalog = () => {
     const t = today(), own = D().bills || [], more = histRows();
     const hid = SG.hiddenBills ? SG.hiddenBills().join(",") : "";
-    if (catMemo && catMemo.t === t && catMemo.own === own && catMemo.n === more.length && catMemo.hid === hid) return catMemo.v;
+    if (catMemo && catMemo.t === t && catMemo.own === own && catMemo.ownN === own.length && catMemo.n === more.length && catMemo.hid === hid) return catMemo.v;
     const v = B.all(), have = new Set(v.map((b) => b.key));
     for (const b of more) if (b && b.key && b.filed && b.filed <= t && !have.has(b.key) && shownBill(b)) { have.add(b.key); v.push(b); }
-    catMemo = { t, own, n: more.length, hid, v };
+    catMemo = { t, own, ownN: own.length, n: more.length, hid, v };
     return v;
   };
   /* what Bills and search look through: the catalog less the sessions Past sessions hides */
@@ -367,6 +367,54 @@
   B.filedAt = (b) => noon(b.filed);
   B.model = (b) => (b && b.session === B.CORE_SESSION && BL() ? db(() => BL().model(b.id), null) : null);
 
+  /* W109-B: deterministic author/sponsor withdrawal -> dead parity with revival safety */
+  const WITHDRAWN_TERMINAL_RE = /\bwithdrawn\s+(?:by\s+(?:author|sponsor)|from\s+further\s+consideration)\b/i;
+  const WITHDRAWN_AMEND_RE = /^(?:\s*(?:house|senate)\s+)?amendment\b|\bamendment\s+[hs]?\d*\s+withdrawn\b/i;
+  const REVIVAL_ACTION_RE = /\b(?:re-?refer|refer(?:red)?\s+to|recommit|reviv|reconsider|restor|return(?:ed)?\s+to\s+(?:the\s+)?(?:calendar|committee|floor|house|senate)|placed?\s+on\s+(?:the\s+)?calendar|read\s+(?:the\s+)?(?:first|second|third)\s+time|do\s+pass|passed\s+(?:house|senate)|amend(?:ed|ment\s+adopted)|engross|enroll|signed|became\s+act|act\s+\d+|recalled\s+from|motion\s+to\s+reconsider|re-?introduced|un-?withdrawn)\b/i;
+  const isBillWithdrawalText = (s) => {
+    const t = String(s || "").trim();
+    return !!t && WITHDRAWN_TERMINAL_RE.test(t) && !WITHDRAWN_AMEND_RE.test(t);
+  };
+  const normHistoryEntries = (b) => {
+    const raw = Array.isArray(b.history) && b.history.length ? b.history
+      : Array.isArray(b.actions) && b.actions.length ? b.actions : null;
+    if (!raw) return null;
+    const rows = raw.map((item, idx) => {
+      if (typeof item === "string") return { text: item.trim(), ms: NaN, idx };
+      if (!item || typeof item !== "object") return null;
+      const text = String(item.action || item.text || item.description || item.title || item.stage || "").trim();
+      const rawAt = item.at || item.timestamp || item.action_date || item.date || "";
+      const ms = rawAt ? (/^\d{4}-\d{2}-\d{2}$/.test(String(rawAt).trim()) ? Date.parse(`${String(rawAt).trim()}T12:00:00Z`) : Date.parse(String(rawAt))) : NaN;
+      return text ? { text, ms, idx } : null;
+    }).filter(Boolean);
+    if (rows.length > 1 && rows.every((r) => Number.isFinite(r.ms))) {
+      const descending = rows[0].ms > rows[rows.length - 1].ms;
+      if (descending) rows.sort((a, b2) => a.ms - b2.ms || b2.idx - a.idx);
+    }
+    return rows;
+  };
+  B.isWithdrawnDead = (b) => {
+    if (!b || b.state === "law") return { dead: false, text: "" };
+    const hist = normHistoryEntries(b);
+    if (hist && hist.length) {
+      let wIdx = -1;
+      for (let i = 0; i < hist.length; i++) if (isBillWithdrawalText(hist[i].text)) wIdx = i;
+      if (wIdx >= 0) {
+        const revived = hist.slice(wIdx + 1).some((e) => !isBillWithdrawalText(e.text) && REVIVAL_ACTION_RE.test(e.text));
+        if (!revived) return { dead: true, text: hist[wIdx].text };
+        return { dead: false, text: "" };
+      }
+    }
+    const latest = String(b.last_action || b.latest_action || "").trim();
+    if (latest) {
+      if (isBillWithdrawalText(latest)) return { dead: true, text: latest };
+      if (REVIVAL_ACTION_RE.test(latest)) return { dead: false, text: "" };
+    }
+    const stText = String(b.stage || b.status || "").trim();
+    if (isBillWithdrawalText(stText)) return { dead: true, text: stText };
+    return { dead: false, text: "" };
+  };
+
   /* where it stands: the replay's bills from the bill lane's stops, the others from the record's last action */
   B.stage = (b) => {
     if (b.session === B.CORE_SESSION) {
@@ -375,11 +423,22 @@
       const now = stops.find((s) => s.state === "now");
       if (now) return { text: `${now.name} now`, src: ids(now.src, b.src), state: "open" };
       const done = stops.filter((s) => s.state === "done" && s.stage !== "filed").pop();
-      if (done) return { text: done.name, src: ids(done.src, b.src), state: done.stage === "enacted" ? "law" : "open" };
+      if (done && done.stage === "enacted") return { text: done.name, src: ids(done.src, b.src), state: "law" };
+      const wdCore = B.isWithdrawnDead(b);
+      if (wdCore.dead) return { text: wdCore.text || "Withdrawn by author", src: ids(b.src), state: "dead" };
+      if (done) return { text: done.name, src: ids(done.src, b.src), state: "open" };
       return { text: "Filed", src: ids(b.src), state: "open" };
     }
-    if (!b.stage || (b.last_at && !b.live && !past(b.last_at))) return { text: "Filed", src: ids(b.src), state: "open" };
-    return { text: b.stage, src: ids(b.src), state: b.state || "open" };
+    if (!b.stage && !b.last_action && !b.latest_action && !(Array.isArray(b.history) && b.history.length) && !(Array.isArray(b.actions) && b.actions.length)) {
+      return { text: "Filed", src: ids(b.src), state: "open" };
+    }
+    if (b.last_at && !b.live && !past(b.last_at)) return { text: "Filed", src: ids(b.src), state: "open" };
+    const wd = B.isWithdrawnDead(b);
+    if (wd.dead) {
+      const label = b.stage && /withdrawn/i.test(b.stage) ? b.stage : wd.text || "Withdrawn by author";
+      return { text: label, src: ids(b.src), state: "dead" };
+    }
+    return { text: b.stage || "Filed", src: ids(b.src), state: b.state || "open" };
   };
   B.sponsor = (b) => {
     if (b.session === B.CORE_SESSION) {
@@ -437,6 +496,7 @@
       lead_sponsor: p && p.slug ? { ...p, src } : null, other_primary_sponsors: [], sponsors: [],
       filed: b.filed, last_at: b.last_at || null, stage: st, official_pdf: b.pdf || b.official_pdf_url || "", version_count: b.versions || 0,
       amendment_count: b.amendments || 0, amendments: [], versions: tm ? tm.bill.versions : [], votes: [], live: null,
+      ...(Array.isArray(b.code_citations) ? { code_citations: b.code_citations } : {}),
       fiscal_impacts: db(() => SG.db.fiscalImpacts(b), []) || [], committee_actions: [],
     };
     const steps = B.journey(b);
@@ -459,7 +519,18 @@
     const s = (db(() => SG.store.get("bill_status", {}), {}) || {})[B.ref(b)];
     return s && B.STATUSES.includes(s.status) ? s.status : "New";
   };
-  B.setStatus = (b, s) => { if (!B.canWrite()) return; if (BL()) BL().setStatus(B.ref(b), s); SG.emit && SG.emit("bills:review", { ref: B.ref(b) }); };
+  B.setStatus = (b, s) => {
+    if (!B.canWrite()) return;
+    if (BL()) BL().setStatus(B.ref(b), s);
+    if (s === "Not relevant") {
+      const nowIso = new Date(Math.max(SG.clock ? SG.clock.now() : 0, Date.now())).toISOString();
+      if (SG.store && SG.store.dismissedBills) SG.store.dismissedBills.set(B.ref(b), { dismissed_at: nowIso });
+    } else if (s && B.STATUSES.includes(s)) {
+      if (SG.store && SG.store.dismissedBills) SG.store.dismissedBills.clear(B.ref(b));
+      if (tsGet(b).dismissed) tsSet(b, { dismissed: null });
+    }
+    SG.emit && SG.emit("bills:review", { ref: B.ref(b) });
+  };
 
   /* ---------- priority: Top, High or Watch, the organization's own ranking of a bill (bill_priority, saved to the
      workspace with the bill's position by core/workspace.js). Unset is "" and sorts after Watch. ---------- */
@@ -645,7 +716,86 @@
     return p && p.position ? ACT[p.position] || "" : "";
   };
   B.listsOf = (b) => { const c = CL(); return c && c.listsOf && b ? db(() => c.listsOf(b.key), []) || [] : []; };
-  B.dismissed = (b) => !!b && B.status(b) === "Not relevant";
+
+  /* W109-B: Auto-resurface dismissed bills when an amendment is filed after dismissed_at.
+     Supports timestamped ISO strings and YYYY-MM-DD dates (compared in Arkansas Central date when date-only). */
+  const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
+  const parseAmendStamp = (raw) => {
+    if (raw == null || raw === "") return null;
+    if (typeof raw === "number" && Number.isFinite(raw)) return { raw: new Date(raw).toISOString(), ms: raw, dateOnly: false, ymd: SG.time.ymd(raw) };
+    const s = String(raw).trim();
+    if (!s) return null;
+    if (DATE_ONLY_RE.test(s)) {
+      const ms = Date.parse(`${s}T12:00:00-05:00`);
+      return Number.isFinite(ms) ? { raw: s, ms, dateOnly: true, ymd: s } : null;
+    }
+    const ms = Date.parse(s);
+    return Number.isFinite(ms) ? { raw: s, ms, dateOnly: false, ymd: SG.time.ymd(ms) } : null;
+  };
+  const amendStampsOf = (b) => {
+    if (!b) return [];
+    const stamps = [];
+    const add = (v) => { const p = parseAmendStamp(v); if (p) stamps.push(p); };
+    add(b.latest_amendment_at);
+    add(b.last_amendment_at);
+    add(b.amendment_filed_at);
+    const pushArr = (arr) => {
+      if (!Array.isArray(arr)) return;
+      for (const a of arr) {
+        if (!a || typeof a !== "object") continue;
+        add(a.filed_at || a.created_at || a.at || a.filed_date || a.date || a.d);
+      }
+    };
+    pushArr(b.amendments);
+    pushArr(b.amendment_list);
+    if (b.session === B.CORE_SESSION) {
+      const m = B.model(b);
+      if (m && m.bill) pushArr(m.bill.amendments);
+    }
+    const co = CO();
+    const found = co.found || {};
+    if (Array.isArray(co.amendments) && b.key) {
+      for (const row of co.amendments) {
+        if (!Array.isArray(row) || row[0] !== b.key) continue;
+        const des = row[1], d = row[2], meta = row[4];
+        const exact = (meta && (meta.filed_at || meta.at)) || found[`${b.key}|${des}`];
+        add(exact || d);
+      }
+    }
+    return stamps;
+  };
+  B.latestAmendment = (b) => {
+    const stamps = amendStampsOf(b);
+    if (!stamps.length) return null;
+    stamps.sort((x, y) => y.ms - x.ms);
+    return stamps[0];
+  };
+  const isAmendAfterDismiss = (amend, dismissedAt) => {
+    if (!amend || !dismissedAt) return false;
+    const dMs = Date.parse(dismissedAt);
+    if (!Number.isFinite(dMs)) return false;
+    if (amend.dateOnly) return amend.ymd > SG.time.ymd(dMs);
+    return amend.ms > dMs;
+  };
+  B.dismissInfo = (b) => {
+    if (!b) return { rawDismissed: false, dismissed: false, resurfaced: false, dismissedAt: null, amendmentAt: null };
+    const ref = B.ref(b);
+    const dbRec = SG.store && SG.store.dismissedBills ? SG.store.dismissedBills.get(ref) : null;
+    const tsD = tsGet(b).dismissed;
+    const stRec = statusRec(b);
+    const stNotRel = B.status(b) === "Not relevant";
+    const rawDismissed = !!(dbRec || stNotRel || tsD);
+    if (!rawDismissed) return { rawDismissed: false, dismissed: false, resurfaced: false, dismissedAt: null, amendmentAt: null };
+    const dismissedAt = (dbRec && dbRec.dismissed_at)
+      || (tsD && typeof tsD === "object" && tsD.dismissed_at)
+      || (stNotRel && stRec && stRec.at)
+      || null;
+    const latest = dismissedAt ? B.latestAmendment(b) : null;
+    const resurfaced = !!(latest && isAmendAfterDismiss(latest, dismissedAt));
+    return { rawDismissed: true, dismissed: !resurfaced, resurfaced, dismissedAt, amendmentAt: resurfaced ? latest.raw : null };
+  };
+  B.dismissed = (b) => B.dismissInfo(b).dismissed;
+  B.resurfaced = (b) => B.dismissInfo(b).resurfaced;
   /* the work done on a bill short of a position: a note, Needs discussion, marked lines, sections, a stored Refer or No action */
   B.worked = (b) => {
     const r = B.mine(b) || {};
@@ -740,25 +890,41 @@
   };
   B.setTracked = (b, on) => (on ? B.track(b) : B.untrack(b));
   const autoTrack = (b) => { if (b && b.key && B.canWrite() && (!B.tags(b).follow || tsGet(b).untracked)) B.track(b); };
-  B.dismiss = (b) => {
+  B.dismiss = (b, o = {}) => {
     if (!b || !B.canWrite() || B.dismissed(b)) return;
-    tsSet(b, { dismissed: { prev: statusRec(b) } });
-    B.setStatus(b, "Not relevant");
+    const ref = B.ref(b);
+    const nowMs = Math.max(SG.clock ? SG.clock.now() : 0, Date.now());
+    const dismissedAt = o && o.at ? new Date(o.at).toISOString() : new Date(nowMs).toISOString();
+    const curRec = statusRec(b);
+    const prior = (curRec && curRec.status !== "Not relevant") ? curRec
+      : (tsGet(b).dismissed && typeof tsGet(b).dismissed === "object" && tsGet(b).dismissed.prev)
+      || (SG.store && SG.store.dismissedBills && SG.store.dismissedBills.get(ref)?.prev)
+      || null;
+    if (SG.store && SG.store.dismissedBills) SG.store.dismissedBills.set(ref, { dismissed_at: dismissedAt, prev: prior });
+    tsSet(b, { dismissed: { prev: prior, dismissed_at: dismissedAt } });
+    const all = { ...(db(() => SG.store.get("bill_status", {}), {}) || {}) };
+    all[ref] = { status: "Not relevant", at: dismissedAt };
+    SG.store.set("bill_status", all);
+    SG.emit && SG.emit("bills:review", { ref, what: "status" });
   };
   B.restore = (b) => {
-    if (!b || !B.canWrite() || !B.dismissed(b)) return;
+    const info = B.dismissInfo(b);
+    if (!b || !B.canWrite() || !info.rawDismissed) return;
     const d = tsGet(b).dismissed, ref = B.ref(b);
+    const dbRec = SG.store && SG.store.dismissedBills ? SG.store.dismissedBills.get(ref) : null;
+    const prev = (d && typeof d === "object" && d.prev) || (dbRec && dbRec.prev) || null;
     const all = { ...(db(() => SG.store.get("bill_status", {}), {}) || {}) };
-    if (d && d.prev && d.prev.status !== "Not relevant") all[ref] = d.prev;
-    else if (d) delete all[ref];
+    if (prev && prev.status !== "Not relevant") all[ref] = prev;
+    else if (d || dbRec) delete all[ref];
     else all[ref] = { status: "New", at: new Date(SG.clock.now()).toISOString() };
     SG.store.set("bill_status", all);
+    if (SG.store && SG.store.dismissedBills) SG.store.dismissedBills.clear(ref);
     tsSet(b, { dismissed: null });
   };
   /* the one state, read once for a surface */
   B.trackState = (b) => {
-    const tracked = B.isTracked(b), lists = B.listsOf(b);
-    return { tracked, me: B.trackedByMe(b), lists, dismissed: B.dismissed(b), step: B.reviewStep(b), auto: B.reviewAuto(b), over: B.reviewOver(b),
+    const tracked = B.isTracked(b), lists = B.listsOf(b), info = B.dismissInfo(b);
+    return { tracked, me: B.trackedByMe(b), lists, dismissed: info.dismissed, resurfaced: info.resurfaced, step: B.reviewStep(b), auto: B.reviewAuto(b), over: B.reviewOver(b),
       stance: B.stance(b), priority: B.priority(b), alerts: B.alertMode(b), muted: B.muted(b) };
   };
   (function (P) {
@@ -1036,12 +1202,13 @@
   /* W105B: the Tracked mark is the spruce T tile. W106J: it sits beside the bill number ([T] HB1001), never alone on a
      line under the row's note */
   const tkMark = (b) => (B.isTracked(b) ? `<span class="bl-mk bl-mk--tk" title="Tracked"${tag(B.tags(b).src, "setting:bill-track")}><i class="tk" role="img" aria-label="Tracked"></i></span>` : "");
-  /* what a bill is to you, as the row's marks: priority and your status */
+  /* what a bill is to you, as the row's marks: resurfaced signal, priority and your status */
   const marksOf = (b) => {
-    const mine = B.status(b), pri = B.priority(b), marks = [];
+    const info = B.dismissInfo(b), pri = B.priority(b), marks = [];
+    if (info.resurfaced) marks.push(`<span class="bl-mk bl-mk--resurfaced" data-bill-resurfaced="1"${tag("setting:bill-status")}>Resurfaced · Amendment filed</span>`);
     if (pri) marks.push(`<span class="bl-mk bl-mk--st bl-mk--pri bl-mk--pri-${esc(pri)}${pri === "watch" ? "" : " bl-mk--call"}" title="Priority: ${esc(B.priorityLabel(pri))}"${tag("setting:bill-priority")}>${esc(B.priorityLabel(pri))}</span>`);
     /* the status shows once the work starts (or Dismissed) */
-    const step = mine === "Not relevant" ? "Dismissed" : B.reviewStep(b);
+    const step = info.dismissed ? "Dismissed" : B.reviewStep(b);
     if (step && step !== "To review") marks.push(`<span class="bl-mk bl-mk--st bl-mk--${esc(step.toLowerCase().replace(/ /g, "-"))}"${tag("setting:bill-status")}>${esc(step)}</span>`);
     return marks;
   };
@@ -1122,7 +1289,8 @@
       `<div class="bl-call bl-call--pills">` + peekPills(b) +
       `<div class="bl-call-cks">` + (B.dismissed(b)
         ? `<p class="bl-call-k" data-ui>Dismissed</p>`
-        : checkRow("Tracked", `pk-follow-${b.id}`, 'data-peek-set="follow"', B.isTracked(b), "setting:bill-track", B.trackedByMe(b) || !B.isTracked(b) ? {} : { fixed: true, title: "On a watch list" })) +
+        : (B.resurfaced(b) ? `<p class="rz-resurfaced" data-bill-resurfaced="1"${tag("setting:bill-status")}>Resurfaced · Amendment filed</p>` : "") +
+          checkRow("Tracked", `pk-follow-${b.id}`, 'data-peek-set="follow"', B.isTracked(b), "setting:bill-track", B.trackedByMe(b) || !B.isTracked(b) ? {} : { fixed: true, title: "On a watch list" })) +
       `</div>` +
       peekLists(b) +
       `</div></div>` +
@@ -1355,7 +1523,8 @@
     const alerts = s.tracked
       ? `<div class="rz-line"><span class="rz-k" data-ui>Alerts</span><button type="button" class="al" data-bills-act="mute" data-val="" aria-pressed="${s.muted}" aria-label="${esc(`${s.alerts}, mute alerts for ${b.id}`)}" title="${s.muted ? "Turn alerts back on" : "Mute alerts for this bill"}"${tag("setting:bill-track", "setting:alert-policy")}${w ? "" : " disabled"}>${ui.icon(s.muted ? "mute" : "bell")}<span>${esc(s.alerts)}</span></button></div>`
       : "";
-    const z1 = zone("Track", `<div class="rz-row rz-row--split">${mark}${dismiss}</div>` + src + pri + alerts);
+    const resurf = s.resurfaced ? `<p class="rz-resurfaced" data-bill-resurfaced="1"${tag("setting:bill-status")}>Resurfaced · Amendment filed</p>` : "";
+    const z1 = zone("Track", `<div class="rz-row rz-row--split">${mark}${dismiss}</div>` + resurf + src + pri + alerts);
     /* zone 2: Position. One picker: yours, your organization's, or (on a desk) your recommendation; an admin's sets the
        organization's position with its basis */
     const scopeWord = desk ? (admin ? orgName || "The organization" : "Your recommendation") : ws || org ? orgName || "Your organization" : "Yours";

@@ -489,27 +489,33 @@
       const inView = (s, sc, ch) => s.days.reduce((t, x) => t + (sc === "mine" ? x.raw.filter((it) => it.why.length) : x.raw).filter((it) => it.kind !== "ext" && (ch === "all" || whoOf(it) === ch)).length, 0);
       /* the shared styled select (.bl-sel): its own chevron, no OS arrow */
       const menu = (k, name, opts, cls) => `<span class="bl-sel cal-sel${cls ? ` ${cls}` : ""}"><select data-cal-show="${k}" aria-label="${esc(name)}" data-ui>${opts}</select>${ui.icon("chev", "bl-sel-i")}</span>`;
-      const header = (s) =>
-        `<nav class="cal-bar" aria-label="Calendar range" data-ui>` +
+      const mqPhone = typeof matchMedia === "function" ? matchMedia("(max-width: 719px)") : { matches: false, addEventListener() {}, removeEventListener() {} };
+      const isPhone = () => !!mqPhone.matches;
+      const mobFilterCount = () => (trackedOnly ? 1 : 0) + (scope === "mine" ? 1 : 0) + (who !== "all" ? 1 : 0);
+      const header = (s) => {
+        const phone = isPhone();
+        const viewSeg = `<span class="cal-view">${ui.seg(VIEW, view, { name: "cal-view", aria: "Show a day, week or month", attrs: "data-cal-view" })}</span>`;
+        const bar = `<nav class="cal-bar" aria-label="Calendar range" data-ui>` +
           `<span class="cal-bar-nav">` +
           ui.button(`Previous ${unit()}`, { kind: "secondary", size: "s", icon: "back", iconOnly: true, attrs: 'data-cal-go="-1"' }) +
           ui.button(`Next ${unit()}`, { kind: "secondary", size: "s", icon: "chev-r", iconOnly: true, attrs: 'data-cal-go="1"' }) +
           ui.button("Today", { kind: "secondary", size: "s", attrs: `data-cal-go="0"${isNow(s) ? ' aria-current="date"' : ""}` }) +
           `</span>` +
           `<span class="cal-range"${tag(CLOCK)}>${esc(rangeText(s))}</span>` +
-          `<span class="cal-view">${ui.seg(VIEW, view, { name: "cal-view", aria: "Show a day, week or month", attrs: "data-cal-view" })}</span>` +
-          '<span class="cal-filters">' + menu("scope", "Whose meetings", SHOW.map((o) => `<option value="${o.value}"${scope === o.value ? " selected" : ""}>${esc(o.label)}</option>`).join("")) +
-          menu("who", "Which chamber", CHAMBER.map((o) => {
-            const n = inView(s, scope, o.value);
-            return `<option value="${o.value}"${who === o.value ? " selected" : ""} aria-label="${esc(`${o.label}: ${n} in view`)}">${esc(o.label)}</option>`;
-          }).join("")) + "</span>" +
-          /* the phone folds both into one menu, so the meetings start a row higher: Mine and a chamber stand together */
-          menu("both", "Which meetings", SHOW.map((g) => `<optgroup label="${esc(g.label)}">${CHAMBER.map((o) => {
-            const v = `${g.value}|${o.value}`, n = inView(s, g.value, o.value);
-            const label = g.value === "all" ? (o.value === "all" ? "All meetings" : o.label) : o.value === "all" ? "Tracked" : `Tracked, ${o.value === "other" ? "joint and local" : o.label}`;
-            return `<option value="${esc(v)}"${scope === g.value && who === o.value ? " selected" : ""} aria-label="${esc(`${label}: ${n} in view`)}">${esc(label)}</option>`;
-          }).join("")}</optgroup>`).join(""), "cal-sel--both") +
-        `</nav>`;
+          (phone ? "" : viewSeg +
+            '<span class="cal-filters">' + menu("scope", "Whose meetings", SHOW.map((o) => `<option value="${o.value}"${scope === o.value ? " selected" : ""}>${esc(o.label)}</option>`).join("")) +
+            menu("who", "Which chamber", CHAMBER.map((o) => {
+              const n = inView(s, scope, o.value);
+              return `<option value="${o.value}"${who === o.value ? " selected" : ""} aria-label="${esc(`${o.label}: ${n} in view`)}">${esc(o.label)}</option>`;
+            }).join("")) + "</span>" +
+            menu("both", "Which meetings", SHOW.map((g) => `<optgroup label="${esc(g.label)}">${CHAMBER.map((o) => {
+              const v = `${g.value}|${o.value}`, n = inView(s, g.value, o.value);
+              const label = g.value === "all" ? (o.value === "all" ? "All meetings" : o.label) : o.value === "all" ? "Tracked" : `Tracked, ${o.value === "other" ? "joint and local" : o.label}`;
+              return `<option value="${esc(v)}"${scope === g.value && who === o.value ? " selected" : ""} aria-label="${esc(`${label}: ${n} in view`)}">${esc(label)}</option>`;
+            }).join("")}</optgroup>`).join(""), "cal-sel--both")) +
+          `</nav>`;
+        return phone ? bar + `<div class="cal-mob-view" data-ui>${viewSeg}</div>` : bar;
+      };
 
       /* ---------- B's rows: one row a meeting, opening to its facts and its way in ---------- */
       let conflictFocus = "";
@@ -695,11 +701,92 @@
           `<span class="cal-nudge-a">${ui.button("Calendar sync", { kind: "secondary", size: "s", icon: "calendar", attrs: "data-cal-connect" })}` +
           `<button class="cal-nudge-x" type="button" data-cal-nudge-dismiss aria-label="Dismiss">${ui.icon("x")}</button></span></div>`;
       };
-      /* Mine with nothing to go on: say how to fill it */
+      const safeTag = (...xs) => {
+        const P = SG.prov || window.__PROV__ || {};
+        const l = ids(...xs).filter((i) => P[i]);
+        return l.length ? ` data-src="${esc(l.join(" "))}"` : " data-ui";
+      };
+      /* W109-C: always-visible quiet Floor calendars strip at the top of #/calendar */
+      const floorStrip = (s) => {
+        const phone = isPhone();
+        const f = FLOOR();
+        const winDays = s.days.filter((d) => view !== "month" || d.inMonth);
+        const tally = (want) => {
+          const postedKeys = new Set();
+          const trackedKeys = new Set();
+          const src = [];
+          let ref = null;
+          let postedN = 0;
+          let demo = false;
+          if (f) {
+            for (const d of winDays) {
+              for (const x of db(() => f.types(d.ymd), []) || []) {
+                if (!want.includes(x.t)) continue;
+                const r = f.src(d.ymd, x.t);
+                if (!ref || x.t.length === 1) ref = r;
+                postedN += x.n || 0;
+                (db(() => f.keys(d.ymd, x.t), []) || []).forEach((k) => postedKeys.add(k));
+                const c = db(() => f.count(r), null);
+                if (c) {
+                  (c.keys || []).forEach((k) => trackedKeys.add(k));
+                  if (c.demo) demo = true;
+                  if (c.src) src.push(...c.src);
+                }
+                src.push(r);
+              }
+            }
+          }
+          return { posted: postedKeys.size || postedN, tracked: trackedKeys.size, ref, src, demo };
+        };
+        const house = tally(["H", "HB"]);
+        const senate = tally(["S", "SB"]);
+        const totalPosted = house.posted + senate.posted;
+        const totalTracked = house.tracked + senate.tracked;
+        const chItem = (label, ch) => {
+          const val = ch.posted > 0
+            ? (ch.tracked > 0 ? `${ch.posted} posted · ${ch.tracked} tracked` : `${ch.posted} posted`)
+            : "0";
+          const inner = `<span class="cal-floor-ch-n" data-ui>${esc(label)}</span><span class="cal-floor-ch-v${ch.tracked > 0 ? " is-active" : ""}"${safeTag(ch.src.length ? ch.src : [CLOCK])}>${esc(val)}</span>`;
+          return ch.ref
+            ? `<button class="cal-floor-ch cal-floor-ch--btn" type="button" data-cal-bills="${esc(ch.ref)}" aria-haspopup="dialog">${inner}</button>`
+            : `<span class="cal-floor-ch">${inner}</span>`;
+        };
+        const statusText = totalPosted === 0
+          ? "No House or Senate floor calendars posted for this window"
+          : totalTracked > 0
+            ? `${totalTracked} tracked ${totalTracked === 1 ? "bill" : "bills"} on floor calendars in this window`
+            : "Floor calendars posted. No tracked bills in this window";
+        const statusSrc = totalPosted > 0 ? [...house.src, ...senate.src] : [CLOCK];
+        const billsLink = allow("#/bills") ? `<a class="cal-floor-link" href="#/bills" data-ui>Bills</a>` : "";
+        const trackBtn = !phone
+          ? `<button class="cal-floor-tgl" type="button" data-cal-floor-tracked aria-pressed="${trackedOnly}" data-ui>${trackedOnly ? "Tracked only · On" : "Tracked only"}</button>`
+          : "";
+        return `<section class="cal-floor" data-cal-floor aria-label="Floor calendars">` +
+          `<div class="cal-floor-main">` +
+          `<div class="cal-floor-top">` +
+          `<span class="cal-floor-k" data-ui>Floor calendars</span>` +
+          `<span class="cal-floor-chs">${chItem("House Floor", house)}${chItem("Senate Floor", senate)}</span>` +
+          `</div>` +
+          `<p class="cal-floor-st"${safeTag(statusSrc)}>${esc(statusText)}</p>` +
+          `</div>` +
+          `<div class="cal-floor-acts">${trackBtn}${billsLink}</div>` +
+          `</section>`;
+      };
+      /* Mine / Tracked empty state: speak directly to watch lists, tracked bills, followed committees, and House & Senate floor calendars */
       const mineEmpty = (s) => {
-        if (scope !== "mine" || s.cx.m || s.cx.fol.size || s.cx.listed.size) return "";
-        return `<div class="cal-note" data-ui><p>${SG.account ? "Tell us who you are, or follow a committee, to fill your calendar." : "Follow a committee or a bill to fill your calendar."}</p>` +
-          (SG.account ? ui.button("Who you are", { kind: "secondary", size: "s", icon: "person", attrs: "data-cal-member" }) : ui.button("Following", { kind: "secondary", size: "s", href: "#/following" })) + `</div>`;
+        const noConfig = scope === "mine" && !s.cx.m && !s.cx.fol.size && !s.cx.listed.size;
+        const noMatches = (scope === "mine" || trackedOnly) && s.days.every((d) => !d.items.length);
+        if (!noConfig && !noMatches) return "";
+        const msg = noConfig
+          ? "Add bills to watch lists, follow committees, or set your seat to see tracked bills, hearings, and House & Senate floor calendars here."
+          : "No meetings in this window match your watch lists, tracked bills, followed committees, or House & Senate floor calendars.";
+        const acts = [
+          can("watch_lists") && allow("#/lists") ? ui.button("Watch lists", { kind: "secondary", size: "s", icon: "list", href: "#/lists" }) : "",
+          allow("#/bills") ? ui.button("Browse bills", { kind: "secondary", size: "s", href: "#/bills" }) : "",
+          SG.account && !s.cx.m ? ui.button("Who you are", { kind: "secondary", size: "s", icon: "person", attrs: "data-cal-member" }) : "",
+          !noConfig ? ui.button("Show all meetings", { kind: "quiet", size: "s", attrs: "data-cal-show-all" }) : "",
+        ].filter(Boolean).join("");
+        return `<div class="cal-note" data-cal-mine-empty data-ui><p>${esc(msg)}</p><div class="cal-note-acts">${acts}</div></div>`;
       };
 
       /* a day's name on the week line goes to that day's group in the list below */
@@ -741,15 +828,23 @@
         else body = (view === "week" ? `<div class="hearing-cal-wl" data-wl-slot hidden></div>` : "") + `<div class="cal-list">${(focused ? [focusedDay] : s.days).map((d) => group(d, s)).join("")}</div>`;
         const CV = SG.lane && SG.lane.coverage;
         const liveAlertsPill = CV && typeof CV.statusPillHtml === "function" ? CV.statusPillHtml() : "";
+        const phone = isPhone();
+        const fCount = mobFilterCount();
+        const mobOptsBtn = phone
+          ? `<button class="sg-btn sg-btn--secondary sg-btn--s cal-mob-opts" type="button" data-cal-mob-opts aria-haspopup="dialog" data-ui>` +
+            `${ui.icon("settings")}<span>Filters</span>${fCount ? ` <span class="cal-mob-badge">${fCount}</span><span class="vh"> active</span>` : `<span class="vh"> and options</span>`}</button>`
+          : "";
+        const deskActs = phone ? "" :
+          (ui.scanToggle ? ui.scanToggle(trackedOnly, s.days.filter((d) => view !== "month" || d.inMonth).reduce((t, d) => t + d.mineN, 0), "data-cal-tracked") : "") +
+          ui.button("Print", { kind: "quiet", size: "s", icon: "doc", attrs: "data-cal-print" }) +
+          ui.button(syncOn(s) ? "Calendar sync · On" : "Calendar sync", { kind: "secondary", size: "s", icon: "calendar", cls: "cal-connect", attrs: `data-cal-connect data-on="${syncOn(s)}"` });
         root.innerHTML = ui.page({
           title: "Calendar", kicker: kicker(s, focused?.members), wide: true, cls: "cal-pg", attrs: `data-view="${view}" data-scope="${scope}" data-sel="${esc(sel || "")}"${s.demo ? " data-mark-scope" : ""}`,
           facts: facts(s),
-          actions: liveAlertsPill +
-            (ui.scanToggle ? ui.scanToggle(trackedOnly, s.days.filter((d) => view !== "month" || d.inMonth).reduce((t, d) => t + d.mineN, 0), "data-cal-tracked") : "") +
-            ui.button("Print", { kind: "quiet", size: "s", icon: "doc", attrs: "data-cal-print" }) +
-            ui.button(syncOn(s) ? "Calendar sync · On" : "Calendar sync", { kind: "secondary", size: "s", icon: "calendar", cls: "cal-connect", attrs: `data-cal-connect data-on="${syncOn(s)}"` }),
-          body: header(s) + syncNudge(s) + mineEmpty(s) + body,
+          actions: liveAlertsPill + mobOptsBtn + deskActs,
+          body: header(s) + floorStrip(s) + syncNudge(s) + mineEmpty(s) + body,
         });
+        if (ui.syncSegs) ui.syncSegs(root);
         lastState = s;
         /* Month takes the full width: the rail stands down so seven (or five) columns read whole */
         if (SG.shell && SG.shell.rail) { railNode = SG.shell.rail(view === "month" ? "" : rail(s)); if (railNode) railNode.onclick = onClick; }
@@ -1013,6 +1108,73 @@
         });
       };
 
+      const openMobOptions = (from) => {
+        const s0 = lastState || build({ tick: true });
+        const trackedN = s0.days.filter((d) => view !== "month" || d.inMonth).reduce((t, d) => t + d.mineN, 0);
+        const body = `<div class="cal-opts-sheet" data-cal-opts-sheet>` +
+          `<div class="cal-opts-row">${ui.switch({ label: trackedN ? `My tracked bills only (${trackedN})` : "My tracked bills only", on: trackedOnly, manual: true, attrs: "data-cal-opt-tracked" })}</div>` +
+          `<div class="cal-opts-grp"><span class="sg-form-l" data-ui>Whose meetings</span>` +
+          ui.seg(SHOW, scope, { name: "cal-opt-scope", aria: "Whose meetings", attrs: "data-cal-opt-scope" }) + `</div>` +
+          `<div class="cal-opts-grp"><span class="sg-form-l" data-ui>Chamber</span>` +
+          ui.seg(WHO, who, { name: "cal-opt-who", aria: "Which chamber", attrs: "data-cal-opt-who" }) + `</div>` +
+          `<div class="cal-opts-links">` +
+          ui.button(syncOn(s0) ? "Calendar sync · On" : "Calendar sync", { kind: "secondary", icon: "calendar", attrs: "data-cal-opt-connect" }) +
+          ui.button("Print schedule", { kind: "secondary", icon: "doc", attrs: "data-cal-opt-print" }) +
+          `</div>` +
+          `<div class="cal-opts-foot">${ui.button("Done", { kind: "primary", attrs: "data-cal-opt-done" })}</div>` +
+          `</div>`;
+        const rec = ui.sheet(body, { title: "Calendar filters & options", from, as: "sheet" });
+        const panel = rec && rec.panel;
+        if (!panel) return;
+        if (ui.syncSegs) ui.syncSegs(panel);
+        panel.addEventListener("click", (ev) => {
+          const el = ev.target && ev.target.closest ? ev.target.closest("[data-cal-opt-tracked],[data-cal-opt-scope],[data-cal-opt-who],[data-cal-opt-connect],[data-cal-opt-print],[data-cal-opt-done]") : null;
+          if (!el) return;
+          if (el.hasAttribute("data-cal-opt-tracked")) {
+            trackedOnly = !trackedOnly;
+            SG.store.set("calendar_tracked_only", trackedOnly);
+            el.setAttribute("aria-checked", String(trackedOnly));
+            paint(build());
+            return;
+          }
+          if (el.hasAttribute("data-cal-opt-scope")) {
+            scope = pick(SCOPE, el.getAttribute("data-val"), "all");
+            SG.store.set("calendar_scope", scope);
+            el.parentNode.querySelectorAll("button").forEach((btn) => {
+              const on = String(btn === el);
+              if (btn.getAttribute("aria-pressed") !== on) btn.setAttribute("aria-pressed", on);
+            });
+            if (ui.syncSegs) ui.syncSegs(el.closest(".sg-seg"));
+            paint(build());
+            return;
+          }
+          if (el.hasAttribute("data-cal-opt-who")) {
+            who = WHO.some((w) => w.value === el.getAttribute("data-val")) ? el.getAttribute("data-val") : "all";
+            SG.store.set("calendar_who", who);
+            el.parentNode.querySelectorAll("button").forEach((btn) => {
+              const on = String(btn === el);
+              if (btn.getAttribute("aria-pressed") !== on) btn.setAttribute("aria-pressed", on);
+            });
+            if (ui.syncSegs) ui.syncSegs(el.closest(".sg-seg"));
+            paint(build());
+            return;
+          }
+          if (el.hasAttribute("data-cal-opt-connect")) {
+            ui.closeLayer(rec);
+            setTimeout(() => connect(from), 80);
+            return;
+          }
+          if (el.hasAttribute("data-cal-opt-print")) {
+            ui.closeLayer(rec);
+            setTimeout(() => window.print(), 80);
+            return;
+          }
+          if (el.hasAttribute("data-cal-opt-done")) {
+            ui.closeLayer(rec);
+          }
+        });
+      };
+
       /* ---------- events ---------- */
       const go = (dir) => {
         const today = SG.time.ymd(SG.clock.now());
@@ -1038,12 +1200,27 @@
           root.querySelector(`[data-cal-conflict="${CSS.escape(ref)}"]`)?.focus();
           return;
         }
-        if ((b = hit("[data-cal-tracked]"))) {
+        if ((b = hit("[data-cal-mob-opts]"))) {
           e.preventDefault();
+          openMobOptions(b);
+          return;
+        }
+        if ((b = hit("[data-cal-tracked], [data-cal-floor-tracked]"))) {
+          e.preventDefault();
+          const fromFloor = b.hasAttribute("data-cal-floor-tracked");
           trackedOnly = !trackedOnly;
           SG.store.set("calendar_tracked_only", trackedOnly);
           paint(build());
-          root.querySelector("[data-cal-tracked]")?.focus({ preventScroll: true });
+          root.querySelector(fromFloor ? "[data-cal-floor-tracked]" : "[data-cal-tracked]")?.focus({ preventScroll: true });
+          return;
+        }
+        if (hit("[data-cal-show-all]")) {
+          e.preventDefault();
+          scope = "all";
+          trackedOnly = false;
+          SG.store.set("calendar_scope", scope);
+          SG.store.set("calendar_tracked_only", trackedOnly);
+          paint(build());
           return;
         }
         if ((b = hit("[data-cal-weekends]"))) {
@@ -1152,11 +1329,11 @@
             const P = SG.platform;
             const res = P && P.signedIn() ? await P.post("/me/calendar/oauth/complete", { ticket: ret.ticket, flow: typeof flow === "string" ? flow : "" }) : { ok: false, code: "bad_ticket" };
             if (res.ok) { extState.key = ""; extState.at = 0; ui.toast("Your calendar shows here now", { icon: "check" }); if (current()) paint(build()); return; }
-            const b = current() && root.querySelector("[data-cal-connect]");
+            const b = current() && (root.querySelector("[data-cal-connect]") || root.querySelector("[data-cal-mob-opts]"));
             if (b) connect(b, { cal: "error", code: res.code || "", provider: ret.provider });
           }, 0);
         }
-      } else if (q.connect) setTimeout(() => { const b = current() && root.querySelector("[data-cal-connect]"); if (b) connect(b, ret); }, 0);
+      } else if (q.connect) setTimeout(() => { const b = current() && (root.querySelector("[data-cal-connect]") || root.querySelector("[data-cal-mob-opts]")); if (b) connect(b, ret); }, 0);
       if (q.bills) setTimeout(() => { if (current()) openBills(String(q.bills), root.querySelector(`[data-cal-bills="${CSS.escape(String(q.bills))}"]`)); }, 0);
       /* OWN-O36: the phone opens today at the current meeting (the now line), not the top of the day. Runs a frame after
          SG.render restores the scroll, and only on a fresh open (a restored scroll is left where it was) */
@@ -1187,7 +1364,13 @@
       };
       requestAnimationFrame(() => requestAnimationFrame(openAtNow));
       const repaint = () => { if (current()) paint(build()); };
+      if (mqPhone.addEventListener) mqPhone.addEventListener("change", repaint);
+      else if (mqPhone.addListener) mqPhone.addListener(repaint);
       const offs = [
+        () => {
+          if (mqPhone.removeEventListener) mqPhone.removeEventListener("change", repaint);
+          else if (mqPhone.removeListener) mqPhone.removeListener(repaint);
+        },
         SG.on("tick", () => { const s = build({ tick: true }); if (s.key !== last) paint(s); }),
         SG.on("member", repaint),
         SG.on("follows", repaint),

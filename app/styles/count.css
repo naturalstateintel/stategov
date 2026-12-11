@@ -4,6 +4,8 @@
 
 .count { color: var(--ink); }
 .count.count-page { display: grid; gap: var(--s-4); padding-block: var(--s-2) var(--s-7); min-width: 0; }
+/* W107B: a slot with nothing in it (no carry card, no moved seats) takes no row and no gap of the page's grid */
+.count.count-page > :is([data-count-delta], [data-count-cards]):empty { display: none; }
 .count button { font: inherit; }
 .count button:focus-visible, .count a:focus-visible, .count textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
@@ -13,9 +15,12 @@
 .count .count-intro { margin: 0; font-size: var(--t-14); color: var(--ink3); }
 .count .count-need {
   display: inline-flex; align-items: center; gap: var(--s-1h);
-  min-height: 32px; padding: 0 var(--s-2) 0 var(--s-3); border-radius: var(--r-chip);
+  min-height: 32px; padding: 0 var(--s-2) 0 var(--s-3); border-radius: var(--r-control);
   border: 1px solid var(--rule-strong); background: var(--raised); color: var(--ink); font-size: var(--t-13); cursor: pointer;
+  transition: background-color var(--dur-press) var(--ease-out), border-color var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-spring);
 }
+.count .count-need:active { transform: scale(var(--press-tactile)); }
+@media (hover: hover) { .count .count-need:hover { background: var(--hover); } }
 /* the header chip names its chamber step: the Committee tab never reads the floor's number as its own (OWN-E31) */
 .count .count-need-f { color: var(--ink3); }
 .count .count-need b { font-size: var(--t-19); font-weight: var(--w-bold); font-variant-numeric: tabular-nums; }
@@ -86,7 +91,7 @@
 
 /* ---------- cards ---------- */
 .count .count-start, .count .count-carry {
-  display: grid; gap: var(--s-2); padding: var(--s-4); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object);
+  display: grid; gap: var(--s-2); padding: var(--s-4); border-radius: var(--r-card-out); background: var(--raised); box-shadow: var(--edge-object);
 }
 .count .count-start-t { margin: 0; font-size: var(--t-17); font-weight: var(--w-semi); color: var(--ink); }
 .count .count-start-b { margin: 0; font-size: var(--t-14); color: var(--ink2); }
@@ -102,19 +107,12 @@
 
 /* ---------- controls and rows ---------- */
 .count .count-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
-/* at 360 the two switches keep one row (round 5 critique): their segments take a tighter inset, so "Committee Floor" and
-   "All Yours" sit side by side and neither is stranded on a line of its own */
-@container shell (width < 380px) {
-  .count .count-controls { flex-wrap: nowrap; }
-  .count .count-controls > .sg-seg { flex: 0 1 auto; min-width: 0; }
-  .count .count-controls > .sg-seg > button { min-width: 0; padding: 0 var(--s-2); }
-}
 .count .count-list { display: grid; gap: var(--s-4); min-width: 0; }
 .count .count-group-h { display: flex; align-items: baseline; gap: var(--s-2); margin: 0 0 var(--s-2); font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); }
 .count .count-group-n { font-weight: var(--w-regular); color: var(--ink3); font-variant-numeric: tabular-nums; }
 .count .count-group[data-group="maybe"] .count-group-h > span:first-child { color: var(--yea-ink); }
 /* the rows sit on the kit's raised list (.sg-list): it draws the surface and the hairlines, the row keeps its inset */
-.count .count-row { display: flex; align-items: center; gap: var(--s-2); padding-inline: var(--s-3) var(--s-4); }
+.count .count-row { display: flex; align-items: center; gap: var(--s-2); padding-inline: var(--s-3) var(--s-4); transition: background-color var(--dur-press) var(--ease-out); }
 .count .count-row.is-open { background: var(--hover); }
 .count .count-row.is-landed { animation: count-land var(--dur-pulse) var(--ease-out) both; }
 /* rule 65 (round 6): a row that changes on the landing washes in the calm hover tone; brass is only the result's */
@@ -128,12 +126,12 @@
 .count .count-row-main { position: relative; }
 .count .count-row-open { position: absolute; inset: 0; z-index: 0; margin: 0; padding: 0; border: 0; border-radius: var(--r-chip); background: none; cursor: pointer; }
 .count .count-row-open:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.count .cnt-name-a { position: relative; z-index: 1; justify-self: start; max-width: 100%; color: var(--ink); text-decoration: none; box-sizing: border-box; min-height: 24px; padding-block: calc((24px - 1lh) / 2); margin-block: calc((1lh - 24px) / 2); }
-.count .cnt-name-a:hover, .count .cnt-name-a:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.count .cnt-name-a { position: relative; z-index: 1; justify-self: start; max-width: 100%; color: var(--ink); text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: text-decoration-color var(--dur-press) var(--ease-out); box-sizing: border-box; min-height: 24px; padding-block: calc((24px - 1lh) / 2); margin-block: calc((1lh - 24px) / 2); }
+.count .cnt-name-a:hover, .count .cnt-name-a:focus-visible { text-decoration-color: currentColor; }
 .count .count-face { flex: none; }
 .count .count-row.is-vacant .count-face { width: var(--portrait-sm); aspect-ratio: 1; border-radius: var(--r-portrait); box-shadow: inset 0 0 0 1px var(--rule-strong); opacity: .6; }
 .count .count-row-txt { display: grid; gap: 2px; min-width: 0; }
-.count .count-row-name { font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.count .count-row-name { font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: text-decoration-color var(--dur-press) var(--ease-out); }
 .count .count-row.is-vacant .count-row-name { font-weight: var(--w-regular); color: var(--ink3); }
 .count .count-row-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-1h); font-size: var(--t-13); color: var(--ink3); }
 .count .count-row-moved { display: block; padding-top: 2px; }
@@ -144,8 +142,8 @@
 .count .count-row-at { position: relative; white-space: nowrap; }
 .count .count-row-at::before { content: "\00b7"; position: absolute; right: 100%; width: var(--s-2); text-align: center; }
 .count .count-mark {
-  flex: none; min-width: 92px; min-height: var(--hit); padding: 0 var(--s-3); border-radius: var(--r-row);
-  transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-spring);
+  flex: none; min-width: 92px; min-height: var(--hit); padding: 0 var(--s-3); border-radius: var(--r-control);
+  transition: background-color var(--dur-press) var(--ease-out), border-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-spring);
   border: 1px solid var(--rule-strong); background: var(--raised); color: var(--ink2); font-size: var(--t-14); font-weight: var(--w-semi); text-align: center; cursor: pointer;
 }
 .count .count-mark[data-pos="yes"] { border: 1px solid color-mix(in oklab, var(--yea) 45%, transparent); background: color-mix(in oklab, var(--yea) 14%, transparent); color: var(--yea-ink); }
@@ -153,7 +151,7 @@
 .count .count-mark[data-pos="no"] { border: 1px solid color-mix(in oklab, var(--nay) 55%, transparent); background: transparent; color: var(--nay-ink); }
 .count .count-mark:active { transform: scale(var(--press-btn)); }
 @media (hover: hover) {
-  .count .count-row-main:hover .count-row-name { text-decoration: underline; text-underline-offset: 3px; }
+  .count .count-row-main:hover .count-row-name { text-decoration-color: currentColor; }
   .count .count-mark:hover { background: var(--hover); }
   .count .count-mark[data-pos="yes"]:hover { background: color-mix(in oklab, var(--yea) 20%, transparent); }
   .count .count-mark[data-pos="maybe"]:hover { background: color-mix(in oklab, var(--yea) 11%, transparent); }
@@ -169,7 +167,8 @@
 .count .count-d-who { display: grid; gap: 2px; min-width: 0; }
 .count .count-d-name { margin: 0; font-size: var(--t-22); line-height: var(--lh-head); font-weight: var(--w-semi); color: var(--ink); }
 .count .count-d-seat { margin: 0; font-size: var(--t-14); color: var(--ink2); }
-.count .count-d-link { display: inline-flex; align-items: center; gap: 2px; min-height: 32px; font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); text-decoration: none; }
+.count .count-d-link { display: inline-flex; align-items: center; gap: 2px; min-height: 32px; font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: text-decoration-color var(--dur-press) var(--ease-out); }
+.count .count-d-link:hover { text-decoration-color: currentColor; }
 .count .count-d-link svg { width: var(--icon-xs); height: var(--icon-xs); }
 .count .count-d-sec { display: grid; gap: var(--s-2); padding-top: var(--s-3); border-top: var(--line) solid var(--rule); }
 .count .count-d-h { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
@@ -195,9 +194,11 @@
 .count .count-log-i time { white-space: nowrap; }
 .count .count-pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-1h); }
 .count .count-pick button {
-  min-height: var(--hit); border-radius: var(--r-btn); border: 1px solid var(--rule-strong); background: transparent;
+  min-height: var(--hit); border-radius: var(--r-control); border: 1px solid var(--rule-strong); background: transparent;
   color: var(--ink); font-size: var(--t-15); font-weight: var(--w-semi); text-align: center; padding: 0 var(--s-2); cursor: pointer;
+  transition: background-color var(--dur-press) var(--ease-out), border-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-spring);
 }
+.count .count-pick button:active:enabled { transform: scale(var(--press-tactile)); }
 .count .count-pick button[aria-pressed="true"][data-pos="yes"] { border-color: color-mix(in oklab, var(--yea) 45%, transparent); background: color-mix(in oklab, var(--yea) 14%, transparent); color: var(--yea-ink); }
 .count .count-pick button[aria-pressed="true"][data-pos="maybe"] { border-color: color-mix(in oklab, var(--yea) 24%, transparent); background: color-mix(in oklab, var(--yea) 6%, transparent); color: var(--yea-ink); }
 .count .count-pick button[aria-pressed="true"][data-pos="no"] { border-color: color-mix(in oklab, var(--nay) 55%, transparent); color: var(--nay-ink); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--nay) 55%, transparent); }
@@ -207,8 +208,10 @@
 .count .count-mates { display: flex; flex-wrap: wrap; gap: var(--s-1h); }
 .count .count-mate {
   display: inline-flex; align-items: center; gap: var(--s-1h); min-height: var(--hit); padding: 0 var(--s-3) 0 var(--s-1h);
-  border-radius: var(--r-row); border: 1px solid var(--rule-strong); background: transparent; color: var(--ink); font-size: var(--t-14); cursor: pointer;
+  border-radius: var(--r-control); border: 1px solid var(--rule-strong); background: transparent; color: var(--ink); font-size: var(--t-14); cursor: pointer;
+  transition: background-color var(--dur-press) var(--ease-out), border-color var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-spring);
 }
+.count .count-mate:active:enabled { transform: scale(var(--press-tactile)); }
 /* rule 29: selection is ink, never brass (OWN-E21) */
 .count .count-mate[aria-pressed="true"] { border-color: var(--ink); background: var(--raised2); box-shadow: inset 0 0 0 1px var(--ink); }
 .count .count-notes { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
@@ -216,7 +219,8 @@
 .count .count-note:first-child { padding-top: 0; border-top: 0; }
 .count .count-note-t { margin: 0; font-size: var(--t-14); line-height: var(--lh-body); color: var(--ink); }
 .count .count-note-by { display: flex; align-items: center; gap: var(--s-1h); margin: var(--s-1) 0 0; font-size: var(--t-13); color: var(--ink3); }
-.count .count-note-del { margin-left: auto; min-height: 32px; border: 0; background: none; color: var(--ink3); font-size: var(--t-13); text-decoration: underline; cursor: pointer; }
+.count .count-note-del { margin-left: auto; min-height: 32px; border: 0; background: none; color: var(--ink3); font-size: var(--t-13); text-decoration: underline; cursor: pointer; transition: color var(--dur-press) var(--ease-out); }
+@media (hover: hover) { .count .count-note-del:hover { color: var(--ink); } }
 .count .count-note-form { display: grid; gap: var(--s-1h); }
 .count .count-note-form textarea {
   width: 100%; box-sizing: border-box; resize: vertical; padding: var(--s-2) var(--s-3); border-radius: var(--r-small);
@@ -257,6 +261,7 @@
 .count.count-menu button {
   display: flex; align-items: center; gap: var(--s-2); min-height: var(--hit); padding: 0 var(--s-3); border: 0;
   border-radius: var(--r-small); background: transparent; color: var(--ink); font-size: var(--t-15); text-align: left; cursor: pointer;
+  transition: background-color var(--dur-press) var(--ease-out);
 }
 .count.count-menu svg { width: var(--icon-sm); height: var(--icon-sm); color: var(--ink2); }
 @media (hover: hover) { .count.count-menu button:hover { background: var(--hover); } }
@@ -266,8 +271,12 @@
 .count.count-rule > button { justify-self: start; }
 /* each rule keeps its whole word in its segment at 360 ("Three-fourths", OWN-E35): the segments share the row by content */
 /* rule 58: each option sizes from its own word and never breaks it ("Three-fourths" broke at its hyphen in an equal third) */
-.count .count-rule-opts { display: flex; gap: 2px; padding: 2px; background: var(--pressed); border-radius: var(--r-chip); }
-.count .count-rule-opt { flex: 1 1 auto; white-space: nowrap; min-height: 28px; padding-inline: var(--s-1); border: 0; border-radius: calc(var(--r-chip) - 2px); background: none; color: var(--ink2); font-size: var(--t-13); font-weight: var(--w-semi); cursor: pointer; }
+.count .count-rule-opts { display: flex; gap: 2px; padding: 2px; background: var(--pressed); border-radius: var(--r-control); }
+.count .count-rule-opt {
+  flex: 1 1 auto; white-space: nowrap; min-height: 28px; padding-inline: var(--s-1); border: 0; border-radius: calc(var(--r-control) - 2px); background: none; color: var(--ink2); font-size: var(--t-13); font-weight: var(--w-semi); cursor: pointer;
+  transition: background-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-spring);
+}
+.count .count-rule-opt:active:enabled { transform: scale(var(--press-tactile)); }
 .count .count-rule-opt:hover { color: var(--ink); }
 .count .count-rule-opt[aria-pressed="true"] { background: var(--raised); color: var(--ink); box-shadow: var(--shadow-object); }
 /* W44C: dark: the chosen rule is raised lighter than its track, as every .sg-seg is; on --raised it read darker than the
@@ -377,6 +386,7 @@
 .count .count-jump-b {
   display: inline-flex; align-items: center; gap: var(--s-1h); min-height: var(--hit); padding: 0 var(--s-3); border: 0; background: none;
   color: var(--ink3); font-size: var(--t-15); font-weight: var(--w-semi); cursor: pointer; box-shadow: inset 0 -2px 0 transparent;
+  transition: color var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out);
 }
 .count .count-jump-b:first-child { padding-left: var(--s-1); }
 .count .count-jump-b[aria-current="true"] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
@@ -384,7 +394,9 @@
 .count .count-jump-top {
   display: inline-flex; align-items: center; justify-content: center; width: var(--hit); height: var(--hit); border: 0; border-radius: var(--r-pill);
   background: none; color: var(--ink3); cursor: pointer;
+  transition: color var(--dur-press) var(--ease-out), background-color var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-spring);
 }
+.count :is(.count-jump-top, .count-find-t):active { transform: scale(var(--press-btn)); }
 .count .count-jump-top svg { width: var(--icon-sm); height: var(--icon-sm); }
 @media (hover: hover) { .count :is(.count-jump-b, .count-jump-top):hover { color: var(--ink); } }
 /* Seed from companion vote: on the section bar, right-aligned beside the back-to-top arrow */
@@ -407,10 +419,11 @@
   justify-self: start; display: inline-flex; align-items: center; gap: var(--s-1h); min-height: 32px; padding: 0; border: 0; background: none;
   color: var(--ink); font-size: var(--t-14); font-weight: var(--w-semi); text-align: left; cursor: pointer;
 }
+.count .count-note-on > span { text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: text-decoration-color var(--dur-press) var(--ease-out); }
 .count .count-note-on svg { width: var(--icon-xs); height: var(--icon-xs); color: var(--ink3); }
 .count .count-note-on.is-bill { min-height: 0; color: var(--ink3); font-size: var(--t-13); cursor: default; }
 .count .count-note-face { width: 24px; height: 24px; aspect-ratio: 1; border-radius: var(--r-small); object-fit: cover; }
-@media (hover: hover) { .count button.count-note-on:hover > span { text-decoration: underline; text-underline-offset: 3px; } }
+@media (hover: hover) { .count button.count-note-on:hover > span { text-decoration-color: currentColor; } }
 .count .count-note-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
 
 /* ---------- redesign B: the seat strip on the ground, list blocks with tabs in the heading, inline marks, the rail ---------- */
@@ -448,14 +461,19 @@
 .count .count-row-acts { display: inline-flex; align-items: center; gap: var(--s-2); flex: 0 0 auto; }
 .count .count-row-acts > .count-mark { display: none; }
 .count .count-row-hold { display: inline-flex; }
-.count .count-row-seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--r-chip); background: var(--pressed); }
-.count .count-row-seg > button { appearance: none; border: 0; background: none; font: inherit; font-size: var(--t-13); color: var(--ink2); min-width: 52px; height: 28px; padding: 0 var(--s-2); border-radius: calc(var(--r-chip) - 2px); cursor: pointer; }
+.count .count-row-seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--r-control); background: var(--pressed); -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.count .count-row-seg > button {
+  appearance: none; border: 0; background: none; font: inherit; font-size: var(--t-13); color: var(--ink2); min-width: 52px; height: 28px; padding: 0 var(--s-2); border-radius: calc(var(--r-control) - 2px); cursor: pointer;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  transition: background-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-spring);
+}
+.count .count-row-seg > button:active:enabled { transform: scale(var(--press-tactile)); }
 .count .count-row-seg > button:hover { background: var(--hover); color: var(--ink); }
 .count .count-row-seg > button[aria-pressed="true"][data-pos="yes"] { background: var(--yea-press); color: var(--ink); font-weight: var(--w-semi); }
 .count .count-row-seg > button[aria-pressed="true"][data-pos="no"] { background: var(--nay-press); color: var(--ink); font-weight: var(--w-semi); }
 .count .count-row-seg > button[aria-pressed="true"][data-pos="maybe"] { background: var(--hover); color: var(--ink); font-weight: var(--w-semi); }
-.count .count-all { appearance: none; border: 0; background: none; font: inherit; font-size: var(--t-13); color: var(--ink2); padding: var(--s-2) var(--s-3); text-align: left; cursor: pointer; }
-.count .count-all:hover { color: var(--ink); text-decoration: underline; }
+.count .count-all { appearance: none; border: 0; background: none; font: inherit; font-size: var(--t-13); color: var(--ink2); padding: var(--s-2) var(--s-3); text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: color var(--dur-press) var(--ease-out), text-decoration-color var(--dur-press) var(--ease-out); }
+.count .count-all:hover { color: var(--ink); text-decoration-color: currentColor; }
 .count .count-need-big { margin: 0 0 var(--s-2); font-size: var(--t-13); color: var(--ink2); }
 .count .count-need-big > b { font-size: var(--t-22); color: var(--ink); font-weight: var(--w-semi); margin-right: var(--s-1); }
 .count .count-hist { margin-top: var(--s-1); padding-top: var(--s-1); box-shadow: inset 0 var(--line) 0 var(--rule); font-size: var(--t-13); }
@@ -476,8 +494,10 @@
   .count .count-row-acts { gap: var(--s-1); }
   .count .count-row-seg > button { min-width: var(--hit); height: var(--hit); padding: 0 var(--s-1); }
   .count .count-controls .sg-seg { height: auto; }
-  .count .count-controls .sg-seg > button { min-height: calc(var(--hit) - 4px); }
-  .count .count-blk-h .count-controls { width: 100%; justify-content: space-between; }
+  .count .count-controls .sg-seg > button { min-height: var(--hit); }
+  /* W107B: Committee and Floor, then the filter, each a full-width switch of equal columns, one over the other */
+  .count .count-blk-h .count-controls { width: 100%; justify-content: space-between; gap: var(--s-2); }
+  .count .count-blk-h { gap: var(--s-2); }
   /* W18A: a phone row reads the whole name. Names keep their words together (no break inside "Stephanie Flowers"), so beside
      the holder and Yes, Maybe, No they clipped at 360 and 390. The name takes the row's full width on the first line; the
      district and the marks share the second. The details block keeps its box across the row (the button under it still
@@ -513,7 +533,8 @@
   }
   .count .count-row:not(.is-vacant):has(.count-row-txt > :not(.count-row-name):not(.count-row-team)) > .count-row-acts { margin-top: var(--s-1); }
   .count .count-row:not(.is-vacant) > .count-row-acts > .count-row-seg { flex: 1; }
-  .count .count-row:not(.is-vacant) > .count-row-acts > .count-row-seg > button { flex: 1; height: 36px; min-height: 36px; text-align: center; }
+  /* W107B: every Yes, Maybe, No is a 44px target (they were 36px, 105 of them on one phone screen) */
+  .count .count-row:not(.is-vacant) > .count-row-acts > .count-row-seg > button { flex: 1; height: var(--hit); min-height: var(--hit); text-align: center; }
 }
 .count .count-band.count-band-plain { box-shadow: none; border: 0; border-radius: 0; margin-inline: 0; }
 .count .count-need-p .count-rule { padding: 0; }
@@ -555,7 +576,8 @@
 
 .count-delta { padding: var(--s-3); display: flex; gap: var(--s-2); flex-wrap: wrap; }
 .count-delta h2 { width: 100%; font-size: var(--t-15); }
-.count-delta button { border: 0; background: var(--pressed); color: var(--ink); border-radius: var(--r-chip); cursor: pointer; min-height: var(--hit); padding-inline: var(--s-2); font-size: var(--t-13); }
+.count-delta button { border: 0; background: var(--pressed); color: var(--ink); border-radius: var(--r-control); cursor: pointer; min-height: var(--hit); padding-inline: var(--s-2); font-size: var(--t-13); transition: background-color var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-spring); }
+.count-delta button:active { transform: scale(var(--press-tactile)); }
 @media (max-width: 390px) {
   .count .count-controls > .sg-seg > button { min-width: var(--hit); padding-inline: var(--s-1); }
 }
@@ -568,6 +590,7 @@
 }
 @media (pointer: coarse) {
   .count :is(.count-row-seg > button, .count-rule-opt, .count-need, .count-all, .count-mate, .count-note-del, .count-note-on, .count-controls .sg-seg > button) { min-height: var(--hit); }
+  .count .count-row-seg > button { height: auto; }
   .count .count-controls .sg-seg > button { min-width: var(--hit); }
   .count .cnt-name-a { min-height: var(--hit); padding-block: calc((var(--hit) - 1lh) / 2); margin-block: calc((1lh - var(--hit)) / 2); }
   .count .count-hist > summary { min-height: var(--hit); }
@@ -647,27 +670,48 @@
 /* ---------- W102C: the member search, Start a count and Print whip sheet ---------- */
 .count .count-q {
   position: relative; display: flex; align-items: center; gap: var(--s-1h); min-width: 0; height: var(--btn-h-sm); padding: 0 var(--s-2h);
-  border-radius: var(--r-chip); background: var(--raised); box-shadow: var(--edge-input); color: var(--ink3);
+  border-radius: var(--r-control); background: var(--raised); box-shadow: var(--edge-input); color: var(--ink3);
+  transition: box-shadow var(--dur-press) var(--ease-out);
 }
 .count .count-q:focus-within { box-shadow: var(--edge-input), inset 0 0 0 1.5px var(--focus); }
 .count .count-q > .sg-i { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
 .count .count-q > input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; font: inherit; font-size: var(--t-13); color: var(--ink); outline: none; }
 .count .count-q > input::placeholder { color: var(--ink3); opacity: 1; }
 .count .count-find { flex: 0 1 calc(var(--s-8) * 4); }
-@container shell (width < 720px) {
-  .count .count-find { flex: 1 1 100%; margin-bottom: var(--s-2); }
+/* W107B: on a phone the search folds into a button at the end of the Members and Notes bar, so the bar is one 44px row
+   and the Committee, Floor and filter switches rest above the tab capsule's fade. A tap opens the field under the bar;
+   it stays open while it holds the focus or a name */
+.count .count-find-t {
+  display: none; flex: none; align-items: center; justify-content: center; width: var(--hit); height: var(--hit); padding: 0; border: 0; border-radius: var(--r-pill);
+  background: none; color: var(--ink3); cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  transition: color var(--dur-press) var(--ease-out), background-color var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-spring);
 }
+.count .count-find-t svg { width: var(--icon-sm); height: var(--icon-sm); }
+.count .count-find-t[aria-expanded="true"] { color: var(--ink); background: var(--hover); }
+@media (hover: hover) { .count .count-find-t:hover { color: var(--ink); } }
+@container shell (width < 720px) {
+  .count .count-find-t { display: inline-flex; }
+  .count .count-jump-wrap > .count-find {
+    flex: 1 1 100%; height: 0; margin-bottom: 0; opacity: 0; visibility: hidden; overflow: hidden;
+    transition: height var(--dur-spring) var(--ease-spring), margin-bottom var(--dur-spring) var(--ease-spring), opacity var(--dur-press) var(--ease-out), visibility 0s var(--ease-linear) var(--dur-spring), box-shadow var(--dur-press) var(--ease-out);
+  }
+  .count .count-jump-wrap:is(.is-finding, :has(.count-find > input:focus)) > .count-find {
+    height: var(--hit); margin-bottom: var(--s-2); opacity: 1; visibility: visible;
+    transition: height var(--dur-spring) var(--ease-spring), margin-bottom var(--dur-spring) var(--ease-spring), opacity var(--dur-press) var(--ease-out), visibility 0s, box-shadow var(--dur-press) var(--ease-out);
+  }
+}
+@media (pointer: coarse) { .count .count-q { height: var(--hit); } }
 @media (max-width: 767px), (pointer: coarse) {
-  .count .count-q { height: var(--hit); }
   .count .count-q > input { font-size: var(--t-16); }
 }
+@container shell (720px <= width < 768px) { .count .count-q { height: var(--hit); } }
 /* the bare #/count head: the title and Start a count on one line */
 .count .count-head--list { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-3); margin-bottom: var(--s-4); }
 .count .count-head--list .count-h { margin: 0; }
 /* Counts list cards/rows (#/count): crisp bill badge, normalized chamber/committee title, vote progress bar & pill */
 .count .count-whip-l {
   list-style: none; margin: 0; padding: 0;
-  border-radius: var(--r-card); background: var(--raised); box-shadow: var(--edge-object); overflow: hidden;
+  border-radius: var(--r-card-out); background: var(--raised); box-shadow: var(--edge-object); overflow: hidden;
 }
 .count .count-whip-l + .count-whip-l { margin-top: var(--s-4); }
 .count .count-whip-l > li + li { box-shadow: var(--hair-t); }
@@ -722,6 +766,7 @@
   display: grid; grid-template-columns: minmax(4.2em, auto) minmax(0, 1fr) auto; align-items: baseline; gap: var(--s-2);
   min-height: var(--btn-h-sm); padding: var(--s-2) var(--s-2); border-radius: var(--r-small); color: var(--ink); text-decoration: none;
 }
+.count .count-new-a { transition: background-color var(--dur-press) var(--ease-out); }
 .count .count-new-a:hover { background: var(--hover); }
 .count .count-new-id { font-family: var(--mono); font-size: var(--t-13); font-weight: var(--w-semi); white-space: nowrap; }
 .count .count-new-t { min-width: 0; font-size: var(--t-13); color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

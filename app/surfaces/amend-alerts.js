@@ -105,15 +105,18 @@
       SG.platform.get("/org-mail/status").then((r) => {
         if (!r.ok || !r.body) return;
         mailMode = r.body.mode;
-        document.querySelectorAll("[data-aa-mailfoot]").forEach((el) => { el.textContent = mailFoot(); el.hidden = !mailFoot(); });
+        document.querySelectorAll("[data-aa-mailfoot]").forEach((el) => {
+          const txt = mailFoot();
+          if (el.textContent !== txt) el.textContent = txt;
+          if (el.hidden !== !txt) el.hidden = !txt;
+        });
       });
     }
     const c = C(), a = AA();
     const lists = c.lists().filter((l) => a.amendOn(l.id));
     let st = { kind: "now", list: listId && c.list(listId) ? listId : (lists[0] || {}).id, person: "me", fmt: "html" };
     if (!st.list) { ui.toast && ui.toast("Amendment alerts off", { icon: "bell" }); return null; }
-    const body = () => {
-      const l = c.list(st.list);
+    const previewContent = () => {
       const people = a.people(st.list);
       if (!people.some((p) => p.id === st.person)) st.person = "me";
       const p = people.find((x) => x.id === st.person);
@@ -123,34 +126,56 @@
       const frame = st.fmt === "html"
         ? `<iframe class="aa-mail-f" title="${esc(m.subject)}" sandbox srcdoc="${esc(m.html)}"></iframe>`
         : `<pre class="aa-mail-t">${esc(m.text)}</pre>`;
-      return `<div class="aa-pv-ctl">` +
-        ui.seg([{ value: "now", label: "Instant alert" }, { value: "digest", label: "Daily digest" }], st.kind, { name: "aa-kind", aria: "Email", attrs: 'data-aa-pv="kind"' }) +
-        `<div class="aa-pv-sels">${sel("Watch list", lists.map((x) => ({ value: x.id, label: x.name })), st.list, 'data-aa-pv-s="list"')}` +
-        sel("Person", people.map((x) => ({ value: x.id, label: x.name })), st.person, 'data-aa-pv-s="person"') + `</div></div>` +
-        `<p class="aa-pv-note"${p.demo ? " data-mark-scope" : ""}><span data-src="${esc(ids(p.src, "setting:college").join(" "))}">${esc(note)}</span>${p.demo ? " " + ui.flag("demo", { inline: true }) : ""}</p>` +
-        `<dl class="aa-pv-h"><dt data-ui>To</dt><dd${tag(p.src)}>${esc(p.me ? "You" : p.name)}${p.email ? ` &lt;${esc(p.email)}&gt;` : p.demo ? "" : ""}</dd>` +
+      return `<p class="aa-pv-note"${p.demo ? " data-mark-scope" : ""}><span data-src="${esc(ids(p.src, "setting:college").join(" "))}">${esc(note)}</span>${p.demo ? " " + ui.flag("demo", { inline: true }) : ""}</p>` +
+        `<dl class="aa-pv-h"><dt data-ui>To</dt><dd${tag(p.src)}>${esc(p.me ? "You" : p.name)}${p.email ? ` &lt;${esc(p.email)}&gt;` : ""}</dd>` +
         `<dt data-ui>Subject</dt><dd${tag(m.batch.items.slice(0, 20).map((it) => it.a.src), "setting:college")}>${esc(m.subject)}</dd></dl>` +
-        `<div class="aa-mail">${frame}</div>` +
-        `<div class="aa-pv-foot">${ui.seg([{ value: "html", label: "Email" }, { value: "text", label: "Plain text" }], st.fmt, { name: "aa-fmt", aria: "Format", attrs: 'data-aa-pv="fmt"' })}` +
+        `<div class="aa-mail">${frame}</div>`;
+    };
+    const body = () => {
+      const people = a.people(st.list);
+      if (!people.some((p) => p.id === st.person)) st.person = "me";
+      return `<div class="aa-pv-ctl">` +
+        ui.seg([{ value: "now", label: "Instant alert" }, { value: "digest", label: "Daily digest" }], st.kind, { name: "aa-kind", segId: "aa-pv-kind", aria: "Email", attrs: 'data-aa-pv="kind"' }) +
+        `<div class="aa-pv-sels">${sel("Watch list", lists.map((x) => ({ value: x.id, label: x.name })), st.list, 'data-aa-pv-s="list"')}` +
+        `<span data-aa-pv-person>${sel("Person", people.map((x) => ({ value: x.id, label: x.name })), st.person, 'data-aa-pv-s="person"')}</span></div></div>` +
+        `<div class="aa-pv-body" data-aa-pv-body>${previewContent()}</div>` +
+        `<div class="aa-pv-foot">${ui.seg([{ value: "html", label: "Email" }, { value: "text", label: "Plain text" }], st.fmt, { name: "aa-fmt", segId: "aa-pv-fmt", aria: "Format", attrs: 'data-aa-pv="fmt"' })}` +
         `<p class="cd-sh-foot" data-aa-mailfoot data-ui${mailFoot() ? "" : " hidden"}>${esc(mailFoot())}</p></div>`;
     };
     const rec = ui.sheet(`<div class="cd-sheet aa-pv" data-mark-scope>${body()}</div>`, { title: "Email preview", from, dialog: true });
     const host = rec && rec.panel;
-    const repaint = () => { const b = host && host.querySelector(".aa-pv"); if (b) b.innerHTML = body(); };
+    const repaintBody = (syncPeople) => {
+      if (!host) return;
+      if (syncPeople) {
+        const people = a.people(st.list);
+        if (!people.some((p) => p.id === st.person)) st.person = "me";
+        const slot = host.querySelector("[data-aa-pv-person]");
+        if (slot) slot.innerHTML = sel("Person", people.map((x) => ({ value: x.id, label: x.name })), st.person, 'data-aa-pv-s="person"');
+      }
+      const slot = host.querySelector("[data-aa-pv-body]");
+      if (slot) slot.innerHTML = previewContent();
+    };
     if (host) {
+      ui.syncSegs && ui.syncSegs(host);
       host.addEventListener("click", (e) => {
         const t = e.target && e.target.closest ? e.target.closest("[data-aa-pv]") : null;
         if (!t) return;
         e.preventDefault();
-        st = { ...st, [t.getAttribute("data-aa-pv")]: t.getAttribute("data-val") };
-        repaint();
-        host.querySelector(`[data-aa-pv="${CSS.escape(t.dataset.aaPv)}"][aria-pressed="true"]`)?.focus({ preventScroll: true });
+        const k = t.getAttribute("data-aa-pv"), v = t.getAttribute("data-val");
+        if (st[k] === v) return;
+        st = { ...st, [k]: v };
+        host.querySelectorAll(`[data-aa-pv="${CSS.escape(k)}"]`).forEach((b) => {
+          const on = String(b.getAttribute("data-val") === v);
+          if (b.getAttribute("aria-pressed") !== on) b.setAttribute("aria-pressed", on);
+        });
+        ui.syncSegs && ui.syncSegs(host);
+        repaintBody(false);
       });
       host.addEventListener("change", (e) => {
         const k = e.target && e.target.getAttribute && e.target.getAttribute("data-aa-pv-s");
         if (!k) return;
         st = { ...st, [k]: e.target.value };
-        repaint();
+        repaintBody(k === "list");
         host.querySelector(`[data-aa-pv-s="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
       });
     }
@@ -192,8 +217,11 @@
       sec.insertAdjacentHTML("beforeend", ui.button("Show all", { kind: "secondary", size: "s", cls: "aa-fold-b bl-noprint", attrs: "data-aa-fold data-ui" }));
       b = sec.querySelector("[data-aa-fold]");
     }
-    b.setAttribute("aria-expanded", String(foldAll));
-    b.querySelector("span").textContent = foldAll ? "Show fewer" : `Show all ${gs.length.toLocaleString("en-US")} bills`;
+    const exp = String(foldAll);
+    if (b.getAttribute("aria-expanded") !== exp) b.setAttribute("aria-expanded", exp);
+    const lbl = foldAll ? "Show fewer" : `Show all ${gs.length.toLocaleString("en-US")} bills`;
+    const sp = b.querySelector("span");
+    if (sp && sp.textContent !== lbl) sp.textContent = lbl;
   };
 
   /* W103A: a row's actions say what they do. The desk row (components/college.js) draws Read and the PDF as bare icons;
@@ -227,6 +255,7 @@
       return AV;
     },
     parts: () => page(AV),
+    after: (root) => after(root),
     preview: (from) => preview(from, AV.list),
     /* wires the alert controls on root; paint redraws the page. Returns the cleanup */
     wire(root, paint) {

@@ -10,20 +10,21 @@
 .dir-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: var(--s-1) 0 0; }
 .dir-q-w {
   position: relative; display: flex; align-items: center; flex: 1 1 280px; min-width: 0; height: 32px; padding: 0 var(--s-1h) 0 32px;
-  border-radius: var(--r-chip); background: var(--raised); box-shadow: var(--edge-input);
+  border-radius: var(--r-control); background: var(--raised); box-shadow: var(--edge-input);
+  transition: box-shadow var(--dur-press) var(--ease-out);
 }
 .dir-q-w:focus-within { box-shadow: var(--edge-input), inset 0 0 0 1.5px var(--focus); }
 .dir-q-i { position: absolute; left: 10px; width: 14px; height: 14px; color: var(--ink3); pointer-events: none; }
-.dir-q { flex: 1; min-width: 0; height: 100%; border: 0; background: none; font: inherit; font-size: var(--t-13); color: var(--ink); outline: none; }
+.dir-q { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; font: inherit; font-size: var(--t-13); color: var(--ink); outline: none; }
 .dir-q::placeholder { color: var(--ink3); }
 .dir-q::-webkit-search-cancel-button { filter: grayscale(1); cursor: pointer; }
 .dir-filts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); min-width: 0; }
 .dir-filts .sg-seg { flex: none; }
 .dir-sel { position: relative; display: inline-flex; align-items: center; min-width: 0; }
 .dir-sel select {
-  appearance: none; -webkit-appearance: none; max-width: 260px; height: 32px; padding: 0 28px 0 var(--s-3); border: 0; border-radius: var(--r-chip);
+  appearance: none; -webkit-appearance: none; max-width: 260px; height: 32px; padding: 0 28px 0 var(--s-3); border: 0; border-radius: var(--r-control);
   background: var(--raised); box-shadow: var(--edge-input); font: inherit; font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink);
-  text-overflow: ellipsis; cursor: pointer; transition: background-color var(--dur-1) var(--ease-out);
+  text-overflow: ellipsis; cursor: pointer; transition: background-color var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out);
 }
 .dir-sel select:hover { background: var(--hover); }
 .dir-sel select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -111,8 +112,12 @@
 
 /* folded rows: subcommittee runs past three on the desktop; on the phone 8 members a chamber and every subcommittee */
 .dir-more { display: flex; justify-content: center; padding: var(--s-2); border-top: var(--line) solid var(--rule); }
-.dir-more-b { border: 0; background: none; padding: var(--s-1) var(--s-2h, 10px); border-radius: var(--r-chip); font: inherit; font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink2); cursor: pointer; }
+.dir-more-b {
+  border: 0; background: none; padding: var(--s-1) var(--s-2h, 10px); border-radius: var(--r-control); font: inherit; font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink2); cursor: pointer;
+  transition: background-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-spring);
+}
 .dir-more-b:hover { background: var(--hover); color: var(--ink); }
+.dir-more-b:active { transform: scale(var(--press-tactile)); }
 .dir-list:not([data-dir-all]) > .dir-cut-d { display: none; }
 .dir-more:not(.dir-more--d) { display: none; }
 
@@ -125,8 +130,8 @@
 .dir-path-i.is-here .dir-pip { color: var(--ink); }
 .dir-path-i.is-done { color: var(--ink3); }
 .dir-path-t { min-width: 0; line-height: var(--lh-snug); }
-.dir-path-t a { color: inherit; text-decoration: none; text-wrap: balance; }
-.dir-path-t a:hover { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+.dir-path-t a { color: inherit; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; text-wrap: balance; transition: text-decoration-color var(--dur-press) var(--ease-out); }
+.dir-path-t a:hover { text-decoration-color: var(--rule-strong); }
 .dir-path-t small { display: block; font-size: var(--t-12); color: var(--ink3); font-weight: var(--w-regular); }
 .dir-path-when { font-size: var(--t-12); color: var(--ink3); font-weight: var(--w-regular); white-space: nowrap; text-align: right; }
 .dir-wk-who { display: flex; align-items: center; gap: var(--s-2); margin-top: 2px; font-weight: var(--w-regular); }
@@ -247,19 +252,59 @@
    then the sort and the List or Map switch at the far end. It wraps to a second row before anything is cut, and on the
    phone it is three rows: search and the view, the switches, the two menus. */
 .dir-tools--p { flex-wrap: wrap; gap: var(--s-1h); }
-.dir-tools--p .dir-q-w { flex: 1 1 150px; max-width: 224px; }
+/* W107B: the search never gives up its placeholder ("Search by name or district" in full at every desk width) */
+.dir-tools--p .dir-q-w { flex: 1 1 232px; min-width: 216px; max-width: 300px; }
 .dir-tools--p .sg-seg { flex: none; }
+/* the party letters are one glyph each: their segments give the search the room they do not need */
+.dir-tools--p [data-seg="party"] > button { min-width: 40px; }
 .dir-tools--p .dir-sel select { max-width: 170px; }
 .dir-tools-sp { flex: 1 1 0; min-width: 0; }
 .dir-tog {
-  flex: none; display: inline-flex; align-items: center; gap: var(--s-1h); height: 32px; padding: 0 var(--s-3) 0 var(--s-2h); border: 0; border-radius: var(--r-chip);
+  flex: none; display: inline-flex; align-items: center; gap: var(--s-1h); height: 32px; padding: 0 var(--s-3) 0 var(--s-2h); border: 0; border-radius: var(--r-control);
   background: var(--raised); box-shadow: var(--edge-input); font: inherit; font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink2); cursor: pointer;
-  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+  transition: background-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-spring);
 }
+.dir-tog:active { transform: scale(var(--press-tactile)); }
 .dir-tog .sg-i { width: var(--icon-sm); height: var(--icon-sm); }
 .dir-tog:hover { color: var(--ink); background: var(--hover); }
 .dir-tog[aria-pressed="true"] { background: var(--ink); color: var(--ground); box-shadow: none; }
 .dir-tog:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* W107B: the phone's Filters pill. The desk shows every control in the bar, so the pill stays out of it. */
+.dir-filt {
+  display: none; flex: none; align-items: center; gap: var(--s-1h); height: var(--hit); padding: 0 var(--s-2h); border: 0; border-radius: var(--r-control);
+  background: var(--raised); box-shadow: var(--edge-input); font: inherit; font-size: var(--t-14); font-weight: var(--w-medium); color: var(--ink); cursor: pointer;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  transition: background-color var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-spring);
+}
+.dir-filt:hover { background: var(--hover); }
+.dir-filt:active { transform: scale(var(--press-tactile)); }
+.dir-filt:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* three bars, each shorter than the one above: drawn in the pill's own ink */
+.dir-filt-i {
+  flex: none; width: 14px; height: 12px;
+  background:
+    linear-gradient(currentColor, currentColor) center top / 14px var(--line-mid, 1.5px) no-repeat,
+    linear-gradient(currentColor, currentColor) center center / 9px var(--line-mid, 1.5px) no-repeat,
+    linear-gradient(currentColor, currentColor) center bottom / 4px var(--line-mid, 1.5px) no-repeat;
+}
+.dir-filt-n {
+  position: relative; display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 var(--s-1); box-sizing: border-box; border-radius: var(--r-pill);
+  background: var(--ink); color: var(--ground); font-size: var(--t-12); font-weight: var(--w-semi); line-height: 1; font-variant-numeric: tabular-nums;
+  animation: dir-filt-pop var(--dur-spring) var(--ease-bounce) both;
+}
+.dir-filt-n[hidden] { display: none; }
+@keyframes dir-filt-pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .dir-filt-n { animation: none; } .dir-filt, .dir-tog, .dir-more-b, .dir-fol { transition: none; } }
+
+/* the Filters sheet: one labelled group per control, each control the full width of the sheet at the hit size */
+.dir-fs { display: grid; gap: var(--s-4); padding: var(--s-1) var(--s-3) var(--s-2); }
+.dir-fs-g { display: grid; gap: var(--s-1h); min-width: 0; }
+.dir-fs-l { font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink3); }
+.dir-fs .dir-sel { display: flex; }
+.dir-fs .dir-sel select { width: 100%; max-width: none; height: var(--hit); font-size: var(--t-16); }
+.dir-fs-g--sw { padding: 0 var(--s-3); border-radius: var(--r-control); background: var(--raised); box-shadow: var(--edge-input); }
+.dir-fs-g--sw > .sg-switch { width: 100%; min-height: var(--hit); flex-direction: row-reverse; justify-content: space-between; }
+.dir-fs-acts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s-2); padding-top: var(--s-1); }
 .dir-count { margin: var(--s-4) 0 var(--s-2); font-size: var(--t-12); color: var(--ink3); font-variant-numeric: tabular-nums; }
 
 /* the roster: follow, the member, leadership and seats, bills sponsored, latest activity */
@@ -279,16 +324,26 @@
 .dir-ro-a:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: calc(-1 * var(--line-strong)); }
 .dir-ro .dir-face { width: 40px; height: 40px; }
 .dir-fol {
-  display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--r-chip); background: none; color: var(--ink3); cursor: pointer;
-  transition: color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-spring);
+  display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--r-control); background: none; color: var(--ink3); cursor: pointer;
+  transition: color var(--dur-press) var(--ease-out), background-color var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-spring);
 }
 .dir-fol .sg-i { width: var(--icon-md); height: var(--icon-md); }
 .dir-fol:hover { background: var(--pressed); color: var(--ink); }
 .dir-fol:active { transform: scale(.9); }
 .dir-fol[aria-pressed="true"] { color: var(--ink); }
 .dir-fol:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-.dir-ro-who { min-width: 0; display: grid; gap: 1px; }
+.dir-ro-who { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
 .dir-ro-n { font-size: var(--t-15); font-weight: var(--w-medium); line-height: var(--lh-snug); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dir-ro-n--ranked { display: flex; align-items: center; gap: var(--s-1h); overflow: visible; }
+.dir-ro-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.dir-sen-rank {
+  flex: none; display: inline-flex; align-items: center; padding: 1px var(--s-1h); border-radius: var(--r-small);
+  background: var(--calm-badge); color: var(--calm-badge-ink); box-shadow: inset 0 0 0 var(--line) var(--rule);
+  font-size: var(--t-12); font-weight: var(--w-semi); line-height: 1.35; letter-spacing: var(--track-meta);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+/* the chamber word keeps its space before the number inside the flex badge ("Senate #1") */
+.dir-sen-ch { white-space: pre; }
 .dir-ro-s { display: flex; align-items: baseline; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); white-space: nowrap; }
 .dir-ro-s .people-party::before { content: "·"; margin: 0 var(--s-1h); font-weight: var(--w-regular); color: var(--ink3); }
 .dir-ro-role { min-width: 0; display: grid; gap: 1px; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink2); }
@@ -303,7 +358,7 @@
 .dir-ro-chev { width: 14px; height: 14px; color: var(--ink3); }
 .dir-ro--vac .dir-ro-n { color: var(--ink3); font-weight: var(--w-regular); }
 .dir-ro--vac .dir-face { box-shadow: inset 0 0 0 var(--line) var(--rule-strong); background: none; }
-.dir-ro--vac:hover { background: none; }
+.dir-ro--vac, .dir-ro--vac:hover { background: none; transition: none; }
 
 /* below the desk the row is the member and their latest activity; the columns' heads go */
 @container shell (max-width: 1023px) {
@@ -317,17 +372,23 @@
   .dir-ro-chev { grid-area: 1 / 3 / span 2; align-self: center; }
 }
 @container shell (max-width: 719px) {
-  /* three rows: search and the view, the switches and Following, the two menus */
-  .dir-tools--p .dir-q-w { order: 1; flex: 1 1 55%; max-width: none; height: var(--hit); }
-  .dir-tools--p [data-seg="people-view"] { order: 2; }
-  .dir-tools--p [data-seg="chamber"] { order: 3; flex: 1 1 55%; }
-  .dir-tools--p [data-seg="party"] { order: 4; }
-  .dir-tools--p .dir-tog { order: 5; height: var(--hit); }
-  .dir-tools--p .dir-sel { order: 6; flex: 1 1 40%; }
-  .dir-tools--p .dir-sel select { width: 100%; max-width: none; min-width: 0; height: var(--hit); }
-  .dir-tools-sp { display: none; }
+  /* W107B: two rows. The search beside the Filters pill, then List or Map across the row; chamber, party, committee,
+     Following and the sort live in the Filters sheet, so the first member sits right under the bar */
+  .dir-tools--p { gap: var(--s-1h) var(--s-1h); row-gap: var(--s-2); }
+  .dir-tools--p .dir-q-w { order: 1; flex: 1 1 0; min-width: 0; max-width: none; height: var(--hit); }
+  .dir-tools--p .dir-filt { order: 2; display: inline-flex; }
+  .dir-tools--p [data-seg="people-view"] { order: 3; flex: 1 1 100%; }
+  .dir.dir--people .dir-tools--p > :is([data-seg="chamber"], [data-seg="party"], .dir-sel, .dir-tog, .dir-tools-sp) { display: none; }
   .dir-fol { width: var(--hit); height: var(--hit); }
   .dir-ro { grid-template-columns: var(--hit) minmax(0, 1fr); padding-left: 0; }
+  /* W107B: sorted by seniority, the name keeps the whole first line and the rank leads the district line under it
+     ("#1  Senate District 8"), so no name is pushed off the row by its rank */
+  .dir-ro-who:has(> .dir-ro-n--ranked) { grid-template-columns: auto minmax(0, 1fr); column-gap: var(--s-1h); align-items: center; }
+  .dir-ro-n--ranked { display: contents; }
+  .dir-ro-n--ranked > .dir-ro-name { grid-area: 1 / 1 / auto / -1; }
+  .dir-ro-n--ranked > .dir-sen-rank { grid-area: 2 / 1; }
+  .dir-ro-who:has(> .dir-ro-n--ranked) > .dir-ro-s { grid-area: 2 / 2; min-width: 0; }
+  .dir-sen-ch { display: none; }
   .dir-count { margin-top: var(--s-3); }
 }
 @media (max-width: 767px), (pointer: coarse) {

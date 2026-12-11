@@ -106,4 +106,82 @@
     },
     setOnly: only => hotUpdate(() => ({ only }), () => SG.alertPolicy.hotBills.setOnly(only)),
   };
+
+  /* W109-B: Dismissed bills with recorded dismissed_at timestamps for amendment-driven auto-resurface.
+     100% backward-compatible with legacy array (["2026F:HB1004"]) and boolean/string map ({ [ref]: true | iso }) entries. */
+  const dismissKey = () => workspaceKey("dismissed_bills");
+  const normDismissEntry = (v) => {
+    if (!v) return null;
+    if (v === true) return { dismissed_at: null };
+    if (typeof v === "string") return { dismissed_at: Number.isFinite(Date.parse(v)) ? v : null };
+    if (typeof v === "number" && Number.isFinite(v)) return { dismissed_at: new Date(v).toISOString() };
+    if (typeof v === "object") {
+      const rawAt = v.dismissed_at ?? v.at ?? null;
+      const at = typeof rawAt === "number" && Number.isFinite(rawAt) ? new Date(rawAt).toISOString()
+        : typeof rawAt === "string" && Number.isFinite(Date.parse(rawAt)) ? rawAt : null;
+      return { dismissed_at: at, ...(v.prev !== undefined ? { prev: v.prev } : {}) };
+    }
+    return null;
+  };
+  const readDismissMap = () => {
+    const out = {};
+    const merge = (raw) => {
+      if (Array.isArray(raw)) {
+        for (const k of raw) if (k) out[refOf(k)] = { dismissed_at: null };
+      } else if (raw && typeof raw === "object") {
+        for (const [k, v] of Object.entries(raw)) {
+          const entry = normDismissEntry(v);
+          if (entry) out[refOf(k)] = entry;
+        }
+      }
+    };
+    merge(store.get("dismissed_bills", null));
+    merge(store.get(dismissKey(), null));
+    return out;
+  };
+  store.dismissedBills = {
+    all: () => readDismissMap(),
+    get(billRef) {
+      if (!billRef) return null;
+      return readDismissMap()[refOf(billRef)] || null;
+    },
+    dismissedAt(billRef) {
+      const entry = this.get(billRef);
+      return entry ? entry.dismissed_at : null;
+    },
+    set(billRef, meta = {}) {
+      if (!billRef) return null;
+      const ref = refOf(billRef);
+      const map = readDismissMap();
+      const rawAt = meta && (meta.dismissed_at ?? meta.at);
+      const nowMs = Math.max(SG.clock && typeof SG.clock.now === "function" ? SG.clock.now() : 0, Date.now());
+      const at = typeof rawAt === "number" && Number.isFinite(rawAt) ? new Date(rawAt).toISOString()
+        : typeof rawAt === "string" && Number.isFinite(Date.parse(rawAt)) ? new Date(Date.parse(rawAt)).toISOString()
+        : new Date(nowMs).toISOString();
+      const prev = meta && meta.prev !== undefined ? meta.prev : map[ref]?.prev;
+      const entry = { dismissed_at: at, ...(prev !== undefined ? { prev } : {}) };
+      map[ref] = entry;
+      store.set(dismissKey(), map);
+      return entry;
+    },
+    clear(billRef) {
+      if (!billRef) return;
+      const ref = refOf(billRef);
+      const map = readDismissMap();
+      if (!Object.hasOwn(map, ref)) return;
+      delete map[ref];
+      store.set(dismissKey(), map);
+      /* also clear legacy unscoped key if present */
+      const legacy = store.get("dismissed_bills", null);
+      if (Array.isArray(legacy)) {
+        const next = legacy.filter((k) => refOf(k) !== ref);
+        if (next.length !== legacy.length) store.set("dismissed_bills", next);
+      } else if (legacy && typeof legacy === "object") {
+        let changed = false;
+        const copy = { ...legacy };
+        for (const k of Object.keys(copy)) if (refOf(k) === ref) { delete copy[k]; changed = true; }
+        if (changed) store.set("dismissed_bills", copy);
+      }
+    },
+  };
 })();

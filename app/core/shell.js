@@ -1651,6 +1651,7 @@
     const layer = SG.h(`<div class="sg-layer sg-layer--${type}" data-layer="${type}"${o.still ? " data-still" : ""}><div class="sg-veil" data-close></div>${inner}</div>`);
     host.appendChild(layer);
     const rec = { type, layer, panel: layer.lastElementChild, prev, host, onClose: o.onClose, data: o.data || {}, still: !!o.still };
+    rec.close = (instant) => closeLayer(rec, instant);
     /* OWN-O65: on a phone the search screen names itself as a pushed screen does, "Search" inline over the clock */
     if (type === "pal" && rec.panel && !rec.panel.querySelector(".sg-pal-tt")) {
       rec.panel.insertBefore(SG.h(`<p class="sg-pal-tt" data-ui>Search</p>`), rec.panel.firstChild);

@@ -20,6 +20,7 @@
   const ids = (...xs) => ui.ids(...xs);
   const tag = (...xs) => { const l = ids(...xs); return l.length ? ` data-src="${esc(l.join(" "))}"` : " data-ui"; };
   const C = () => SG.lane && SG.lane.college;
+  const isPhone = () => !!(window.matchMedia && window.matchMedia("(max-width: 719px)").matches);
   const db = (fn, fallback) => { try { const v = fn(); return v == null ? fallback : v; } catch (e) { return fallback; } };
   const flag = (o) => ui.flag("demo", o);
   const n = (x, one, many) => `${Number(x).toLocaleString("en-US")} ${x === 1 ? one : many || one + "s"}`;
@@ -130,7 +131,7 @@
     const BB = SG.lane && SG.lane.bills, memo = new Map();
     return (k) => { if (!memo.has(k)) memo.set(k, !!(BB && BB.isTracked && db(() => BB.isTracked(k), false))); return memo.get(k); };
   };
-  const amPage = (v) => {
+  const amCompute = (v) => {
     const c = C();
     const isT = trackedOf();
     const all = c.amendments();
@@ -190,12 +191,18 @@
       body = v.tracked ? sec("My tracked bills", on, { flagged: true })
         : sec(one ? one.name : "On your watch lists", on, { flagged: true }) + sec(on.length ? "Other amendments" : "All amendments", off, { flagged: false });
     }
+    const hidHtml = hidden.length ? `<p class="am-tri-hid" data-am-tri-hid><span${tag(hidden.slice(0, 60).map((a) => a.src))}>${esc(`${hidden.length.toLocaleString("en-US")} cosmetic ${hidden.length === 1 ? "amendment" : "amendments"} hidden`)}</span>` +
+      ui.button("Show them", { kind: "quiet", size: "s", attrs: 'data-am="tri" data-val="all" data-am-reveal' }) + `</p>` : "";
+    const sessCounts = Object.fromEntries(sessions.map((s) => [s, listed.filter((a) => amSess(a) === s).length]));
+    return { c, all, one, view, listed, sessions, session, sWord, scoped, levelOf, nCos, anyTri, hideCos, counts, range, mineN, sessAll, sessCounts, bodyHtml: hidHtml + body };
+  };
+  const amPage = (v) => {
+    const m = amCompute(v);
+    const { c, all, one, view, listed, sessions, session, sWord, scoped, levelOf, nCos, anyTri, hideCos, counts, range, mineN, sessAll, sessCounts, bodyHtml } = m;
     const lists = c.alphaLists ? c.alphaLists() : c.lists();
     /* W106J: one scope control, All or Watch lists only; a list picked from a link (?list=) shows as a chip that clears */
-    const scopeSeg = ui.seg([{ value: "all", label: "All" }, { value: "mine", label: "Watch lists only" }], one ? "" : view, { name: "am-scope", aria: "Which bills", attrs: 'data-am="list"' }) +
+    const scopeSeg = ui.seg([{ value: "all", label: "All" }, { value: "mine", label: "Watch lists only" }], one ? "" : view, { name: "am-scope", segId: "am-scope", aria: "Which bills", attrs: 'data-am="list"' }) +
       (one ? ui.button(one.name, { kind: "secondary", size: "s", icon: "x", cls: "am-list-chip", attrs: `data-am="list" data-val="all" aria-label="${esc(`Clear the list filter ${one.name}`)}"` }) : "");
-    /* Session (#101): every session on record, with its count on the view the other menus pick */
-    const sessCounts = Object.fromEntries(sessions.map((s) => [s, listed.filter((a) => amSess(a) === s).length]));
     /* B (redesign 2026-11-16, SG-12): Amendments is its own page; the alerts on your watch lists come first, one group
        per list, then every amendment; the rail holds the record */
     /* W106J: one feed. The alerts' own block (Your watch lists, Email preview) left this page: new amendments count in the
@@ -220,16 +227,14 @@
         `<aside class="bl-rail" id="am-rail" aria-label="Where they stand">${ui.panel({ title: "Where they stand", cls: "am-stand", body: rec })}</aside>` +
         `<section class="am-all" id="am-all" aria-label="Amendments">` +
         `<div class="bl-tools am-tools">` +
-        (!sessAll.length && session !== "all" ? "" : ui.seg(c.RANGES.map((x) => ({ value: x.value, label: `${x.label} ${counts[x.value].toLocaleString("en-US")}`, aria: `${x.label} ${counts[x.value].toLocaleString("en-US")} amendments` })), range, { name: "range", aria: "When", attrs: 'data-am="range"' })) +
+        (!sessAll.length && session !== "all" ? "" : ui.seg(c.RANGES.map((x) => ({ value: x.value, label: `${x.label} ${counts[x.value].toLocaleString("en-US")}`, aria: `${x.label} ${counts[x.value].toLocaleString("en-US")} amendments` })), range, { name: "range", segId: "am-range", aria: "When", attrs: 'data-am="range"' })) +
         `<div class="bl-filts">` + scopeSeg +
         (v.tracked ? ui.scanToggle(true, mineN, 'data-am="tracked" data-val="0"') : "") +
         (sessions.length || SG.liveSession() ? `<label class="am-sel am-sel--session"><span class="bl-vh" data-ui>Session</span>${ui.sessionSelect(sessCounts, session, { all: listed.length, alwaysIncludeLive: true, attrs: 'data-am-s="session"' })}</label>` : "") +
         (anyTri || hideCos ? ui.button(nCos ? `Hide cosmetic ${nCos.toLocaleString("en-US")}` : "Hide cosmetic", { kind: hideCos ? "secondary" : "quiet", size: "s", icon: hideCos ? "check" : null, cls: "am-tri-filt",
           src: nCos ? scoped.filter((a) => levelOf(a) === "cosmetic").slice(0, 60).map((a) => a.src) : null, attrs: `data-am="tri" data-val="hide" aria-pressed="${hideCos}"` }) : "") +
         `</div></div>` +
-        (hidden.length ? `<p class="am-tri-hid" data-am-tri-hid><span${tag(hidden.slice(0, 60).map((a) => a.src))}>${esc(`${hidden.length.toLocaleString("en-US")} cosmetic ${hidden.length === 1 ? "amendment" : "amendments"} hidden`)}</span>` +
-          ui.button("Show them", { kind: "quiet", size: "s", attrs: 'data-am="tri" data-val="all" data-am-reveal' }) + `</p>` : "") +
-        body + `</section></div>`,
+        `<div class="am-body" data-am-body>${bodyHtml}</div></section></div>`,
     });
   };
   SG.surface("amendments", {
@@ -300,7 +305,37 @@
         else SG.store.set("amend_view", { ...amView(), [f]: val });
         if (f === "tri") syncQuery(f, val);
         if (f === "tracked") syncQuery("tracked", val ? "1" : "all");
-        paint();
+        const bodyEl = root.querySelector("[data-am-body]");
+        const inPlace = bodyEl && (f === "range" || (f === "list" && !root.querySelector(".am-list-chip")));
+        if (inPlace) {
+          const m = amCompute(amView());
+          root.querySelectorAll('[data-am="range"]').forEach((el) => {
+            const rv = el.getAttribute("data-val");
+            const on = String(rv === m.range);
+            if (el.getAttribute("aria-pressed") !== on) el.setAttribute("aria-pressed", on);
+            const rObj = m.c.RANGES.find((x) => x.value === rv);
+            if (rObj) {
+              const lbl = `${rObj.label} ${m.counts[rv].toLocaleString("en-US")}`;
+              const ar = `${rObj.label} ${m.counts[rv].toLocaleString("en-US")} amendments`;
+              if (el.textContent !== lbl) el.textContent = lbl;
+              if (el.getAttribute("aria-label") !== ar) el.setAttribute("aria-label", ar);
+            }
+          });
+          root.querySelectorAll('[data-am="list"]').forEach((el) => {
+            const on = String(el.getAttribute("data-val") === m.view);
+            if (el.getAttribute("aria-pressed") !== on) el.setAttribute("aria-pressed", on);
+          });
+          if (f === "list") {
+            const sessWrap = root.querySelector(".am-sel--session");
+            if (sessWrap) sessWrap.innerHTML = `<span class="bl-vh" data-ui>Session</span>${ui.sessionSelect(m.sessCounts, m.session, { all: m.listed.length, alwaysIncludeLive: true, attrs: 'data-am-s="session"' })}`;
+          }
+          bodyEl.innerHTML = m.bodyHtml;
+          ui.wire && ui.wire(bodyEl);
+          ui.syncSegs && ui.syncSegs(root, { force: true });
+          if (SG.amendAlertsPage && SG.amendAlertsPage.after) SG.amendAlertsPage.after(root);
+        } else {
+          paint();
+        }
         /* Show them leaves with the line it sat on: focus lands on the toggle it turned off */
         if (b.hasAttribute("data-am-reveal")) root.querySelector(".am-tri-filt")?.focus({ preventScroll: true });
       };
@@ -718,12 +753,39 @@
         ? ui.empty({ icon: "list", title: "No watch lists assigned yet", body: "An admin assigns the watch lists you lead." })
         : (team.length ? secOf("cdl-yours", "Assigned to you", team) : "") + (priv.length ? secOf("cdl-private", "Private lists", priv) : "") });
   };
+  const listRowHtml = (c, sortMode, l) => {
+    const lo = outcome(c, l.keys);
+    const rule = l.mine ? (l.goals[0] || "") : l.rule_text || "";
+    const mv = sortMode === "moved" && c.listLastMoved ? c.listLastMoved(l) : "";
+    const cntText = sortMode === "moved" && mv
+      ? `${n(l.keys.length, "bill")} · ${c.yr(mv)}`
+      : sortMode === "active"
+        ? `${lo.open.length} open · ${l.keys.length} total`
+        : n(l.keys.length, "bill");
+    /* W56C: the signals a lead scans for: Top or High priority, On agenda, and the list's alert level */
+    const lsrc = l.keys.slice(0, 30).map(c.ref);
+    const hot = l.keys.filter((k) => { const p = c.priorityOf(k); return p === "top" || p === "high"; }).length;
+    const agN = l.keys.filter((k) => c.onAgenda(k)).length;
+    const al = c.alerts(l.id), alW = ALERT_WORD[al.mode] || "Major";
+    const sig = `<span class="cdl-sig">` +
+      (l.keys.length ? `<span class="cdl-sig-i"${tag(lsrc)}>${lo.open.length} open · ${lo.act.length} law</span>` : "") +
+      (hot ? `<span class="cdl-sig-i cdl-sig-hot" data-src="setting:bill-priority">${hot} top or high</span>` : "") +
+      (agN ? `<span class="cdl-sig-i cdl-sig-ag"${tag(lsrc)}>${ui.icon("calendar")}${agN} on agenda</span>` : "") +
+      `<span class="cdl-sig-al cdl-sig-al--${esc(al.mode)}" title="${esc(`Alerts: ${c.alertText(l.id)}`)}" data-src="setting:college">${ui.icon(al.mode === "off" ? "less" : "bell")}${esc(alW)}</span></span>`;
+    return `<div class="cdl-row cdl-row--list" data-cdl-name="${esc(l.name.toLowerCase())}" data-cdl-rule="${esc(rule.toLowerCase())}"><a class="cdl-rb cdl-rb--list cdl-lr" href="#/list/${esc(l.id)}"${tag(l.src)}>` +
+      `<span class="cdl-ln"><b${tag(l.src)}>${esc(l.name)}${l.scope === "team" && c.trackerOf(l.id)?.enabled ? `<span class="cdl-pub" data-ui>Public</span>` : ""}</b>${rule ? `<span${l.mine ? ' data-src="setting:college"' : tag(l.src)}>${esc(rule)}</span>` : ""}${sig}</span>` +
+      `<span class="cdl-rb-cnt"${tag(l.keys.slice(0, 30).map(c.ref), l.src)}>${esc(cntText)}</span>${l.keys.length ? obar(lo, l.keys.length) : `<span class="cdl-ob-w"></span>`}` +
+      `${ui.icon("chev-r", "cdl-rb-chev")}</a>` +
+      (can("reports") && l.keys.length ? ui.button("", { kind: "quiet", size: "s", icon: "report", cls: "cdl-lr-rep", href: `#/reports/new?kind=weekly&scope=${encodeURIComponent(l.id)}`, aria: `Report on ${l.name}`, attrs: 'title="Report"' }) : "") +
+      ((l.mine && c.canEditList(l)) || (c.canPublicTracker && c.canPublicTracker(l)) ? ui.button("", { kind: "quiet", size: "s", icon: "more", cls: "cdl-lr-more", attrs: `data-cd="list-menu" data-list="${esc(l.id)}" aria-haspopup="menu" aria-label="More for ${esc(l.name)}"` }) : "") + `</div>`;
+  };
   const listsPage = () => {
     const c = C(), ls = c.sortedLists ? c.sortedLists() : c.lists(), demo = c.anyDemo(ls);
     if (portal()) return leadListsPage(c);
     const subjects = c.subjectDiscovery();
-    const discovery = subjects.length ? `<section class="cdl-subjects" aria-labelledby="cdl-subject-heading"><h2 class="sg-sec" id="cdl-subject-heading" data-ui>Browse by subject</h2><div>` +
-      subjects.map(s => `<a href="#/bills?subject=${esc(s.slug)}&amp;approp=1" data-ui>${esc(s.label)} <span>(${esc(s.count)})</span></a>`).join("") + `</div></section>` : "";
+    const subjectLinks = `<div class="cdl-subjects-links">${subjects.map((s) => `<a href="#/bills?subject=${esc(s.slug)}&amp;approp=1" data-ui>${esc(s.label)} <span>(${esc(s.count)})</span></a>`).join("")}</div>`;
+    const discovery = subjects.length ? `<section class="cdl-subjects" aria-labelledby="cdl-subject-heading">` +
+      ui.disclosure({ id: "cdl-subjects-acc", title: "Browse by subject", icon: "search", open: !isPhone(), cls: "cdl-subjects-acc", summaryAttrs: 'id="cdl-subject-heading"', body: subjectLinks }) + `</section>` : "";
     const sortMode = c.sortMode ? c.sortMode() : "az";
     const bills = [...new Set(ls.flatMap((l) => l.keys))];
     const bsrc = bills.slice(0, 60).map(c.ref);
@@ -739,34 +801,9 @@
     const listOf = (k) => { const l = ls.find((x) => x.keys.includes(k)); return l ? l.name : ""; };
     const am = c.amendments().filter((a) => c.listsOf(a.key).length);
     /* your lists, each with its rule and how its bills ended */
-    const lrow = (l) => {
-      const lo = outcome(c, l.keys);
-      const rule = l.mine ? (l.goals[0] || "") : l.rule_text || "";
-      const mv = sortMode === "moved" && c.listLastMoved ? c.listLastMoved(l) : "";
-      const cntText = sortMode === "moved" && mv
-        ? `${n(l.keys.length, "bill")} · ${c.yr(mv)}`
-        : sortMode === "active"
-          ? `${lo.open.length} open · ${l.keys.length} total`
-          : n(l.keys.length, "bill");
-      /* W56C: the signals a lead scans for: Top or High priority, On agenda, and the list's alert level */
-      const lsrc = l.keys.slice(0, 30).map(c.ref);
-      const hot = l.keys.filter((k) => { const p = c.priorityOf(k); return p === "top" || p === "high"; }).length;
-      const agN = l.keys.filter((k) => c.onAgenda(k)).length;
-      const al = c.alerts(l.id), alW = ALERT_WORD[al.mode] || "Major";
-      const sig = `<span class="cdl-sig">` +
-        (l.keys.length ? `<span class="cdl-sig-i"${tag(lsrc)}>${lo.open.length} open · ${lo.act.length} law</span>` : "") +
-        (hot ? `<span class="cdl-sig-i cdl-sig-hot" data-src="setting:bill-priority">${hot} top or high</span>` : "") +
-        (agN ? `<span class="cdl-sig-i cdl-sig-ag"${tag(lsrc)}>${ui.icon("calendar")}${agN} on agenda</span>` : "") +
-        `<span class="cdl-sig-al cdl-sig-al--${esc(al.mode)}" title="${esc(`Alerts: ${c.alertText(l.id)}`)}" data-src="setting:college">${ui.icon(al.mode === "off" ? "less" : "bell")}${esc(alW)}</span></span>`;
-      return `<div class="cdl-row cdl-row--list" data-cdl-name="${esc(l.name.toLowerCase())}" data-cdl-rule="${esc(rule.toLowerCase())}"><a class="cdl-rb cdl-rb--list cdl-lr" href="#/list/${esc(l.id)}"${tag(l.src)}>` +
-        `<span class="cdl-ln"><b${tag(l.src)}>${esc(l.name)}${l.scope === "team" && c.trackerOf(l.id)?.enabled ? `<span class="cdl-pub" data-ui>Public</span>` : ""}</b>${rule ? `<span${l.mine ? ' data-src="setting:college"' : tag(l.src)}>${esc(rule)}</span>` : ""}${sig}</span>` +
-        `<span class="cdl-rb-cnt"${tag(l.keys.slice(0, 30).map(c.ref), l.src)}>${esc(cntText)}</span>${l.keys.length ? obar(lo, l.keys.length) : `<span class="cdl-ob-w"></span>`}` +
-        `${ui.icon("chev-r", "cdl-rb-chev")}</a>` +
-        (can("reports") && l.keys.length ? ui.button("", { kind: "quiet", size: "s", icon: "report", cls: "cdl-lr-rep", href: `#/reports/new?kind=weekly&scope=${encodeURIComponent(l.id)}`, aria: `Report on ${l.name}`, attrs: 'title="Report"' }) : "") +
-        ((l.mine && c.canEditList(l)) || (c.canPublicTracker && c.canPublicTracker(l)) ? ui.button("", { kind: "quiet", size: "s", icon: "more", cls: "cdl-lr-more", attrs: `data-cd="list-menu" data-list="${esc(l.id)}" aria-haspopup="menu" aria-label="More for ${esc(l.name)}"` }) : "") + `</div>`;
-    };
+    const lrow = (l) => listRowHtml(c, sortMode, l);
     const lbar = ls.length >= 2
-      ? `<div class="cdl-lbar">${c.SORT_MODES ? ui.seg(c.SORT_MODES, sortMode, { name: "cdl-sort", aria: "Sort lists", attrs: 'data-cd="sort-mode"' }) : ""}` +
+      ? `<div class="cdl-lbar">${c.SORT_MODES ? ui.seg(c.SORT_MODES, sortMode, { name: "cdl-sort", segId: "cdl-sort", aria: "Sort lists", attrs: 'data-cd="sort-mode"' }) : ""}` +
         (ls.length >= 6 ? `<label class="cdl-lfilt">${ui.icon("search", "cdl-lfilt-i")}<input type="search" class="cdl-lfilt-in" data-cdl-filter placeholder="Filter lists" aria-label="Filter watch lists" value="${esc(listsFilter)}" autocomplete="off"></label>` : "") +
         `</div>`
       : "";
@@ -774,10 +811,10 @@
     const scoped = c.scoped(), teamLs = scoped ? ls.filter((l) => l.scope !== "private") : ls, privLs = scoped ? ls.filter((l) => l.scope === "private") : [];
     const yours = `<section class="cdl-sec" id="cdl-yours" aria-labelledby="cdl-yours-h"><div class="cdl-sec-h"><h2 id="cdl-yours-h" data-ui>${scoped ? "Team lists" : "Your lists"}</h2>` +
       `<span class="cdl-aside cdl-legend" data-ui><span><i class="cdl-sw cdl-ob-a"></i>Law</span><span><i class="cdl-sw cdl-ob-d"></i>Died</span><span><i class="cdl-sw cdl-ob-w"></i>Withdrawn</span>${o.open.length ? `<span><i class="cdl-sw cdl-ob-o"></i>Open</span>` : ""}</span></div>` +
-      capLine(c) + lbar + (teamLs.length ? `<div class="cdl-rows">${teamLs.map(lrow).join("")}</div>` : `<p class="cdl-none" data-ui>No Team lists yet</p>`) +
+      capLine(c) + lbar + (teamLs.length ? `<div class="cdl-rows" data-cdl-rows="team">${teamLs.map(lrow).join("")}</div>` : `<p class="cdl-none" data-ui>No Team lists yet</p>`) +
       `<p class="cdl-lfilt-none" data-cdl-empty hidden data-ui>No lists match that filter.</p></section>` +
       (scoped ? `<section class="cdl-sec" id="cdl-private" aria-labelledby="cdl-private-h"><div class="cdl-sec-h"><h2 id="cdl-private-h" data-ui>Private lists</h2></div>` +
-        (privLs.length ? `<div class="cdl-rows">${privLs.map(lrow).join("")}</div>` : `<p class="cdl-none" data-ui>No Private lists yet</p>`) + `</section>` : "");
+        (privLs.length ? `<div class="cdl-rows" data-cdl-rows="priv">${privLs.map(lrow).join("")}</div>` : `<p class="cdl-none" data-ui>No Private lists yet</p>`) + `</section>` : "");
     /* the bills that did not become law, by how they ended */
     const grp = (title, keys) => keys.length ? `<div class="cdl-grp"><div class="cdl-grp-h"><h3 data-ui>${esc(title)}</h3><span${tag(keys.slice(0, 30).map(c.ref))}>${n(keys.length, "bill")}</span></div>` +
       `<div class="cdl-rows">${cut(keys.map((k) => backRow(c, k, listOf(k))), 5)}</div></div>` : "";
@@ -803,7 +840,7 @@
         actions: (c.canMakeList() ? ui.button("New watch list", { kind: "fill", size: "s", icon: "plus", cls: "bl-rep-btn", attrs: 'data-cd="new-list" aria-haspopup="dialog"' }) : "") + (can("reports") && bills.length ? ui.button("Report", { kind: "quiet", size: "s", icon: "report", href: "#/reports/new?kind=list&scope=all", cls: "cdl-head-rep" }) : "") +
           ui.button("Progress", { kind: "quiet", size: "s", icon: "list", href: "#/progress", cls: "cd-head-prog" }) +
           (can("amendments") ? ui.button("", { kind: "quiet", size: "s", icon: "bell", href: "#/amendment-alerts", attrs: 'aria-label="Alert settings" title="Alert settings"' }) : ""),
-        body: (jumps.length > 1 ? jumpBar(jumps) : "") + discovery + yours + `<div class="cd-rail-in">${rail}</div>` + going + back + amends + removedSec(c),
+        body: (jumps.length > 1 ? jumpBar(jumps) : "") + yours + discovery + `<div class="cd-rail-in">${rail}</div>` + going + back + amends + removedSec(c),
       }),
       rail,
     };
@@ -1246,8 +1283,9 @@
           const caption = SG.db.plainCaption(bill);
           const link = row.querySelector(".cd-am-t");
           if (caption && link) {
-            link.title = bill.title || "";
-            link.textContent = caption;
+            const bt = bill.title || "";
+            if (link.title !== bt) link.title = bt;
+            if (link.textContent !== caption) link.textContent = caption;
           }
         }
         ui.wire && ui.wire(root);
@@ -1256,7 +1294,27 @@
         if (SG.shell && SG.shell.rail && p.rail !== railLast) { railLast = p.rail; SG.shell.rail(p.rail || null); }
       });
       let unjump = () => {};
-      const paintAll = () => { paint(); unjump(); unjump = wireJump(root); };
+      const paintSort = () => {
+        const c = C(), sortMode = c.sortMode ? c.sortMode() : "az";
+        const ls = c.sortedLists ? c.sortedLists() : c.lists();
+        const scoped = c.scoped(), teamLs = scoped ? ls.filter((l) => l.scope !== "private") : ls, privLs = scoped ? ls.filter((l) => l.scope === "private") : [];
+        const teamBox = root.querySelector('[data-cdl-rows="team"]');
+        if (!teamBox && teamLs.length) return false;
+        root.querySelectorAll('.cdl-lbar [data-cd="sort-mode"]').forEach((b) => {
+          const on = String(b.getAttribute("data-val") === sortMode);
+          if (b.getAttribute("aria-pressed") !== on) b.setAttribute("aria-pressed", on);
+        });
+        ui.syncSegs && ui.syncSegs(root);
+        if (teamBox) teamBox.innerHTML = teamLs.map((l) => listRowHtml(c, sortMode, l)).join("");
+        const privBox = root.querySelector('[data-cdl-rows="priv"]');
+        if (privBox) privBox.innerHTML = privLs.map((l) => listRowHtml(c, sortMode, l)).join("");
+        if (listsFilter) applyListsFilter(root);
+        return true;
+      };
+      const paintAll = (p) => {
+        if (!id && p && p.what === "sort" && paintSort()) return;
+        paint(); unjump(); unjump = wireJump(root);
+      };
       paintAll();
       if (C().scoped()) C().loadTrackers();
       /* W106O: a list's rows say where each bill's outside review stands, so the requests are read here too */
@@ -1339,7 +1397,8 @@
 
   /* ================= #/reviews ================= */
   let rvFilter = "all";
-  const rvPage = () => {
+  const rvBody = (list) => (list.length ? `<div class="cd-srs">${list.map((s) => ui.collegeSendRow(s)).join("")}</div>` : ui.empty({ icon: "share", title: "None here", body: "Send a bill for review from its page or a watch list." }));
+  const rvLists = () => {
     const c = C(), all = c.sends();
     const st = (s) => c.sendState(s).tone;
     /* a partly answered request still waits; answered means every bill has an answer */
@@ -1347,13 +1406,17 @@
     const done = all.filter((s) => st(s) === "done");
     const unopened = all.filter((s) => !s.opened);
     const list = rvFilter === "waiting" ? waiting : rvFilter === "answered" ? done : all;
+    return { all, waiting, done, unopened, list };
+  };
+  const rvPage = () => {
+    const { all, waiting, done, unopened, list } = rvLists();
     const src = all.map((s) => s.src);
     return `<div class="bl cd cd-rvw" data-mark-scope><header class="bl-head">` +
       `<div class="bl-head-t"><h1 class="bl-title" data-nav-title data-ui>All outside reviews</h1>${flag()}</div>` +
       `<p class="bl-meta"><span${tag(src)}>${n(all.length, "request")} sent</span><span class="bl-dot" aria-hidden="true">·</span><span${tag(src)}>${done.length} answered</span>` +
       `<span class="bl-dot" aria-hidden="true">·</span><span${tag(src)}>${unopened.length} not opened</span></p></header>` +
-      `<div class="bl-tools">${ui.seg([{ value: "all", label: `All ${all.length}` }, { value: "waiting", label: `Waiting ${waiting.length}` }, { value: "answered", label: `Answered ${done.length}` }], rvFilter, { name: "rv", aria: "Which requests", attrs: 'data-rv="f"' })}</div>` +
-      (list.length ? `<div class="cd-srs">${list.map((s) => ui.collegeSendRow(s)).join("")}</div>` : ui.empty({ icon: "share", title: "None here", body: "Send a bill for review from its page or a watch list." })) + `</div>`;
+      `<div class="bl-tools">${ui.seg([{ value: "all", label: `All ${all.length}` }, { value: "waiting", label: `Waiting ${waiting.length}` }, { value: "answered", label: `Answered ${done.length}` }], rvFilter, { name: "rv", segId: "rv-filter", aria: "Which requests", attrs: 'data-rv="f"' })}</div>` +
+      `<div class="cd-rv-body" data-rv-body>${rvBody(list)}</div></div>`;
   };
   /* ---- signed in: the bills you sent for review, who has the link, and the comments that came back ---- */
   const RSTATE = { open: "Open", revoked: "Revoked", expired: "Ended" };
@@ -1420,8 +1483,18 @@
       const onClick = (e) => {
         const t = e.target && e.target.closest ? e.target.closest('[data-rv="f"]') : null;
         if (!t || !root.contains(t)) return;
-        rvFilter = t.getAttribute("data-val");
-        paint();
+        const next = t.getAttribute("data-val");
+        if (rvFilter === next) return;
+        rvFilter = next;
+        const bodyEl = root.querySelector("[data-rv-body]");
+        if (!bodyEl) { paint(); return; }
+        root.querySelectorAll('[data-rv="f"]').forEach((b) => {
+          const on = String(b.getAttribute("data-val") === rvFilter);
+          if (b.getAttribute("aria-pressed") !== on) b.setAttribute("aria-pressed", on);
+        });
+        ui.syncSegs && ui.syncSegs(root);
+        bodyEl.innerHTML = rvBody(rvLists().list);
+        ui.wire && ui.wire(bodyEl);
       };
       root.addEventListener("click", onClick);
       const off = live(paint);

@@ -23,12 +23,13 @@
 .bill-link {
   display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--s-5);
   font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); text-decoration: none;
+  transition: color var(--dur-press) var(--ease-out);
 }
 .bill-link:hover { color: var(--ink); }
 .bill-kit { display: flex; flex-direction: column; gap: var(--s-4); }
 .bill-kit-arc { max-width: 360px; }
 .bill-kit-pop > .bill-text { padding-top: var(--s-4); }
-.bill-kit-pop { padding: 0; border-radius: var(--r-card); background: var(--raised); box-shadow: var(--shadow-object), var(--edge-object); }
+.bill-kit-pop { padding: 0; border-radius: var(--r-card-in); background: var(--raised); box-shadow: var(--shadow-object), var(--edge-object); }
 
 /* ---------- head ---------- */
 .bill-head { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-1) 0 var(--s-3); }
@@ -40,6 +41,7 @@
 .bill-twin {
   color: var(--ink2); text-decoration: underline; text-decoration-color: var(--rule-strong);
   text-underline-offset: var(--s-1);
+  transition: color var(--dur-press) var(--ease-out), text-decoration-color var(--dur-press) var(--ease-out);
 }
 .bill-twin:hover { color: var(--ink); }
 .bill-h1 {
@@ -50,8 +52,9 @@
 .bill-sub { margin: 0; max-width: var(--ch-body); font-size: var(--t-17); line-height: var(--lh-snug); color: var(--ink2); text-wrap: pretty; }
 .bill-cal {
   display: inline-flex; flex-wrap: wrap; align-items: center; align-self: flex-start; gap: var(--s-0) var(--s-2);
-  margin: var(--s-1) 0 0 calc(-1 * var(--s-2)); padding: var(--s-1) var(--s-2); border-radius: var(--r-row);
+  margin: var(--s-1) 0 0 calc(-1 * var(--s-2)); padding: var(--s-1) var(--s-2); border-radius: var(--r-control);
   font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink); text-decoration: none;
+  transition: background-color var(--dur-press) var(--ease-out);
 }
 .bill-cal:hover { background: var(--hover); }
 .bill-cal-ico { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: var(--ink2); }
@@ -89,15 +92,20 @@
 .bill-bar .sg-btn { flex: none; }
 .bill-bar .sg-btn:not(.sg-btn--icon) { padding-inline: var(--s-2h); }
 .bill-bar > .bill-part[data-part="send"] > .sg-btn { margin-left: auto; }
-/* P1-15: on the phone one row: Follow and "..."; Send for review joins Read the text, the lists and Share with a
-   teammate in the "..." sheet (surfaces/bill.js), so its button goes. Draft amendment sits quiet under the row */
+/* W107A: on phone (< 720px), primary actions + "..." stay on ONE clean row (no orphan "..." row).
+   Send for review and Draft amendment move into the "..." overflow sheet on phone. */
 @container shell (width < 720px) {
-  .bill-bar { row-gap: 0; margin: var(--s-1) 0 0; }
-  .bill-bar > .bill-part[data-part="send"] { display: none; }
-  .bill-bar > .dr-amend { order: 1; margin-left: calc(-1 * var(--s-2h)); }
+  .bill-bar { flex-wrap: nowrap; align-items: center; column-gap: var(--s-1h); row-gap: 0; margin: var(--s-1) 0 var(--s-3); }
+  .bill-bar > .bill-part[data-part="send"],
+  .bill-bar > .dr-amend { display: none; }
   .bill-bar .sg-btn { min-height: var(--hit); }
-  .bill-bar .bill-follow-btn { flex: 1 1 auto; font-size: var(--t-15); }
-  .bill-bar > .sg-more { order: 2; flex: none; width: var(--hit); margin-left: 0; }
+  .bill-bar .bill-follow-btn { flex: 1 1 auto; min-width: 0; font-size: var(--t-14); }
+  .bill-bar .bill-mk-btn { flex: 1 1 auto; min-width: 0; }
+  .bill-bar > .sg-more { order: 0; flex: none; width: var(--hit); min-width: var(--hit); margin-left: 0; }
+}
+@media (max-width: 460px) {
+  .bill-bar .bill-pdf-btn { flex: none; width: var(--hit); min-width: var(--hit); padding: 0; }
+  .bill-bar .bill-pdf-btn > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 @container bill (width < 340px) { .bill-bar { column-gap: var(--s-1); } }
 /* W106F: Open PDF, the official text one click from the head, beside Track on every width */
@@ -113,8 +121,9 @@
 .bill-oc-st { color: var(--ink); font-weight: var(--w-semi); }
 .bill-oc-t { margin-left: auto; font-size: var(--t-12); color: var(--ink3); white-space: nowrap; }
 .bill-oc-where {
-  align-self: flex-start; margin: 0; padding: var(--s-0) var(--s-2); border-radius: var(--r-small);
+  align-self: flex-start; margin: 0; padding: var(--s-0) var(--s-2); border-radius: var(--r-control);
   box-shadow: inset 3px 0 0 var(--calm-bar); font-size: var(--t-12); font-weight: var(--w-semi); color: var(--ink2);
+  transition: color var(--dur-press) var(--ease-out), text-decoration-color var(--dur-press) var(--ease-out);
 }
 a.bill-oc-where { display: inline-flex; align-items: center; min-height: var(--s-5); text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
 a.bill-oc-where:hover { color: var(--ink); text-decoration-color: currentColor; }
@@ -125,9 +134,9 @@ a.bill-oc-where:hover { color: var(--ink); text-decoration-color: currentColor; 
 /* ---------- now card ---------- */
 .bill-now {
   display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); padding: var(--s-4);
-  border-radius: var(--r-hero); background: var(--raised); box-shadow: var(--shadow-object), var(--edge-object);
+  border-radius: var(--r-card-out); background: var(--raised); box-shadow: var(--shadow-object), var(--edge-object);
 }
-.bill-now-ph { position: relative; margin: 0; overflow: hidden; aspect-ratio: 16 / 9; border-radius: var(--r-card); background: var(--raised2); }
+.bill-now-ph { position: relative; margin: 0; overflow: hidden; aspect-ratio: 16 / 9; border-radius: var(--r-card-in); background: var(--raised2); }
 .bill-now-ph img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .bill-now-ph::after { content: ""; position: absolute; inset: 45% 0 0; background: var(--scrim); pointer-events: none; }
 .bill-now-cap {
@@ -148,7 +157,8 @@ a.bill-oc-where:hover { color: var(--ink); text-decoration-color: currentColor; 
 .bill-now-last {
   display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "k k k" "t w i";
   align-items: center; gap: var(--s-0) var(--s-2); margin: 0 calc(-1 * var(--s-2)); padding: var(--s-2);
-  border-radius: var(--r-row); color: var(--ink); text-decoration: none;
+  border-radius: var(--r-control); color: var(--ink); text-decoration: none;
+  transition: background-color var(--dur-press) var(--ease-out);
 }
 .bill-now-last:hover { background: var(--hover); }
 .bill-now-lk { grid-area: k; font-size: var(--t-13); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink3); }
@@ -201,7 +211,7 @@ a.bill-oc-where:hover { color: var(--ink); text-decoration-color: currentColor; 
 .bill-stop[data-state="done"]::before { background: var(--calm-dot); }
 .bill-stop[data-state="done"]:has(+ .bill-stop:not([data-state="done"]))::before { bottom: 50%; }
 /* unslop-anything-ignore status-dot: a stepper node; done is filled, now has a halo, next and later are rings, and the stop names it */
-.bill-stop-dot { position: relative; z-index: 1; justify-self: center; width: 12px; height: 12px; border-radius: 50%; background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--rule-strong); }
+.bill-stop-dot { position: relative; z-index: 1; justify-self: center; width: 12px; height: 12px; border-radius: var(--r-pill); background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--rule-strong); }
 .bill-stop[data-state="done"] .bill-stop-dot { background: var(--calm-dot); box-shadow: none; }
 .bill-stop[data-state="now"] .bill-stop-dot { background: var(--teal); box-shadow: 0 0 0 4px var(--teal-halo); }
 .bill-stop[data-state="next"] .bill-stop-dot { background: var(--raised); box-shadow: inset 0 0 0 2px var(--ink2); }
@@ -245,7 +255,8 @@ a.bill-oc-where:hover { color: var(--ink); text-decoration-color: currentColor; 
 .bill-sp-lead { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); }
 .bill-sp {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-3);
-  margin: 0 calc(-1 * var(--s-2)); padding: var(--s-2); border-radius: var(--r-row); color: var(--ink); text-decoration: none;
+  margin: 0 calc(-1 * var(--s-2)); padding: var(--s-2); border-radius: var(--r-control); color: var(--ink); text-decoration: none;
+  transition: background-color var(--dur-press) var(--ease-out);
 }
 .bill-sp:hover { background: var(--hover); }
 .bill-sp-t { display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; }
@@ -260,8 +271,9 @@ a.bill-oc-where:hover { color: var(--ink); text-decoration-color: currentColor; 
 @media (max-width: 1023.98px) { .bill-sp-all { scroll-margin-top: calc(var(--phead-h) + var(--safe-t) + var(--s-8)); } }
 .bill-sp-sum {
   display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: var(--hit);
-  margin: 0 calc(-1 * var(--s-2)); padding: 0 var(--s-2); border-radius: var(--r-row); list-style: none; cursor: pointer;
+  margin: 0 calc(-1 * var(--s-2)); padding: 0 var(--s-2); border-radius: var(--r-control); list-style: none; cursor: pointer;
   font-size: var(--t-15); font-weight: var(--w-semi); color: var(--ink);
+  transition: background-color var(--dur-press) var(--ease-out);
 }
 .bill-sp-sum::-webkit-details-marker { display: none; }
 .bill-sp-sum:hover { background: var(--hover); }
@@ -278,7 +290,7 @@ a.bill-oc-where:hover { color: var(--ink); text-decoration-color: currentColor; 
 .bill-head .bill-by { margin: var(--s-3) 0 0; }
 .bill-sp-names, .bill-rc-names { list-style: none; margin: 0; padding: 0; columns: 2 11rem; column-gap: var(--s-4); }
 .bill-sp-names li, .bill-rc-names li { break-inside: avoid; }
-.bill-sp-names a, .bill-rc-names a { display: flex; align-items: center; min-height: var(--s-5); padding: var(--s-0) 0; font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink); text-decoration: none; }
+.bill-sp-names a, .bill-rc-names a { display: flex; align-items: center; min-height: var(--s-5); padding: var(--s-0) 0; font-size: var(--t-14); line-height: var(--lh-snug); color: var(--ink); text-decoration: none; transition: color var(--dur-press) var(--ease-out); }
 .bill-sp-names a:hover, .bill-rc-names a:hover { text-decoration: underline; text-decoration-color: var(--rule-strong); }
 
 @container bill (min-width: 600px) {
@@ -302,7 +314,7 @@ a.bill-oc-where:hover { color: var(--ink); text-decoration-color: currentColor; 
 .bill-tl-list > .bill-tl-row:only-child::before { display: none; }
 .bill-tl-time { grid-area: time; line-height: 18px; }
 /* unslop-anything-ignore status-dot: a timeline node beside its own time and words; votes are larger, live has a halo */
-.bill-tl-dot { grid-area: dot; position: relative; z-index: 1; justify-self: center; width: 8px; height: 8px; margin-top: 5px; border-radius: 50%; background: var(--ink3); }
+.bill-tl-dot { grid-area: dot; position: relative; z-index: 1; justify-self: center; width: 8px; height: 8px; margin-top: 5px; border-radius: var(--r-pill); background: var(--ink3); }
 /* a past roll call is slate like its kind mark; brass is only "changed for you", "now" and "you are here" (rule 29, OWN-E21) */
 .bill-tl-row[data-kind="vote"] .bill-tl-dot { width: 10px; height: 10px; margin-top: 4px; background: var(--slate); }
 .bill-tl-row[data-kind="moment"] .bill-tl-dot { background: var(--spruce); }
@@ -317,6 +329,7 @@ a.bill-oc-where:hover { color: var(--ink); text-decoration-color: currentColor; 
 .bill-tl-link {
   display: inline-flex; align-items: center; gap: var(--s-1); min-height: 28px;
   font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); text-decoration: none;
+  transition: color var(--dur-press) var(--ease-out);
 }
 .bill-tl-link:hover { color: var(--ink); }
 .bill-tl-ico { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
@@ -324,6 +337,7 @@ a.bill-oc-where:hover { color: var(--ink); text-decoration-color: currentColor; 
   display: block; align-self: stretch; margin-top: var(--s-1); padding: var(--s-1) 0 var(--s-1) var(--s-4);
   border-radius: 0; background: none; box-shadow: inset var(--line-strong) 0 0 var(--rule-strong);
   color: var(--ink); text-decoration: none;
+  transition: background-color var(--dur-press) var(--ease-out);
 }
 .bill-tl-q:hover { background: var(--raised2); }
 .bill-tl-watch { display: inline-flex; align-items: center; gap: var(--s-1); margin-top: var(--s-3); font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); }
@@ -351,7 +365,7 @@ a.bill-oc-where:hover { color: var(--ink); text-decoration-color: currentColor; 
 .bill-rc-n > b { font-size: var(--t-17); font-weight: var(--w-bold); font-variant-numeric: tabular-nums; color: var(--ink); }
 .bill-rc-n[data-pos="yes"] > b { color: var(--yea-ink); }
 .bill-rc-n[data-pos="no"] > b { color: var(--nay-ink); }
-.bill-rc-more { display: inline-flex; align-items: center; gap: var(--s-1); justify-self: start; font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); }
+.bill-rc-more { display: inline-flex; align-items: center; gap: var(--s-1); justify-self: start; font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); transition: color var(--dur-press) var(--ease-out); }
 .bill-rc-b { display: grid; gap: var(--s-3); padding: var(--s-1) 0 var(--s-4); }
 .bill-rc-motion { margin: 0; font-size: var(--t-14); color: var(--ink2); }
 .bill-rc-gh { margin: 0 0 var(--s-1); font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink2); }
@@ -360,7 +374,7 @@ a.bill-oc-where:hover { color: var(--ink); text-decoration-color: currentColor; 
 .bill-rc-foot { display: flex; justify-content: flex-end; }
 .bill-rc-note {
   display: flex; align-items: center; gap: var(--s-2); margin: 0 0 var(--s-3); padding: var(--s-3);
-  border-radius: var(--r-row); background: var(--hover); font-size: var(--t-14); color: var(--ink); scroll-margin-top: var(--s-4);
+  border-radius: var(--r-control); background: var(--hover); font-size: var(--t-14); color: var(--ink); scroll-margin-top: var(--s-4);
 }
 .bill-rc-ico { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: var(--ink2); }
 
@@ -412,7 +426,7 @@ a.bill-oc-where:hover { color: var(--ink); text-decoration-color: currentColor; 
 }
 .bill-text-v > li:last-child { border-bottom: var(--line) solid var(--rule); }
 .bill-text-vn { font-weight: var(--w-semi); color: var(--ink); }
-.bill-text-pdf { display: inline-flex; align-items: center; gap: var(--s-1); margin-left: auto; font-weight: var(--w-semi); color: var(--ink); text-decoration: none; }
+.bill-text-pdf { display: inline-flex; align-items: center; gap: var(--s-1); margin-left: auto; font-weight: var(--w-semi); color: var(--ink); text-decoration: none; transition: color var(--dur-press) var(--ease-out), opacity var(--dur-press) var(--ease-out); }
 .bill-text-pdf:hover { text-decoration: underline; }
 .bill-text-c { margin: 0; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); }
 
@@ -455,7 +469,7 @@ a.bill-oc-where:hover { color: var(--ink); text-decoration-color: currentColor; 
 .bill-now-next > .bill-now-nk { margin-right: 0; }
 .bill-now-nt { position: relative; white-space: nowrap; }
 .bill-now-nt::before { content: "\00b7"; position: absolute; right: 100%; width: var(--s-2); text-align: center; color: var(--ink3); }
-.bill-now.bill-hero { display: block; padding: 0; gap: 0; overflow: hidden; border-radius: var(--r-hero); background: var(--field-slate); box-shadow: var(--shadow-object), var(--edge-object); }
+.bill-now.bill-hero { display: block; padding: 0; gap: 0; overflow: hidden; border-radius: var(--r-card-out); background: var(--field-slate); box-shadow: var(--shadow-object), var(--edge-object); }
 .bill-hero-top { position: relative; display: grid; }
 /* rule 68 (round 6): on the phone the still is 16:10, so the resting caption under the lamps clears the tab bar's fade */
 .bill-hero-ph { grid-area: 1 / 1; position: relative; margin: 0; aspect-ratio: 16 / 10; overflow: hidden; background: var(--raised2); }
@@ -566,23 +580,23 @@ a.bill-oc-where:hover { color: var(--ink); text-decoration-color: currentColor; 
 .bill-status-w { font-weight: var(--w-semi); }
 .bill-status-t { color: var(--ink2); font-variant-numeric: tabular-nums; }
 .bill-status-t::before { content: "\00b7"; margin-right: var(--s-2); color: var(--ink3); }
-.bill-status-dot { align-self: center; width: 8px; height: 8px; flex: none; border-radius: var(--r-round); background: var(--teal); box-shadow: 0 0 0 3px var(--teal-halo); }
+.bill-status-dot { align-self: center; width: 8px; height: 8px; flex: none; border-radius: var(--r-pill); background: var(--teal); box-shadow: 0 0 0 3px var(--teal-halo); }
 .bill-status > .bill-now-next { margin: 0; font-size: var(--t-15); color: var(--ink2); }
 .bill-part[data-part="now"]:has(.bill-media) { margin-bottom: var(--s-2); }
 .bill-now.bill-media {
   display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "th b" "acts acts"; align-items: center;
-  gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--shadow-object), var(--edge-object);
+  gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-card-in); background: var(--raised); box-shadow: var(--shadow-object), var(--edge-object);
 }
 .bill-media-th {
   grid-area: th; position: relative; display: block; width: 112px; aspect-ratio: 16 / 10; overflow: hidden;
-  border-radius: var(--r-chip); background: var(--raised2); color: var(--on-field);
+  border-radius: var(--r-control); background: var(--raised2); color: var(--on-field);
 }
 .bill-media-th > .sg-still { position: absolute; inset: 0; }
 .bill-media-th .bill-ph-board > img { object-fit: contain; }
 .bill-media-th:has(.bill-ph-board) { background: var(--field-photo); }
 .bill-media-play {
   position: absolute; left: var(--s-1h); bottom: var(--s-1h); display: grid; place-items: center; width: 24px; height: 24px;
-  border-radius: var(--r-round); background: var(--glass); color: var(--ink); box-shadow: var(--shadow-object);
+  border-radius: var(--r-pill); background: var(--glass); color: var(--ink); box-shadow: var(--shadow-object);
 }
 .bill-media-play > .sg-i { width: 12px; height: 12px; }
 .bill-media-b { grid-area: b; display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; }
@@ -590,6 +604,7 @@ a.bill-oc-where:hover { color: var(--ink); text-decoration-color: currentColor; 
 .bill-media-cnt {
   display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s-2); row-gap: 0; min-width: 0; margin: 0;
   font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink2); text-decoration: none;
+  transition: color var(--dur-press) var(--ease-out);
 }
 .bill-media-cnt:hover { color: var(--ink); }
 .bill-media-ico { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: var(--ink3); }
@@ -635,18 +650,19 @@ a.bill-oc-where:hover { color: var(--ink); text-decoration-color: currentColor; 
 .bill-tags-none { color: var(--ink3); }
 /* a client tag: a soft neutral pill with no border, as a record's labels read */
 .bill-tag {
-  display: inline-flex; align-items: center; min-height: var(--s-5); padding: 0 var(--s-2); border-radius: var(--r-chip);
+  display: inline-flex; align-items: center; min-height: var(--s-5); padding: 0 var(--s-2); border-radius: var(--r-pill);
   font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink); background: var(--hover);
 }
 .bill-tags > .bill-tag-btn { height: var(--s-5); padding-inline: var(--s-2); }
 .bill-tagpick { display: flex; flex-direction: column; gap: var(--s-1); min-width: 240px; padding: var(--s-2) 0; }
 .bill-tagpick-h { display: flex; align-items: center; gap: var(--s-2); margin: var(--s-2) var(--s-3) 0; font-size: var(--t-12); font-weight: var(--w-semi); letter-spacing: var(--track-meta); color: var(--ink3); }
 .bill-tagpick-i {
-  display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 44px; padding: 0 var(--s-3); border: 0; border-radius: var(--r-row);
+  display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 44px; padding: 0 var(--s-3); border: 0; border-radius: var(--r-control);
   background: none; color: var(--ink); font: inherit; font-size: var(--t-15); text-align: left; cursor: pointer;
+  transition: background-color var(--dur-press) var(--ease-out);
 }
 .bill-tagpick-i:hover { background: var(--hover); }
-.bill-tagpick-box { display: grid; place-items: center; width: 20px; height: 20px; flex: none; border-radius: var(--r-small); box-shadow: inset 0 0 0 1.5px var(--rule-strong); }
+.bill-tagpick-box { display: grid; place-items: center; width: 20px; height: 20px; flex: none; border-radius: var(--r-control); box-shadow: inset 0 0 0 1.5px var(--rule-strong); transition: background-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out); }
 .bill-tagpick-i[aria-pressed="true"] .bill-tagpick-box { background: var(--ink); color: var(--raised); box-shadow: none; }
 .bill-tagpick-box > .sg-i { width: 14px; height: 14px; }
 
@@ -660,7 +676,8 @@ a.bill-oc-where:hover { color: var(--ink); text-decoration-color: currentColor; 
 .bill-hr-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
 .bill-hr {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "when go" "t go" "what go"; column-gap: var(--s-3); row-gap: var(--s-0);
-  padding: var(--s-3) var(--s-2); margin: 0 calc(-1 * var(--s-2)); border-bottom: 1px solid var(--rule); border-radius: var(--r-row); color: var(--ink); text-decoration: none;
+  padding: var(--s-3) var(--s-2); margin: 0 calc(-1 * var(--s-2)); border-bottom: 1px solid var(--rule); border-radius: var(--r-control); color: var(--ink); text-decoration: none;
+  transition: background-color var(--dur-press) var(--ease-out);
 }
 a.bill-hr:hover { background: var(--hover); }
 .bill-hr-when { grid-area: when; font-size: var(--t-13); color: var(--ink3); font-variant-numeric: tabular-nums; }
@@ -692,32 +709,43 @@ a.bill-hr:hover { background: var(--hover); }
 .bill-ca-f { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-1); }
 .bill-ca-go {
   display: inline-flex; align-items: center; gap: var(--s-1); min-height: 44px; padding: 0 var(--s-3); margin-inline-start: calc(-1 * var(--s-3));
-  border-radius: var(--r-row); font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); text-decoration: none;
+  border-radius: var(--r-control); font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink); text-decoration: none;
+  transition: background-color var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-spring);
 }
 .bill-ca-go:hover { background: var(--hover); }
+.bill-ca-go:active { transform: scale(var(--press-tactile)); }
 .bill-ca-gi { width: 14px; height: 14px; flex: none; }
 
-/* ---------- Code sections touched (F-124): the Arkansas Code sections the bill cites, each a way into Search ---------- */
+/* ---------- Code sections amended vs. passing cross-references (F-124, W109-B) ---------- */
 .bill-codes { margin-top: var(--s-6); }
 .bill-codes--sub { margin: 0 0 var(--s-5); }
 .bill-codes--sub .bill-sec-h { margin: 0 0 var(--s-2); }
 .bill-codes-h3 { margin: 0; font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink3); }
-.bill-code-list { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
+.bill-code-list { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; padding: 0; list-style: none; min-width: 0; }
+.bill-code { max-width: 100%; }
 .bill-code[hidden] { display: none; }
 .bill-code-a {
-  display: inline-flex; align-items: center; gap: var(--s-2); min-height: 32px; padding: 0 var(--s-3);
-  border-radius: var(--r-chip); box-shadow: inset 0 0 0 var(--line) var(--rule-strong);
+  display: inline-flex; align-items: center; gap: var(--s-2); max-width: 100%; min-height: 32px; padding: 0 var(--s-3);
+  border-radius: var(--r-control); box-shadow: inset 0 0 0 var(--line) var(--rule-strong);
   font-size: var(--t-14); font-weight: var(--w-medium); color: var(--ink); text-decoration: none; white-space: nowrap;
   font-variant-numeric: tabular-nums;
+  transition: background-color var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-spring);
 }
 .bill-code-a:hover { background: var(--hover); }
+.bill-code-a:active { transform: scale(var(--press-tactile)); }
+.bill-code-a--ref { color: var(--ink2); box-shadow: inset 0 0 0 var(--line) var(--rule); }
+.bill-code-a--ref:hover { color: var(--ink); }
 .bill-code-v { font-size: var(--t-12); font-weight: var(--w-regular); color: var(--ink3); }
+.bill-code-mentions { margin-top: var(--s-3); box-shadow: inset 0 0 0 var(--line) var(--rule); }
+.bill-codes--mentions-only .bill-code-mentions { margin-top: 0; }
 .bill-code-more {
   display: inline-flex; align-items: center; min-height: 32px; margin: var(--s-2) 0 0; padding: 0 var(--s-2); margin-inline-start: calc(-1 * var(--s-2));
-  border: 0; border-radius: var(--r-row); background: none; font: inherit; font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink2); cursor: pointer;
+  border: 0; border-radius: var(--r-control); background: none; font: inherit; font-size: var(--t-14); font-weight: var(--w-semi); color: var(--ink2); cursor: pointer;
+  transition: background-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-spring);
 }
 .bill-code-more:hover { background: var(--hover); color: var(--ink); }
-@media (pointer: coarse) {
+.bill-code-more:active { transform: scale(var(--press-tactile)); }
+@media (max-width: 720px), (pointer: coarse) {
   .bill-code-a, .bill-code-more { min-height: var(--hit); }
 }
 
@@ -772,12 +800,13 @@ a.bill-hr:hover { background: var(--hover); }
 .bill-tx-bar > .bill-fact-am { margin: 0; }
 .bill-tx-vw { display: inline-flex; min-width: 0; max-width: 100%; }
 .bill-tx-ver {
-  height: var(--btn-h-sm); max-width: 100%; padding: 0 var(--s-2); border: var(--line) solid var(--rule-strong); border-radius: var(--r-btn);
+  height: var(--btn-h-sm); max-width: 100%; padding: 0 var(--s-2); border: var(--line) solid var(--rule-strong); border-radius: var(--r-control);
   background: var(--raised); font-family: var(--font); font-size: var(--t-13); color: var(--ink);
+  transition: background-color var(--dur-press) var(--ease-out), border-color var(--dur-press) var(--ease-out);
 }
 .bill-tx-ver:focus-visible { outline: var(--line-strong) solid var(--focus); outline-offset: 2px; }
 .bill-tx {
-  max-height: min(560px, 70vh); overflow: auto; overscroll-behavior: contain; border-radius: var(--r-card);
+  max-height: min(560px, 70vh); overflow: auto; overscroll-behavior: contain; border-radius: var(--r-card-in);
   background: var(--raised); box-shadow: var(--ring);
 }
 .bill-tx:empty { display: none; }
@@ -839,12 +868,13 @@ button.bill-ln-n {
 .bill-rd-toc-l { display: flex; flex-direction: column; gap: 1px; margin: 0; padding: 0; list-style: none; }
 .bill-rd-toc-i {
   display: grid; grid-template-columns: 3ch minmax(0, 1fr); column-gap: var(--s-2); align-items: baseline; width: 100%; padding: var(--s-1) var(--s-2);
-  border: 0; border-radius: var(--r-small); background: none; font: inherit; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink2); text-align: left; cursor: pointer;
+  border: 0; border-radius: var(--r-control); background: none; font: inherit; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink2); text-align: left; cursor: pointer;
+  transition: background-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out);
 }
 .bill-rd-toc-i:hover { background: var(--hover); color: var(--ink); }
 .bill-rd-toc-i:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .bill-rd-toc-i[aria-current="true"] { color: var(--ink); background: var(--calm-badge); }
-.bill-rd-toc-n { font-weight: var(--w-medium); color: var(--ink3); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.bill-rd-toc-n { font-weight: var(--w-medium); color: var(--ink3); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; transition: color var(--dur-press) var(--ease-out); }
 .bill-rd-toc-i[aria-current="true"] .bill-rd-toc-n { color: var(--ink2); }
 .bill-rd-toc-t { min-width: 0; overflow-wrap: anywhere; }
 @container shell (max-width: 719px) {
@@ -968,7 +998,7 @@ button.bill-ln-n {
   .bill-tx-ver { min-height: var(--hit); }
 }
 
-@media (pointer: coarse) {
+@media (max-width: 720px), (pointer: coarse) {
   .bill > .bl-jump a, .bill :is(.bill-twin, .bill-cal, .bill-tl-link, .people-spc, .people-spc-more), .bill-media-cnt, .bill-link { min-height: var(--hit); }
   .bill .jy[data-jy="compact"] a.jy-st {
     width: var(--hit); min-height: var(--hit); margin-left: calc(var(--hit) / -2);
@@ -984,7 +1014,7 @@ button.bill-ln-n {
 .bill-filing-title, .bill-filing-meta { margin: 0; }
 .bill-filing-title { font-weight: var(--w-medium); }
 .bill-filing-cost {
-  max-width: 100%; padding: var(--s-1) var(--s-2); border-radius: var(--r-chip);
+  max-width: 100%; padding: var(--s-1) var(--s-2); border-radius: var(--r-control);
   background: var(--raised2); color: var(--ink); font-size: var(--t-14);
 }
 .bill-filing-meta { color: var(--ink2); font-size: var(--t-13); }
@@ -1002,7 +1032,7 @@ button.bill-ln-n {
 .bill-stk-row[hidden] { display: none; }
 .bill-stk-name { display: block; color: var(--ink); font-size: var(--t-14); text-wrap: balance; }
 .bill-stk-name strong { font-weight: var(--w-semi); }
-.bill-stk-role { padding-inline: var(--s-2); border-radius: var(--r-chip); background: var(--calm-badge); color: var(--calm-badge-ink); font-size: var(--t-12); }
+.bill-stk-role { padding-inline: var(--s-2); border-radius: var(--r-pill); background: var(--calm-badge); color: var(--calm-badge-ink); font-size: var(--t-12); }
 .bill-stk-cue, .bill-stk-clients, .bill-stk-empty { grid-column: 1 / -1; color: var(--ink2); font-size: var(--t-13); }
 @media (max-width: 720px) {
   .bill-stakeholders button { min-height: var(--hit); }
@@ -1011,7 +1041,7 @@ button.bill-ln-n {
 .editorial-block { padding-block: var(--s-2); }
 .editorial-badge { min-width: 0; padding-inline-start: var(--s-3); border-inline-start: var(--line-strong) solid var(--ink2); color: var(--ink); overflow-wrap: anywhere; }
 .editorial-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-3); }
-.editorial-stamp { padding: var(--s-1) var(--s-2); border-radius: var(--r-chip); background: var(--raised2); font-size: var(--t-13); font-weight: var(--w-semi); }
+.editorial-stamp { padding: var(--s-1) var(--s-2); border-radius: var(--r-control); background: var(--raised2); font-size: var(--t-13); font-weight: var(--w-semi); }
 .editorial-toggle { min-height: var(--s-5); color: var(--ink2); font-size: var(--t-13); text-decoration: underline; text-underline-offset: var(--s-1); }
 .editorial-value, .editorial-comparison p { margin: var(--s-1) 0; font-size: var(--t-14); }
 .editorial-value span, .editorial-comparison dt { color: var(--ink2); font-size: var(--t-13); font-weight: var(--w-medium); }
@@ -1084,14 +1114,19 @@ button.bill-ln-n {
 .bill-vtp-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-3); min-width: 0; }
 .bl-cb-rail .bill-vtp-top { justify-content: flex-end; }
 .bill-vtp .bill-vtp-go {
-  display: inline-flex; align-items: center; min-height: var(--s-5); border-radius: var(--r-small);
+  display: inline-flex; align-items: center; min-height: var(--s-5); border-radius: var(--r-control);
   font-size: var(--t-13); font-weight: var(--w-medium); color: var(--ink2); white-space: nowrap;
   text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px;
+  transition: color var(--dur-press) var(--ease-out), text-decoration-color var(--dur-press) var(--ease-out);
 }
 .bill-vtp .bill-vtp-go:hover { color: var(--ink); text-decoration-color: currentColor; }
 .bill-vtp .bill-vtp-go:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 @media (max-width: 767px), (pointer: coarse) {
   .bill-vtp .bill-vtp-go { min-height: var(--hit); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bill-link, .bill-twin, .bill-cal, .bill-oc-where, .bill-now-last, .bill-sp, .bill-sp-sum, .bill-sp-names a, .bill-rc-names a, .bill-tl-link, .bill-tl-q, .bill-rc-more, .bill-text-pdf, .bill-media-cnt, .bill-tagpick-i, .bill-tagpick-box, .bill-hr, .bill-ca-go, .bill-code-a, .bill-code-more, .bill-tx-ver, .bill-rd-toc-i, .bill-rd-toc-n, .bill-vtp .bill-vtp-go { transition: none; }
+  .bill-ca-go:active, .bill-code-a:active, .bill-code-more:active { transform: none; }
 }
 /* the Overview's record: the same rows as the Text section's facts */
 .bill-rec-dl { margin-top: 0; }
