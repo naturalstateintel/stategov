@@ -36,9 +36,19 @@
   const when = (iso) => { try { return fWhen.format(new Date(iso)); } catch (e) { return ""; } };
   const dayOnly = (ymd) => (ymd ? day(`${String(ymd).slice(0, 10)}T12:00:00-06:00`) : "");
 
+  const TOKEN_RE = /^[A-Za-z0-9_-]{20,64}$/;
   const token = (() => {
     const h = String(location.hash || "").replace(/^#\/?/, "").trim();
-    return /^[A-Za-z0-9_-]{20,64}$/.test(h) ? h : null;
+    if (TOKEN_RE.test(h)) return h;
+    /* Proofpoint-safe ?t=<token>: read once, then scrub into # so the credential never lingers in the query or history */
+    let q;
+    try { q = new URLSearchParams(location.search); } catch (e) { return null; }
+    const t = String(q.get("t") || "").trim();
+    if (!TOKEN_RE.test(t)) return null;
+    q.delete("t");
+    const qs = q.toString();
+    try { history.replaceState(null, "", location.pathname + (qs ? `?${qs}` : "") + `#${t}`); } catch (e) { /* history unavailable */ }
+    return t;
   })();
   /* the sender's preview: a bill key in the query and no token. A real link always wins. */
   const PREVIEW = (() => {

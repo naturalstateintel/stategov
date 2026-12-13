@@ -36,7 +36,7 @@
   /* ---------- scrubbing: tokens, keys, cookies and private links never leave the page ---------- */
   const SECRET_KEY = /(token|key|secret|auth|session|sig|signature|code|ticket|password|jwt|clerk)/i;
   const scrub = (s) => String(s == null ? "" : s)
-    .replace(/(review\.html#\/?)[A-Za-z0-9_-]{20,64}/gi, "$1[redacted]")
+    .replace(/(review\.html(?:#\/?|\?(?:[^#\s]*&)?t=|(?:\*|%2A)\/?))[A-Za-z0-9_-]{20,64}/gi, "$1[redacted]")
     .replace(/eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, "[jwt]")
     .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, "Bearer [redacted]")
     .replace(/\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9$]{8,}/g, "[key]")

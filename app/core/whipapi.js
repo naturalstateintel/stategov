@@ -43,10 +43,31 @@
   /* whose data the memory holds: the account and its organization */
   const owner = () => (SG.account ? `${SG.account.id}|${SG.account.org || ""}` : "");
 
-  /* ---------- state, in memory only ---------- */
+  /* ---------- state, in memory only; 403 refusal cached per owner for this tab session ---------- */
   /* state: idle (not asked), loading, on (the firm's counts are here), off (no Whip for this reader), unreachable */
+  const DENY_KEY = "sg1:whip_denied";
+  const denyTag = () => { const o = owner(); return o ? `${o}|${W.base()}` : ""; };
+  const isDenied = () => {
+    const tag = denyTag();
+    if (!tag) return false;
+    try { const m = JSON.parse(sessionStorage.getItem(DENY_KEY) || "null"); return !!(m && typeof m === "object" && m[tag] === 1); } catch (e) { return false; }
+  };
+  const markDenied = () => {
+    const tag = denyTag();
+    if (!tag) return;
+    try {
+      const m = JSON.parse(sessionStorage.getItem(DENY_KEY) || "null");
+      const next = m && typeof m === "object" && !Array.isArray(m) ? m : {};
+      next[tag] = 1;
+      sessionStorage.setItem(DENY_KEY, JSON.stringify(next));
+    } catch (e) { /* storage blocked */ }
+  };
+  W.clearDenial = () => { try { sessionStorage.removeItem(DENY_KEY); } catch (e) { /* storage blocked */ } };
   let S = null;
-  const fresh = () => ({ owner: owner(), state: "idle", denial: false, me: null, members: [], session: null, trackers: [], detail: new Map(), notes: new Map(), queue: [], at: 0 });
+  const fresh = () => {
+    const denied = isDenied();
+    return { owner: owner(), state: denied ? "off" : "idle", denial: denied, me: null, members: [], session: null, trackers: [], detail: new Map(), notes: new Map(), queue: [], at: 0 };
+  };
   const st = () => { if (!S || S.owner !== owner()) S = fresh(); return S; };
   W.state = () => st().state;
   W.active = () => st().state === "on";
@@ -92,6 +113,7 @@
   const refused = (r) => {
     if (!(r.status === 401 || (r.status === 403 && r.body && ["not_available", "feature_not_entitled"].includes(r.body.error)))) return false;
     if (r === NA) return true;
+    if (r.status === 403) markDenied();
     if (st().state === "off" && !st().trackers.length) {
       if (r.status === 403) st().denial = true;
       return true;
@@ -129,7 +151,10 @@
       /* the first answer decides: refused or signed out on the service reads as no Whip; no answer can be tried again */
       if (!me.ok) {
         if (refused(me)) return false;
-        if (me.status === 401 || me.status === 403) { s.state = "off"; emit("off"); return false; }
+        if (me.status === 401 || me.status === 403) {
+          if (me.status === 403) { s.denial = true; markDenied(); }
+          s.state = "off"; emit("off"); return false;
+        }
         s.state = s.me ? "on" : "unreachable"; emit("unreachable"); return false;
       }
       s.me = me.body.user; s.members = me.body.members || []; s.session = me.body.session || null;
@@ -372,17 +397,43 @@
   };
 
   /* ---------- when ---------- */
+  /* probe only on routes that read Whip data, and wait for GET /me entitlements when none are cached yet */
+  const WHIP_ROUTE = /^\/(count|bill|legislator|hearing|upgrade)(?:\/|$)/;
+  const routePath = (p) => {
+    const raw = String(p != null ? p : location.hash || "").replace(/^#/, "").split("?")[0];
+    return raw || "/today";
+  };
+  const needsWhip = (p) => WHIP_ROUTE.test(routePath(p));
+  const needsEntitlements = () => !!(SG.features && typeof SG.features.info === "function" && SG.features.info().source === "default"
+    && SG.workspace && typeof SG.workspace.ready === "function"
+    && SG.platform && typeof SG.platform.signedIn === "function" && SG.platform.signedIn());
+  let waiting = null;
+  W.ensure = (p) => {
+    const s = st();
+    if (!W.enabled() || !signedIn() || !planned() || s.denial || s.state !== "idle") return Promise.resolve(W.active());
+    if (p !== true && !needsWhip(p)) return Promise.resolve(false);
+    if (needsEntitlements()) {
+      return waiting || (waiting = Promise.resolve(SG.workspace.ready()).catch(() => null).then(() => {
+        waiting = null;
+        const cur = st();
+        if (!W.enabled() || !signedIn() || !planned() || cur.denial || cur.state !== "idle") return W.active();
+        return W.load();
+      }));
+    }
+    return W.load();
+  };
   const start = () => {
-    /* a plan change (GET /me's entitlements) asks the service, or drops what it held */
+    /* a plan change (GET /me's entitlements) asks the service on Whip routes, or drops what it held */
     SG.on("features", () => {
-      if (planned()) { if (st().state === "idle") W.load(); return; }
+      if (planned()) { if (st().state === "idle") W.ensure(); return; }
       if (st().state === "idle") return;
       S = { ...fresh(), state: "off" };
       emit("off");
     });
+    SG.on("route", (r) => { W.ensure(r && r.path); });
     if (!W.enabled() || !signedIn()) return;
-    W.load();
-    window.addEventListener("online", () => { flush(); if (W.state() === "unreachable") { st().state = "idle"; W.load(); } });
+    W.ensure();
+    window.addEventListener("online", () => { flush(); if (W.state() === "unreachable") { st().state = "idle"; W.ensure(); } });
     document.addEventListener("visibilitychange", () => { if (visible() && W.active() && Date.now() - st().at > LIST_POLL) W.trackers().then((ok) => ok && emit("change")); });
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else setTimeout(start, 0);

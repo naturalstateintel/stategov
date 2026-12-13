@@ -47,6 +47,11 @@
   .kit-brand .sg-mark { width: var(--brand-mark); height: var(--brand-mark); }
   .kit-title { margin: var(--s-2) 0 0; font-size: var(--t-40); font-family: var(--display-font); font-weight: var(--display-weight); letter-spacing: var(--display-track); line-height: var(--lh-display); }
   .kit-intro { margin: 0; max-width: var(--ch-hero-dek); font-size: var(--t-17); line-height: var(--lh-body); color: var(--ink2); }
+  .kit-north { display: grid; gap: var(--s-1h); max-width: var(--ch-hero-dek); padding: var(--s-3h) var(--s-4); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--ring), inset var(--s-1) 0 0 var(--brass); }
+  .kit-north-k { margin: 0; font-size: var(--t-12); font-weight: var(--w-semi); letter-spacing: var(--track-meta); text-transform: uppercase; color: var(--brass-text); }
+  .kit-north-p { margin: 0; font-size: var(--t-14); line-height: var(--lh-body); color: var(--ink); }
+  .kit-north-r { margin: 0; font-size: var(--t-13); line-height: var(--lh-body); color: var(--ink2); }
+  .kit-north-r a { color: var(--ink); font-weight: var(--w-semi); text-decoration: underline; text-underline-offset: var(--s-0); }
   .kit-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-5); margin-top: var(--s-1); font-size: var(--t-13); color: var(--ink3); }
   .kit-legend > span { display: inline-flex; align-items: center; gap: var(--s-2); }
   .kit-cover { margin: 0; font-size: var(--t-13); font-weight: var(--w-semi); color: var(--ink3); }
@@ -581,6 +586,7 @@
   head.innerHTML = `<div class="kit-brand">${ui.mark(30)}<span data-ui>StateGov</span></div>` +
     `<h1 class="kit-title" data-ui>Components</h1>` +
     `<p class="kit-intro" data-ui>Every part of StateGov, drawn by the real helpers.</p>` +
+    `<aside class="kit-north" aria-label="StateGov North Star"><p class="kit-north-k" data-ui>North Star</p><p class="kit-north-p" data-ui>Give every customer the institutional memory of someone who has worked the Capitol for 30 years, with receipts.</p><p class="kit-north-r" data-ui>Tool first, zero narration. Memory compounds from ordinary work across isolated scopes. Taste before checklists. <a href="../NORTH-STAR.md">NORTH-STAR.md</a> · <a href="../PRODUCT-VISION.md">PRODUCT-VISION.md</a></p></aside>` +
     `<div class="kit-legend"><span>${ui.flag("generated")}<span data-ui>written by a model</span></span><span>${ui.flag("demo")}<span data-ui>the sample firm, its watch lists and follows</span></span></div>`;
 
   const box = document.querySelector("[data-kit-groups]");

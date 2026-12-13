@@ -52,11 +52,15 @@
       const pass = new URLSearchParams({ welcome: "pro" });
       for (const key of ["checkout", "plan", "session_id"]) if (q.has(key)) pass.set(key, q.get(key));
       history.replaceState(history.state, "", location.pathname + "#/upgrade?" + pass);
-    } else if (go && /^\/[^/\\]/.test(go)) {
+    } else if (go && /^\/[^/\\?]/.test(go)) {
       const keep = new URLSearchParams(), pass = new URLSearchParams();
+      const bare = go.split("#")[0], qi = bare.indexOf("?");
+      const rawPath = qi < 0 ? bare : bare.slice(0, qi);
+      const goQs = qi < 0 ? "" : bare.slice(qi + 1);
+      if (goQs) for (const [k, v] of new URLSearchParams(goQs)) if (k !== "mode") (k === "device" ? keep : pass).append(k, v);
       q.delete("go");
       for (const [k, v] of q) if (k !== "mode") (k === "device" ? keep : pass).append(k, v);
-      const path = go.split("?")[0].split("/").map((p) => encodeURIComponent(p).replace(/%3A/gi, ":")).join("/");
+      const path = rawPath.split("/").map((p) => encodeURIComponent(p).replace(/%3A/gi, ":")).join("/");
       const ks = keep.toString(), ps = pass.toString();
       history.replaceState(history.state, "", `${location.pathname}${ks ? `?${ks}` : ""}#${path}${ps ? `?${ps}` : ""}`);
     }

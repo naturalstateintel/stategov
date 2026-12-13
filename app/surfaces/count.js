@@ -39,6 +39,8 @@
       try { const rb = rid && SG.db.bill(rid); if (rb && rb.route) { backTo = rb.route; backLabel = rb.label || null; } } catch (e) { /* unknown bill: Team */ }
       /* desktop reads "‹ HB1001": the parent is a record, so the back control names it (rule 39) */
       if (SG.shell && typeof SG.shell.back === "function") SG.shell.back(backTo, backLabel ? { label: backLabel } : undefined);
+      if (SG.whip && typeof SG.whip.ensure === "function") SG.whip.ensure(true);
+      else if (SG.whip && typeof SG.whip.load === "function" && SG.whip.state() === "idle") SG.whip.load();
       if (whipBusy()) return waitWhip(root, "Loading your team's counts", parentTab);
       /* a bare #/count without a team (Pro): the reader's own counts, and a bill to start one on */
       const team = can("team") && (!SG.account || !!db(() => SG.workspace.isOrg(), false));

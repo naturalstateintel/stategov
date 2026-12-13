@@ -180,7 +180,7 @@
   /* sign in and become the account: the page reloads as the reader (Settings, the sidebar, the You sheet) */
   A.enter = async () => { await A.signIn(); if (!same(stored(), SG.account)) reload(); };
   /* a reader in more than one organization switches on the sign-in page, which keeps the choice and comes back here */
-  A.switchOrg = () => { location.assign("signin.html?step=org&back=" + encodeURIComponent(location.href)); };
+  A.switchOrg = () => { try { sessionStorage.removeItem("sg1:whip_denied"); } catch (e) { /* storage blocked */ } location.assign("signin.html?step=org&back=" + encodeURIComponent(location.href)); };
   /* what an account leaves on this device. Signing out removes all of it: everything SG.store kept under the account
      (core/sg.js), and the organization choice when it is theirs. A session that ended on its own (A.sync) removes only
      the organization's copy and the calendar feed's private address, which the server gives back on the next sign-in,
@@ -209,6 +209,7 @@
     gone = true; /* nothing more is written for this account, here or in another tab */
     try { const c = await A.load(); await (back ? c.signOut(() => {}) : c.signOut()); } catch (e) { /* gone */ }
     purge(id, true);
+    try { sessionStorage.removeItem("sg1:whip_denied"); } catch (e) { /* storage blocked */ }
     const changed = A.remember(null);
     if (back) location.replace("signin.html?back=" + encodeURIComponent(back));
     else if (changed || SG.account) reload();
@@ -266,7 +267,7 @@
       try { owner = JSON.parse(localStorage.getItem(`sg1:u:${SG.account.id}:workspace_owner`) || "null"); } catch (e) { /* none */ }
       purge(SG.account.id, false, !/^org:/.test(String(owner || "")));
     }
-    if (A.remember(c.user || null)) reload();
+    if (A.remember(c.user || null)) { try { sessionStorage.removeItem("sg1:whip_denied"); } catch (e) { /* storage blocked */ } reload(); }
     else if (c.user && SG.account && c.user.id === SG.account.id && profile(c.user).operator) { verified = true; A.loadDesk(); }
   };
   /* The editorial desk is operator only. Its bundle (app/operator/) is never named in index.html: it is requested here,

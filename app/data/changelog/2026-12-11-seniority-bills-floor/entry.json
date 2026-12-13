@@ -1,0 +1,57 @@
+{
+  "date": "2026-12-11",
+  "title": "Legislator seniority, bill data trust and faster mobile controls",
+  "kind": "Improvement",
+  "summary": "Sort legislators and committees by official ArkLeg seniority, keep floor calendars easy to reach, and get faster Settings and mobile filter controls.",
+  "hero": "people-seniority",
+  "items": [
+    {
+      "lead": "Official legislator seniority.",
+      "text": "People, legislator profiles and committee rosters now include official Arkansas General Assembly seniority data and let you sort members by Seniority.",
+      "shots": [
+        "people-seniority"
+      ]
+    },
+    {
+      "lead": "Bill citations, withdrawn bills and floor calendars.",
+      "text": "Bills show Arkansas Code citations cleanly, keep withdrawn bills consistent across views, resurface newly amended bills, and default appropriations filters sensibly. Floor calendars and the daily docket stay easy to reach from Today and Calendar."
+    },
+    {
+      "lead": "Faster Settings and mobile Filters.",
+      "text": "Settings responds without lag when switching alerts or channels, copy buttons report clearly when the browser blocks clipboard access, and mobile Bills adds a sticky filter bar and Filters sheet."
+    }
+  ],
+  "shots": {
+    "people-seniority": {
+      "alt": "People directory sorted by Seniority showing official Arkansas General Assembly seniority ranks",
+      "width": 1440,
+      "height": 960,
+      "route": "#/people?sort=seniority",
+      "steps": [
+        {
+          "theme": "light"
+        },
+        {
+          "waitFor": "[data-dir-s=\"sort\"]"
+        },
+        {
+          "wait": 600
+        },
+        {
+          "blur": true
+        }
+      ],
+      "callout": {
+        "sel": "[data-dir-s=\"sort\"]",
+        "side": "above",
+        "len": 52
+      },
+      "clip": [
+        "main",
+        ".cl-callout-box"
+      ],
+      "pad": 20,
+      "maxH": 760
+    }
+  }
+}
