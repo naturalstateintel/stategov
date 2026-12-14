@@ -1271,6 +1271,57 @@
 .cv-ts-chip .sg-i { width: 10px; height: 10px; flex: none; opacity: .82; }
 .cv-ts-chip[data-recap-active="true"] .sg-i { opacity: 1; }
 
+.cv-recap-item[hidden] {
+  display: none;
+}
+.cv-recap-item:focus { outline: none; }
+.cv-recap-item:focus-visible {
+  outline: var(--line-strong) solid var(--focus);
+  outline-offset: var(--line);
+  border-radius: var(--r-chip);
+}
+
+.cv-recap-more {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1h);
+  min-height: var(--btn-h-sm);
+  padding: 0 var(--s-3);
+  border: 0;
+  border-radius: var(--r-btn);
+  background: var(--raised2);
+  box-shadow: var(--ring);
+  color: var(--ink2);
+  font: inherit;
+  font-size: var(--t-12);
+  font-weight: var(--w-semi);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-spring);
+}
+.cv-recap-more:hover {
+  background: var(--hover);
+  box-shadow: var(--ring-hover);
+  color: var(--ink);
+}
+.cv-recap-more:active { transform: scale(var(--press-btn)); }
+.cv-recap-more:focus-visible {
+  outline: var(--line-strong) solid var(--focus);
+  outline-offset: var(--line);
+}
+.cv-recap-more .sg-i {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  flex: none;
+  transition: transform var(--dur-2) var(--ease-out);
+}
+.cv-recap-more[aria-expanded="true"] .sg-i {
+  transform: rotate(180deg);
+}
+
 /* Pending generating status pill */
 .cv-recap-pending {
   display: inline-flex;
@@ -1351,7 +1402,7 @@
   .cv-pill { min-height: var(--hit); padding: 0 var(--s-3); font-size: var(--t-13); }
   .cv-pill--xs { min-height: var(--hit); padding: 0 var(--s-2h); font-size: var(--t-12); }
   .cv-hero-btn { min-height: var(--hit); }
-  .cv-recap-copy, .cv-recap-toggle { min-height: var(--hit); }
+  .cv-recap-copy, .cv-recap-toggle, .cv-recap-more { min-height: var(--hit); }
   .cv-recap-toggle { width: var(--hit); }
   .cv-ts-chip { min-height: var(--hit); padding: 0 var(--s-2h); }
   .cv-bill-chip { min-height: var(--hit); }

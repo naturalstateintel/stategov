@@ -351,7 +351,7 @@
     const st = {
       pos: 0, playing: false, clip: null, follow: false, tab: TABS.some((x) => x.value === query.tab) ? query.tab : "transcript", q: "", hits: [], hit: -1,
       room: query.room === "1", track: true, cite: null, citeT: null, citeSeg: null, citeW: null, word: null, timer: 0, last: 0, active: -1, landed: new Set(), stick: 0, tools: 0, loaded: null, early: false, full: false, rest: false, fullWait: false, noFull: false,
-      info: null, cut: 0, upto: 0, wide: null, deepLink: false, recap: null, recapLoaded: false, recapCollapsed: false,
+      info: null, cut: 0, upto: 0, wide: null, deepLink: false, recap: null, recapLoaded: false, recapCollapsed: false, recapExpanded: false,
     };
     if (st.tab !== "transcript") st.info = st.tab;
     const t = query.t != null && query.t !== "" && isFinite(+query.t) ? Math.max(0, Math.floor(+query.t)) : null;
@@ -1213,7 +1213,7 @@
       const recapHtml = () => {
         const CV = SG.lane && SG.lane.coverage;
         if (!CV || v.status === "upcoming") return "";
-        if (st.recap) return CV.recapCardHtml(v.h, st.recap, { collapsed: st.recapCollapsed });
+        if (st.recap) return CV.recapCardHtml(v.h, st.recap, { collapsed: st.recapCollapsed, expanded: st.recapExpanded });
         const today = SG.time.ymd(SG.clock.now());
         const justEnded = v.status === "done" && v.h && v.h.date === today;
         if (st.recapLoaded && justEnded && CV.isCovered(v.id)) return CV.recapPendingHtml(v.h);
@@ -1833,6 +1833,45 @@
         if (body) body.hidden = st.recapCollapsed;
         rtg.setAttribute("aria-expanded", String(!st.recapCollapsed));
         rtg.setAttribute("aria-label", st.recapCollapsed ? "Expand meeting recap" : "Collapse meeting recap");
+        return;
+      }
+      const rmr = tEl.closest("[data-cv-recap-more]");
+      if (rmr && root.contains(rmr)) {
+        e.preventDefault();
+        const beforeTop = rmr.getBoundingClientRect().top;
+        st.recapExpanded = !st.recapExpanded;
+        const card = el("[data-cv-recap-card]");
+        let firstRevealed = null;
+        if (card) {
+          card.setAttribute("data-expanded", String(st.recapExpanded));
+          card.querySelectorAll(".cv-recap-item[data-recap-extra]").forEach((li) => {
+            if (!firstRevealed) firstRevealed = li;
+            li.hidden = !st.recapExpanded;
+          });
+        }
+        const hiddenCount = Number(rmr.getAttribute("data-hidden-count")) || 0;
+        rmr.setAttribute("aria-expanded", String(st.recapExpanded));
+        const lbl = rmr.querySelector("[data-cv-recap-more-label]");
+        const CV = SG.lane && SG.lane.coverage;
+        if (lbl) {
+          lbl.textContent = CV && CV.recapMoreLabel
+            ? CV.recapMoreLabel(st.recapExpanded, hiddenCount)
+            : (st.recapExpanded ? "Show fewer takeaways" : `Show ${hiddenCount} more takeaways`);
+        }
+        if (!st.recapExpanded) {
+          const afterTop = rmr.getBoundingClientRect().top;
+          if (Math.abs(afterTop - beforeTop) > 1) {
+            window.scrollBy(0, afterTop - beforeTop);
+          }
+          const rect = rmr.getBoundingClientRect();
+          const minTop = Math.max(0, st.stick || 0);
+          if (rect.top < minTop || rect.bottom > window.innerHeight) {
+            rmr.scrollIntoView({ block: "center", behavior: "instant" });
+          }
+        } else if (e.detail === 0 && firstRevealed) {
+          firstRevealed.setAttribute("tabindex", "-1");
+          firstRevealed.focus({ preventScroll: true });
+        }
         return;
       }
       const sk = tEl.closest("[data-hearing-seek]");

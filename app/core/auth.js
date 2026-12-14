@@ -186,12 +186,12 @@
      the organization's copy and the calendar feed's private address, which the server gives back on the next sign-in,
      and keeps the reader's own things on the device. The entitlements GET /me gave (workspace_entitlements, core/features.js)
      go in both cases: the server gives them back on the next sign-in */
-  const ORG_COPY = /^(bill_review|bill_status|org_notes|report_brand|saved_reports|feedback|list_routing|my_lists|my_lists_removed|list_alerts|bill_marks|bill_priority|org_marks|sync_state(@.*)?|feedback_sync(@.*)?|calendar_feed_url|workspace_.*)$/;
+  const ORG_COPY = /^(bill_review|bill_status|org_notes|report_brand|saved_reports|feedback|list_routing|my_lists|my_lists_removed|list_alerts|bill_marks|bill_priority|org_marks|sync_state(@.*)?|feedback_sync(@.*)?|calendar_feed_url|calendar_push_on|workspace_.*)$/;
   const purge = (id, all, feedOnly) => {
     if (!id) return;
     try {
       const pre = `sg1:u:${id}:`, keys = [];
-      for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(pre) && (all || (feedOnly ? k === pre + "calendar_feed_url" || k === pre + "workspace_entitlements" : ORG_COPY.test(k.slice(pre.length))))) keys.push(k); }
+      for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(pre) && (all || (feedOnly ? k === pre + "calendar_feed_url" || k === pre + "calendar_push_on" || k === pre + "workspace_entitlements" : ORG_COPY.test(k.slice(pre.length))))) keys.push(k); }
       keys.forEach((k) => localStorage.removeItem(k));
       const o = JSON.parse(localStorage.getItem(CLERK.orgKey) || "null");
       if (all && o && o.u === id) localStorage.removeItem(CLERK.orgKey);

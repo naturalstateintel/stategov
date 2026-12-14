@@ -383,11 +383,14 @@
     return false;
   };
 
-  const putCoverageApi = async (item) => {
+  const mutSeq = Object.create(null);
+  const bumpSeq = (k) => { mutSeq[k] = (mutSeq[k] || 0) + 1; return mutSeq[k]; };
+
+  const putCoverageApi = async (item, seq) => {
     if (!signedIn() || !item || !item.hearing_key) return { ok: false, status: 0, local: true };
     const payload = {
       committee_name: item.committee_name,
-      meeting_date: item.meeting_date,
+      meeting_date: item.meeting_date || null,
       ping_bills: item.ping_bills,
       ping_any_tracked: item.ping_any_tracked,
       deliver_recap: true,
@@ -395,6 +398,7 @@
     };
     const r = await SG.platform.put(`/hearing-coverage/${encodeURIComponent(item.hearing_key)}`, payload, { timeout: 8000 });
     if (r && r.ok && r.body && typeof r.body === "object") {
+      if (seq != null && mutSeq[item.hearing_key] !== seq) return r;
       const merged = normItem(item.hearing_key, { ...item, ...r.body });
       if (merged) {
         state.items[merged.hearing_key] = merged;
@@ -636,9 +640,10 @@
       updated_at: new Date().toISOString(),
     });
     if (!next) return null;
+    const seq = bumpSeq(k);
     state.items[k] = next;
     emitCoverage({ what: "put", key: k });
-    putCoverageApi(next);
+    putCoverageApi(next, seq);
     return { ...next };
   };
 
@@ -646,6 +651,7 @@
     const k = keyOf(hearingOrKey);
     if (!k || !state.items[k]) return false;
     const prev = { ...state.items[k] };
+    bumpSeq(k);
     delete state.items[k];
     emitCoverage({ what: "delete", key: k });
     deleteCoverageApi(k);
@@ -654,9 +660,10 @@
         icon: "doc",
         from,
         undo: () => {
+          const seq = bumpSeq(k);
           state.items[k] = prev;
           emitCoverage({ what: "put", key: k });
-          putCoverageApi(prev);
+          putCoverageApi(prev, seq);
         },
       });
     }
@@ -1281,10 +1288,15 @@
       const re = /\b(HB|SB|HR|SR|HCR|SCR|HJR|SJR)\s*-?\s*(\d{1,5})\b/gi;
       let m;
       while ((m = re.exec(s.text))) refs.push(`${m[1].toUpperCase()}${m[2]}`);
+      let hasTracked = false;
       for (const lbl of refs) {
-        if (billMap.has(lbl)) continue;
-        billMap.set(lbl, { bill_id: lbl, bill_key: lbl, start_ms: ms, tracked: isBillTracked(lbl) });
+        if (!billMap.has(lbl)) {
+          billMap.set(lbl, { bill_id: lbl, bill_key: lbl, start_ms: ms, tracked: isBillTracked(lbl) });
+        }
+        const entry = billMap.get(lbl);
+        if ((entry && entry.tracked) || isBillTracked(lbl)) hasTracked = true;
       }
+      s.tracked = hasTracked;
     }
     return {
       status: "ready",
@@ -1318,11 +1330,32 @@
     return lines.join("\n");
   };
 
+  const RECAP_FOLD_THRESHOLD = 8;
+  const RECAP_FOLD_VISIBLE = 6;
+  CV.recapMoreLabel = (expanded, hiddenCount) =>
+    expanded ? "Show fewer takeaways" : `Show ${hiddenCount} more takeaways`;
+
   CV.recapCardHtml = (hearing, recap, opts = {}) => {
     const norm = normalizeRecap(recap);
     if (!norm) return "";
     if (norm.status === "pending") return CV.recapPendingHtml(hearing);
     const collapsed = !!opts.collapsed;
+    // Never fold a bullet that mentions a user's tracked bill; fill remaining visible slots in order.
+    const visibleIdx = new Set();
+    if (norm.sentences.length > RECAP_FOLD_THRESHOLD) {
+      norm.sentences.forEach((s, idx) => {
+        if (s.tracked) visibleIdx.add(idx);
+      });
+      for (let idx = 0; idx < norm.sentences.length && visibleIdx.size < RECAP_FOLD_VISIBLE; idx++) {
+        visibleIdx.add(idx);
+      }
+    }
+    const candidateHidden = norm.sentences.length > RECAP_FOLD_THRESHOLD
+      ? norm.sentences.length - visibleIdx.size
+      : 0;
+    const hasFold = candidateHidden >= 2;
+    const expanded = hasFold && !!opts.expanded;
+    const hiddenCount = hasFold ? candidateHidden : 0;
     const tracked = norm.bills_discussed.filter((b) => b.tracked);
     const trackedStrip = tracked.length
       ? `<div class="cv-recap-bills" data-cv-recap-bills>` +
@@ -1343,10 +1376,18 @@
             `<button type="button" class="cv-ts-chip" data-recap-seek="${c.start_ms}"${c.segment_idx != null ? ` data-recap-seg="${c.segment_idx}"` : ""} data-recap-chip="${idx}:${ci}" aria-label="${esc(`Jump to ${fmtTs(c.start_ms)} in recording`)}" data-ui>` +
               `${ui.icon("play")}<span>${esc(fmtTs(c.start_ms))}</span></button>`).join("")}</span>`
         : "";
-      return `<li class="cv-recap-item"><span data-ui>${esc(s.text)}</span>${chips}</li>`;
+      const extra = hasFold && !visibleIdx.has(idx) ? ` data-recap-extra${expanded ? "" : " hidden"}` : "";
+      return `<li class="cv-recap-item"${extra}><span data-ui>${esc(s.text)}</span>${chips}</li>`;
     }).join("");
 
-    return `<section class="cv-recap" id="recap" aria-labelledby="cv-recap-h" data-cv-recap-card data-collapsed="${collapsed}">` +
+    const foldBtn = hasFold
+      ? `<button type="button" class="cv-recap-more" data-cv-recap-more data-hidden-count="${hiddenCount}" aria-expanded="${expanded}" aria-controls="cv-recap-list" data-ui>` +
+          `<span data-cv-recap-more-label>${CV.recapMoreLabel(expanded, hiddenCount)}</span>` +
+          `${ui.icon("chev")}` +
+        `</button>`
+      : "";
+
+    return `<section class="cv-recap" id="recap" aria-labelledby="cv-recap-h" data-cv-recap-card data-collapsed="${collapsed}"${hasFold ? ` data-expanded="${expanded}"` : ""}>` +
       `<header class="cv-recap-head">` +
         `<div class="cv-recap-hl">` +
           `<h2 class="cv-recap-title" id="cv-recap-h" data-ui>Meeting Recap</h2>` +
@@ -1359,7 +1400,8 @@
       `</header>` +
       `<div class="cv-recap-body" id="cv-recap-body"${collapsed ? " hidden" : ""}>` +
         trackedStrip +
-        `<ul class="cv-recap-list">${bullets}</ul>` +
+        `<ul class="cv-recap-list" id="cv-recap-list">${bullets}</ul>` +
+        foldBtn +
       `</div>` +
     `</section>`;
   };

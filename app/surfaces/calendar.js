@@ -607,7 +607,7 @@
           ? `<span class="cv-row-watch" data-cv-row-watch${liveWatchOn ? "" : " hidden"} title="Live alerts active" data-ui><span class="cv-row-watch-dot" aria-hidden="true"></span><span class="cv-row-watch-t">Watching</span></span>`
           : "";
         const coverPill = CV && it.kind === "hearing" && (it.status === "upcoming" || it.status === "live")
-          ? CV.pillHtml({ hearing_key: it.hid || it.ref, committee_name: name, meeting_date: dayYmd || it.date })
+          ? CV.pillHtml({ hearing_key: it.hid || it.ref, committee_name: it.title || name, meeting_date: dayYmd || it.date })
           : "";
         const isOpen = open.has(it.ref);
         const id = `cal-x-${String(it.ref).replace(/[^a-zA-Z0-9_-]/g, "")}`;
@@ -680,8 +680,8 @@
         /* calendar sync lives in the page header's one button, never twice */
         return next || list ? `<div class="cal-rl-card">${next}${list}</div>` : "";
       };
-      /* the header's one sync control, with its state once either link is on: "Calendar sync · On" */
-      const syncOn = (s) => !!(s.signed && ((extState.data && extState.data.connected) || SG.store.get("calendar_feed_url", "")));
+      /* the header's one sync control, with its state once any sync link is on: "Calendar sync · On" */
+      const syncOn = (s) => !!(s.signed && ((extState.data && extState.data.connected) || SG.store.get("calendar_feed_url", "") || SG.store.get("calendar_push_on", false)));
       /* the kicker (B): a count only, the meetings posted in view with the scope and chamber applied (a month counts its own days) */
       const kicker = (s, focusedItems) => {
         const its = focusedItems || s.days.filter((d) => view !== "month" || d.inMonth).flatMap((d) => d.items.filter((x) => x.kind !== "ext"));
@@ -887,7 +887,25 @@
           if (r && r.panel) r.panel.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-cal-signin]")) SG.auth.enter().catch(() => {}); });
           return;
         }
-        const st = { feed: null, url: SG.store.get("calendar_feed_url", null), ext: null, how: ret && ret.provider === "google" ? "google" : "outlook", err: "", extErr: "", busy: false, oauthErr: "", opening: false, pasteOpen: false };
+        const st = {
+          feed: null,
+          push: null,
+          url: SG.store.get("calendar_feed_url", null),
+          ext: null,
+          how: ret && ret.provider === "google" ? "google" : "outlook",
+          pushScope: "tracked",
+          err: "",
+          pushErr: "",
+          extErr: "",
+          busy: false,
+          pushBusy: false,
+          busyId: "",
+          busyAct: "",
+          oauthErr: "",
+          opening: false,
+          pasteOpen: false,
+          linkOpen: false,
+        };
         const webcal = (u) => String(u).replace(/^https?:\/\//i, "webcal://");
         const ERR = {
           not_https: "Use the link that starts with https.",
@@ -901,8 +919,9 @@
         const OERR = {
           denied: "Sign-in was canceled.",
           expired: "That took too long. Try again.",
-          no_calendar_access: "Allow access to your calendar to show it here.",
+          no_calendar_access: "Allow access to your calendar to connect it.",
           not_configured: "That calendar cannot connect right now.",
+          max_calendars_reached: "You can connect up to 5 calendars.",
           offline: "You are offline. Try again.",
         };
         const oerrOf = (code) => OERR[code] || "That did not connect. Try again.";
@@ -910,6 +929,40 @@
         /* not in the phone apps yet: their in-app browser cannot hand the sign-in back to the app's own session
            (native/App.js needs openAuthSessionAsync first), so the apps keep the paste steps */
         const oauthOn = (x, k) => !(SG.native && SG.native.available) && !!(x && Array.isArray(x.oauth) && x.oauth.includes(k));
+        const pushProviders = () => {
+          const src = st.push || st.ext;
+          return ["outlook", "google"].filter((k) => oauthOn(src, k));
+        };
+        const pushConns = () => {
+          const p = st.push;
+          if (!p) return [];
+          if (Array.isArray(p.connections)) return p.connections;
+          return p.connected ? [p] : [];
+        };
+        const extConns = () => {
+          const x = st.ext;
+          if (!x || !x.connected) return [];
+          if (Array.isArray(x.connections)) return x.connections;
+          return x.provider ? [{ id: "", provider: x.provider, account: x.account || "", error: x.error || null }] : [];
+        };
+        const maxConns = () => (st.push && typeof st.push.max_connections === "number" ? st.push.max_connections : 5);
+        const orderedProviders = (provs, existing) => {
+          const have = new Set(existing.map((c) => c.provider));
+          const missing = provs.filter((k) => !have.has(k));
+          const present = provs.filter((k) => have.has(k));
+          return [...missing, ...present];
+        };
+        const ago = (iso) => {
+          if (!iso) return "";
+          const ms = Date.now() - Date.parse(iso);
+          if (!Number.isFinite(ms) || ms < 0) return "";
+          const mins = Math.floor(ms / 60000);
+          if (mins < 1) return "Synced just now";
+          if (mins < 60) return `Synced ${mins}m ago`;
+          const hrs = Math.floor(mins / 60);
+          if (hrs < 24) return `Synced ${hrs}h ago`;
+          return `Synced ${Math.floor(hrs / 24)}d ago`;
+        };
         /* where to find the link, in each calendar's own menu words; the button opens that settings page in a new tab */
         const HOW = {
           outlook: {
@@ -928,29 +981,139 @@
           return /outlook|office|live\.com|hotmail/i.test(host) ? "Outlook" : /google/i.test(host) ? "Google" : /icloud|apple/i.test(host) ? "Apple" : "";
         };
         const feedOn = () => !!(st.url || (st.feed && st.feed.active));
+        const pushOn = () => !!(st.push && st.push.enabled);
+        const outValue = () => {
+          if (st.push == null) return "";
+          const active = pushConns().filter((c) => c.enabled);
+          if (active.length >= 2) return `${active.length} calendars`;
+          if (active.length === 1) return PROV[active[0].provider] || "On";
+          if (pushOn()) return PROV[st.push.provider] || "On";
+          if (st.feed == null) return "";
+          if (feedOn()) return "On";
+          return "Off";
+        };
+        const extValue = () => {
+          if (st.ext == null) return "";
+          if (!st.ext.connected) return "Off";
+          const list = extConns();
+          if (list.length >= 2) return `${list.length} calendars`;
+          return calName(st.ext) || "On";
+        };
 
         /* the first view: two crisp rows, navigating inside one dialog so no second blurred modal stacks behind it */
         const rows = () => `<div class="cal-cx-list">` +
-          ui.settingsRow({ icon: "calendar", label: "Add StateGov to your calendar", value: st.feed == null ? "" : feedOn() ? "On" : "Off", valueSrc: FEED, attrs: 'data-cx-open="feed"' }) +
-          ui.settingsRow({ icon: "person", label: "Show my calendar here", value: st.ext == null ? "" : st.ext.connected ? calName(st.ext) || "On" : "Off", valueSrc: EXT, attrs: 'data-cx-open="ext"' }) +
+          ui.settingsRow({ icon: "calendar", label: "Add StateGov to your calendar", value: outValue(), valueSrc: FEED, attrs: 'data-cx-open="feed"' }) +
+          ui.settingsRow({ icon: "person", label: "Show my calendar here", value: extValue(), valueSrc: EXT, attrs: 'data-cx-open="ext"' }) +
           `</div>`;
-        const feedPart = () => {
-          if (st.feed == null) return `<p class="cal-cx-quiet" data-ui>Checking your link.</p>`;
+        const feedLinkHtml = () => {
           const err = st.err ? `<p class="sg-form-err" data-ui>${esc(st.err)}</p>` : "";
           if (st.url) {
             return `<div class="cal-cx-acts">` +
-              ui.button("Add to Outlook", { kind: "primary", size: "s", href: `https://outlook.office.com/calendar/0/addfromweb?url=${encodeURIComponent(st.url)}&name=${encodeURIComponent("StateGov")}`, attrs: 'target="_blank" rel="noopener"' }) +
+              ui.button("Add to Outlook", { kind: "secondary", size: "s", href: `https://outlook.office.com/calendar/0/addfromweb?url=${encodeURIComponent(st.url)}&name=${encodeURIComponent("StateGov")}`, attrs: 'target="_blank" rel="noopener"' }) +
               ui.button("Add to Google", { kind: "secondary", size: "s", href: `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal(st.url))}`, attrs: 'target="_blank" rel="noopener"' }) +
               ui.button("Copy link", { kind: "secondary", size: "s", icon: "copy", attrs: "data-cx=copy" }) + `</div>` +
               err +
-              `<div class="cal-cx-acts">${ui.button("Reset link", { kind: "secondary", size: "s", attrs: 'data-cx=rotate title="The old link stops working"' })}${ui.button("Disconnect", { kind: "secondary", size: "s", attrs: "data-cx=revoke" })}</div>`;
+              `<div class="cal-cx-acts">${ui.button("Reset link", { kind: "secondary", size: "s", attrs: 'data-cx=rotate title="The old link stops working"' })}${ui.button("Disconnect link", { kind: "secondary", size: "s", attrs: "data-cx=revoke" })}</div>`;
           }
-          if (st.feed.active) {
+          if (st.feed && st.feed.active) {
             return err +
-              `<div class="cal-cx-acts">${ui.button("Reset link", { kind: "primary", size: "s", attrs: 'data-cx=rotate title="The old link stops working"' })}${ui.button("Disconnect", { kind: "secondary", size: "s", attrs: "data-cx=revoke" })}</div>`;
+              `<div class="cal-cx-acts">${ui.button("Reset link", { kind: "secondary", size: "s", attrs: 'data-cx=rotate title="The old link stops working"' })}${ui.button("Disconnect link", { kind: "secondary", size: "s", attrs: "data-cx=revoke" })}</div>`;
           }
           return err +
-            `<div class="cal-cx-acts">${ui.button("Make my link", { kind: "primary", size: "s", attrs: "data-cx=rotate" })}</div>`;
+            `<div class="cal-cx-acts">${ui.button("Make my link", { kind: pushProviders().length ? "secondary" : "primary", size: "s", attrs: "data-cx=rotate" })}</div>`;
+        };
+        const feedPart = () => {
+          if (st.feed == null && st.push == null) return `<p class="cal-cx-quiet" data-ui>Checking your calendar.</p>`;
+          const p = st.push;
+          const provs = pushProviders();
+          const conns = pushConns();
+          const cap = maxConns();
+          const hasCounts = p && typeof p.tracked_count === "number" && typeof p.all_count === "number";
+          const scopeOpts = [
+            { value: "tracked", label: hasCounts ? `Tracked (${p.tracked_count})` : "Tracked" },
+            { value: "all", label: hasCounts ? `All meetings (${p.all_count})` : "All meetings" },
+          ];
+          const scopeHint = st.pushScope === "all"
+            ? "Every posted legislative hearing."
+            : hasCounts && p.tracked_count === 0
+              ? "Watch lists, committees, and queued recaps · none upcoming yet."
+              : "Watch lists, committees, and queued recaps.";
+          const scopeSeg = `<div class="cal-cx-scope"><span class="sg-form-l" data-ui>Meetings to sync</span>` +
+            ui.seg(scopeOpts, st.pushScope, { name: "cal-push-scope", aria: "Meetings to sync", wide: true, attrs: "data-cx-push-scope" }) +
+            `<p class="cal-cx-quiet" data-ui>${esc(scopeHint)}</p></div>`;
+          const perr = st.pushErr || (pane === "feed" ? st.oauthErr : "");
+          const errHtml = perr ? `<p class="sg-form-err" data-ui>${esc(perr)}</p>` : "";
+          const renderCal = (c) => {
+            const nm = PROV[c.provider] || "Calendar";
+            const cid = c.id || "";
+            const idAttr = cid ? ` data-cx-id="${esc(cid)}"` : "";
+            const busyThis = st.pushBusy && (st.busyId === cid || st.busyId === "all");
+            const pausingThis = st.pushBusy && st.busyId === cid && st.busyAct === "push-off";
+            const removingThis = st.pushBusy && st.busyId === cid && st.busyAct === "oauth-rm";
+            const reauth = c.last_push_error === "reconnect" && PROV[c.provider];
+            let statusLine = "";
+            let warn = "";
+            let acts = "";
+            if (c.enabled) {
+              const count = Number(c.event_count || 0);
+              const metaBits = [
+                "StateGov calendar",
+                count === 1 ? "1 meeting" : `${count} meetings`,
+                ago(c.last_pushed_at),
+              ].filter(Boolean).join(" · ");
+              statusLine = `<p class="cal-cx-quiet"${tag(FEED)}>${esc(metaBits)}</p>`;
+              warn = reauth
+                ? `<p class="cal-cx-err" data-ui>${esc(`Sign in to ${nm} again to keep syncing.`)}</p>`
+                : c.last_push_error
+                  ? `<p class="cal-cx-err" data-ui>Last sync failed. Try syncing now.</p>`
+                  : "";
+              acts = (reauth
+                ? ui.button(st.opening ? "Opening" : `Reconnect`, { kind: "primary", size: "s", icon: "calendar", attrs: `data-cx=oauth-push data-cx-prov="${c.provider}"${c.can_read ? ' data-cx-upgrade="1"' : ""}` })
+                : ui.button(busyThis && st.busyAct === "push-sync" ? "Syncing" : "Sync now", { kind: "secondary", size: "s", icon: "calendar", attrs: `data-cx=push-sync${idAttr}` })) +
+                ui.button(pausingThis ? "Pausing" : "Pause", { kind: "quiet", size: "s", attrs: `data-cx=push-off${idAttr}` }) +
+                ui.button(removingThis ? "Removing" : "Remove", { kind: "quiet", size: "s", attrs: `${cid ? `data-cx=oauth-rm${idAttr}` : "data-cx=unlink"}` });
+            } else if (c.can_write) {
+              statusLine = `<p class="cal-cx-quiet" data-ui>Auto-updates paused</p>`;
+              acts = ui.button(busyThis && st.busyAct === "push-on" ? "Syncing" : "Resume", { kind: "primary", size: "s", icon: "calendar", attrs: `data-cx=push-on${idAttr}` }) +
+                ui.button(removingThis ? "Removing" : "Remove", { kind: "quiet", size: "s", attrs: `${cid ? `data-cx=oauth-rm${idAttr}` : "data-cx=unlink"}` });
+            } else {
+              statusLine = `<p class="cal-cx-quiet" data-ui>Connected read-only</p>`;
+              acts = (provs.includes(c.provider)
+                ? ui.button(st.opening ? "Opening" : "Enable auto-updates", { kind: "primary", size: "s", icon: "calendar", attrs: `data-cx=oauth-push data-cx-prov="${c.provider}" data-cx-upgrade="1"` })
+                : "") +
+                ui.button(removingThis ? "Removing" : "Remove", { kind: "quiet", size: "s", attrs: `${cid ? `data-cx=oauth-rm${idAttr}` : "data-cx=unlink"}` });
+            }
+            return `<div class="cal-cx-cal" data-cx-cal="${esc(cid || c.provider)}">` +
+              `<div class="cal-cx-cal-h">` +
+              `<p class="cal-cx-cal-n"><strong${tag(FEED)}>${esc(nm)}</strong>${c.account ? `<span class="cal-cx-cal-em" data-ui>${esc(c.account)}</span>` : ""}</p>` +
+              statusLine + warn +
+              `</div><div class="cal-cx-cal-acts">${acts}</div></div>`;
+          };
+          let liveHtml = "";
+          if (conns.length) {
+            const addProvs = orderedProviders(provs, conns);
+            const addBlock = addProvs.length && conns.length < cap
+              ? `<div class="cal-cx-add"><span class="sg-form-l" data-ui>Add another calendar</span><div class="cal-cx-acts">` +
+                addProvs.map((k) => ui.button(st.opening ? "Opening" : `Add ${PROV[k]}`, { kind: "secondary", size: "s", icon: "calendar", attrs: `data-cx=oauth-push data-cx-prov="${k}"` })).join("") +
+                `</div></div>`
+              : conns.length >= cap
+                ? `<p class="cal-cx-quiet" data-ui>${esc(`${cap} calendars connected.`)}</p>`
+                : "";
+            liveHtml = `<div class="cal-cx-live">` +
+              `<div class="cal-cx-cals">${conns.map(renderCal).join("")}</div>` +
+              errHtml + scopeSeg + addBlock + `</div>`;
+          } else if (provs.length) {
+            liveHtml = `<div class="cal-cx-live">` +
+              scopeSeg + errHtml +
+              `<div class="cal-cx-acts">` +
+              provs.map((k, idx) => ui.button(st.opening ? "Opening" : `Sync with ${PROV[k]}`, { kind: idx === 0 ? "primary" : "secondary", size: "s", icon: "calendar", attrs: `data-cx=oauth-push data-cx-prov="${k}"` })).join("") +
+              `</div></div>`;
+          }
+          if (!liveHtml) return scopeSeg + feedLinkHtml();
+          const showOpen = st.linkOpen || feedOn();
+          return liveHtml +
+            `<details class="cal-cx-more" data-cx-link-more${showOpen ? " open" : ""}><summary data-ui><span>Or subscribe with a calendar link</span>${ui.icon("chev")}</summary>` +
+            `<div class="cal-cx-more-b">${feedLinkHtml()}</div></details>`;
         };
         const extPart = () => {
           const x = st.ext;
@@ -958,14 +1121,44 @@
           const oerr = st.oauthErr ? `<p class="sg-form-err" data-ui>${esc(st.oauthErr)}</p>` : "";
           const connectBtn = (k, label, kind) => ui.button(st.opening ? "Opening" : label, { kind, size: "s", icon: "calendar", attrs: `data-cx=oauth data-cx-prov="${k}"` });
           if (x.connected) {
+            const list = extConns();
+            if (list.length) {
+              const provs = ["outlook", "google"].filter((k) => oauthOn(x, k));
+              const idSet = new Set([...list, ...pushConns()].map((c) => c.id || `${c.provider}:${c.account || ""}`));
+              const totalCount = idSet.size;
+              const cap = maxConns();
+              const addProvs = orderedProviders(provs, list);
+              const rowsHtml = list.map((c) => {
+                const nm = PROV[c.provider] || calName(x) || "Calendar";
+                const again = c.error === "reconnect" && PROV[c.provider] ? c.provider : "";
+                const alsoPush = !!(c.id && pushConns().some((p) => p.id === c.id && p.enabled));
+                const removingThis = st.pushBusy && st.busyId === (c.id || "") && st.busyAct === "oauth-rm";
+                const warn = again
+                  ? `<p class="cal-cx-err" data-ui>${esc(`Sign in to ${PROV[again]} again to keep showing it.`)}</p>`
+                  : c.error
+                    ? `<p class="cal-cx-err" data-ui>It did not answer last time.</p>`
+                    : `<p class="cal-cx-quiet" data-ui>${alsoPush ? "Showing events here · Syncing StateGov" : "Showing events here"}</p>`;
+                const rmAttr = c.id ? `data-cx=oauth-rm data-cx-id="${esc(c.id)}"` : "data-cx=unlink";
+                return `<div class="cal-cx-cal" data-cx-ext-cal="${esc(c.id || c.provider)}">` +
+                  `<div class="cal-cx-cal-h">` +
+                  `<p class="cal-cx-cal-n"><strong${tag(EXT)}>${esc(nm)}</strong>${c.account ? `<span class="cal-cx-cal-em" data-ui>${esc(c.account)}</span>` : ""}</p>` +
+                  warn + `</div><div class="cal-cx-cal-acts">` +
+                  (again && oauthOn(x, again) ? connectBtn(again, "Reconnect", "primary") : "") +
+                  ui.button(removingThis ? "Removing" : "Remove", { kind: again ? "quiet" : "secondary", size: "s", attrs: rmAttr }) +
+                  `</div></div>`;
+              }).join("");
+              const addBlock = addProvs.length && totalCount < cap
+                ? `<div class="cal-cx-add"><span class="sg-form-l" data-ui>Add another calendar</span><div class="cal-cx-acts">` +
+                  addProvs.map((k) => connectBtn(k, `Add ${PROV[k]}`, "secondary")).join("") +
+                  `</div></div>`
+                : "";
+              return `<div class="cal-cx-cals">${rowsHtml}</div>${oerr}${addBlock}`;
+            }
             const nm = calName(x);
-            /* the grant was revoked or expired: only signing in again brings it back */
-            const again = x.error === "reconnect" && PROV[x.provider] ? x.provider : "";
             return `<p class="cal-cx-on"><span data-ui>Showing your </span><span${tag(EXT)}>${esc(nm ? `${nm} calendar` : "calendar")}</span><span data-ui> here.</span></p>` +
-              (x.account ? `<p class="cal-cx-quiet"${tag(EXT)}>${esc(x.account)}</p>` : "") +
-              (again ? `<p class="cal-cx-err" data-ui>${esc(`Sign in to ${PROV[again]} again to keep showing it.`)}</p>` : x.error ? `<p class="cal-cx-err" data-ui>It did not answer last time.</p>` : "") +
+              (x.error ? `<p class="cal-cx-err" data-ui>It did not answer last time.</p>` : "") +
               oerr +
-              `<div class="cal-cx-acts">${again && oauthOn(x, again) ? connectBtn(again, `Connect ${PROV[again]} again`, "primary") : ""}${ui.button("Disconnect", { kind: "secondary", size: "s", attrs: "data-cx=unlink" })}</div>`;
+              `<div class="cal-cx-acts">${ui.button("Disconnect", { kind: "secondary", size: "s", attrs: "data-cx=unlink-link" })}</div>`;
           }
           const seg = ui.seg([{ value: "outlook", label: "Outlook" }, { value: "google", label: "Google" }], st.how, { name: "cal-how", aria: "Where your calendar lives", wide: true, attrs: "data-cx-how" });
           const how = ui.button(HOW[st.how].open.label, { kind: "secondary", size: "s", icon: "settings", href: HOW[st.how].open.href, attrs: 'target="_blank" rel="noopener" data-cx-settings' }) +
@@ -983,7 +1176,7 @@
         };
         const PART = { feed: feedPart, ext: extPart };
         const TITLE = { main: "Calendar sync", feed: "Add StateGov to your calendar", ext: "Show my calendar here" };
-        let pane = ret ? "ext" : "main";
+        let pane = ret ? (ret.push ? "feed" : "ext") : "main";
 
         const rec = ui.sheet(`<div class="cal-cx" data-cx-main></div>`, { title: TITLE[pane], from, as: asNow });
         const main = rec && rec.panel && rec.panel.querySelector("[data-cx-main]");
@@ -995,12 +1188,36 @@
           if (pane === "main") { main.innerHTML = rows(); return; }
           const back = `<button class="cal-cx-back" type="button" data-cx-back data-ui>${ui.icon("back")}<span>Calendar sync</span></button>`;
           main.innerHTML = back + `<div class="cal-cx-pane" data-cx-step="${pane}">${PART[pane]()}</div>`;
+          if (ui.syncSegs) ui.syncSegs(main);
         };
         draw();
-        P.get("/me/calendar/feed").then((r) => { st.feed = r.ok && r.body ? r.body : { active: false }; if (!st.feed.active && st.url) { st.url = null; SG.store.set("calendar_feed_url", null); } draw(); });
-        const t = SG.time.ymd(SG.clock.now());
-        P.get(`/me/calendar/external?from=${t}&to=${t}`).then((r) => { st.ext = r.ok && r.body ? r.body : { connected: false }; draw(); });
         const reread = () => { extState.key = ""; if (current()) paint(build()); };
+        const t = SG.time.ymd(SG.clock.now());
+        const refreshStatus = async () => {
+          const [pr, er] = await Promise.all([
+            P.get("/me/calendar/push"),
+            P.get(`/me/calendar/external?from=${t}&to=${t}`),
+          ]);
+          const prevOn = !!SG.store.get("calendar_push_on", false);
+          if (pr.ok && pr.body) {
+            st.push = pr.body;
+            SG.store.set("calendar_push_on", !!st.push.enabled);
+            if (st.push.scope) st.pushScope = st.push.scope === "all" ? "all" : "tracked";
+          } else if (st.push == null) {
+            st.push = { connected: false, enabled: false, connections: [], oauth: [] };
+          }
+          if (er.ok && er.body) st.ext = er.body;
+          else if (st.ext == null) st.ext = { connected: false };
+          draw();
+          if (prevOn !== !!SG.store.get("calendar_push_on", false)) reread();
+        };
+        P.get("/me/calendar/feed").then((r) => {
+          st.feed = r.ok && r.body ? r.body : { active: false };
+          if (st.feed.active && st.feed.scope && !(st.push && st.push.connected)) st.pushScope = st.feed.scope === "all" ? "all" : "tracked";
+          if (!st.feed.active && st.url) { st.url = null; SG.store.set("calendar_feed_url", null); reread(); }
+          draw();
+        });
+        refreshStatus();
 
         main.addEventListener("submit", async (e) => {
           const f = e.target.closest && e.target.closest("[data-cx-form]");
@@ -1014,12 +1231,16 @@
           if (res.ok) { st.ext = { connected: true, host: (res.body || {}).host || "", error: null }; draw(); reread(); ui.toast("Your calendar shows here now", { icon: "check", from }); }
           else { st.extErr = ERR[res.code] || (res.code === "offline" ? "You are offline. Try again." : "That did not work. Try again."); draw(); }
         });
-        /* the paste disclosure keeps its state across redraws */
-        main.addEventListener("toggle", (e) => { if (e.target.matches && e.target.matches("[data-cx-more]")) st.pasteOpen = e.target.open; }, true);
+        /* the paste and link disclosures keep their state across redraws */
+        main.addEventListener("toggle", (e) => {
+          if (e.target.matches && e.target.matches("[data-cx-more]")) st.pasteOpen = e.target.open;
+          if (e.target.matches && e.target.matches("[data-cx-link-more]")) st.linkOpen = e.target.open;
+        }, true);
         main.addEventListener("click", async (e) => {
           const openBtn = e.target.closest && e.target.closest("[data-cx-open]");
           if (openBtn && main.contains(openBtn)) {
             e.preventDefault();
+            st.oauthErr = ""; st.pushErr = "";
             pane = openBtn.getAttribute("data-cx-open") === "ext" ? "ext" : "feed";
             draw();
             return;
@@ -1027,26 +1248,120 @@
           const backBtn = e.target.closest && e.target.closest("[data-cx-back]");
           if (backBtn && main.contains(backBtn)) {
             e.preventDefault();
+            st.oauthErr = ""; st.pushErr = "";
             pane = "main";
             draw();
             return;
           }
           const hw = e.target.closest && e.target.closest("[data-cx-how]");
           if (hw) { e.preventDefault(); st.how = hw.getAttribute("data-val") === "google" ? "google" : "outlook"; st.oauthErr = ""; draw(); return; }
+          const ps = e.target.closest && e.target.closest("[data-cx-push-scope]");
+          if (ps) {
+            e.preventDefault();
+            if (st.pushBusy) return;
+            const nextScope = ps.getAttribute("data-val") === "all" ? "all" : "tracked";
+            if (nextScope === st.pushScope) return;
+            const prevScope = st.pushScope;
+            st.pushScope = nextScope;
+            st.pushErr = "";
+            if (st.push && st.push.connected && pushConns().some((c) => c.can_write)) {
+              st.pushBusy = true; st.busyId = "all"; st.busyAct = "scope"; draw();
+              const res = await P.put("/me/calendar/push", { scope: nextScope });
+              st.pushBusy = false; st.busyId = ""; st.busyAct = "";
+              if (res.ok && res.body) {
+                st.push = res.body;
+                if (st.push.scope) st.pushScope = st.push.scope === "all" ? "all" : "tracked";
+                ui.toast("Calendar scope updated", { icon: "check", from });
+              } else {
+                st.pushScope = prevScope;
+                st.pushErr = "Could not update scope. Try again.";
+              }
+            }
+            draw();
+            return;
+          }
           const b = e.target.closest && e.target.closest("[data-cx]");
           if (!b || !main.contains(b)) return;
           const a = b.getAttribute("data-cx");
+          const cid = b.getAttribute("data-cx-id") || "";
           e.preventDefault();
-          if (a === "oauth") {
+          if (a === "oauth" || a === "oauth-push") {
             const k = b.getAttribute("data-cx-prov");
             if (st.opening || !PROV[k]) return;
-            st.opening = true; st.oauthErr = ""; draw();
-            const res = await P.post(`/me/calendar/oauth/${k}/start`, {});
+            st.opening = true; st.oauthErr = ""; st.pushErr = ""; draw();
+            const upgrade = b.getAttribute("data-cx-upgrade") === "1";
+            const hasWriteForProv = pushConns().some((c) => c.provider === k && c.can_write);
+            const payload = a === "oauth-push"
+              ? { mode: k === "google" && !upgrade ? "push" : "both", scope: st.pushScope }
+              : hasWriteForProv
+                ? { mode: "both", scope: st.pushScope }
+                : {};
+            const res = await P.post(`/me/calendar/oauth/${k}/start`, payload);
             const url = res.ok && res.body && typeof res.body.url === "string" ? res.body.url : "";
             const flow = res.ok && res.body && typeof res.body.flow === "string" ? res.body.flow : "";
-            if (!url || !flow) { st.opening = false; st.oauthErr = res.code === "offline" ? "You are offline. Try again." : "That did not open. Try again."; draw(); return; }
+            if (!url || !flow) {
+              st.opening = false;
+              const msg = (res.code && OERR[res.code]) || "That did not open. Try again.";
+              if (a === "oauth-push") st.pushErr = msg; else st.oauthErr = msg;
+              draw();
+              return;
+            }
             flowKeep(flow);
             location.assign(url);
+            return;
+          }
+          if (a === "push-sync") {
+            if (st.pushBusy) return;
+            st.pushBusy = true; st.busyId = cid || "all"; st.busyAct = "push-sync"; st.pushErr = ""; draw();
+            const res = await P.post("/me/calendar/push/sync", cid ? { connection_id: cid } : {});
+            st.pushBusy = false; st.busyId = ""; st.busyAct = "";
+            if (res.ok && res.body) {
+              st.push = res.body;
+              const sres = res.body.sync || {};
+              ui.toast(sres.synced ? "Calendar is up to date" : "Sync did not finish. Try again.", { icon: sres.synced ? "check" : "info", from });
+            } else {
+              st.pushErr = res.code === "offline" ? "You are offline. Try again." : "Sync did not finish. Try again.";
+            }
+            draw();
+            return;
+          }
+          if (a === "push-on" || a === "push-off") {
+            if (st.pushBusy) return;
+            st.pushBusy = true; st.busyId = cid || "all"; st.busyAct = a; st.pushErr = ""; draw();
+            const want = a === "push-on";
+            const body = { enabled: want, scope: st.pushScope };
+            if (cid) body.connection_id = cid;
+            const res = await P.put("/me/calendar/push", body);
+            st.pushBusy = false; st.busyId = ""; st.busyAct = "";
+            if (res.ok && res.body) {
+              st.push = res.body;
+              SG.store.set("calendar_push_on", !!st.push.enabled);
+              ui.toast(want ? "Auto-updates resumed" : "Auto-updates paused", { icon: "check", from });
+              reread();
+            } else {
+              st.pushErr = "Could not update sync. Try again.";
+            }
+            draw();
+            return;
+          }
+          if (a === "oauth-rm" && cid) {
+            if (st.pushBusy) return;
+            st.pushBusy = true; st.busyId = cid; st.busyAct = "oauth-rm"; st.pushErr = ""; st.oauthErr = ""; draw();
+            try {
+              const res = await P.del(`/me/calendar/oauth/${encodeURIComponent(cid)}`);
+              if (res.ok || res.status === 404) {
+                extState.data = null;
+                await refreshStatus();
+                reread();
+                ui.toast("Calendar removed", { icon: "check", from });
+              } else {
+                const msg = "Could not remove calendar. Try again.";
+                if (pane === "feed") st.pushErr = msg; else st.oauthErr = msg;
+              }
+            } finally {
+              st.pushBusy = false; st.busyId = ""; st.busyAct = "";
+              draw();
+            }
             return;
           }
           if (a === "copy" && st.url) {
@@ -1055,23 +1370,51 @@
             return;
           }
           if (a === "rotate") {
-            st.err = "";
-            const res = await P.post("/me/calendar/feed", {});
-            if (res.ok && res.body && res.body.url) { st.url = res.body.url; st.feed = { active: true, created_at: res.body.created_at }; SG.store.set("calendar_feed_url", st.url); }
+            if (st.busy) return;
+            st.busy = true; st.err = ""; draw();
+            const res = await P.post("/me/calendar/feed", { scope: st.pushScope });
+            st.busy = false;
+            if (res.ok && res.body && res.body.url) { st.url = res.body.url; st.feed = { active: true, created_at: res.body.created_at, scope: res.body.scope || st.pushScope }; SG.store.set("calendar_feed_url", st.url); reread(); }
             else st.err = res.code === "offline" ? "You are offline. Try again." : "The link did not save. Try again.";
             draw();
             return;
           }
           if (a === "revoke") {
+            if (st.busy) return;
+            st.busy = true; st.err = ""; draw();
             const res = await P.del("/me/calendar/feed");
-            if (res.ok || res.status === 404) { st.url = null; st.feed = { active: false }; SG.store.set("calendar_feed_url", null); ui.toast("Disconnected", { icon: "check", from: b }); }
+            st.busy = false;
+            if (res.ok || res.status === 404) { st.url = null; st.feed = { active: false }; SG.store.set("calendar_feed_url", null); reread(); ui.toast("Disconnected", { icon: "check", from }); }
             else st.err = "That did not disconnect. Try again.";
             draw();
             return;
           }
+          if (a === "unlink-link") {
+            if (st.busy) return;
+            st.busy = true; draw();
+            const res = await P.del("/me/calendar/external?link_only=1");
+            st.busy = false;
+            if (res.ok || res.status === 404) {
+              extState.data = null;
+              await refreshStatus();
+              reread();
+              ui.toast("Disconnected", { icon: "check", from });
+            }
+            draw();
+            return;
+          }
           if (a === "unlink") {
+            if (st.busy) return;
+            st.busy = true; draw();
             const res = await P.del("/me/calendar/external");
-            if (res.ok || res.status === 404) { st.ext = { connected: false, oauth: st.ext && st.ext.oauth }; extState.data = null; reread(); }
+            st.busy = false;
+            if (res.ok || res.status === 404) {
+              st.ext = { connected: false, oauth: st.ext && st.ext.oauth };
+              st.push = { connected: false, enabled: false, connections: [], oauth: (st.push && st.push.oauth) || (st.ext && st.ext.oauth) || [] };
+              SG.store.set("calendar_push_on", false);
+              extState.data = null;
+              reread();
+            }
             draw();
           }
         });
@@ -1311,29 +1654,51 @@
       root.addEventListener("click", onClick);
       root.addEventListener("change", onShow);
       paint(build());
+      /* hydrate Calendar sync · On once per mount on a fresh device or after remote changes */
+      if (SG.account && SG.platform && SG.platform.signedIn && SG.platform.signedIn()) {
+        SG.platform.get("/me/calendar/push").then((r) => {
+          if (!r || !r.ok || !r.body) return;
+          const prevOn = !!SG.store.get("calendar_push_on", false);
+          const nextOn = !!r.body.enabled;
+          if (prevOn !== nextOn) {
+            SG.store.set("calendar_push_on", nextOn);
+            if (current()) paint(build());
+          }
+        }).catch(() => {});
+      }
       /* back from Microsoft or Google (?cal=done|error, ticket, code, provider): those words leave the address so a reload
          does not repeat them. A ticket completes under this reader's session with the flow ID kept at start; a
          connection says so in a toast, an error opens the step with it */
-      const ret = q.cal === "done" || q.cal === "error" ? { cal: q.cal, code: String(q.code || ""), provider: String(q.provider || ""), ticket: String(q.ticket || "") } : null;
+      const ret = q.cal === "done" || q.cal === "error" ? { cal: q.cal, code: String(q.code || ""), provider: String(q.provider || ""), ticket: String(q.ticket || ""), push: q.push === "1" } : null;
       if (ret) {
         const [path, qs] = location.hash.split("?");
         const keep = new URLSearchParams(qs || "");
-        ["connect", "cal", "code", "provider", "ticket"].forEach((k) => keep.delete(k));
+        ["connect", "cal", "code", "provider", "ticket", "push"].forEach((k) => keep.delete(k));
         try { history.replaceState(history.state, "", location.pathname + location.search + path + (keep.toString() ? `?${keep}` : "")); } catch (_) {}
       }
       if (ret && ret.cal === "done") {
         if (ret.ticket && ret.ticket !== ticketSent) {
           ticketSent = ret.ticket;
           setTimeout(async () => {
-            const flow = flowTake();
             const P = SG.platform;
-            const res = P && P.signedIn() ? await P.post("/me/calendar/oauth/complete", { ticket: ret.ticket, flow: typeof flow === "string" ? flow : "" }) : { ok: false, code: "bad_ticket" };
-            if (res.ok) { extState.key = ""; extState.at = 0; ui.toast("Your calendar shows here now", { icon: "check" }); if (current()) paint(build()); return; }
+            const signed = !!(P && P.signedIn && P.signedIn());
+            const flow = signed ? flowTake() : "";
+            const res = signed ? await P.post("/me/calendar/oauth/complete", { ticket: ret.ticket, flow: typeof flow === "string" ? flow : "" }) : { ok: false, code: "bad_ticket" };
+            if (res.ok) {
+              extState.key = ""; extState.at = 0;
+              const body = res.body || {};
+              if (body.push_enabled) SG.store.set("calendar_push_on", true);
+              const provName = body.provider === "outlook" ? "Outlook" : body.provider === "google" ? "Google" : "your calendar";
+              const msg = body.push_enabled ? `StateGov calendar synced to ${provName}` : "Your calendar shows here now";
+              ui.toast(msg, { icon: "check" });
+              if (current()) paint(build());
+              return;
+            }
             const b = current() && (root.querySelector("[data-cal-connect]") || root.querySelector("[data-cal-mob-opts]"));
-            if (b) connect(b, { cal: "error", code: res.code || "", provider: ret.provider });
+            if (b) connect(b, { cal: "error", code: res.code || "", provider: ret.provider, push: ret.push });
           }, 0);
         }
-      } else if (q.connect) setTimeout(() => { const b = current() && (root.querySelector("[data-cal-connect]") || root.querySelector("[data-cal-mob-opts]")); if (b) connect(b, ret); }, 0);
+      } else if (q.connect || (ret && ret.cal === "error")) setTimeout(() => { const b = current() && (root.querySelector("[data-cal-connect]") || root.querySelector("[data-cal-mob-opts]")); if (b) connect(b, ret); }, 0);
       if (q.bills) setTimeout(() => { if (current()) openBills(String(q.bills), root.querySelector(`[data-cal-bills="${CSS.escape(String(q.bills))}"]`)); }, 0);
       /* OWN-O36: the phone opens today at the current meeting (the now line), not the top of the day. Runs a frame after
          SG.render restores the scroll, and only on a fresh open (a restored scroll is left where it was) */

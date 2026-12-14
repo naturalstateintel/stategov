@@ -1127,7 +1127,9 @@
       `</div>`);
 
     const calFeedSaved = db(() => SG.store.get("calendar_feed_url", ""), "");
-    const calFeedDemo = !acct && !calFeedSaved;
+    const calPushSaved = db(() => !!SG.store.get("calendar_push_on", false), false);
+    const calSyncActive = !!(calFeedSaved || calPushSaved);
+    const calFeedDemo = !acct && !calSyncActive;
     const calFeedUrl = calFeedSaved || (calFeedDemo ? "https://app.stategov.io/calendar/feed.ics" : "");
     const calSyncBody = calFeedUrl
       ? `<div class="st-feed-box">` +
@@ -1137,10 +1139,10 @@
           `<div class="st-feed-acts">${ui.button("Manage in Calendar", { kind: "quiet", size: "s", icon: "calendar", href: "#/calendar" })}${calFeedDemo ? ui.flag("demo", { inline: true }) : ""}</div>` +
         `</div>`
       : `<div class="st-feed-box">` +
-          `<div class="st-feed-acts">${ui.button("Set up in Calendar", { kind: "primary", size: "s", icon: "calendar", href: "#/calendar?connect=1" })}</div>` +
+          `<div class="st-feed-acts">${ui.button(calPushSaved ? "Manage in Calendar" : "Set up in Calendar", { kind: calPushSaved ? "secondary" : "primary", size: "s", icon: "calendar", href: "#/calendar?connect=1" })}</div>` +
         `</div>`;
     const calSyncRow = `<div class="st-x sg-acc-item" data-st-x data-open="false"${calFeedDemo ? " data-mark-scope" : ""}>` +
-      SR({ icon: "calendar", label: "Calendar sync", value: calFeedSaved ? "Active" : (acct ? "Set up" : "Feed URL"), ob: "calendar-sync", expand: true }) +
+      SR({ icon: "calendar", label: "Calendar sync", value: calSyncActive ? "Active" : (acct ? "Set up" : "Feed URL"), ob: "calendar-sync", expand: true }) +
       `<div class="sg-acc-panel" id="st-x-calendar-sync" inert><div class="sg-acc-inner"><div class="st-x-b">${calSyncBody}</div></div></div></div>`;
     const connRows = (app || !can("connect_ai") ? "" : SR({ icon: "link", label: "Connect your AI", href: "#/connect" })) +
       calSyncRow +
