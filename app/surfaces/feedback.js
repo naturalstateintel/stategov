@@ -283,12 +283,12 @@
     const bills = new Set(all.map((r) => r.key)).size;
     const kicker = all.length ? `<span class="pg-kick-n"${tag(src)}>${n(bills, "bill")} out for review</span>` : "";
     const w = SG.canWrite();
-    const send = can("feedback") && w ? ui.button("Send bill for review", { kind: "fill", icon: "plus", attrs: 'data-fb="pick-open" aria-haspopup="dialog"' }) : "";
+    const send = !SG.sectionDelivery?.() && can("feedback") && w ? ui.button("Send bill for review", { kind: "fill", icon: "plus", attrs: 'data-fb="pick-open" aria-haspopup="dialog"' }) : "";
     const actions = send + (can("watch_lists") ? ui.button("Watch lists", { kind: "secondary", icon: "list", href: "#/lists" }) : "");
     /* W106K-A (ASU #17): the page carries the nav's own name, Reviews */
     const frame = (body) => ui.page({ title: "Reviews", titleAttrs: "data-nav-title", kicker, actions, cls: "bl fb-page", attrs: "data-mark-scope", body });
     if (!all.length) {
-      return frame(ui.empty({ icon: "person", title: "No bills out for review", body: "Send a bill to your reviewers and their answers gather here.", action: can("feedback") && w ? { label: "Send bill for review", icon: "plus", attrs: 'data-fb="pick-open" aria-haspopup="dialog"' } : null }) + draftReleases());
+      return frame(ui.empty({ icon: "person", title: "No bills out for review", body: SG.sectionDelivery?.() ? "" : "Send a bill to your reviewers and their answers gather here.", action: send ? { label: "Send bill for review", icon: "plus", attrs: 'data-fb="pick-open" aria-haspopup="dialog"' } : null }) + draftReleases());
     }
     const pts = needs(st);
     const rel = draftReleases();

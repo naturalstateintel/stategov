@@ -396,7 +396,12 @@
   K.weeks = () => {
     const set = new Map();
     const add = (d) => { const w = d && K.week(d); if (w) set.set(w.from, w); };
-    K.records().forEach((b) => { add(b.filed); const rf = K.referral(b.key); if (rf && (rf.sections || []).length) add(K.centralDay(rf.at)); });
+    K.records().forEach((b) => {
+      add(b.filed);
+      const d = K.bill(b.key);
+      if (d.referral?.sections?.length) add(K.centralDay(d.referral.at));
+      else for (const r of Object.values(d.reviews || {})) if (r.sections?.length) add(K.centralDay(r.at));
+    });
     return [...set.keys()].sort().reverse().map((k) => set.get(k));
   };
   /* the week a page opens on: this week when it has bills, else the latest week up to today */
@@ -417,6 +422,15 @@
     return x[1].localeCompare(y[1]) || +x[2] - +y[2];
   };
   const live = (ids) => (ids || []).map((id) => K.sections().find((x) => x.id === id)).filter(Boolean);
+  // One status for list rows and meeting papers. An adopted referral supersedes proposals.
+  K.sectionStatus = (key) => {
+    if (!K.live() || !key || !key.startsWith(K.session() + ":")) return null;
+    const d = K.bill(key), to = live(d.referral?.sections);
+    const names = to.length ? to.map((s) => s.name) : [...new Set(Object.values(d.reviews || {})
+      .filter((r) => r.sections?.length).flatMap((r) => live(r.sections).map((s) => s.name)))];
+    if (!names.length) return null;
+    return { text: (to.length ? "Referred to " : "Proposed for ") + names.join(", "), src: to.length ? K.CALL_SRC : K.SRC };
+  };
   const strongest = (a, b) => (a === "comment" || b === "comment" ? "comment" : "information");
   K.billLink = (session, id) => {
     const m = /^(\d{4})(R|F|S\d+)$/.exec(String(session || ""));
@@ -430,11 +444,12 @@
     K.records().forEach((b) => {
       const d = K.bill(b.key), rf = d.referral || null, to = live(rf && rf.sections);
       const filedIn = K.inWeek(b.filed, w), referredIn = to.length > 0 && K.inWeek(K.centralDay(rf.at), w);
-      if (!filedIn && !referredIn) return;
+      const proposedIn = (r) => r.sections?.length && K.inWeek(K.centralDay(r.at), w);
+      if (!filedIn && !referredIn && (to.length || !Object.values(d.reviews || {}).some(proposedIn))) return;
       const picks = new Map();
       if (!to.length) {
         Object.values(d.reviews || {}).forEach((r) => {
-          if (r.recommendation !== "refer") return;
+          if (!r.sections?.length || (!filedIn && !proposedIn(r))) return;
           const kind = r.referKind === "information" ? "information" : "comment";
           live(r.sections).forEach((s) => {
             const p = picks.get(s.id) || { s, by: [], kind };
@@ -473,7 +488,7 @@
   /* One message per section, ready to paste: bills for comment first with the reply date, then the bills sent for
      information, which need no reply. Nothing here sends it. */
   K.sectionEmail = (sec, session, asker, fallbackBy) => {
-    const all = [...sec.bills].sort((x, y) => billOrder(x.id, y.id));
+    const all = sec.bills.filter((x) => x.status === "referred").sort((x, y) => billOrder(x.id, y.id));
     const comment = all.filter((x) => x.kind === "comment"), info = all.filter((x) => x.kind === "information");
     const n = (k) => (k === 1 ? "1 bill" : `${k} bills`), these = (k) => (k === 1 ? "this bill" : "these bills");
     const lines = (l) => l.map((x) => `${x.id}: ${String(x.title || "Untitled bill").replace(/\.$/, "")}\n${x.link || "Find this bill on arkleg.state.ar.us."}`);

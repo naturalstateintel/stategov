@@ -24,6 +24,8 @@
   const wrapPage = (inner) => `<div class="bl rdk" data-mark-scope>${inner}</div>`;
   /* B's page frame: the kicker names the desk, the title is the page's name, the actions are its other pages */
   const header = (k, sub, title = "Review desk", body = "", cls = "") => {
+    if (title === "Section sheet") return ui.page({ title, titleAttrs: "data-nav-title", cls: "rdk-head", kicker: sub,
+      actions: ui.button("Reports", { kind: "quiet", size: "s", icon: "report", href: "#/reports" }) });
     const acts = k && k.live() ? (title === "Section sheet" ? "" : ui.button("Section sheet", { kind: "quiet", size: "s", icon: "doc", href: "#/bills/sections", cls: "bl-rep-btn" })) +
       ui.button("Reports", { kind: "quiet", size: "s", icon: "report", href: "#/reports", cls: `bl-rep-btn${title === "Section sheet" ? "" : " bl-rep-btn--next"}` }) : "";
     return ui.page({ title, titleAttrs: "data-nav-title", cls: `rdk-head${cls ? " " + cls : ""}`, wide: !!body, body,
@@ -181,6 +183,7 @@
     const k = K(), st = { week: null, respond: null };
     const paint = () => {
       if (!k || !k.live()) { root.innerHTML = notLive(k ? k.mode() : "demo", "Section sheet"); return; }
+      if (!k.sections().length) { location.replace("#/reports"); return; }
       root.innerHTML = sheetPage(k, st);
       if (ui.wire) ui.wire(root);
     };
@@ -205,7 +208,7 @@
       if (what === "email") {
         e.preventDefault();
         const s = k.sheet(w).sections.find((x) => x.id === t.getAttribute("data-val"));
-        if (s) copyText(k.emailText(k.sectionEmail(s, k.session(), (SG.account && SG.account.firm) || "", respond)), `Copied the message for ${s.name}`);
+        if (s?.bills.some((x) => x.status === "referred")) copyText(k.emailText(k.sectionEmail(s, k.session(), (SG.account && SG.account.firm) || "", respond)), `Copied the message for ${s.name}`);
       } else if (what === "csv") {
         e.preventDefault();
         const blob = new Blob([`\ufeff${k.sheetCsv(k.sheet(w))}`], { type: "text/csv" });
@@ -221,7 +224,7 @@
     const title = "Section sheet";
     if (SG.shell && typeof SG.shell.title === "function") SG.shell.title(title, null);
     return {
-      title, tab: "bills",
+      title, tab: "reports",
       cleanup() {
         root.removeEventListener("change", onChange);
         root.removeEventListener("click", onClick);
@@ -264,7 +267,7 @@
       `<div class="bl-rep-sec-h"><h2 class="sg-sec" id="rdk-sh-${esc(s.id)}"${tag(k.SRC)}>${esc(s.name)}</h2><span class="bl-sec-n"${tag(s.bills.map((x) => x.src))}>${s.bills.length}</span></div>` +
       `<p class="rdk-help"${tag(k.CALL_SRC)}>${s.bills.some((x) => x.kind === "comment") ? `Reply by ${esc(k.longDay(s.respondBy || respond))}` : "For information"}${s.proposed ? `<span class="bl-dot" aria-hidden="true">·</span>${s.proposed} proposed` : ""}</p>` +
       `<ul class="rdk-bills sg-list">${s.bills.map(row).join("")}</ul>` +
-      `<div class="rdk-act tm-noprint">${ui.button("Copy email", { kind: "secondary", size: "s", icon: "copy", attrs: `data-dk="email" data-val="${esc(s.id)}"` })}</div></section>`).join("");
+      `<div class="rdk-act tm-noprint">${s.bills.some((x) => x.status === "referred") ? ui.button("Copy confirmed referrals", { kind: "secondary", size: "s", icon: "copy", attrs: `data-dk="email" data-val="${esc(s.id)}"` }) : ""}</div></section>`).join("");
     const empty = sh.sections.length ? "" : ui.empty({ icon: "doc", title: "No bills for a section this week",
       body: k.sections().length ? "Refer a bill to a section on its page, or pick another week." : "Add your organization's sections on the review desk first.",
       action: k.sections().length ? null : { label: "Review desk", href: "#/desk", icon: "team" } });
@@ -272,8 +275,13 @@
   };
 
   SG.surface("desk", {
-    routes: ["/desk", "/bills/desk", "/bills/sections"],
+    routes: ["/desk", "/bills/desk", "/bills/sections", "/reports/sections/weekly"],
     render(route, root) {
+      if (route.path === "/reports/sections/weekly") {
+        if (!SG.can("reports")) { location.replace("#/today"); return { title: "Today" }; }
+        SG.shell?.back?.("#/reports", { label: "Reports" });
+        return renderSheet(root);
+      }
       /* W106F: the old Bills address for the desk lands in Reviews. W106K-A: the review desk and the Section sheet are
          retired too, so #/desk and #/bills/sections land there as well (nothing links to them) */
       if (["/bills/desk", "/desk", "/bills/sections"].includes(route.path)) { location.replace("#/reviews"); return { title: "Reviews", tab: "bills" }; }

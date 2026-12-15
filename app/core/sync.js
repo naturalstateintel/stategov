@@ -48,6 +48,11 @@
   "use strict";
   const SG = window.SG;
   const S = (SG.sync = {});
+  // Server grants never travel in editable list documents or across accounts.
+  let assignments = new Set(), reader = "", starts = {};
+  const identity = () => JSON.stringify([SG.workspace?.me?.()?.org?.id, SG.workspace?.me?.()?.user_id]);
+  S.assigned = (id) => reader === identity() && assignments.has(id);
+  S.sessionStart = (code) => starts[code] || null;
   const STATE = "sync_state";
   const FOLLOW = "sg1-follows", MAJOR = "sg1-follows-major";
   const GROUP_RE = /^[A-Za-z0-9_.:-]{1,100}$/;
@@ -244,13 +249,13 @@
     const r = await P().get(org() ? "/follows?scope=user" : "/follows");
     if (r.ok && r.body && Array.isArray(r.body.hidden_bills) && SG.setHiddenBills) SG.setHiddenBills(r.body.hidden_bills);
     if (!r.ok || !r.body || !Array.isArray(r.body.groups)) return { r };
-    if (!org()) return { r, groups: r.body.groups };
+    if (!org()) return { r, dates: r.body.session_starts, groups: r.body.groups };
     const o = await P().get("/follows?scope=org");
     if (!o.ok || !o.body || !Array.isArray(o.body.groups)) return { r: o };
     const team = o.body.groups.filter((g) => g && isList(g.id)).map((g) => ({ ...g, scope: "team" }));
     const tids = new Set(team.map((g) => g.id));
     const mine = r.body.groups.filter((g) => g && isList(g.id) && !tids.has(g.id)).map((g) => ({ ...g, scope: "private" }));
-    return { r: o, groups: [...team, ...mine, ...r.body.groups.filter((g) => g && (g.id === FOLLOW || g.id === MAJOR))] };
+    return { r: o, dates: r.body.session_starts, groups: [...team, ...mine, ...r.body.groups.filter((g) => g && (g.id === FOLLOW || g.id === MAJOR))] };
   };
 
   /* a carried committee, hearing or member turned Off in Following leaves its carried list too. One that was already
@@ -368,15 +373,21 @@
   const pull = async () => {
     if (!on() || !ready) return;
     say("working");
+    const who = identity();
     const got = await groupsNow();
+    if (who !== identity()) return;
     if (!got.groups) { fail(got.r); return; }
+    const old = JSON.stringify([reader, [...assignments], starts]);
+    reader = who;
+    assignments = new Set(got.groups.filter(g => g?.scope === "team" && g.assigned === true).map(g => g.id));
+    starts = got.dates || {};
     const groups = got.groups.filter((g) => g && ours(g.id));
     const byId = Object.fromEntries(groups.map((g) => [g.id, g]));
     const st = state();
     const first = !st.init;
     let mine = lists();
     const local = Object.fromEntries(mine.map((l) => [l.id, l]));
-    let listsChanged = false;
+    let listsChanged = old !== JSON.stringify([reader, [...assignments], starts]);
 
     /* lists */
     const pv = privs(st);

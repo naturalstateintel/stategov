@@ -659,9 +659,9 @@
     if (!can("feedback") || !FS() || !b) return "";
     const key = F.key(b);
     const rs = F.forBill(key);
-    if (!rs.length && !SG.canWrite()) return "";
+    if (!rs.length && (!SG.canWrite() || SG.sectionDelivery?.())) return "";
     if (F.live()) db(() => C().freshen());
-    const ask = !SG.canWrite() ? "" : ui.button(rs.length ? "Ask more people" : "Ask for feedback", { kind: "secondary", size: "s", icon: "person", attrs: `data-fb="ask" data-key="${esc(key)}" aria-haspopup="dialog"` });
+    const ask = !SG.canWrite() || SG.sectionDelivery?.() ? "" : ui.button(rs.length ? "Ask more people" : "Ask for feedback", { kind: "secondary", size: "s", icon: "person", attrs: `data-fb="ask" data-key="${esc(key)}" aria-haspopup="dialog"` });
     const body = rs.length
       ? rs.map((r) => ui.feedbackRequest(r, { note: false })).join("") + (SG.canWrite() ? synForm(key) : synLine(key))
       : "";
@@ -781,6 +781,7 @@
 
   /* o: { picked: [expert id], note, focus, again: request id, src } for Ask again and the amendment alerts */
   F.openAsk = (key, from, o = {}) => {
+    if (SG.sectionDelivery?.()) return;
     key = F.key(key);
     const b = snapshot(key);
     const xs = () => F.experts().filter((e) => xEmail(e));

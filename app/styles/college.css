@@ -815,6 +815,7 @@ a.cd-also-i:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px
 @container shell (min-width: 1024px) { .cd-rail-in { display: none; } }
 .cd-rp { min-width: 0; }
 .cd-rp .cd-goal-l { margin-top: var(--s-1); border-radius: 0; background: none; box-shadow: none; overflow: visible; }
+.cd-rp .cd-goal--one .cd-goal-b { grid-column: 1 / -1; }
 .cd-rp .cd-goal { grid-template-columns: 20px minmax(0, 1fr); column-gap: var(--s-2); padding: var(--s-2h) 0; }
 .cd-rp .cd-goal:last-child { padding-bottom: 0; }
 .cd-rp .cd-goal-t { font-size: var(--t-14); }
@@ -1410,7 +1411,8 @@ a.cdl-aside-a:hover { color: var(--ink); }
 .cdl-bf-none { margin-bottom: var(--s-3); }
 @container shell (max-width: 767px) {
   .cdl-bf .cdl-bf-q { flex-basis: 100%; max-width: none; }
-  .cdl-bf .bl-sel { flex: 1 1 0; min-width: 0; }
+  .cdl-bf .bl-sel { flex: 1 1 6.4em; min-width: 0; }
+  .cdl-bf .bl-sel:has([data-cdl-bf="filed"]) { flex-basis: 100%; }
   .cdl-bf .bl-sel select { width: 100%; }
   .cdl-bf-ag { min-height: var(--hit); }
 }
@@ -1731,6 +1733,11 @@ a.cdl-aside-a:hover { color: var(--ink); }
   border-radius: var(--r-pill); font-size: var(--t-12); font-weight: var(--w-semi); white-space: nowrap;
 }
 .cd-mu .sg-i { flex: none; width: 12px; height: 12px; }
+.cd-referral {
+  padding: var(--s-1) var(--s-2); border-radius: var(--r-small);
+  color: var(--tracked-ink); background: var(--tracked-wash); overflow-wrap: anywhere;
+  font-size: var(--t-12); font-weight: var(--w-semi); align-self: center;
+}
 .cd-mu--open { background: var(--ochre-wash); color: var(--ochre-ink); }
 .cd-mu--reopened { background: var(--nay-press); color: var(--nay-ink); }
 .cd-mu--done { background: var(--tracked-wash); color: var(--tracked-ink); }

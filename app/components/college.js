@@ -406,6 +406,7 @@
   /* W78D: in an organization each of your lists is Team (the organization's, every member sees it) or Private (on your
      own account, only you see it). A viewer makes and edits Private lists; Team lists stay read-only for them */
   C.scoped = () => db(() => !!(SG.workspace && SG.workspace.isOrg()), false);
+  C.assigned = (l) => !!(l?.mine && l.scope === "team" && !SG.canWrite() && SG.workspace?.canMarkup?.() && SG.sync?.assigned?.(l.id));
   C.canEditList = (l) => !!l && ((C.scoped() && l.scope === "private") || SG.canWrite());
   C.canMakeList = () => SG.canWrite() || C.scoped();
   C.teamLists = () => C.alphaLists().filter((l) => l.scope === "team");
@@ -632,13 +633,14 @@
   const generic = (x) => !x.bi && (GENERIC.has(String(x.label || "").toLowerCase()) || GENERIC.has(x.t));
   C.isGenericTerm = generic;
   let idx = null;
+  SG.on("desk", () => { idx = null; });
   const index = () => {
     const t = today(), BB = B();
     const at = `${t}:${SG.hidingPast() ? SG.liveSession() : ""}`;
     if (idx && idx.at === at) return idx;
     const rows = [], have = new Set();
     const add = (b) => {
-      if (!b || !b.key || have.has(b.key) || !b.filed || b.filed > t || SG.hidesSession(b.session)) return;
+      if (!b || !b.key || have.has(b.key) || !b.filed || b.filed > t || SG.hidesSession(b.session) || SG.isHiddenBill?.(b.key)) return;
       have.add(b.key);
       const s = toks(b.title).map((x) => x.s);
       rows.push({ key: b.key, b, set: new Set(s), bi: new Set(s.slice(1).map((w, i) => `${s[i]} ${w}`)) });
@@ -652,6 +654,9 @@
   };
   /* C.readGoal(text, mute): {named: [key], terms: [{t, label, n, bi, wt, keys}], miss: [word]} */
   C.readGoal = (text, mute) => {
+    // A whole-line rule. Don't turn qualifiers or exclusions into unconditional matches.
+    const digit = /^(?:hey,?\s+)?(?:(?:add|suggest|track|include)\s+)?(?:(?:all|every|each|any)\s+)?bills?\s+(?:(?:that|which)\s+)?(?:ends?|ending)\s+(?:in|with)\s+(?:the\s+digit\s+)?([0-9])[.!]?$/i.exec(String(text).trim());
+    if (digit) return { digit: digit[1], named: [], terms: [], miss: [] };
     const I = index(), off = new Set(mute || []), named = [];
     for (const m of String(text || "").matchAll(NUM)) {
       const id = `${m[1]}${m[2]}${Number(m[3])}`.toUpperCase();
@@ -677,7 +682,7 @@
     return { named, terms, miss: [...new Set(miss)] };
   };
   const sessRank = (s) => String(s || "");
-  /* C.suggest(id): [{key, why: [text], goal}] for one of your lists, newest and most specific first, at most 40 */
+  /* C.suggest(id): [{key, why: [text], goal}] for one of your lists, most specific first, up to 40 unless exact rules match more */
   C.suggest = (id) => {
     const l = C.list(id);
     if (!l || !l.mine) return [];
@@ -695,8 +700,18 @@
       out.set(k, r);
     };
     const quote = (xs) => xs.map((x) => `“${x.label}”`).join(" and ");
+    const session = SG.liveSession?.() || SG.lane.reports?.current?.() || B()?.CORE_SESSION;
+    let exact = false;
     l.goals.forEach((g, gi) => {
       const rd = C.readGoal(g, l.mute);
+      if (rd.digit != null) {
+        exact = true;
+        for (const { b, key } of I.rows) {
+          if (b.session === session && /^[HS](?:B|JR)\d+$/.test(b.id) && b.id.endsWith(rd.digit))
+            hit(key, -2, (b.resolution ? "Resolution" : "Bill") + " number ends in " + rd.digit, gi, 0);
+        }
+        return;
+      }
       rd.named.forEach((k) => hit(k, -1, `Named in goal ${gi + 1}`, gi, 0));
       const terms = rd.terms.filter((x) => !x.off);
       if (!terms.length) return;
@@ -726,11 +741,12 @@
     const by = new Map();
     l.keys.forEach((k) => { const b = C.bill(k), s = b && b.sponsor; if (s) by.set(s, (by.get(s) || 0) + 1); });
     const lead = [...by.entries()].filter(([, n]) => n >= 2);
-    if (lead.length) {
+    if (!exact && !C.assigned(l) && lead.length) {
       const rows = I.rows.filter((r) => lead.some(([s]) => s === r.b.sponsor)).sort((a, b) => sessRank(b.b.session).localeCompare(sessRank(a.b.session)) || b.key.localeCompare(a.key));
       rows.slice(0, 12).forEach((r, i) => hit(r.key, 3 + i, `Sponsor of ${by.get(r.b.sponsor)} bills on this list`, null, 1));
     }
-    return [...out.values()].sort((a, b) => a.tier - b.tier || a.rank - b.rank || sessRank((C.bill(b.key) || {}).session).localeCompare(sessRank((C.bill(a.key) || {}).session)) || b.key.localeCompare(a.key)).slice(0, 40);
+    const limit = exact ? Math.max(40, [...out.values()].filter((r) => r.tier === 0).length) : 40;
+    return [...out.values()].filter(r => !C.assigned(l) || r.key.startsWith(session + ":")).sort((a, b) => a.tier - b.tier || a.rank - b.rank || sessRank((C.bill(b.key) || {}).session).localeCompare(sessRank((C.bill(a.key) || {}).session)) || b.key.localeCompare(a.key)).slice(0, limit);
   };
 
   /* ---------- Ask your own AI: the list as a prompt for Claude or ChatGPT, opened in the reader's own account ----------
@@ -1091,7 +1107,7 @@
   C.freshen = () => { if (C.live() && (RV.state === "idle" || ((RV.state === "ok" || RV.state === "err") && Date.now() - RV.at > 6e4))) C.loadReviews(true); };
   C.liveFor = (k) => RV.items.filter((r) => C.rvKey(r) === C.key(k));
   /* the reader can send when signed in and the service has not said it has no review routes */
-  C.canSend = () => !C.live() || RV.state !== "none";
+  C.canSend = () => !SG.sectionDelivery?.() && (!C.live() || RV.state !== "none");
   const EMAIL = /^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$/;
   C.parseEmails = (text) => {
     const seen = new Set(), ok = [], bad = [];
@@ -1346,14 +1362,14 @@
     out += `trailer\n<< /Size ${objs.length + 1} /Root ${cat} 0 R >>\nstartxref\n${x}\n%%EOF\n`;
     return new Blob([out], { type: "application/pdf" });
   };
-  /* a Word file: a store-only zip (no compression) of the four parts Word needs */
+  /* a Word file: a store-only zip (no compression) of the document and optional embedded logo */
   const crcT = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
   const crc32 = (u8) => { let c = 0xffffffff; for (let i = 0; i < u8.length; i++) c = crcT[(c ^ u8[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
   const zip = (files) => {
     const enc = new TextEncoder(), parts = [], central = []; let off = 0;
     const u16 = (n) => [n & 255, (n >>> 8) & 255], u32 = (n) => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255];
     for (const [name, text] of files) {
-      const nb = enc.encode(name), data = enc.encode(text), crc = crc32(data);
+      const nb = enc.encode(name), data = typeof text === "string" ? enc.encode(text) : text, crc = crc32(data);
       const head = [...u32(0x04034b50), ...u16(20), ...u16(0), ...u16(0), ...u16(0), ...u16(33), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(nb.length), ...u16(0)];
       parts.push(new Uint8Array(head), nb, data);
       central.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0), ...u16(0), ...u16(0), ...u16(33), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(nb.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), nb);
@@ -1364,11 +1380,23 @@
     return new Blob([...parts, ...central, end], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
   };
   const x = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  C.docxBlob = (title, sub, rows) => {
+  C.docxBlob = (title, sub, rows, logo) => {
     const rels = [];
     const run = (t, o = {}) => `<w:r><w:rPr>${o.b ? "<w:b/>" : ""}${o.link ? '<w:color w:val="1F4E79"/><w:u w:val="single"/>' : ""}${o.sz ? `<w:sz w:val="${o.sz}"/>` : ""}${o.grey ? '<w:color w:val="595959"/>' : ""}</w:rPr><w:t xml:space="preserve">${x(t)}</w:t></w:r>`;
     const p = (inner, o = {}) => `<w:p><w:pPr>${o.space ? `<w:spacing w:before="${o.space}"/>` : ""}${o.keep ? "<w:keepNext/>" : ""}</w:pPr>${inner}</w:p>`;
     const body = [p(run(title, { b: true, sz: 36 })), p(run(sub, { grey: true, sz: 20 }))];
+    if (logo) {
+      const scale = Math.min(44 / logo.height, 240 / logo.width) * 9525; // EMUs per CSS px
+      const size = `cx="${Math.round(logo.width * scale)}" cy="${Math.round(logo.height * scale)}"`;
+      rels.push('<Relationship Id="rLogo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/logo.png"/>');
+      body.unshift(p('<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">' +
+        `<wp:extent ${size}/><wp:docPr id="1" name="Organization logo"/>` +
+        '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
+        '<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="logo.png"/><pic:cNvPicPr/></pic:nvPicPr>' +
+        '<pic:blipFill><a:blip r:embed="rLogo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
+        `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext ${size}/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>` +
+        '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>', { keep: true }));
+    }
     for (const r of rows) {
       let num = run(r.id, { b: true, link: !!r.url, sz: 22 });
       if (r.url) { const id = `rId${rels.length + 10}`; rels.push(`<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${x(r.url)}" TargetMode="External"/>`); num = `<w:hyperlink r:id="${id}">${num}</w:hyperlink>`; }
@@ -1377,10 +1405,11 @@
     }
     const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${body.join("")}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1080" w:right="1080" w:bottom="1080" w:left="1080" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`;
     return zip([
-      ["[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'],
+      ["[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'],
       ["_rels/.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'],
       ["word/_rels/document.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join("")}</Relationships>`],
       ["word/document.xml", doc],
+      ...(logo ? [["word/media/logo.png", logo.bytes]] : []),
     ]);
   };
   C.exportList = (id, kind, keys) => {
@@ -1514,7 +1543,7 @@
     const html = `<div class="sg-menu${desk ? "" : " sg-menu--sheet"} cd-tri${o.only ? " cd-tri--one" : ""}" role="menu" aria-label="${esc(what)}">` +
       (o.only === "pri" ? priG : o.only === "pos" ? posG : priG + posG +
       `<div class="sg-menu-sep" role="separator"></div>` +
-      (F && typeof F.openAsk === "function" && can("feedback") ? item("tri-ask", "share", "Ask for review") : "") +
+      (F && typeof F.openAsk === "function" && C.canSend() && can("feedback") ? item("tri-ask", "share", "Ask for review") : "") +
       item("tri-remove", "x", `Remove from ${l.name}`)) + `</div>`;
     if (desk && from && ui.popover) return ui.popover(from, html, { label: what });
     return ui.sheet(html, { title: `${b.id} · ${C.sessionShort(b.session)}`, titleSrc: b.src, label: what, from, as: "sheet" });
@@ -1597,7 +1626,9 @@
     const posChip = !tri ? "" : canPos
       ? quick("quick-pos", pos ? `cd-pos cd-pos--${esc(pos.toLowerCase())}` : "cd-qk--unset", pos || "Position", pos ? `Position: ${pos}. Change` : `Set a position on ${bid}`, pos ? mtag : " data-ui")
       : pos ? `<span class="cd-pos cd-pos--${esc(pos.toLowerCase())}" title="Position: ${esc(pos)}"${mtag}>${esc(pos)}</span>` : "";
-    const triTop = tri ? muChip + priChip + teamChip + posChip + (!C.onAgenda(key) ? C.deferredFlag(key) : "") : "";
+    const referral = tri && b ? SG.lane.desk?.sectionStatus?.(b.key) : null;
+    const sectionTag = referral ? '<span class="cd-referral"' + tag(referral.src) + '>' + esc(referral.text) + '</span>' : "";
+    const triTop = tri ? muChip + priChip + teamChip + posChip + sectionTag + (!C.onAgenda(key) ? C.deferredFlag(key) : "") : "";
     /* comments on the bill and where its outside review stands, for the lead and for whoever checks on the lead */
     const nCm = tri ? C.commentCount(key) : 0;
     const rvS = tri ? C.reviewStatus(key) : null;
@@ -2796,6 +2827,7 @@
   };
   /* Send for review on the sample account: one send per person, each with these bills */
   C.openSend = (keys, from, listId) => {
+    if (SG.sectionDelivery?.()) return;
     const ks = keys.filter((k) => C.bill(k));
     if (!ks.length) { toast("Pick a bill to send first.", from); return null; }
     const byEmail = new Map(C.reviewers().map((r) => [C.reviewerEmail(r), r]));
@@ -3181,6 +3213,23 @@
       case "add-bills": e.preventDefault(); C.openAddBills(t.getAttribute("data-list"), t); break;
       /* Read opens the amendment over the page the reader is on; a new-tab click follows the link to the Amendments page */
       case "am-read": if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) break; e.preventDefault(); C.readAmend(t.getAttribute("data-amid"), t); break;
+      case "assigned-accept":
+      case "assigned-dismiss": {
+        e.preventDefault();
+        const id = t.dataset.list, key = t.dataset.key, l = C.list(id);
+        if (!C.assigned(l) || t.disabled) break;
+        const decision = t.dataset.cd === "assigned-accept" ? "accept" : "dismiss";
+        t.disabled = true;
+        const account = SG.account;
+        SG.platform.post("/follows/groups/" + encodeURIComponent(id) + "/suggestions", { key, decision }).then(async r => {
+          if (account !== SG.account) return;
+          if (r.ok || r.status === 409) await SG.sync.pull();
+          if (account !== SG.account) return;
+          if (r.ok) toast(decision === "accept" ? "Added to " + l.name : "Suggestion dismissed", t);
+          else toast(r.status === 409 ? "This match changed. Check the list again." : "Could not save this decision.", t);
+        }).catch(() => toast("Could not save this decision.", t)).finally(() => { t.disabled = false; });
+        break;
+      }
       case "list-add": {
         e.preventDefault();
         const lid = t.getAttribute("data-list"), key = t.getAttribute("data-key"), l = C.list(lid), b = C.bill(key);

@@ -702,3 +702,26 @@ body[data-route="report-edit"][data-chrome="focus"] .sg-top-t { display: none; }
   .rp-pp-b { margin: 0; padding: 0; border: 0; }
   .rp-pp-i { display: none; }
 }
+
+.rp-home .rp-edition { width: 100%; min-width: 0; margin-inline: auto; max-width: var(--rp-w); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rp-edition .rp-logo { margin-bottom: var(--s-4); }
+.rp-edition p:first-of-type { font-family: var(--rp-serif); font-size: var(--t-17); }
+.rp-edition p { margin: 0 0 var(--s-4); line-height: 1.55; break-inside: avoid; }
+.rp-row-n { overflow-wrap: anywhere; }
+.rp-t .rp-c--decision { width: 14%; }
+.rp-t .rp-c--referral { width: 21%; }
+
+.rp-meeting .rp-bar { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s-3); }
+.rp-meeting .rp-fl { flex: 1 1 126px; max-width: 210px; }
+.rp-meeting .sg-input { width: 100%; min-width: 0; }
+.rp-home .rp-minutes { width: 100%; min-width: 0; max-width: var(--rp-w); margin: var(--s-5) auto; overflow-wrap: anywhere; }
+.rp-minutes h2 { margin: var(--s-2) 0; font: var(--w-medium) var(--t-24)/1.2 var(--rp-serif); }
+.rp-minutes p, .rp-minutes time { color: var(--rp-ink2); font-size: var(--t-13); font-variant-numeric: tabular-nums; }
+.rp-minutes ol { margin: var(--s-4) 0 0; padding: 0; list-style: none; }
+.rp-minutes li { display: grid; grid-template-columns: 6em 1fr; border-top: var(--line) solid var(--rp-rule); padding-block: var(--s-3); break-inside: avoid; }
+.rp-minutes strong { display: block; margin-block: var(--s-1); }
+@media (max-width: 520px) {
+  .rp-minutes li { grid-template-columns: 1fr; gap: var(--s-1); }
+  .rp-meeting .rp-fl:first-child { flex-basis: 100%; max-width: none; }
+}
+@media print { .rp-meeting .pg-head, .rp-meeting .rp-bar { display: none; } }

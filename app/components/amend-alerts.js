@@ -516,11 +516,11 @@
       fact("Text after it", va ? `${va.name}, ${c.short(va.d)}` : "", c.ref(a.key)) + `</dl>`;
     const lines = d ? `<p class="aa-cl-h" data-ui>Changed lines</p>` + diffHtml(d)
       : `<p class="aa-cl-pdf"><span class="aa-cl-k" data-ui>Changed lines</span> <a class="cd-link" href="${esc(a.pdf)}" target="_blank" rel="noopener"${tag(a.src)}>In the amendment PDF</a></p>`;
-    const secHtml = !can("feedback") ? "" : secs ? `<div class="aa-cl-secs"><p class="aa-cl-h" id="${clId(it)}-s" data-ui>Point reviewers at</p><div class="aa-cl-chips" role="group" aria-labelledby="${clId(it)}-s">` +
+    const secHtml = SG.sectionDelivery?.() || !can("feedback") ? "" : secs ? `<div class="aa-cl-secs"><p class="aa-cl-h" id="${clId(it)}-s" data-ui>Point reviewers at</p><div class="aa-cl-chips" role="group" aria-labelledby="${clId(it)}-s">` +
       secs.list.slice(0, 16).map((s) => `<button class="sg-chip aa-cl-chip${picked.has(s.n) ? " sg-chip--on" : ""}" type="button" data-aa-sec="${esc(s.n)}" data-aa-it="${esc(it.id)}" aria-pressed="${picked.has(s.n)}"${s.head ? ` title="${esc(s.head)}"` : ""}${tag(secs.src)}>Section ${esc(s.n)}</button>`).join("") + `</div></div>`
       : hasText ? `<p class="aa-cl-load" data-aa-cl-load data-ui>Loading the bill text</p>` : "";
     const read = b && bl ? db(() => bl.readRoute(b), null) : null;
-    const acts = (can("feedback") ? ui.button("Ask reviewers about this", { kind: "secondary", size: "s", icon: "feedback", attrs: `data-aa-ask="${esc(it.id)}" aria-haspopup="dialog"` }) : "") +
+    const acts = (!SG.sectionDelivery?.() && can("feedback") ? ui.button("Ask reviewers about this", { kind: "secondary", size: "s", icon: "feedback", attrs: `data-aa-ask="${esc(it.id)}" aria-haspopup="dialog"` }) : "") +
       (read && allow(read) ? `<a class="cd-link aa-cl-read" href="${esc(read)}" data-ui>Read the bill</a>` : "");
     return `<div class="aa-cl" id="${clId(it)}" role="region" aria-label="${esc(`Changed lines: ${billId(a.key)} ${amendName(a)}`)}" data-aa-card="${esc(it.id)}">` +
       facts + lines + secHtml + (acts ? `<div class="aa-cl-acts">${acts}</div>` : "") + `</div>`;

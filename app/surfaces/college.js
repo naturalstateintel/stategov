@@ -776,7 +776,7 @@
       `<span class="cdl-ln"><b${tag(l.src)}>${esc(l.name)}${l.scope === "team" && c.trackerOf(l.id)?.enabled ? `<span class="cdl-pub" data-ui>Public</span>` : ""}</b>${rule ? `<span${l.mine ? ' data-src="setting:college"' : tag(l.src)}>${esc(rule)}</span>` : ""}${sig}</span>` +
       `<span class="cdl-rb-cnt"${tag(l.keys.slice(0, 30).map(c.ref), l.src)}>${esc(cntText)}</span>${l.keys.length ? obar(lo, l.keys.length) : `<span class="cdl-ob-w"></span>`}` +
       `${ui.icon("chev-r", "cdl-rb-chev")}</a>` +
-      (can("reports") && l.keys.length ? ui.button("", { kind: "quiet", size: "s", icon: "report", cls: "cdl-lr-rep", href: `#/reports/new?kind=weekly&scope=${encodeURIComponent(l.id)}`, aria: `Report on ${l.name}`, attrs: 'title="Report"' }) : "") +
+      (can("reports") && l.keys.length ? ui.button("", { kind: "quiet", size: "s", icon: "report", cls: "cdl-lr-rep", href: `#/reports/new?kind=weekly&${c.assigned(l) ? "member=1&" : SG.sectionDelivery?.() ? "committee=1&" : ""}scope=${encodeURIComponent(l.id)}`, aria: `Report on ${l.name}`, attrs: 'title="Report"' }) : "") +
       ((l.mine && c.canEditList(l)) || (c.canPublicTracker && c.canPublicTracker(l)) ? ui.button("", { kind: "quiet", size: "s", icon: "more", cls: "cdl-lr-more", attrs: `data-cd="list-menu" data-list="${esc(l.id)}" aria-haspopup="menu" aria-label="More for ${esc(l.name)}"` }) : "") + `</div>`;
   };
   const listsPage = () => {
@@ -903,7 +903,7 @@
       /* W106F: a list that already tracks bills needs no hint about its goal's words */
       /* W106O: the words are the list's own switches, so they show to whoever may change the list; a team leader
          reads the goal */
-      const read = !c.canEditList(l) ? "" : named || terms
+      const read = rd.digit != null || !c.canEditList(l) ? "" : named || terms
         ? `<p class="cd-goal-r"><span class="cd-goal-k" data-ui>Reads as</span>${named}${terms}</p>`
         : l.keys.length || l.past.length ? ""
         : `<p class="cd-goal-r cd-goal-r--none" data-ui>No bill title in the record uses these words yet. Try the words a bill title would use, or a bill number.</p>`;
@@ -938,15 +938,15 @@
         `<span class="cd-sg-t"${tag(b && b.src)}>${esc(c.title(k))}</span>` +
         `<span class="cd-sg-why"${tag(b && b.src, "setting:college")}>${esc(x.why.join(" · "))}</span>` +
         `<span class="cd-sg-r">${ui.collegeRail(k) || `<span class="cd-rail-c" data-ui>No stage in the record yet</span>`}</span></a>` +
-        `<div class="cd-sg-acts">${ui.button("Add", { kind: "secondary", size: "s", icon: "plus", attrs: `data-cd="list-add" data-origin="suggestion" data-list="${id}" data-key="${esc(k)}" aria-label="Add ${esc(b ? b.id : k)} to ${esc(l.name)}"` })}` +
-        ui.button("Not relevant", { kind: "quiet", size: "s", icon: "x", attrs: `data-cd="sug-hide" data-list="${id}" data-key="${esc(k)}" aria-label="${esc(b ? b.id : k)} is not relevant"` }) + `</div></article>`;
+        `<div class="cd-sg-acts">${ui.button("Add", { kind: "secondary", size: "s", icon: "plus", attrs: `data-cd="${c.assigned(l) ? "assigned-accept" : "list-add"}" data-origin="suggestion" data-list="${id}" data-key="${esc(k)}" aria-label="Add ${esc(b ? b.id : k)} to ${esc(l.name)}"` })}` +
+        ui.button("Not relevant", { kind: "quiet", size: "s", icon: "x", attrs: `data-cd="${c.assigned(l) ? "assigned-dismiss" : "sug-hide"}" data-list="${id}" data-key="${esc(k)}" aria-label="${esc(b ? b.id : k)} is not relevant"` }) + `</div></article>`;
     };
     const body = all.length
       ? `<div class="cd-sgs">${show.map(row).join("")}</div>` +
         (all.length > show.length ? ui.button(`Show ${all.length - show.length} more`, { kind: "quiet", size: "s", icon: "chev", cls: "cd-sg-more", attrs: `data-cd="sug-more" data-list="${id}"` }) : "")
       : l.goals.length ? ui.empty({ icon: "list", title: "Nothing new to suggest" })
         : `<div class="cd-goal-none"><p data-ui>Write what this list is for and StateGov suggests bills for it.</p>${ui.button("Write goals", { kind: "secondary", size: "s", icon: "plus", attrs: `data-cd="edit-list" data-list="${id}" aria-haspopup="dialog"` })}</div>`;
-    return body + (hidden ? `<p class="cd-sg-foot"><span data-src="setting:college">${n(hidden, "bill")} you marked not relevant</span>${ui.button("Show them again", { kind: "quiet", size: "s", attrs: `data-cd="sug-reset" data-list="${id}"` })}</p>` : "");
+    return body + (hidden && c.canEditList(l) ? `<p class="cd-sg-foot"><span data-src="setting:college">${n(hidden, "bill")} you marked not relevant</span>${ui.button("Show them again", { kind: "quiet", size: "s", attrs: `data-cd="sug-reset" data-list="${id}"` })}</p>` : "");
   };
   const billRow = (c, l, k) => {
     const b = c.bill(k), r = c.railOf(k), ch = c.changed(l.id, k), am = c.amendmentsOf(k), mv = c.lastMoved(k);
@@ -979,10 +979,10 @@
   const sessOf = new Map(); /* list id: chosen session filter ("all" or session code) */
   /* W56C: a list's own filter bar. Per list for this visit: words (bill number, title, sponsor or your note), Priority,
      Position and On agenda (a bill the meeting will take up; deferred items are not on agenda, F-122) */
-  const BF_DEF = { q: "", pri: "all", pos: "all", agenda: false };
+  const BF_DEF = { filed: "all", q: "", pri: "all", pos: "all", agenda: false };
   const bfOf = new Map();
   const bfView = (id) => ({ ...BF_DEF, ...(bfOf.get(id) || {}) });
-  const bfOn = (v) => !!(v.q.trim() || v.pri !== "all" || v.pos !== "all" || v.agenda);
+  const bfOn = (v) => !!(v.filed !== "all" || v.q.trim() || v.pri !== "all" || v.pos !== "all" || v.agenda);
   const BF_PRI = [{ value: "all", label: "Priority" }, { value: "top", label: "Top" }, { value: "high", label: "High" }, { value: "watch", label: "Watch" }];
   const BF_POS = [{ value: "all", label: "Position" }, { value: "Support", label: "Support" }, { value: "Oppose", label: "Oppose" }, { value: "Neutral", label: "Neutral" }, { value: "Monitor", label: "Monitor" }, { value: "Amend", label: "Amend" }, { value: "none", label: "No position" }];
   /* W106O: what a list's bills still need. Per list for this visit: All, Needs markup (open or reopened by a newer
@@ -1007,9 +1007,23 @@
     const id = b ? b.id : k;
     return `${id} ${id.replace(/^([A-Z]+)(\d)/, "$1 $2")} ${c.title(k)} ${b && b.title ? b.title : ""} ${sp && sp.text ? sp.text : ""} ${m && m.note ? m.note : ""}`.toLowerCase();
   };
+  const filingWeek = (b) => b?.filed && SG.lane.desk?.week(b.filed)?.from;
+  const prefiled = (b) => {
+    if (!b?.filed) return false;
+    const start = SG.sync?.sessionStart?.(b.session) || window.__SESSIONS__?.sessions?.find(s => s.code === b.session)?.convened;
+    return start ? b.filed < start : /^pre-?filed$/i.test(b.stage || "") || SG.db?.session?.next?.code === b.session;
+  };
+  const filedOptions = (c, keys, selected) => {
+    const desk = SG.lane.desk, dates = new Set(keys.map(k => filingWeek(c.bill(k))).filter(Boolean));
+    if (desk) dates.add(desk.week(desk.centralDay(new Date(SG.clock.now()).toISOString())).from);
+    if (/^\d{4}-\d\d-\d\d$/.test(selected)) dates.add(selected);
+    return [{ value: "all", label: "All filing dates" }, { value: "pre", label: "Prefiled" },
+      ...[...dates].sort().reverse().map(value => ({ value, label: desk.weekLabel(desk.week(value)) }))];
+  };
   const bfKeep = (c, v) => {
     const words = v.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return (k) => {
+      if (v.filed !== "all" && (v.filed === "pre" ? !prefiled(c.bill(k)) : filingWeek(c.bill(k)) !== v.filed)) return false;
       if (v.pri !== "all" && c.priorityOf(k) !== v.pri) return false;
       if (v.pos !== "all") { const p = c.positionOf(k); if (v.pos === "none" ? p : p !== v.pos) return false; }
       if (v.agenda && !c.onAgenda(k)) return false;
@@ -1022,6 +1036,7 @@
     const on = bfOn(v);
     return `<div class="cdl-bf" role="search" aria-label="Filter this list's bills">` +
       `<label class="cdl-lfilt cdl-bf-q">${ui.icon("search", "cdl-lfilt-i")}<input type="search" class="cdl-lfilt-in" data-cdl-bq placeholder="Filter bills" aria-label="Filter bills by number, title, sponsor or note" value="${esc(v.q)}" autocomplete="off" spellcheck="false"></label>` +
+      sel("Filing date", filedOptions(c, keys, v.filed), v.filed, 'data-cdl-bf="filed"') +
       sel("Priority", BF_PRI, v.pri, 'data-cdl-bf="pri"') + sel("Position", BF_POS, v.pos, 'data-cdl-bf="pos"') +
       `<button type="button" class="cdl-chip cdl-bf-ag" data-cdl-agenda aria-pressed="${v.agenda}"${agN || v.agenda ? "" : " disabled"} title="${agN ? "Bills on a committee agenda ahead" : "No bill on this list is on an agenda ahead"}"${tag(l.keys.slice(0, 30).map(c.ref))}>On agenda <span>${agN}</span></button></div>` +
       `<p class="cdl-bf-read" aria-live="polite"${on ? "" : " hidden"}>${on ? `<span${tag(keys.slice(0, 30).map(c.ref))}>Showing ${shown.toLocaleString("en-US")} of ${n(keys.length, "bill")}</span>` +
@@ -1191,7 +1206,7 @@
     ];
     const acts = [
       !w ? "" : ui.button("Add bills", { kind: l.keys.length ? "secondary" : "fill", size: "s", icon: "plus", cls: l.keys.length ? "cdl-addb" : "", attrs: `data-cd="add-bills" data-list="${lid}" aria-haspopup="dialog" title="Add bills"` }),
-      can("reports") && !lead && (l.keys.length || l.past.length) ? ui.button("Report", { kind: "fill", size: "s", icon: "report", href: `#/reports/new?kind=weekly&scope=${encodeURIComponent(id)}` }) : "",
+      can("reports") && (!lead || c.assigned(l)) && (l.keys.length || l.past.length) ? ui.button("Report", { kind: "fill", size: "s", icon: "report", href: `#/reports/new?kind=weekly&${c.assigned(l) ? "member=1&" : SG.sectionDelivery?.() ? "committee=1&" : ""}scope=${encodeURIComponent(id)}` }) : "",
       priv && SG.canWrite() ? ui.button("Promote to Team", { kind: "secondary", size: "s", icon: "share", attrs: `data-cd="promote" data-list="${lid}"` }) : "",
       /* a team leader sends the bills they may mark up (components/college.js canAsk) */
       !(SG.canWrite() || (c.canAsk && l.keys.some((k) => c.canAsk(k)))) || !can("feedback") || !l.keys.length || (SG.account && !(c.live && c.live() && c.canSend())) ? "" : ui.button("Send for review", { kind: "secondary", size: "s", icon: "share",
@@ -1231,7 +1246,7 @@
       `<div class="cd-ams">${cut(order(keys).map((k) => ui.collegeBillRow(k, { list: l })), bfActive ? Infinity : 5)}</div></div>` : "";
     /* the list's bills from sessions Past sessions hides (core/sg.js), folded under one button */
     const past = l.past.length && !bfActive ? `<div class="cdl-grp cdl-grp--past"><div class="cd-ams">${cut(order(l.past).map((k) => ui.collegeBillRow(k, { list: l })), 0, `Show ${n(l.past.length, "bill")} from past sessions`)}</div></div>` : "";
-    const bfHtml = muBar(c, l, shownKeys, mv) + (l.keys.length >= 2 ? bfBar(c, l, bv, shownKeys, fKeys.length) : "");
+    const bfHtml = muBar(c, l, shownKeys, mv) + (l.keys.length ? bfBar(c, l, bv, shownKeys, fKeys.length) : "");
     const allDone = mv === "open" && !bfOn(bv) && !fKeys.length;
     const bfNone = bfActive && !fKeys.length ? `<div class="cdl-empty-w cdl-bf-none">${ui.empty(allDone ? { icon: "check", title: "Every bill is marked up" } : { icon: "search", title: "No bills match these filters" })}` +
       `<div class="cdl-empty-act">${ui.button(allDone ? "Show all bills" : "Clear filters", { kind: "secondary", size: "s", attrs: "data-cdl-bclear" })}</div></div>` : "";
@@ -1245,8 +1260,8 @@
     const amShow = am.slice(0, 5);
     const amends = am.length && can("amendments") ? sec("cdl-amends", "Amendments", `<a class="cdl-aside-a" href="#/bills/amendments?list=${encodeURIComponent(id)}&range=all"${tag(am.slice(0, 40).map((a) => a.src))}>All ${am.length}</a>`,
       `<div class="cd-ams">${amShow.map((a) => ui.collegeAmendRow(a, { session: true, flagged: true, noFlag: true, bell: false, except: l.id })).join("")}</div>`) : "";
-    const sugs = mine && w ? (l.goals.length || l.keys.length >= 2 ? c.suggest(id) : []) : null;
-    const sugg = sugs && sugs.length ? sec("cdl-sugg", "Suggested", `<span data-src="setting:college">${n(sugs.length, "bill")}</span>`, sugBody(c, l, sugs)) : "";
+    const sugs = mine && (w || c.assigned(l)) ? (l.goals.length || l.keys.length >= 2 ? c.suggest(id) : []) : null;
+    const sugg = sugs && (sugs.length || (w && l.dismissed?.length)) ? sec("cdl-sugg", "Suggested", `<span data-src="setting:college">${n(sugs.length, "bill")}</span>`, sugBody(c, l, sugs)) : "";
     const jumps = [{ id: "cdl-bills", label: "Bills" }, amends && { id: "cdl-amends", label: "Amendments" }, sugg && { id: "cdl-sugg", label: "Suggested" }].filter(Boolean);
     /* a sample list's rule sits under its title, so the rail's "What this list is for" is your own list's goals */
     const rail = standPanel(c, l) + (mine ? forPanel(c, l) + kwPanel(c, l) : "") + alertsPanel(c, l);
@@ -1452,7 +1467,7 @@
     if (RV.state === "none") return head() + `<p class="cd-foot" data-ui>Sending for review is not available right now.</p></div>`;
     if (RV.state === "err" && !all.length) return head() + `<p class="cd-foot" data-ui>${RV.code === "offline" ? "No connection. Your reviews show here when you are back online." : "Your reviews did not load. Try again in a minute."}</p></div>`;
     if (RV.state !== "ok" && !all.length) return head() + `<p class="cd-foot" data-ui>Loading your reviews</p></div>`;
-    if (!all.length) return head() + ui.empty({ icon: "share", title: "Nothing sent for review yet", body: "Open a bill and choose Send for review. Comments come back here.", action: can("bills") ? { label: "Bills", href: "#/bills", icon: "doc" } : null }) + `</div>`;
+    if (!all.length) return head() + ui.empty({ icon: "share", title: "Nothing sent for review yet", body: SG.sectionDelivery?.() ? "" : "Open a bill and choose Send for review. Comments come back here.", action: can("bills") ? { label: "Bills", href: "#/bills", icon: "doc" } : null }) + `</div>`;
     const src = all.map(c.rvSrc);
     const ncom = all.reduce((x, r) => x + (r.comment_count || 0), 0), nnew = all.reduce((x, r) => x + (r.new_count || 0), 0);
     const meta = `<p class="bl-meta"><span${tag(src)}>${n(all.length, "bill")} sent</span><span class="bl-dot" aria-hidden="true">·</span><span${tag(src)}>${n(ncom, "comment")}</span>` +

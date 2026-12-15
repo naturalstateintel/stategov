@@ -539,10 +539,10 @@
   /* who on the desk has this week's bills, from the review desk's digits */
   const deskHTML = () => {
     if (!digitLanes()) return routedHTML();
-    const w = (B().weeks() || [])[0];
-    if (!w) return "";
+    const desk = SG.lane.desk;
+    const w = desk.week(desk.centralDay(new Date(SG.clock.now()).toISOString()));
     const hideApprop = !!getView().hideApprop;
-    const list = B().inWeek(w).filter((b) => !b.resolution && !(hideApprop && b.approp));
+    const list = B().inWeek(w).filter((b) => (!b.resolution || /^[HS]JR\d+$/.test(b.id)) && !(hideApprop && b.approp));
     const by = new Map();
     list.forEach((b) => { const a = db(() => B().assignee(b), null); if (!a || !a.mate) return; if (!by.has(a.mate.name)) by.set(a.mate.name, { a, list: [] }); by.get(a.mate.name).list.push(b); });
     if (!by.size) return "";

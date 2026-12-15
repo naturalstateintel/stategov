@@ -231,6 +231,8 @@
   F.can = (key) => { const k = keyOf(key); return k ? active[k] !== false : true; };
   F.has = F.can;
   SG.can = F.can;
+  // Staff distribute section referrals outside the app. Leave existing feedback and access intact.
+  SG.sectionDelivery = () => !!SG.account?.org && listOf(SG.account.meta?.org?.tags).includes("section_distribution");
   F.all = () => ({ ...active });
   F.list = () => Object.keys(active).filter((k) => active[k]);
   const isCommunity = () => editionOf({}) === "community";

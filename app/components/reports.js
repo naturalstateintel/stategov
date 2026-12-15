@@ -341,7 +341,7 @@
   /* ---------- a report: a draft until the reader changes it, then saved ---------- */
   const SAVED = "saved_reports";
   const ID_RE = /^rpt-[a-z0-9]{1,40}$/;
-  const KEEP = ["id", "created", "at", "kind", "scope", "scopes", "session", "since", "group", "cols", "summary", "statement", "notes", "noteScope", "impact", "newRel", "secs", "drop", "send", "look", "pri", "sort"];
+  const KEEP = ["name", "committee", "member", "edition", "id", "created", "at", "kind", "scope", "scopes", "session", "since", "group", "cols", "summary", "statement", "notes", "noteScope", "impact", "newRel", "secs", "drop", "send", "look", "pri", "sort"];
   const DEF = { kind: "final", scope: "all", scopes: [], session: "", since: "", group: "", cols: {}, summary: false, statement: null, notes: {}, impact: {}, newRel: false, secs: {}, drop: [], look: "", pri: "all", sort: "default" };
   const pack = (r) => KEEP.reduce((o, k) => { if (r[k] !== undefined) o[k] = r[k]; return o; }, {});
   const savedRaw = () => { const v = SG.store.get(SAVED, []); return Array.isArray(v) ? v.filter((r) => r && ID_RE.test(r.id || "")) : []; };
@@ -359,9 +359,59 @@
     if (!r.id) { r.id = newId(); r.created = now; }
     if (JSON.stringify(r).length > R.MAX_DOC) return null;
     const all = savedRaw(), i = all.findIndex((x) => x.id === r.id);
+    if (i < 0 && all.length >= 200) return null;
     if (i > -1) all[i] = r; else all.unshift(r);
     writeAll(all, o);
-    return r;
+    return R.get(r.id)?.at === now ? r : null;
+  };
+  // A dated copy is independent of the live report and its email schedule. Store only
+  // the printable text, with the original list access checks, never executable markup.
+  R.saveEdition = async (m) => {
+    const v = m.v, account = SG.account;
+    if (!SG.canWrite() && v.member && !v.lost && v.committee && !v.scopes?.length && C().assigned(C().list(v.scope))) {
+      if (SG.lane.desk?.pending()) throw new Error("Wait for the report to load.");
+      const res = await SG.platform.post("/org/saved-reports/edition", { list_id: v.scope, content: R.plain(m), count: m.included });
+      if (!res.ok || !res.body?.id) throw new Error(res.status === 413 ? "Export a PDF instead. This copy did not fit." : "The report could not be saved.");
+      if (account !== SG.account) throw new Error("Reopen the report in the original workspace.");
+      await SG.workspace.pull();
+      if (account !== SG.account || !R.get(res.body.id)) throw new Error("Copy saved. Refresh Saved reports to open it.");
+      return res.body.doc;
+    }
+    if (!SG.canWrite() || v.lost || (v.committee && !SG.lane.desk?.live())) throw new Error("Wait for the report to load.");
+    const lists = R.pick(v) || R.scopes().filter((s) => !v.committee || C().list(s.id)?.scope !== "private").map((s) => s.id);
+    if (lists.length > 50 || lists.some((id) => !C().list(id) || C().list(id).scope === "private"))
+      throw new Error("Choose up to 50 team lists to save a dated copy. You can also export a PDF.");
+    const day = today(), date = R.date(day), body = R.plain(m);
+    const raw = new Blob([body]);
+    if (raw.size > 3000000) throw new Error("This report is too long to store. Export a PDF instead.");
+    const edition = { date, count: m.included };
+    if (/^data:image\/(png|webp|jpeg);base64,/.test(m.brand.logo)) edition.logo = m.brand.logo;
+    if (window.CompressionStream && window.DecompressionStream) {
+      const bytes = new Uint8Array(await new Response(raw.stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+      if (bytes.length > 44000) throw new Error("This report is too long to store. Export a PDF instead.");
+      edition.gzip = btoa(String.fromCharCode(...bytes));
+    } else edition.text = body;
+    if (account !== SG.account || !SG.canWrite()) throw new Error("Reopen the report in the original workspace.");
+    const labelDate = v.committee ? "Week ending " + R.date(SG.lane.desk.week(day).to) : date;
+    const name = [m.title, v.committee ? "Committee" : m.kicker, labelDate].filter(Boolean).join(" · ");
+    if (edition.logo && JSON.stringify(edition).length > R.MAX_DOC - 1500) delete edition.logo;
+    const result = R.save({ name, kind: v.kind, scope: v.scope, scopes: lists, edition });
+    if (!result) throw new Error("The copy did not fit in Saved reports. Export a PDF instead.");
+    return result;
+  };
+  R.editionText = async (edition) => {
+    if (typeof edition.text === "string") return edition.text;
+    const bytes = Uint8Array.from(atob(edition.gzip), (x) => x.charCodeAt(0));
+    const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")).getReader();
+    const chunks = [];
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return new Blob(chunks).text();
+      size += value.length;
+      if (size > 3000000) { await reader.cancel(); throw new Error("Invalid report size"); }
+      chunks.push(value);
+    }
   };
   R.duplicate = (id) => { const r = R.get(id); return r ? R.save({ ...r, id: undefined, created: undefined }) : null; };
   R.remove = (id) => { const all = savedRaw(), r = all.find((x) => x.id === id); if (r) writeAll(all.filter((x) => x.id !== id)); return r || null; };
@@ -409,6 +459,7 @@
   /* a report with every field set: unknown kinds, scopes and groups fall back; the session starts at the current one */
   R.norm = (raw) => {
     const v = { ...DEF, ...(raw || {}) };
+    v.committee = v.kind === "weekly" && v.committee === true;
     if (!R.KINDS.some((k) => k.value === v.kind)) v.kind = "final";
     if (typeof v.scope !== "string" || !v.scope) v.scope = "all";
     /* picked lists: the ones still here, in the lists' own order; one left is the single scope, none left is lost */
@@ -427,6 +478,13 @@
     v.noteScope = specific && v.noteScope !== "all" ? v.scope : "all";
     if (v.lost) v.scope = "all";
     if (v.kind === "weekly" || !/^\d{4}-\d{2}-\d{2}$/.test(v.since || "")) v.since = R.weekAgo();
+    if (v.committee) {
+      const k = SG.lane.desk;
+      if (k?.live()) {
+        v.session = k.session();
+        v.since = k.shiftWeek(k.week(today()), -1).to;
+      }
+    }
     if (v.kind === "brief") {
       v.look = R.LOOK.some((x) => x.value === v.look) ? v.look : "last";
       if (v.look === "last") v.since = R.lastSent(R.sentKey(v)).d;
@@ -451,7 +509,7 @@
   };
   /* a new report: from a list page, the list and a kind; else the reader's defaults */
   R.draft = (o = {}) => R.norm({ kind: o.kind, scope: o.scope || "all", session: /^(all|\d{4}[A-Z][A-Z0-9]{0,3})$/.test(o.session || "") ? o.session : "", since: o.since,
-    pri: o.pri, secs: o.secs, group: o.kind === "list" ? "position" : "",
+    member: !!o.member, committee: o.committee || o.member, pri: o.pri, secs: o.secs, group: o.kind === "list" ? "position" : "",
     cols: o.kind === "list" ? { list: ["status", "sponsor", "position", "priority"] } : {},
     look: o.kind === "brief" && /^\d{4}-\d{2}-\d{2}$/.test(o.since || "") ? "custom" : "", sort: "priority" });
   /* the patch that turns a column on or off, in the column order */
@@ -509,8 +567,9 @@
   /* a short name for a saved report: its kind, what it covers and when */
   R.label = (raw) => {
     const v = R.norm(raw);
-    const what0 = R.scopeSummary(v);
-    const when = v.kind === "snapshot" || v.kind === "brief" ? `since ${R.date(v.since)}` : v.kind === "weekly" ? "the last seven days" : R.sessName(v.session);
+    const what0 = v.name || R.scopeSummary(v);
+    if (v.edition) return { kind: "Dated copy", what: what0, when: v.edition.date, text: what0 };
+    const when = v.committee && SG.lane.desk?.live() ? SG.lane.desk.weekLabel(SG.lane.desk.week(today())) : v.kind === "snapshot" || v.kind === "brief" ? `since ${R.date(v.since)}` : v.kind === "weekly" ? "the last seven days" : R.sessName(v.session);
     return { kind: R.kindLabel(v.kind), what: what0, name: R.scopeName(v), when, text: `${R.kindLabel(v.kind)}: ${what0}, ${when}` };
   };
 
@@ -761,6 +820,20 @@
 
   const draftWords = (x) => (x.rows.some((d) => d.stances) ? "your drafts, stakeholder positions and guest releases in StateGov" : "your drafts and guest releases in StateGov");
 
+  // Only shared desk reviews. No personal annotations, client notes or draft decisions.
+  const reviewLines = (desk, key, own) => {
+    const bill = desk.bill(key), labels = { support: "Support", oppose: "Oppose", monitor: "Monitor", amend: "Amend", neutral: "Neutral", refer: "Refer" };
+    return Object.entries(bill.reviews || {}).filter(([id]) => !own || id === desk.me()?.userId)
+      .map(([, r]) => {
+        const sections = (r.sections || []).map(id => desk.sectionName(id)).filter(Boolean);
+        const what = [labels[r.recommendation], r.status === "needs_discussion" ? "Discuss" : "",
+          sections.length ? "Proposed for " + sections.join(", ") : "", (r.note || "").trim()].filter(Boolean);
+        if (!what.length && r.status === "reviewed") what.push("No recommendation");
+        if (!what.length) return "";
+        const day = r.at && desk.centralDay(r.at);
+        return [r.by?.name || "Reviewer", day ? R.date(day) : "", ...what].filter(Boolean).join(" · ");
+      }).filter(Boolean);
+  };
   R.model = (raw) => {
     const v = raw && raw.colsOn ? raw : R.norm(raw);
     const c = C(), brand = R.brand(), w = R.words();
@@ -773,13 +846,16 @@
     const sessions = R.sessionOpts(v);
     const session = v.kind === "final" && v.session === "all" ? R.current() : v.session;
     const sessName = R.sessName(session);
-    const all = R.keysOf(v);
+    const desk = SG.lane.desk;
+    const committeeLists = v.committee && !R.pick(v) && v.scope !== "every"
+      ? scopes.filter((s) => c.list(s.id)?.scope !== "private").map((s) => s.id) : null;
+    const all = v.committee && (v.lost || !desk?.live()) ? [] : R.keysOf(committeeLists || v);
     const keys = session === "all" ? all : all.filter((k) => sessOf(k) === session);
     const scopeName = R.scopeName(v);
     const scopeOn = scope ? "on this watch list" : isEvery ? "that StateGov tracks" : some ? "on these watch lists" : "on your watch lists";
     const moving = R.moving(v.kind);
     const dropped = new Set(v.drop);
-    const billNotes = SG.store.clientNotes.forScope(v.noteScope, v.notes);
+    const billNotes = v.committee ? v.notes : SG.store.clientNotes.forScope(v.noteScope, v.notes);
 
     const row = (k) => {
       const b = c.bill(k) || {};
@@ -791,6 +867,7 @@
       return {
         k, key: c.key(k), id: b.id || c.key(k).split(":")[1], title: c.title(k), src: ids(c.ref(k)), left: dropped.has(c.key(k)), res: R.isRes(k),
         app: c.route(k), pub: R.publicUrl(k), pdf: act ? actUrl || c.pdf(k) : c.pdf(k), pdfLabel: act && actUrl ? "Act text (PDF)" : "Bill text (PDF)",
+        recommendations: v.committee ? reviewLines(desk, c.key(k), v.member) : [],
         summary: v.summary ? R.summary(k) : null, note: billNotes[c.ref(k)] || "", impact: v.kind === "weekly" ? v.impact[c.key(k)] || "" : "", out,
         moves: moving ? R.moves(k, v.since) : [],
         cells: {
@@ -802,6 +879,10 @@
           session: { text: R.sessName(sessOf(k)), src: ids(c.ref(k)) },
           sponsor: sp ? { text: sp.text, src: sp.src } : null,
           position: R.position(k),
+          ...(v.committee ? {
+            decision: { text: B().deskStance(b) || "No position", src: desk.CALL_SRC },
+            referral: desk.sectionStatus(c.key(k)) || { text: "No referral", src: desk.CALL_SRC },
+          } : {}),
           priority: R.priority(k),
           threshold: v.colsOn.includes("threshold") ? R.threshold(k) : null,
         },
@@ -826,7 +907,8 @@
     /* what the report holds: a bill the reader left out stays on screen, greyed, and nowhere else */
     const inn = rows.filter((r) => !r.left);
 
-    const extra = R.colsFor(v.kind).filter((x) => v.colsOn.includes(x.id));
+    const extra = R.colsFor(v.kind).filter((x) => v.colsOn.includes(x.id) && !(v.committee && x.id === "position"));
+    if (v.committee) extra.push({ id: "decision", label: "Committee position" }, { id: "referral", label: "Section referral" });
     const sec = (id, name, list, cols, o = {}) => ({ id, name, rows: list, n: list.filter((r) => !r.left).length, cols: [...cols, ...extra.filter((x) => !cols.some((y) => y.id === x.id))], pre: o.pre || [], intro: o.intro || "", src: o.src, none: o.none || "" });
     const facts = R.facts;
     const general = R.GENERAL[session];
@@ -837,7 +919,7 @@
     let moved = (r) => r.moves.length > 0;
     /* When filtered to one or a subset of watch lists, keep Newly filed within those lists so bills on other lists never leak in */
     const scopedIds = scope ? new Set([scope.id]) : some ? new Set(some.map((s) => s.id)) : null;
-    const canRel = v.kind === "weekly" && !scopedIds && R.canRelate();
+    const canRel = v.kind === "weekly" && !v.committee && !scopedIds && R.canRelate();
     if (v.kind === "final") {
       const law = rows.filter((r) => r.out.group === "law");
       const read = (r) => facts(r.k);
@@ -865,7 +947,7 @@
       const isNew = R.secOn(v, "new");
       if (isNew) {
         const memo = {};
-        const keysNew = scopedIds
+        const keysNew = scopedIds || v.committee
           ? keys.filter((k) => { const b = c.bill(k); return !!b && b.filed > v.since && b.filed <= today(); })
           : R.filings(v.since, session);
         /* newest filing first, then by number */
@@ -880,13 +962,13 @@
       const freshKeys = new Set(fresh.map((r) => r.key));
       moved = (r) => r.moves.length > 0 && (!freshKeys.has(r.key) || r.moves.some((x) => !x.filed));
       const sessWords = session === "all" ? "" : ` in the ${sessName}`;
-      const span = `from ${R.date(v.since)} through ${R.date(today())}`;
+      const span = `from ${R.date(v.committee && desk?.live() ? desk.week(today()).from : v.since)} through ${R.date(today())}`;
       groups = [
         isNew && sec("new", "Newly filed this week", fresh, [], {
-          intro: freshAll ? (scopedIds
+          intro: freshAll ? (scopedIds || v.committee
             ? `${v.pri === "all" ? "Bills" : "Bills matching the priority filter"} ${scopeOn} filed${sessWords} ${span}.`
             : `${v.pri === "all" ? "Every bill filed" : "Filings matching the priority filter"}${sessWords} ${span}, on a list or not.${v.newRel && canRel ? " Only the ones whose titles match a list's goals, and any already on a list." : ""}`) : "",
-          none: !freshAll ? (scopedIds
+          none: !freshAll ? (scopedIds || v.committee
             ? (v.pri === "all" ? `No bills ${scopeOn} were filed${sessWords} ${span}.` : `No filings ${scopeOn} matched the priority filter ${span}.`)
             : (v.pri === "all" ? `No bills were filed${sessWords} ${span}.` : `No filings matched the priority filter ${span}.`))
             : !fresh.length ? `${freshAll.toLocaleString("en-US")} ${freshAll === 1 ? "bill was" : "bills were"} filed${sessWords} ${span}. None of their titles match a list's goals.` : "" }),
@@ -960,15 +1042,15 @@
       { n: open, label: "still open", tone: "" },
     ].filter((t, i) => i === 0 || t.n);
 
-    const kicker = v.kind === "brief" ? "Since last sent" : v.kind === "final" ? "End of session report" : v.kind === "weekly" ? "Weekly report" : v.kind === "snapshot" ? "Snapshot" : "Full list";
-    const title = v.kind === "brief" ? scopeName : v.kind === "final" ? sessName : v.kind === "weekly" ? scopeName : v.kind === "snapshot" ? `Changes since ${R.date(v.since)}` : scopeName;
-    const sub = v.kind === "brief" ? [`Since ${R.date(v.since)}`, session === "all" ? "" : sessName, `Prepared ${R.date(today())}`].filter(Boolean) : v.kind === "weekly" ? [`${R.date(v.since)} to ${R.date(today())}`, session === "all" ? "" : sessName].filter(Boolean)
+    const kicker = v.member ? "Weekly member report" : v.committee ? "Weekly committee report" : v.kind === "brief" ? "Since last sent" : v.kind === "final" ? "End of session report" : v.kind === "weekly" ? "Weekly report" : v.kind === "snapshot" ? "Snapshot" : "Full list";
+    const title = v.name || (v.kind === "brief" ? scopeName : v.kind === "final" ? sessName : v.kind === "weekly" ? scopeName : v.kind === "snapshot" ? `Changes since ${R.date(v.since)}` : scopeName);
+    const sub = v.committee && desk?.live() ? [desk.weekLabel(desk.week(today())), sessName, `Prepared ${R.date(today())}`] : v.kind === "brief" ? [`Since ${R.date(v.since)}`, session === "all" ? "" : sessName, `Prepared ${R.date(today())}`].filter(Boolean) : v.kind === "weekly" ? [`${R.date(v.since)} to ${R.date(today())}`, session === "all" ? "" : sessName].filter(Boolean)
       : [v.kind === "list" ? "" : scopeName, v.kind === "final" ? "" : session === "all" ? (v.kind === "list" ? "All sessions" : "") : sessName, `Prepared ${R.date(today())}`].filter(Boolean);
-    const stmt = v.kind === "brief" && v.statement == null && !(brand.saved && brand.statement) ? { text: R.BRIEF_STMT, src: [], demo: false, def: true } : R.statement(v, brand);
+    const stmt = v.committee && v.statement == null && !brand.statement ? { text: "", src: [], demo: false } : v.kind === "brief" && v.statement == null && !(brand.saved && brand.statement) ? { text: R.BRIEF_STMT, src: [], demo: false, def: true } : R.statement(v, brand);
 
     /* said plainly, above the bills: a session with no acts yet, a quiet week, and nothing to show */
     const notice = v.kind === "final" && inn.length && !law.length ? `No bill ${scopeOn} has become an act in the ${sessName} yet.`
-      : v.kind === "weekly" && inn.length && !movedN ? `Nothing ${scopeOn} moved in the last seven days.`
+      : v.committee ? "" : v.kind === "weekly" && inn.length && !movedN ? `Nothing ${scopeOn} moved in the last seven days.`
       : briefN && inn.length && !briefN.dec && !briefN.chg && !briefN.nxt ? `Nothing ${scopeOn} changed since ${R.date(v.since)}, and none is on next week's calendar.` : "";
     const empty = rows.length ? "" : priOut ? (v.pri === "action" ? `No bill ${scopeOn} needs action.` : `No bill ${scopeOn} has this priority.`) : v.kind === "brief" ? `No bills ${scopeOn} yet.` : v.kind === "snapshot" ? `No bill ${scopeOn} has changed since ${R.date(v.since)}.`
       : session !== "all" && session === R.live() ? `No bill ${scopeOn} has been filed for the ${sessName} yet.`
@@ -1108,7 +1190,7 @@
       const impact = r.impact ? `<p${P({ "font-family": sans, "font-size": "14px", "line-height": "21px", color: T.ink, margin: "8px 0 0", "padding-left": "12px", "border-left": `2px solid ${acc}` })}><b${P({ color: accText })}>Impact</b>&nbsp;&nbsp;${esc(r.impact)}</p>` : "";
       const lists = !m.scope && r.lists && r.lists.length ? `<p${P({ ...small, "font-size": "12px", margin: "6px 0 0", color: T.ink3 })}>Already on ${esc(r.lists.map((l) => l.name).join(", "))}</p>` : "";
       const pdf = r.pdf ? `<p${P({ ...small, "font-size": "12px", margin: "6px 0 0" })}><a href="${esc(r.pdf)}"${P({ color: T.ink2, "text-decoration": "underline" })}>${esc(r.pdfLabel)}</a></p>` : "";
-      return `<tr><td${P({ padding: "16px 0", "border-bottom": `1px solid ${T.rule}` })}>${top}${name}${sum}${moves}${meta(r, cols)}${proof}${lists}${impact}${note}${pdf}</td></tr>`;
+      return `<tr><td${P({ padding: "16px 0", "border-bottom": `1px solid ${T.rule}` })}>${top}${name}${sum}${(r.recommendations || []).map(x => `<p${P(small)}><b>Reviewer</b> ${esc(x)}</p>`).join("")}${moves}${meta(r, cols)}${proof}${lists}${impact}${note}${pdf}</td></tr>`;
     };
     const hTag = m.kind === "brief" ? "h2" : "p";
     const groups = m.groups.filter((g) => g.n || g.none).map((g) => (g.name ? `<tr><td${P({ padding: "28px 0 8px", "border-bottom": `2px solid ${T.ruleStrong}` })}><${hTag}${P({ "font-family": serif, "font-size": "20px", "line-height": "26px", "font-weight": "normal", color: T.ink, margin: "0" })}>${esc(g.name)}<span${P({ "font-family": sans, "font-size": "13px", color: T.ink3 })}>&nbsp;&nbsp;${g.n}</span></${hTag}>` +
@@ -1168,6 +1250,8 @@
           if (r.review) line(`  Review: ${r.review.text}`);
           if (r.clips.length) line(`  Clips: ${r.clips.map((x) => `Clip \u00b7 ${x.len}, ${x.where}, ${R.date(x.d)}`).join("; ")}`);
         }
+        for (const review of r.recommendations || []) line("  Reviewer: " + review);
+        if (r.summary?.text) line(`  Summary: ${r.summary.text}`);
         if (r.impact) line(`  Impact: ${r.impact}`);
         if (r.note) line(`  ${r.brief ? "Takeaway" : "Note"}: ${r.note}`);
         line(`  ${r.pub}`);
@@ -1184,14 +1268,30 @@
     if (b.footer) { line(""); line(b.footer); }
     return L.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
   };
+  // Embed the saved mark without fetching the email logo or linking Word to an external image.
+  const wordLogo = async (src) => {
+    if (!/^data:image\/(png|webp|jpeg);base64,/.test(src)) return null;
+    try {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const width = img.naturalWidth, height = img.naturalHeight;
+      if (!width || !height || width > 4096 || height > 4096) return null;
+      const cv = document.createElement("canvas");
+      cv.width = width; cv.height = height;
+      cv.getContext("2d").drawImage(img, 0, 0);
+      const png = await new Promise((resolve) => cv.toBlob(resolve, "image/png"));
+      return { width, height, bytes: new Uint8Array(await png.arrayBuffer()) };
+    } catch { return null; } // A damaged mark should not prevent the document download.
+  };
   // Use the same scoped rows and section order as the printed report.
-  R.word = (m) => {
+  R.word = async (m) => {
     const blocks = [];
     const section = (id, title = "") => blocks.push({ id, title });
     if (m.statement.text.trim()) section("Executive statement", m.statement.text.trim());
     for (const f of m.facts) section(f.label, f.text);
     if (m.notice || m.empty) section(m.kicker, m.notice || m.empty);
-    const standard = R.COLS.filter(c => ["session", "status", "sponsor", "priority", "position"].includes(c.id));
+    const standard = R.COLS.filter(c => (!m.v?.committee || c.id !== "position") && ["session", "status", "sponsor", "priority", "position"].includes(c.id));
     for (const g of m.groups.filter(g => g.n || g.none)) {
       if (g.name) section(g.name, g.none || g.intro);
       const fields = new Map([...standard, ...g.pre, ...g.cols].map(c => [c.id, c.label]));
@@ -1203,6 +1303,7 @@
           if (text) details.push(label + ": " + text);
         }
         blocks.push({ id: r.id, url: r.pdf || r.pub, stage: details.join("  |  "), title: r.title });
+        for (const review of r.recommendations || []) section("Reviewer", review);
         if (r.summary) section("Summary", r.summary.text);
         for (const move of r.moves) section(R.date(move.d), move.text);
         if (r.brief) {
@@ -1221,7 +1322,7 @@
     }
     section("Sources", m.srcs.map(([label, source]) => label + ": " + source + ".").join(" "));
     if (m.brand.footer) section(m.brand.name, m.brand.footer);
-    return C().docxBlob(m.title, [m.brand.name, m.kicker, ...m.sub].filter(Boolean).join("  ·  "), blocks);
+    return C().docxBlob(m.title, [m.brand.name, m.kicker, ...m.sub].filter(Boolean).join("  ·  "), blocks, await wordLogo(m.brand.logo));
   };
   R.fileName = (m, ext = "html") => `${[m.kind === "brief" ? "brief" : m.kind === "final" ? "end-of-session" : m.kind === "weekly" ? "weekly" : m.kind === "snapshot" ? "snapshot" : "full-list", m.scope ? m.scope.name : m.isEvery ? "every-bill" : m.some ? `${m.some.length} lists` : "all",
     m.kind === "weekly" || m.kind === "brief" ? today() : m.kind === "snapshot" ? m.v.since : m.session].join(" ")}`.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + `.${ext}`;
