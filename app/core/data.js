@@ -224,13 +224,19 @@
     return { label: head || "", who: rest.join(", ") || null };
   };
   const setOnAir = (feed, meta = {}) => {
-    const live = ((feed && feed.live) || []).filter((f) => f && f.scheduled_meeting_id && (!f.status || f.status === "live"));
+    const live = [...(feed.live || []), ...(feed.pending || [])].filter((f) => f && f.scheduled_meeting_id);
+    const unavailable = new Set(feed.unavailable_ids || []);
+    const ended = new Set(feed.ended_ids || []);
     const pulled = meta.pulled_at || iso(Date.now());
     const seen = new Set();
     for (const f of live) {
       const hid = String(f.scheduled_meeting_id), sid = `live:${hid}`;
-      seen.add(hid);
+      const status = !f.status || f.status === "live" ? "live" : f.status === "likely_ended" ? "likely_ended" : "uncertain";
       let h = hearingRec(hid);
+      // A dated recording for this exact SLIQ session supersedes stale platform metadata.
+      if (h && h.sliq_content_id && String(h.sliq_content_id) === String(f.sliq_content_id)
+          && h.end?.at && past(h.end.at) && (h.video_url || h.transcript_provisional)) continue;
+      seen.add(hid);
       const title = f.title || f.description || "Meeting";
       if (!h) {
         const at = ms(f.meeting_date), d = Number.isFinite(at) ? ymd(at) : ymd(now()), hsrc = `hearing:${hid}`;
@@ -245,7 +251,12 @@
       }
       /* the feed's stream links reach a video src and hrefs, so only https survives */
       const hls = HTTPS_URL(f.stream && f.stream.hls_url), pageUrl = HTTPS_URL(f.stream && f.stream.page_url);
-      P[sid] = { kind: "record", title: `${title}: on air on the legislature's stream, with agenda progress`, tool: "platform live feed", url: pageUrl || meta.url, pulled_at: pulled };
+      P[sid] = { kind: "record", title: `${title}: legislature stream and agenda activity`, tool: "platform live feed", url: pageUrl || meta.url, pulled_at: pulled };
+      const activityId = `activity:${hid}`;
+      if (f.activity) {
+        P[activityId] = { kind: "record", title: `${title}: ${status === "likely_ended" ? "Closing words and at least five minutes of black, silent samples" : "Hearing activity"}`,
+          tool: "platform hearing activity", url: meta.url, pulled_at: feed.as_of || pulled };
+      }
       const cur = f.current_item || null, curAt = cur && cur.start_time ? sliqAt(cur.start_time) : null;
       const agenda = (f.agenda || []).map((a, i) => {
         const L = agendaLabel(a.label);
@@ -254,16 +265,28 @@
       const reached = agenda.filter((a) => a.at);
       const ci = curAt ? agenda.findIndex((a) => a.at === curAt) : -1;
       const current = ci > -1 ? agenda[ci] : reached[reached.length - 1] || null;
-      if (current) current.current = true;
+      if (current && status === "live") current.current = true;
       const cto = reached.find((a) => /call to order/i.test(a.label)) || reached[0] || null;
       ONAIR[hid] = {
         hearing_id: hid, title, sliq_content_id: f.sliq_content_id ? String(f.sliq_content_id) : null,
         called: cto ? { at: cto.at, src: [sid] } : null, current, agenda,
-        stream: hls ? { hls_url: hls, page_url: pageUrl } : null,
-        pulled_at: pulled, src: [sid],
+        status, last_speech_at: f.activity?.last_speech_at || null, reason: f.activity?.reason,
+        stream: hls || pageUrl ? { hls_url: hls, page_url: pageUrl } : null,
+        pulled_at: pulled, src: f.activity ? [sid, activityId] : [sid],
       };
     }
-    for (const hid of Object.keys(ONAIR)) if (!seen.has(hid)) delete ONAIR[hid];
+    for (const [hid, oa] of Object.entries(ONAIR)) {
+      if (seen.has(hid)) continue;
+      const h = hearingRec(hid);
+      const confirmed = ended.has(hid) || oa.status === "ended";
+      if ((confirmed || feed.source_ok === false || unavailable.has(hid)) && h?.date === ymd(now())
+          && !(h.end?.at && past(h.end.at))) {
+        oa.status = confirmed ? "ended" : "uncertain";
+        oa.reason = confirmed ? "provider_ended" : "source_unavailable";
+        if (oa.current) oa.current.current = false;
+        seen.add(hid);
+      } else delete ONAIR[hid];
+    }
     for (let i = HEARINGS.length - 1; i >= 0; i--) if (HEARINGS[i].onair_only && !seen.has(HEARINGS[i].hearing_id)) HEARINGS.splice(i, 1);
     return Object.keys(ONAIR);
   };
@@ -271,9 +294,9 @@
 
   /* a meeting with no recorded end is not recorded yet (Present data: t0 is only the posted time), so it stays upcoming
      after its posted start instead of reading as done with no end (Nov 9, 2026: the 1:00 PM meeting threw on h.end.at).
-     A meeting on the platform's live feed is live whatever the recording says. */
+     The platform distinguishes current proceedings from uncertain or likely ended meetings. */
   const hStatus = (h) => {
-    if (onAirOf(h)) return "live";
+    if (onAirOf(h)) return onAirOf(h).status;
     const n = now(), a = ms(h.t0 && h.t0.at), b = ms(h.end && h.end.at);
     return n < a || !Number.isFinite(b) ? "upcoming" : n < b ? "live" : "done";
   };
@@ -634,7 +657,7 @@
     const b = BILLS[k];
     if (!b || !b.live_at_now || !cal.bill_taken_up_at) return null;
     const h = hearingRec(b.live_at_now.hearing_id || cal.hearing_id);
-    if (!h) return null;
+    if (!h || (onAirOf(h) && hStatus(h) !== "live")) return null;
     const vote = (S.votes || []).find((v) => v.bill === k && v.chamber === h.chamber);
     const n = now();
     const from = ms(cal.bill_taken_up_at), to = vote ? ms(vote.at) : ms(h.end.at);
@@ -1240,9 +1263,10 @@
   const liveHearings = () => HEARINGS.filter((h) => hStatus(h) === "live");
   const live = () => {
     const hs = liveHearings();
+    const pending = HEARINGS.filter((h) => onAirOf(h) && onAirOf(h).status !== "live").map(hearingLite);
     const lb = Object.keys(BILLS).map(liveBillInfo).find(Boolean) || null;
     const h = (lb && hearingRec(lb.hearing_id)) || hs.find((x) => /floor/i.test(x.title_plain)) || hs[0] || null;
-    const out = { at: iso(now()), label: SG.clock ? SG.clock.label() : null, hearings: hs.map(hearingLite), hearing: null,
+    const out = { at: iso(now()), label: SG.clock ? SG.clock.label() : null, hearings: hs.map(hearingLite), pending, hearing: null,
       chamber: null, chamber_name: null, bill: null, bill_live: null, moments: [], bill_moments: [], latest: null, in_progress: null,
       segment: null, last_vote: null, still: null, reason: null, headline: null, src: [] };
     if (!h) return out;
@@ -2398,6 +2422,8 @@
         if (posted) return out(setFor(d, posted), sc.src);
         return out(START_NONE, []);
       }
+      if (st === "ended") return out("Ended · Recording pending", onAirOf(h).src);
+      if (st === "likely_ended" || st === "uncertain") return out(st === "likely_ended" ? "Likely ended" : "Status uncertain", onAirOf(h).src);
       if (st === "live") return start.exact ? out(`Since ${clock(start.at)}`, start.src) : out("Live now", []);
       const e = endedOf(h);
       if (e && e.known) return start.exact ? out(`Met ${D}${span(start.at, e.at)}`, [start.src, e.src]) : out(`Met ${D}until ${clock(e.at)}`, e.src);

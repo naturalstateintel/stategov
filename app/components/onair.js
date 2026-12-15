@@ -24,18 +24,26 @@
 
   /* the live mark: dot and "Live" in the live colour */
   const liveMark = (src) => `<span class="onair-live sg-live-t"${tag(src)}>${ui.dot()}<span>Live</span></span>`;
+  const pending = (oa) => oa.status && oa.status !== "live";
+  const mark = (oa) => pending(oa)
+    ? `<span class="onair-live"${tag(oa.src)}>${oa.status === "ended" ? "Ended · Recording pending" : oa.status === "likely_ended" ? "Likely ended" : "Status uncertain"}</span>`
+    : liveMark(oa.src);
   /* "Since 1:38 PM" (the call to order) and the room where the record spells one out */
   const metaLine = (x, o = {}) => {
     /* o.called: the kit's specimen, a meeting shown on air away from the clock, prints its call to order itself */
     const c = o.called && x.on_air && x.on_air.called;
-    const since = c ? `<span${tag(c.src)}>Since ${esc(SG.time.clock(c.at))}</span>` : SG.say("met", x.hearing_id || x.id) || "";
+    const oa = x.on_air;
+    const last = oa && oa.last_speech_at;
+    const since = oa && pending(oa)
+      ? (last && Number.isFinite(Date.parse(last)) ? `<span${tag(oa.src)}>Last words ${esc(clock(last))}</span>` : "")
+      : c ? `<span${tag(c.src)}>Since ${esc(SG.time.clock(c.at))}</span>` : SG.say("met", x.hearing_id || x.id) || "";
     const where = place(x) ? `<span${tag(x.src)}>${esc(place(x))}</span>` : "";
     return [since, where].filter(Boolean).join(sep);
   };
   /* one tick a posted item: reached, current, still ahead */
   const progress = (oa) => {
     const a = oa.agenda || [];
-    if (a.length < 2) return "";
+    if (pending(oa) || a.length < 2) return "";
     const cur = a.findIndex((it) => it.current), n = cur + 1;
     const ticks = a.map((it, i) => `<i data-state="${i === cur ? "now" : it.at || i < cur ? "done" : "next"}"></i>`).join("");
     return `<span class="onair-prog" role="img" aria-label="${esc(n ? `Agenda item ${n} of ${a.length}` : `${a.length} agenda items`)}"${tag(oa.src)}>${ticks}</span>`;
@@ -46,7 +54,7 @@
     if (!c) return "";
     const billHref = c.bill_ref ? `#/bill/${c.bill_ref.split(":").slice(1).join(":")}` : "";
     const bill = c.bill ? (c.bill_ref && allow(billHref) ? `<a class="onair-bill" href="${esc(`#/bill/${c.bill_ref.split(":").slice(1).join(":")}`)}"${tag(c.bill_ref)}>${esc(c.bill)}</a>` : `<span class="onair-bill"${tag(c.src)}>${esc(c.bill)}</span>`) : "";
-    return `<div class="onair-now"><span class="onair-now-k" data-ui>Now</span><p class="onair-now-t"><span${tag(c.src)}>${esc(c.label)}</span>${bill}</p>` +
+    return `<div class="onair-now"><span class="onair-now-k" data-ui>${pending(oa) ? "Last agenda item" : "Now"}</span><p class="onair-now-t"><span${tag(c.src)}>${esc(c.label)}</span>${bill}</p>` +
       `${c.at ? `<span class="onair-now-at"${tag(c.src)}>${esc(clock(c.at))}</span>` : ""}</div>`;
   };
 
@@ -58,10 +66,10 @@
     const CV = SG.lane && SG.lane.coverage;
     const recapPill = CV ? CV.pillHtml(x) : "";
     return `<article class="onair-card" data-item data-ref="${esc(x.id)}"${o.attrs ? " " + o.attrs : ""}>` +
-      `<div class="onair-card-h">${liveMark(oa.src)}${progress(oa)}</div>` +
+      `<div class="onair-card-h">${mark(oa)}${progress(oa)}</div>` +
       (open ? `<a class="onair-card-t" href="${esc(href)}"${tag(x.src)}>${roomOf(x)}</a>` : `<span class="onair-card-t"${tag(x.src)}>${roomOf(x)}</span>`) +
       `<p class="hearing-card-m">${metaLine(x, o)}</p>${nowRow(oa)}` +
-      ((open && can("watch")) || recapPill ? `<div class="onair-card-acts">${open && can("watch") ? ui.button("Watch", { kind: "spruce", live: true, href }) : ""}${recapPill}</div>` : "") + `</article>`;
+      ((open && can("watch")) || recapPill ? `<div class="onair-card-acts">${open && can("watch") ? ui.button(pending(oa) ? "Open hearing" : "Watch", { kind: "spruce", live: !pending(oa), href }) : ""}${recapPill}</div>` : "") + `</article>`;
   };
 
   ui.onAirAgenda = (oa) => {
@@ -76,11 +84,11 @@
     }).join("") + `</ol>`;
   };
 
-  ui.onAirTranscript = (tx) => {
+  ui.onAirTranscript = (tx, inactive = false) => {
     const lines = (tx && tx.lines) || [];
-    if (!lines.length) return `<div class="onair-tx-empty">${ui.empty({ icon: "sound", title: "Listening" })}</div>`;
+    if (!lines.length) return `<div class="onair-tx-empty">${ui.empty({ icon: "sound", title: inactive ? "Transcript unavailable" : "Listening" })}</div>`;
     const body = lines.map((l) => `<p class="onair-tx-l"${l.final ? "" : " data-partial"}${tag(l.src)}>${esc(l.text)}</p>`).join("");
-    return `<div class="onair-tx-lines" aria-live="off">${body}</div>`;
+    return `<div class="onair-tx-lines" tabindex="0" role="group" aria-label="Transcript text" aria-live="off">${body}</div>`;
   };
 
   /* ---------- the stream ---------- */
@@ -125,13 +133,13 @@
     const feed = SG.onair && SG.onair.feed && SG.onair.feed();
     const stream = oa0.stream;
     const pageUrl = stream && /^https:\/\//i.test(String(stream.page_url || "")) ? stream.page_url : null;
-    const player = stream
-      ? `<div class="onair-stage"><video class="onair-video" playsinline muted autoplay controls preload="none" aria-label="${esc(`${name}, live`)}"${tag(oa0.src)}></video></div>`
+    const player = stream?.hls_url && !["likely_ended", "ended"].includes(oa0.status)
+      ? `<div class="onair-stage"><video class="onair-video" playsinline muted autoplay controls preload="none" aria-label="${esc(pending(oa0) ? name : `${name}, live`)}"${tag(oa0.src)}></video></div>`
       : "";
     const srcLink = pageUrl ? `<a class="onair-out" href="${esc(pageUrl)}" target="_blank" rel="noopener"${tag(oa0.src)}>${ui.icon("link")}<span>Legislature's stream</span></a>` : "";
     const CV = SG.lane && SG.lane.coverage;
     const onAirPingsHtml = () => {
-      if (!CV || typeof CV.livePings !== "function" || typeof CV.pingCardHtml !== "function") return "";
+      if (pending(oa0) || !CV || typeof CV.livePings !== "function" || typeof CV.pingCardHtml !== "function") return "";
       const all = CV.livePings({ activeOnly: true });
       const here = all.filter((p) => p.hearing_key === id);
       const list = here.length ? here : all.slice(0, 2);
@@ -141,15 +149,15 @@
         body: `<div class="cv-pings-deck-grid">${list.map((p) => CV.pingCardHtml(p, { compact: true })).join("")}</div>`,
       });
     };
-    const headerActs = CV
+    const headerActs = CV && !pending(oa0)
       ? (typeof CV.statusPillHtml === "function" ? CV.statusPillHtml() : "") + CV.heroControlHtml(h0, { compact: true })
       : "";
     root.innerHTML = ui.page({
       title: name, titleSrc: h0.src, cls: "onair-pg", wide: true,
-      facts: [liveMark(oa0.src), `<span data-onair="meta">${metaLine(h0)}</span>`],
+      facts: [mark(oa0), `<span data-onair="meta">${metaLine(h0)}</span>`],
       actions: headerActs,
       body: `<div class="onair-grid"><div class="onair-main">${player}<div data-onair="now">${nowRow(oa0)}</div>` +
-        (feed ? ui.section({ title: "Live transcript", cls: "onair-tx", body: `<div data-onair="tx">${ui.onAirTranscript(SG.onair.transcript(oa0.sliq_content_id))}</div>` }) : "") +
+        (feed ? ui.section({ title: pending(oa0) ? "Transcript" : "Live transcript", cls: "onair-tx", body: `<div data-onair="tx">${ui.onAirTranscript(SG.onair.transcript(oa0.sliq_content_id), pending(oa0))}</div>` }) : "") +
         `</div><aside class="onair-side"><div data-onair="pings">${onAirPingsHtml()}</div>${ui.section({ title: "Agenda", body: `<div data-onair="agenda">${ui.onAirAgenda(oa0)}</div>` })}${srcLink}</aside></div>`,
     });
     const q = (k) => root.querySelector(`[data-onair="${k}"]`);
@@ -168,9 +176,12 @@
         const el = q("tx");
         if (!el) return;
         const keep = pinned(), was = el.querySelector(".onair-tx-lines"), top = was ? was.scrollTop : 0;
-        el.innerHTML = ui.onAirTranscript(tx);
+        const focused = was && was === document.activeElement;
+        el.innerHTML = ui.onAirTranscript(tx, pending(oa0));
+        const lines = el.querySelector(".onair-tx-lines");
+        if (focused && lines) lines.focus({ preventScroll: true });
         if (keep) toEnd();
-        else { const l = el.querySelector(".onair-tx-lines"); if (l) l.scrollTop = top; }
+        else if (lines) lines.scrollTop = top;
       }));
     }
     offs.push(SG.on("coverage:pings", () => {
@@ -179,7 +190,12 @@
     }));
     offs.push(SG.on("onair", () => {
       const h = db(() => SG.db.hearing(id), null);
-      if (!h || !h.on_air) { SG.render(); return; }
+      if (!h || !h.on_air || h.on_air.status !== oa0.status ||
+          h.on_air.sliq_content_id !== oa0.sliq_content_id ||
+          h.on_air.stream?.hls_url !== stream?.hls_url || h.on_air.stream?.page_url !== pageUrl) {
+        SG.render();
+        return;
+      }
       const set = (k, html) => { const el = q(k); if (el && el.innerHTML !== html) el.innerHTML = html; };
       set("meta", metaLine(h));
       set("now", nowRow(h.on_air));

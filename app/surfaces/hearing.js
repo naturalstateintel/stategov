@@ -295,7 +295,9 @@
     root.innerHTML = `<div class="hearing-page" data-status="loading" aria-busy="true"></div>`;
     const at = location.hash;
     let gone = false, mountedPage = null;
-    if (!MEDIA || !L) { missing(); return { title: "Hearing", tab: "hearings" }; }
+    // A feed outage or late calendar link may have routed a live room here.
+    const offAir = SG.on("onair", () => { if (!gone && SG.db.onAir(id)) SG.render(); });
+    if (!MEDIA || !L) { missing(); return { title: "Hearing", tab: "hearings", cleanup: offAir }; }
     const got = arcCache.get(id) || fetch(`${MEDIA}/hearings/${encodeURIComponent(id)}/transcript`, { credentials: "omit" })
       .then((r) => (r.ok ? r.json() : null)).catch(() => null);
     arcCache.set(id, got);
@@ -342,7 +344,7 @@
       if (SG.shell && SG.shell.title) SG.shell.title(name, pid);
       mountedPage = mount(root, L, id, synthView, query);
     });
-    return { title: "Hearing", tab: "hearings", cleanup() { gone = true; if (mountedPage && mountedPage.cleanup) mountedPage.cleanup(); } };
+    return { title: "Hearing", tab: "hearings", cleanup() { gone = true; offAir(); if (mountedPage && mountedPage.cleanup) mountedPage.cleanup(); } };
   }
 
   function mount(root, L, id, first, query) {

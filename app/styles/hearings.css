@@ -215,6 +215,7 @@
     position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden;
     clip-path: inset(50%); white-space: nowrap;
   }
+  .hrs-count:not(:has(.hrs-clear-f)) h2 { text-wrap: nowrap; }
   .hrs-grp-h { padding-bottom: var(--s-1); }
 }
 @media (max-width: 720px), (pointer: coarse) {

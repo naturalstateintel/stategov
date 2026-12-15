@@ -225,7 +225,9 @@
         const today = SG.time.ymd(n);
         const lv = db(() => SG.db.live(), null) || {};
         const live = lv.hearings || [];
-        const liveIds = new Set(live.map((h) => h.hearing_id));
+        const pendingRooms = lv.pending || [];
+        const rooms = live.concat(pendingRooms);
+        const liveIds = new Set(rooms.map((h) => h.hearing_id));
         const all = (db(() => SG.db.hearings({ to: new Date(n).toISOString() }), []) || []);
         const known = new Set(all.map((h) => h.hearing_id));
         const arc = [...ARC.items.values()].filter((h) => !known.has(h.hearing_id) && !liveIds.has(h.hearing_id) && h.date <= today);
@@ -251,8 +253,8 @@
         const moments = live.map((h) => (db(() => SG.db.moments({ hearing: h.hearing_id }), []) || []).length).join(",");
         /* the archive's total before every page is in: what is here plus what the service still holds */
         const pending = !settled && ARC.total != null ? Math.max(0, ARC.total - ARC.next) : 0;
-        const key = [today, live.map((h) => `${h.hearing_id}@${h.on_air && h.on_air.current ? h.on_air.current.idx : ""}`).join(","), lv.headline || "", all.map((h) => h.status).join(""), stills, moments, ARC.ver].join("~");
-        return { n, today, live: nowIn ? live : [], liveIds, all, done, base, shown, counts, cmtes, nowIn, settled,
+        const key = [today, JSON.stringify(rooms.map((h) => SG.onair?.signature?.(h.on_air) || h.hearing_id)), SG.onair?.ok(), lv.headline || "", all.map((h) => h.status).join(""), stills, moments, ARC.ver].join("~");
+        return { n, today, live: nowIn ? live : [], rooms: nowIn ? rooms : [], liveIds, all, done, base, shown, counts, cmtes, nowIn, settled,
           total: shown.length + (filtered() ? 0 : pending), key: `${key}~${session}~${chamber}~${cmte}` };
       };
 
@@ -482,7 +484,7 @@
       /* the kicker: the replay's day, then counts only (on air) */
       const kicker = (s) => {
         const day = `<span class="pg-kick-n"${srcA(CLOCK)}>${esc(SG.time.date(s.n))}</span>`;
-        const air = s.live.length ? `<span class="pg-kick-i"${srcA(s.live.map((h) => h.src))}>${esc(`${s.live.length} on air`)}</span>` : "";
+        const air = SG.onair?.ok() === false && SG.platform?.base?.() && !s.rooms.length ? '<span class="pg-kick-i" data-ui>Live status unavailable</span>' : s.live.length ? `<span class="pg-kick-i"${srcA(s.live.map((h) => h.src))}>${esc(`${s.live.length} on air`)}</span>` : "";
         return day + air;
       };
       const cmteSel = (s) => {
@@ -647,11 +649,11 @@
         const page = earlier.slice(0, limit);
         const days = [];
         for (const h of page) { const d = days[days.length - 1]; if (d && d.ymd === h.date) d.hs.push(h); else days.push({ ymd: h.date, hs: [h] }); }
-        const liveHtml = s.live.length ? `<div class="hrs-air">${s.live.map((h) => (h.on_air ? ui.onAirCard(h) : ui.hearingLive(h))).join("")}</div>` : "";
+        const liveHtml = s.rooms.length ? `<div class="hrs-air">${s.rooms.map((h) => (h.on_air ? ui.onAirCard(h) : ui.hearingLive(h))).join("")}</div>` : "";
         const todayRows = todayDone.length ? `<div class="hrs-rows">${todayDone.map(row).join("")}</div>` : "";
         /* Today only when something is on air or has finished today */
-        const hasToday = s.nowIn && (s.live.length > 0 || todayDone.length > 0);
-        const todayHtml = !hasToday ? "" : `<section class="hrs-sec hrs-today" id="hrs-today" aria-labelledby="hrs-today-h"><div class="hrs-sec-h"><h2 id="hrs-today-h"${srcA(CLOCK)}>${s.live.length && !todayDone.length ? "Live now" : "Today"}</h2></div>${liveHtml}${todayRows}</section>`;
+        const hasToday = s.nowIn && (s.rooms.length > 0 || todayDone.length > 0);
+        const todayHtml = !hasToday ? "" : `<section class="hrs-sec hrs-today" id="hrs-today" aria-labelledby="hrs-today-h"><div class="hrs-sec-h"><h2 id="hrs-today-h"${srcA(CLOCK)}>${s.live.length && s.rooms.length === s.live.length && !todayDone.length ? "Live now" : "Today"}</h2></div>${liveHtml}${todayRows}</section>`;
         const more = earlier.length > page.length || (!s.settled && !filtered());
         const remaining = Math.max(0, s.total - todayDone.length);
         const loading = !s.settled && !page.length;
@@ -666,7 +668,9 @@
         } else {
           listHtml = todayDone.length ? "" : `<div class="hrs-empty-card">${ui.empty({ icon: "hearings", title: "No recorded hearings yet." })}</div>`;
         }
-        const recHtml = `<section class="hrs-sec hrs-rec" id="hrs-rec" aria-labelledby="hrs-rec-h">${countHead(s, earlier)}${listHtml}</section>`;
+        const unavailable = opts.embedded && s.nowIn && SG.onair?.ok() === false && SG.platform?.base?.() && !s.rooms.length
+          ? '<p class="hrs-p" role="status" data-ui>Live status unavailable</p>' : "";
+        const recHtml = `<section class="hrs-sec hrs-rec" id="hrs-rec" aria-labelledby="hrs-rec-h">${unavailable}${countHead(s, earlier)}${listHtml}</section>`;
         if (!hasToday) {
           const jumpSeg = ui.seg([
             { value: "hrs-rec", label: "Hearings", attrs: 'data-hrs-jump="hrs-rec"' },

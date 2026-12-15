@@ -1012,8 +1012,8 @@
      finished one is a plain strip whose Watch opens #/watch */
   const stripSec = (h) => {
     if (!h || !can("watch")) return "";
-    const onAir = h.status === "live" || !!h.on_air;
-    const href = onAir && h.route && allow(h.route) ? h.route : "#/watch";
+    const onAir = h.status === "live";
+    const href = (onAir || h.on_air) && h.route && allow(h.route) ? h.route : "#/watch";
     if (!allow(href)) return "";
     const met = onAir ? "" : db(() => SG.say("met", h.hearing_id || h.id, { short: true }), "") || "";
     return `<section class="td-strip${onAir ? " td-strip--live" : ""}" data-sec="last" data-td-strip="${onAir ? "live" : "done"}" aria-label="Latest on video"><span class="td-strip-k" data-ui>${ui.icon("record")}Latest on video</span>` +
@@ -1263,7 +1263,7 @@
         moSlot(M, false) + sinceSec(M, true, open) + prefileSec(true) + guideHtml(M, true) + (more ? `<div class="td-more" data-td-next>${more}</div>` : "") + threadsSec(M) + dayLine(true, true) + endOf(M, true, { upShown: !!nextRail(M) }) + `</div>`;
     }
     const week = upcoming(), wk = weekSec(week);
-    return `<div class="td td--phone td--quiet" data-mark-scope>${listsSec(true)}${upSec(L.nextMeeting())}${docketSec()}${stripSec(L.lastMet())}${jumpHtml(M, !!wk)}${floorCard()}` +
+    return `<div class="td td--phone td--quiet" data-mark-scope>${listsSec(true)}${upSec(L.nextMeeting())}${docketSec()}${stripSec(M.live.pending?.[0] || L.lastMet())}${jumpHtml(M, !!wk)}${floorCard()}` +
       prefileSec(true) + moSlot(M, false) + sinceSec(M, true, open, true) + guideHtml(M, true) +
       repliesCard() + (wk ? `<div data-td-next>${wk}</div>` : "") + threadsSec(M) + collegeCard() + endOf(M, true, { upShown: !!wk }) + `</div>`;
   };
@@ -1273,7 +1273,7 @@
          and the rail beside it (the next meeting and the week's meetings, quietRail), so nothing stretches across the page.
          The day by the clock waits for a day with a room on, as it does on the phone (no lone untimed row) */
       const wk = weekSec(upcoming());
-      return `<div class="td td--desk td--quiet" data-mark-scope>${listsSec(false)}${docketSec()}${stripSec(L.lastMet())}${jumpHtml(M, false)}` +
+      return `<div class="td td--desk td--quiet" data-mark-scope>${listsSec(false)}${docketSec()}${stripSec(M.live.pending?.[0] || L.lastMet())}${jumpHtml(M, false)}` +
         prefileSec(false) + moSlot(M, true) + sinceSec(M, false, open, true) + guideHtml(M, false) +
         `<div data-rail-fold></div>` + threadsSec(M) + endOf(M, true, { upShown: !!wk }) + `</div>`;
     }
@@ -1736,7 +1736,8 @@
         const prevNow = lastNow;
         const nm = L.model();
         /* a past clock, or the floor opening or closing: the page redraws (the Now item takes no space when nothing is on) */
-        if (nm.now < prevNow - 1000 || hasNow(nm) !== hasNow(M)) { paint(); return; }
+        const pendingKey = (m) => m.live.pending?.map((h) => h.hearing_id + h.status).join(",");
+        if (nm.now < prevNow - 1000 || hasNow(nm) !== hasNow(M) || pendingKey(nm) !== pendingKey(M)) { paint(); return; }
         M = nm;
         lastNow = M.now;
         patchPhoto();

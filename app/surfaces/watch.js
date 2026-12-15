@@ -483,7 +483,7 @@
         if (!item) return;
         const m = item.m;
         const oa = item.onAir || (item.hid ? db(() => SG.db.onAir(item.hid), null) : null);
-        const hlsUrl = oa && oa.stream && oa.stream.hls_url ? oa.stream.hls_url : null;
+        const hlsUrl = oa && oa.status === "live" && oa.stream && oa.stream.hls_url ? oa.stream.hls_url : null;
         const fullVideo = m && !m.pointer ? null : L.fullVideo(m || { hearing_id: item.hid });
         const url = hlsUrl || fullVideo?.url || m?.video;
         const play = el.querySelector("[data-play]"), sound = el.querySelector("[data-sound]");
@@ -734,6 +734,9 @@
       }
 
       const rerender = () => { if (!disposed) SG.render(); };
+      const offAir = SG.on("onair", () => {
+        if (quiet || entries.some((it) => it.live || it.onAir)) rerender();
+      });
       const offTick = SG.on("tick", ({ prev, now }) => {
         if (now < prev || (waitFor && SG.clock.isPast(waitFor.ends_at)) || now - prev > 60000) {
           cancelAnimationFrame(frame);
@@ -754,6 +757,7 @@
           release();
           library?.cleanup();
           offSeg();
+          offAir();
           offTick();
           unscope();
         },

@@ -20,10 +20,24 @@
 
   let timer = null, busy = false, last = "", ok = null, settle = null;
   const first = new Promise((res) => { settle = res; });
-  const key = (ids) => ids.map((id) => { const a = SG.db.onAir(id) || {}; return `${id}@${a.current ? a.current.idx : ""}`; }).join(",");
+  let expiry = null, deadline = 0;
+  O.signature = (a) => a && [a.hearing_id, a.sliq_content_id, a.status, a.reason, a.called?.at,
+    a.status !== "live" && a.last_speech_at, a.current?.idx, a.agenda, a.stream];
   const repaint = () => { const t = Date.now(); SG.emit("onair", {}); SG.emit("tick", { prev: t, now: t }); };
 
+  const apply = (body) => {
+    const ids = SG.db.setOnAir(body, { url: SG.platform.base() + PATH, pulled_at: SG.time.iso(Date.now()) });
+    const k = JSON.stringify([ok, ...ids.map((id) => O.signature(SG.db.onAir(id)))]);
+    if (k !== last) { last = k; repaint(); }
+  };
+  const expire = () => {
+    clearTimeout(expiry);
+    deadline = 0;
+    ok = false;
+    apply({ source_ok: false, live: [] });
+  };
   O.poll = async () => {
+    if (deadline && Date.now() >= deadline) expire();
     if (busy) return;
     if (!SG.platform || !SG.platform.base || !SG.platform.base() || !SG.db || !SG.db.setOnAir) {
       ok = false;
@@ -32,12 +46,21 @@
     }
     busy = true;
     try {
-      const r = await SG.platform.get(PATH, { anonymous: true });
-      ok = r.ok;
-      if (!r.ok || !r.body) return;
-      const ids = SG.db.setOnAir(r.body, { url: SG.platform.base() + PATH, pulled_at: SG.time.iso(Date.now()) });
-      const k = key(ids);
-      if (k !== last) { last = k; repaint(); }
+      const r = await SG.platform.get(PATH, { anonymous: true, timeout: 8000 });
+      const body = r.ok && r.body;
+      if (!body || !Array.isArray(body.live) || body.source_ok === false) return expire();
+      // An all-terminal response dates the calendar read, not an open meeting.
+      const open = body.live.length || body.pending?.length;
+      const stamp = open ? Date.parse(body.as_of) : Date.now();
+      const age = Date.now() - stamp;
+      if (!Number.isFinite(age) || age >= 60000 || age < -30000) return expire();
+      clearTimeout(expiry);
+      deadline = Date.now() + 60000 - (Number.isFinite(age) ? Math.max(age, 0) : 0);
+      expiry = setTimeout(expire, Math.max(0, deadline - Date.now()));
+      ok = true;
+      apply(body);
+    } catch (e) {
+      expire();
     } finally { busy = false; settle(); }
   };
   /* resolves once the first read of the feed has answered or failed */
@@ -65,7 +88,7 @@
     if (!base || !sliq) return false;
     let j = null;
     try {
-      const r = await fetch(`${base}/api/state?hearing_id=${encodeURIComponent(sliq)}`, { credentials: "omit", cache: "no-store" });
+      const r = await fetch(`${base}/api/state?hearing_id=${encodeURIComponent(sliq)}`, { credentials: "omit", cache: "no-store", signal: globalThis.AbortSignal?.timeout?.(8000) });
       if (r.ok) j = await r.json();
     } catch (e) { j = null; }
     if (!j || !Array.isArray(j.segments)) return false;
