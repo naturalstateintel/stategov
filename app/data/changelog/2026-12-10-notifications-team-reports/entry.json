@@ -1,0 +1,57 @@
+{
+  "date": "2026-12-10",
+  "title": "Streamlined notification settings, new bill alerts and watch-list reports",
+  "kind": "Improvement",
+  "summary": "Manage your alerts and team defaults in a simpler Settings view, split watch-list filings from every new bill filed, and keep watch-list weekly reports focused on the lists you picked.",
+  "hero": "alerts-streamlined",
+  "items": [
+    {
+      "lead": "Simpler notification settings.",
+      "text": "Settings, Alerts is reorganized into My alerts and Team notifications, with a unified Daily summary schedule and clearer category badges on the Alerts page.",
+      "shots": [
+        "alerts-streamlined"
+      ]
+    },
+    {
+      "lead": "Separate new-bill alert categories.",
+      "text": "Control alerts for New bills on your watch lists separately from Every new bill filed (off by default), so you can track filings on your lists without getting pinged on every bill filed in the session."
+    },
+    {
+      "lead": "Inline team roster editing and watch-list reports.",
+      "text": "Organization admins can edit member notification rules directly in the Team notifications roster. Weekly reports filtered to specific watch lists now include only filings from the lists you selected."
+    }
+  ],
+  "shots": {
+    "alerts-streamlined": {
+      "alt": "Streamlined My alerts view in Settings showing Daily summary and new bill alert categories",
+      "width": 1440,
+      "height": 1100,
+      "route": "#/settings?section=alerts&tab=my",
+      "mock": "org",
+      "steps": [
+        {
+          "theme": "light"
+        },
+        {
+          "waitFor": "[data-al-root]"
+        },
+        {
+          "wait": 800
+        },
+        {
+          "blur": true
+        }
+      ],
+      "clip": [
+        "[data-al-root]"
+      ],
+      "pad": [
+        24,
+        24,
+        12,
+        24
+      ],
+      "maxH": 755
+    }
+  }
+}

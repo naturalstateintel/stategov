@@ -303,14 +303,51 @@
       purge(SG.account.id, false, !/^org:/.test(String(owner || "")));
     }
     if (A.remember(c.user || null)) { try { sessionStorage.removeItem("sg1:whip_denied"); } catch (e) { /* storage blocked */ } reload(); }
-    else if (c.user && SG.account && c.user.id === SG.account.id && profile(c.user).operator) { verified = true; A.loadDesk(); }
+    else if (c.user && SG.account && c.user.id === SG.account.id) {
+      if (profile(c.user).operator) { verified = true; A.loadDesk(); }
+      syncAttribution(c.user.id);
+    }
+  };
+  /* First-touch campaign attribution sync (untrusted reporting hint only). Sends sg_attr / sg1:attr once per user
+     to platform-api POST /me/attribution so OAuth signups never drop attribution; the server keeps first-touch immutable. */
+  const ATTR_KEYS = ["utm_source","utm_medium","utm_campaign","utm_content","utm_term","fbclid","gclid","ref","src","landing_path","referrer_host"];
+  const readStoredAttribution = () => {
+    const clean = (v) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 200) : "");
+    const pick = (obj) => {
+      const out = {};
+      if (!obj || typeof obj !== "object" || Array.isArray(obj)) return out;
+      for (const k of ATTR_KEYS) { const v = clean(obj[k]); if (v) out[k] = v; }
+      return out;
+    };
+    let fromCookie = {}, kept = {};
+    try { const m = /(?:^|;\s*)sg_attr=([^;]*)/.exec(document.cookie || ""); if (m && m[1]) fromCookie = pick(JSON.parse(decodeURIComponent(m[1]))); } catch (e) {}
+    try { kept = pick(JSON.parse(sessionStorage.getItem("sg1:attr") || "null")); } catch (e) {}
+    const merged = {};
+    for (const k of ATTR_KEYS) { const v = fromCookie[k] || kept[k]; if (v) merged[k] = v; }
+    return Object.keys(merged).length ? merged : null;
+  };
+  let attrSynced = false;
+  const syncAttribution = (uid) => {
+    if (attrSynced || !uid || CFG.edition !== "hosted" || !SG.platform || typeof SG.platform.post !== "function") return;
+    const sentKey = `sg1:attr_sent:${uid}`;
+    try { if (localStorage.getItem(sentKey)) { attrSynced = true; return; } } catch (e) {}
+    const attribution = readStoredAttribution();
+    if (!attribution) return;
+    attrSynced = true;
+    const src = String(attribution.src || "").toLowerCase();
+    const m = /(?:^|-)(meta-reels-(?:03-transcript|02-amendment|06-free)|(?:li|fb|x)-4hr-video|facebook|linkedin|meta|google|instagram|x|newsletter|seo)$/.exec(src);
+    const sg_acquisition = m ? m[1] : /^(?:card-)?seo-/.test(src) ? "seo" : null;
+    const payload = sg_acquisition ? { attribution, sg_acquisition } : { attribution };
+    SG.platform.post("/me/attribution", payload, { timeout: 6000 }).then((r) => {
+      if (r && r.ok) { try { localStorage.setItem(sentKey, "1"); } catch (e) {} }
+    }).catch(() => {});
   };
   /* The editorial desk is operator only. Its bundle (app/operator/) is never named in index.html: it is requested here,
      once Clerk confirmed this page's account carries publicMetadata.role "operator", and never for anyone else. The
      platform service still answers 403 on every desk route for any other account. */
   let verified = false, deskRequested = false;
   A.isOperator = () => verified && SG.account?.operator === true && !!SG.account.id && !A.stale();
-  const DESK_BUNDLE = ["operator/desk.css", "operator/desk-command.js", "operator/desk.js"];
+  const DESK_BUNDLE = ["operator/desk.css", "operator/desk-command.js", "operator/analytics.js", "operator/desk.js"];
   A.loadDesk = () => {
     if (deskRequested || !A.isOperator()) return false;
     deskRequested = true;

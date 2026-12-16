@@ -285,6 +285,54 @@
   /* an invitation link: Clerk sends the reader here (vercel.json sends the bare root here too) with a one-time ticket,
      and says whether the invited email already has an account (sign_in), needs one (sign_up) or is done (complete) */
   var TICKET = q.get("__clerk_ticket") || "", TSTATUS = q.get("__clerk_status") || "";
+  /* Only allowlisted campaign metadata goes to Clerk, on hosted account creation. Reader-supplied
+     metadata is an untrusted reporting hint only. It never authorizes access, pricing or referrals. */
+  var ATTR_KEYS = ["utm_source","utm_medium","utm_campaign","utm_content","utm_term","fbclid","gclid","ref","src","landing_path","referrer_host"];
+  var ATTR_URL_KEYS = ["utm_source","utm_medium","utm_campaign","utm_content","utm_term","fbclid","gclid","ref","src"];
+  var cleanAttr = function (v) { return typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 200) : ""; };
+  var pickAttr = function (obj) {
+    var out = {};
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return out;
+    for (var i = 0; i < ATTR_KEYS.length; i++) { var k = ATTR_KEYS[i], v = cleanAttr(obj[k]); if (v) out[k] = v; }
+    return out;
+  };
+  var readAttribution = function () {
+    var fromCookie = {}, kept = {}, fromUrl = {}, anyUrl = false;
+    try {
+      var m = /(?:^|;\s*)sg_attr=([^;]*)/.exec(document.cookie || "");
+      if (m && m[1]) fromCookie = pickAttr(JSON.parse(decodeURIComponent(m[1])));
+    } catch (e) {}
+    try { kept = pickAttr(JSON.parse(sessionStorage.getItem("sg1:attr") || "null")); } catch (e) {}
+    for (var j = 0; j < ATTR_URL_KEYS.length; j++) {
+      var uk = ATTR_URL_KEYS[j], uv = cleanAttr(q.get(uk));
+      if (uv) { fromUrl[uk] = uv; anyUrl = true; }
+    }
+    if (anyUrl) {
+      try { if (document.referrer) { var rh = cleanAttr(new URL(document.referrer).hostname.toLowerCase()); if (rh && rh !== location.hostname.toLowerCase()) fromUrl.referrer_host = rh; } } catch (e) {}
+    }
+    var merged = {};
+    for (var n = 0; n < ATTR_KEYS.length; n++) {
+      var kk = ATTR_KEYS[n], val = fromCookie[kk] || kept[kk] || fromUrl[kk];
+      if (val) merged[kk] = val;
+    }
+    if (Object.keys(merged).length) {
+      try { sessionStorage.setItem("sg1:attr", JSON.stringify(merged)); } catch (e) {}
+      return merged;
+    }
+    return null;
+  };
+  var hostedSignup = !TICKET && !window.ReactNativeWebView && !!(window.SG_CONFIG && window.SG_CONFIG.edition === "hosted");
+  var attribution = hostedSignup ? readAttribution() : null;
+  var source = (q.get("src") || (attribution && attribution.src) || "").toLowerCase();
+  var campaign = /(?:^|-)(meta-reels-(?:03-transcript|02-amendment|06-free)|(?:li|fb|x)-4hr-video|facebook|linkedin|meta|google|instagram|x|newsletter|seo)$/.exec(source);
+  var acquisition = hostedSignup ? (campaign ? campaign[1] : /^(?:card-)?seo-/.test(source) ? "seo" : "") : "";
+  function withAcquisition(options) {
+    var meta = {};
+    if (acquisition) meta.sg_acquisition = acquisition;
+    if (attribution) meta.attribution = attribution;
+    if (Object.keys(meta).length) options.unsafeMetadata = meta;
+    return options;
+  }
   var welcomeToken = "";
   if (/^#welcome=/.test(location.hash)) {
     var fragment = location.hash.slice(9);
@@ -311,6 +359,7 @@
     var p = new URLSearchParams();
     if (o && o.up) p.set("up", "1");
     if (o && o.sso) p.set("sso", "1");
+    if (acquisition) p.set("src", acquisition);
     if (o && o.step) p.set("step", o.step);
     if (o && o.fresh) p.set("fresh", "1");
     p.set("back", back);
@@ -740,8 +789,8 @@
         if (!pw) throw plain("Choose a password.", "password");
         var w = name.split(" ");
         S.ident = email;
-        return c.client.signUp.create({ emailAddress: email, username: username, password: pw,
-          firstName: w.length > 1 ? w.slice(0, -1).join(" ") : w[0], lastName: w.length > 1 ? w[w.length - 1] : undefined }).then(afterUp);
+        return c.client.signUp.create(withAcquisition({ emailAddress: email, username: username, password: pw,
+          firstName: w.length > 1 ? w.slice(0, -1).join(" ") : w[0], lastName: w.length > 1 ? w[w.length - 1] : undefined })).then(afterUp);
       }
     },
     /* a new account that still needs something (after Apple or Google: usually a username) */
@@ -765,7 +814,7 @@
         if (e != null) { if (!e.trim()) throw plain("Enter your email.", "email"); o.emailAddress = e.trim(); S.ident = o.emailAddress; }
         if (u != null) o.username = checkedUsername(u);
         if (p != null) { if (!p) throw plain("Choose a password.", "password"); o.password = p; }
-        return c.client.signUp.update(o).then(afterUp);
+        return c.client.signUp.update(withAcquisition(o)).then(afterUp);
       }
     },
     /* an invitation for an email with no account yet: the ticket confirms the email, so only a name is asked here
@@ -1069,7 +1118,7 @@
       work(t, function (c) {
         pane.querySelectorAll("[data-sso]").forEach(function (b) { b.disabled = true; });
         S.leaving = true;
-        return c.client.signIn.authenticateWithRedirect({ strategy: sso, redirectUrl: self({ sso: true }), redirectUrlComplete: back })
+        return c.client.signIn.authenticateWithRedirect(withAcquisition({ strategy: sso, redirectUrl: self({ sso: true }), redirectUrlComplete: back }))
           .catch(function (e) { S.leaving = false; pane.querySelectorAll("[data-sso]").forEach(function (b) { b.disabled = false; }); throw e; });
       });
       return;

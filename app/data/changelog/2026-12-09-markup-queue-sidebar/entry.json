@@ -1,0 +1,52 @@
+{
+  "date": "2026-12-09",
+  "title": "Streamlined bill markup, Team Leader view and collapsible sidebar",
+  "kind": "Feature",
+  "summary": "Work through watch lists as a markup queue, open Mark up full-screen beside Comments, and collapse the desktop sidebar on any page.",
+  "hero": "markup-reader",
+  "items": [
+    {
+      "lead": "Watch list markup queue and Team Leader view.",
+      "text": "Watch lists show whether each bill is Needs markup, Reopened or Done, with quick Priority and Position switchers on the row. Team leaders get a focused workspace showing only their assigned watch lists, Reviews and Alerts."
+    },
+    {
+      "lead": "Full-screen Mark up reader.",
+      "text": "Choosing Mark up opens Line text full-screen beside Comments with one-click Position and Priority pills above the composer, and Done marking up saves your progress and returns to the list.",
+      "shots": [
+        "markup-reader"
+      ]
+    },
+    {
+      "lead": "Synced Track button and collapsible sidebar.",
+      "text": "The Track button stays in sync with your watch lists and opens a sheet to toggle lists instead of silently untracking. Collapse or expand the desktop sidebar on any page with the sidebar toggle or Cmd/Ctrl+\\."
+    }
+  ],
+  "shots": {
+    "markup-reader": {
+      "alt": "Bill Mark up reader open full-screen with Line text beside Comments and one-click Position and Priority pills",
+      "width": 1440,
+      "height": 960,
+      "route": "#/bill/2027R:SB2?markup=1",
+      "mock": "org",
+      "steps": [
+        {
+          "theme": "light"
+        },
+        {
+          "waitFor": ".bill-rd .doc-lines > [data-ln]"
+        },
+        {
+          "wait": 1000
+        },
+        {
+          "blur": true
+        }
+      ],
+      "clip": [
+        ".bill-rd"
+      ],
+      "pad": 12,
+      "maxH": 820
+    }
+  }
+}

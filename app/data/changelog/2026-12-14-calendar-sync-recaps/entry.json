@@ -1,0 +1,61 @@
+{
+  "date": "2026-12-14",
+  "title": "Live Google and Outlook calendar sync and focused meeting recaps",
+  "kind": "Feature",
+  "summary": "Connect multiple Google or Outlook calendars with live auto-updating sync, and scan long meeting recaps with your tracked-bill takeaways pinned first.",
+  "hero": "calendar-sync",
+  "items": [
+    {
+      "lead": "Live Google and Outlook calendar sync.",
+      "text": "Open Calendar sync on Calendar to connect Google Calendar or Outlook with live auto-updating sync. Connect and manage multiple calendars at once, pick Tracked bills or All meetings with live counts, and grant Google only write access to StateGov hearings so your private events stay private.",
+      "shots": [
+        "calendar-sync"
+      ]
+    },
+    {
+      "lead": "Focused meeting recaps.",
+      "text": "Long meeting recaps now fold cleanly to six takeaways and pin takeaways about your tracked bills above the fold, so you see what affects your bills first and can expand the rest in one click."
+    },
+    {
+      "lead": "Scanner-safe review links.",
+      "text": "Outside review links and deep links now survive corporate email link scanners without breaking, and existing accounts get a one-time reminder to check their unified alert settings."
+    }
+  ],
+  "shots": {
+    "calendar-sync": {
+      "alt": "Calendar sync dialog on Calendar showing Google and Outlook auto-update sync controls and Tracked or All meetings counts",
+      "width": 1440,
+      "height": 960,
+      "route": "#/calendar",
+      "mock": "org",
+      "steps": [
+        {
+          "theme": "light"
+        },
+        {
+          "waitFor": "button.cal-connect"
+        },
+        {
+          "click": "button.cal-connect"
+        },
+        {
+          "waitFor": "[data-cx-open=\"feed\"]"
+        },
+        {
+          "click": "[data-cx-open=\"feed\"]"
+        },
+        {
+          "wait": 600
+        },
+        {
+          "blur": true
+        }
+      ],
+      "clip": [
+        "[role=\"dialog\"]"
+      ],
+      "pad": 24,
+      "maxH": 820
+    }
+  }
+}

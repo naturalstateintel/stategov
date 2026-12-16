@@ -1,0 +1,51 @@
+{
+  "date": "2026-12-09",
+  "title": "Live committee coverage, meeting recaps and exhibits",
+  "kind": "Feature",
+  "summary": "Get live bill-run and topic pings during committee hearings, pull cited meeting recaps, and open meeting exhibits from hearings, committees and Calendar.",
+  "hero": "calendar-exhibits",
+  "items": [
+    {
+      "lead": "Live committee alerts and cited recaps.",
+      "text": "Turn on Live alerts on Calendar or Hearings to get bill-run and topic pings as hearings move, and use Get recap on a meeting to pull a cited summary when it wraps.",
+      "shots": [
+        "calendar-exhibits"
+      ]
+    },
+    {
+      "lead": "Meeting exhibits in one place.",
+      "text": "Hearing pages, committee pages and Calendar now list meeting exhibits with counts and open them in one exhibit view."
+    },
+    {
+      "lead": "Delete saved clips.",
+      "text": "Saved clips in Clip Studio can now be deleted when you no longer need them."
+    }
+  ],
+  "shots": {
+    "calendar-exhibits": {
+      "alt": "Calendar page with the Live alerts button in the header and Get recap buttons on each meeting row",
+      "width": 1440,
+      "height": 960,
+      "route": "#/calendar",
+      "steps": [
+        {
+          "theme": "light"
+        },
+        {
+          "waitFor": "main"
+        },
+        {
+          "wait": 800
+        },
+        {
+          "blur": true
+        }
+      ],
+      "clip": [
+        "main"
+      ],
+      "pad": 16,
+      "maxH": 760
+    }
+  }
+}

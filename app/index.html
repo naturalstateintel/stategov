@@ -33,6 +33,39 @@
     history.replaceState(history.state, "", location.pathname + "?" + q.toString() + location.hash);
   } catch (e) {}
 })();</script>
+<!-- First-touch campaign attribution (untrusted reporting hint only; never authorizes access or pricing).
+     Reads the marketing sg_attr cookie or direct URL campaign params and keeps the 11 allowlisted flat string keys
+     in sessionStorage (sg1:attr) before ?ref= cleanup or the auth-wall redirect to signin.html. -->
+<script>(function () {
+  try {
+    var KEYS = ["utm_source","utm_medium","utm_campaign","utm_content","utm_term","fbclid","gclid","ref","src","landing_path","referrer_host"];
+    var URL_KEYS = ["utm_source","utm_medium","utm_campaign","utm_content","utm_term","fbclid","gclid","ref","src"];
+    var clean = function (v) { return typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 200) : ""; };
+    var pick = function (obj) {
+      var out = {};
+      if (!obj || typeof obj !== "object" || Array.isArray(obj)) return out;
+      for (var i = 0; i < KEYS.length; i++) { var k = KEYS[i], v = clean(obj[k]); if (v) out[k] = v; }
+      return out;
+    };
+    var fromCookie = {};
+    var m = /(?:^|;\s*)sg_attr=([^;]*)/.exec(document.cookie || "");
+    if (m && m[1]) { try { fromCookie = pick(JSON.parse(decodeURIComponent(m[1]))); } catch (e) {} }
+    var kept = {};
+    try { kept = pick(JSON.parse(sessionStorage.getItem("sg1:attr") || "null")); } catch (e) {}
+    var q = new URLSearchParams(location.search), fromUrl = {}, anyUrl = false;
+    for (var j = 0; j < URL_KEYS.length; j++) { var uk = URL_KEYS[j], uv = clean(q.get(uk)); if (uv) { fromUrl[uk] = uv; anyUrl = true; } }
+    if (anyUrl) {
+      var lp = clean(location.pathname); if (lp) fromUrl.landing_path = lp;
+      try { if (document.referrer) { var rh = clean(new URL(document.referrer).hostname.toLowerCase()); if (rh && rh !== location.hostname.toLowerCase()) fromUrl.referrer_host = rh; } } catch (e) {}
+    }
+    var merged = {};
+    for (var n = 0; n < KEYS.length; n++) {
+      var kk = KEYS[n], val = fromCookie[kk] || kept[kk] || fromUrl[kk];
+      if (val) merged[kk] = val;
+    }
+    if (Object.keys(merged).length) sessionStorage.setItem("sg1:attr", JSON.stringify(merged));
+  } catch (e) {}
+})();</script>
 <!-- A partner link: ?ref=CODE anywhere on the address, or ?code=CODE before the hash or on #/upgrade and #/plans (the
      calendar return keeps its own ?code= on #/calendar). The code is kept on this device for 30 days (sg1:referral_code)
      before the front door below can send the reader away, and SG.referral (core/auth.js) reads it. The address then drops
@@ -233,6 +266,7 @@
 <script src="core/clip-render.js"></script>
 <script src="core/whipapi.js"></script>
 <script src="core/platform.js"></script>
+<script src="core/telemetry.js"></script>
 <script src="core/pdf-pages.js"></script>
 <script src="core/workspace.js"></script>
 <script src="core/data.js"></script>

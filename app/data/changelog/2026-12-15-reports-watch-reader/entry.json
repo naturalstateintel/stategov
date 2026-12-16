@@ -1,0 +1,61 @@
+{
+  "date": "2026-12-15",
+  "title": "Branded Word reports, meeting actions and smoother live hearings",
+  "kind": "Improvement",
+  "summary": "Download Word reports with your organization logo, pull Meeting actions separately from recommendations, and get smoother reader transitions and live hearing recovery.",
+  "hero": "reports-actions",
+  "items": [
+    {
+      "lead": "Branded Word downloads and Meeting actions.",
+      "text": "Word report downloads now include your saved organization logo. On Reports, Meeting actions separates actual votes and referrals from recommendations with Copy text, Print / PDF and Save dated copy, while weekly committee reports and section referrals stay intact.",
+      "shots": [
+        "reports-actions"
+      ]
+    },
+    {
+      "lead": "Assigned list review and filing-week filters.",
+      "text": "Review assigned watch lists cleanly and filter bills by filing week with readable date picks on phones. Organizations with final-digit routing enabled also get bill suggestions by final digit."
+    },
+    {
+      "lead": "Cleaner reader opening and live hearing recovery.",
+      "text": "Opening the bill reader from a watch list no longer flashes or shows the bill page behind it. Live hearings on Watch now show the last hearing activity, recover automatically from stale feeds, and keep live transcripts keyboard accessible as they update."
+    }
+  ],
+  "shots": {
+    "reports-actions": {
+      "alt": "Reports page showing Branding and report templates including Weekly / Friday Brief and Full Watch List Status",
+      "width": 1440,
+      "height": 960,
+      "route": "#/reports",
+      "mock": [
+        "org",
+        "reviews"
+      ],
+      "steps": [
+        {
+          "theme": "light"
+        },
+        {
+          "waitFor": "[data-an-keep]"
+        },
+        {
+          "click": "[data-an-keep]"
+        },
+        {
+          "click": "a[href=\"#/reports\"]"
+        },
+        {
+          "wait": 800
+        },
+        {
+          "blur": true
+        }
+      ],
+      "clip": [
+        "main"
+      ],
+      "pad": 20,
+      "maxH": 760
+    }
+  }
+}

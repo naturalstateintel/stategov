@@ -28,25 +28,60 @@
     s.onerror = () => { hlsLib = null; rej(new Error("hls.js did not load")); };
     document.head.appendChild(s);
   }));
-  const attachHls = (video, url, onFail) => {
-    let hls = null, stopped = false;
-    const fail = () => { if (!stopped && onFail) onFail(); };
-    if (video.canPlayType("application/vnd.apple.mpegurl")) {
+  const attachHls = (video, url, onFail, autoplay) => {
+    let hls = null, stopped = false, failed = false, retryTimer = null, nativeErr = null;
+    const clearRetry = () => { if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; } };
+    const fail = () => {
+      if (failed || stopped) return;
+      failed = true;
+      clearRetry();
+      if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
+      if (onFail) onFail();
+    };
+    const attachNative = () => {
+      if (stopped) return;
+      if (!video.canPlayType || !video.canPlayType("application/vnd.apple.mpegurl")) { fail(); return; }
+      nativeErr = () => fail();
+      video.addEventListener("error", nativeErr, { once: true });
       video.src = url;
-      video.addEventListener("error", fail, { once: true });
-    } else {
-      loadHls().then((Hls) => {
-        if (stopped) return;
-        if (!Hls.isSupported()) { fail(); return; }
-        hls = new Hls({ liveDurationInfinity: true, backBufferLength: 60 });
-        hls.on(Hls.Events.ERROR, (ev, d) => { if (d && d.fatal) fail(); });
-        hls.loadSource(url);
-        hls.attachMedia(video);
-      }, fail);
-    }
+      if (autoplay && video.play) video.play().catch(() => {});
+    };
+    loadHls().then((Hls) => {
+      if (stopped) return;
+      if (!Hls || !Hls.isSupported()) { attachNative(); return; }
+      let netRetries = 0, mediaRetries = 0;
+      hls = new Hls({ liveDurationInfinity: true, backBufferLength: 60 });
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        if (autoplay && !stopped && video.play) video.play().catch(() => {});
+      });
+      hls.on(Hls.Events.FRAG_LOADED, () => { netRetries = 0; });
+      hls.on(Hls.Events.ERROR, (ev, d) => {
+        if (!d || !d.fatal || stopped) return;
+        if (d.type === Hls.ErrorTypes.NETWORK_ERROR && netRetries < 1) {
+          netRetries += 1;
+          clearRetry();
+          const manifestErr = d.details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR || d.details === Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT;
+          retryTimer = setTimeout(() => {
+            if (stopped || !hls) return;
+            if (manifestErr) hls.loadSource(url);
+            else hls.startLoad();
+          }, 1000 * netRetries);
+          return;
+        }
+        if (d.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries < 2) {
+          mediaRetries += 1;
+          try { hls.recoverMediaError(); return; } catch (e) { /* fall through to fail */ }
+        }
+        fail();
+      });
+      hls.loadSource(url);
+      hls.attachMedia(video);
+    }, () => attachNative());
     return () => {
       stopped = true;
-      if (hls) { try { hls.destroy(); } catch (e) {} }
+      clearRetry();
+      if (nativeErr) { video.removeEventListener("error", nativeErr); nativeErr = null; }
+      if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
     };
   };
 
@@ -571,7 +606,7 @@
         if (hlsUrl) {
           hlsCleanup = attachHls(v, hlsUrl, () => {
             if (player === v) { el.classList.remove("is-playing"); if (play) play.setAttribute("aria-label", "Retry live stream"); }
-          });
+          }, autoplay);
         } else {
           v.src = url;
         }

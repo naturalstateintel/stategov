@@ -39,7 +39,9 @@
     inbox: { st: "idle", items: [] }, ov: { st: "idle", rows: [] },
     q: "", hide: null, re: null, kind: "event", busy: false,
   };
-  const TABS = [["inbox", "Inbox"], ["bills", "Bills"], ["notes", "Notes & events"], ["log", "Log"]];
+  const TABS = [["inbox", "Inbox"], ["bills", "Bills"], ["notes", "Notes & events"], ["log", "Log"], ["usage", "Usage"]];
+  const UA = () => SG._opAnalytics || null;
+  const hmOn = () => !!UA()?.heatmapOn?.();
 
   /* ---------- labels: overlays carry only record ids, so the desk remembers what it named ---------- */
   const LABELS = "desk_labels";
@@ -232,11 +234,14 @@
       `<p>${esc(logText(r))}<br><small>${esc([r.operator_name, STATUS[r.status]].filter(Boolean).join(" · "))}</small></p>` +
       (r.status === "active" ? `<button type="button" class="op-undo" data-desk-a="undo" data-id="${esc(r.id)}">Undo</button>` : `<span></span>`) + `</li>`).join("") + `</ul>`;
   };
-  const PANELS = { inbox: tabInbox, bills: tabBills, notes: tabNotes, log: tabLog };
+  const PANELS = { inbox: tabInbox, bills: tabBills, notes: tabNotes, log: tabLog, usage: () => UA()?.renderTab?.() || "" };
 
-  const drawerHTML = () => `<aside class="op-dr" data-op role="dialog" aria-modal="true" aria-labelledby="op-dr-t" tabindex="-1">` +
+  const drawerHTML = () => `<aside class="op-dr" data-op data-tab="${D.tab}" role="dialog" aria-modal="true" aria-labelledby="op-dr-t" tabindex="-1">` +
     `<header class="op-dr-h"><div class="op-dr-hd"><h2 class="op-dr-t" id="op-dr-t">Desk</h2><p class="op-dr-s">${esc(SG.account?.name || "")} · operator</p></div>` +
+    `<div class="op-dr-sws">` +
     `<button type="button" class="op-sw" role="switch" aria-checked="${D.mode}" data-desk-a="mode"><span class="op-sw-k" aria-hidden="true"></span>Desk mode</button>` +
+    `<button type="button" class="op-sw" role="switch" aria-checked="${hmOn()}" data-desk-a="heatmap"><span class="op-sw-k" aria-hidden="true"></span>Heatmap</button>` +
+    `</div>` +
     ui.button("Close", { kind: "quiet", size: "s", iconOnly: true, icon: "x", attrs: "data-close" }) + `</header>` +
     `<form class="op-cmd" data-desk-form="cmd"><input class="sg-input" name="c" data-desk-cmd aria-label="Desk command" placeholder="HB1001 vote pass 12-3" autocomplete="off" spellcheck="false">` +
     `${ui.button("Apply", { kind: "primary", size: "s", type: "submit", attrs: "disabled" })}</form><div class="op-cmd-st" role="status" aria-live="polite"></div>` +
@@ -248,15 +253,21 @@
     paintMark();
     const dr = D.layer && D.layer.panel;
     if (!dr || !dr.isConnected) return;
+    dr.dataset.tab = D.tab;
     const a = document.activeElement, inPanel = a && dr.contains(a) && a.closest("[data-desk-panel],[data-desk-tabs]");
-    const key = inPanel && (a.dataset.f ? `[data-f="${a.dataset.f}"]` : a.dataset.deskA ? `[data-desk-a="${a.dataset.deskA}"]${a.dataset.id ? `[data-id="${CSS.escape(a.dataset.id)}"]` : a.dataset.v ? `[data-v="${a.dataset.v}"]` : ""}` : null);
+    const key = inPanel && (a.dataset.f ? `[data-f="${a.dataset.f}"]`
+      : a.dataset.uaF ? `[data-ua-f="${a.dataset.uaF}"]`
+      : a.dataset.ua ? `[data-ua="${a.dataset.ua}"]${a.dataset.v ? `[data-v="${CSS.escape(a.dataset.v)}"]` : ""}`
+      : a.dataset.deskA ? `[data-desk-a="${a.dataset.deskA}"]${a.dataset.id ? `[data-id="${CSS.escape(a.dataset.id)}"]` : a.dataset.v ? `[data-v="${a.dataset.v}"]` : ""}` : null);
     const caret = a && a.dataset?.f && typeof a.selectionStart === "number" ? a.selectionStart : null;
     dr.querySelector("[data-desk-tabs]").innerHTML = tabs();
     const panel = dr.querySelector("[data-desk-panel]");
     panel.setAttribute("aria-labelledby", `op-tab-${D.tab}`);
     panel.innerHTML = PANELS[D.tab]();
-    const sw = dr.querySelector(".op-sw");
+    const sw = dr.querySelector('.op-sw[data-desk-a="mode"]');
     if (sw) sw.setAttribute("aria-checked", String(D.mode));
+    const hsw = dr.querySelector('.op-sw[data-desk-a="heatmap"]');
+    if (hsw) hsw.setAttribute("aria-checked", String(hmOn()));
     if (inPanel) {
       const next = (key && dr.querySelector(key)) || (a.dataset.deskA === "tab" ? dr.querySelector(`#op-tab-${D.tab}`) : panel);
       next.focus({ preventScroll: true });
@@ -266,6 +277,7 @@
   const open = (from, tab) => {
     if (!active()) return;
     if (tab) D.tab = tab;
+    if (D.tab === "usage") UA()?.ensureLoaded?.();
     if (D.layer && D.layer.panel.isConnected) { paint(); return; }
     D.layer = ui.layer("dialog", drawerHTML(), { from: from || document.activeElement, focus: "[data-desk-cmd]", onClose: () => {
       D.layer = null;
@@ -525,7 +537,8 @@
     const item = D.inbox.items.find((h) => h.id === id);
     if (a === "open") { e.preventDefault(); open(b); return; }
     if (a === "mode") { setMode(!D.mode); return; }
-    if (a === "tab") { D.tab = v; D.re = D.hide = null; paint(); return; }
+    if (a === "heatmap") { UA()?.heatmap?.(!hmOn()); return; }
+    if (a === "tab") { D.tab = v; D.re = D.hide = null; if (v === "usage") UA()?.ensureLoaded?.(); paint(); return; }
     if (a === "retry") { refresh(); paint(); return; }
     if (a === "q-sup") return run(b, () => settle(item, "suppress_action", "Suppressed from the desk inbox"));
     if (a === "q-ok") return run(b, () => settle(item, "approve_quarantined", "Approved from the desk inbox"));
@@ -572,6 +585,7 @@
     const i = TABS.findIndex(([k]) => k === D.tab);
     const n = e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + TABS.length) % TABS.length;
     D.tab = TABS[n][0];
+    if (D.tab === "usage") UA()?.ensureLoaded?.();
     paint();
     D.layer?.panel.querySelector(`#op-tab-${D.tab}`)?.focus({ preventScroll: true });
   });
@@ -610,7 +624,9 @@
     }
   });
 
-  SG.desk = { active, open, close, toggle, footMark, setMode, mode: () => D.mode, refresh, state: () => D };
+  const heatmap = (on) => UA()?.heatmap?.(on) ?? false;
+  UA()?.bind?.({ paint, open, close });
+  SG.desk = { active, open, close, toggle, footMark, setMode, mode: () => D.mode, heatmap, heatmapOn: hmOn, refresh, state: () => D };
   if (!active()) return;
   paintMark();
   refresh();
