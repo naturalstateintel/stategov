@@ -259,20 +259,6 @@
   </section>
 </main>
 <noscript><p style="padding: var(--s-5)">Sign-in needs JavaScript. Turn it on, then reload the page.</p></noscript>
-<!-- A partner link's code (?ref=CODE or ?code=CODE), kept on this device for 30 days: the same lines as index.html. -->
-<script>(function () {
-  try {
-    var hash = location.hash.split("?"), plans = /^#\/(?:upgrade|plans)$/.test(hash[0]);
-    var s = new URLSearchParams(location.search), h = new URLSearchParams(hash.slice(1).join("?"));
-    var code = String(s.get("ref") || s.get("code") || h.get("ref") || (plans && h.get("code")) || "").toUpperCase();
-    if (!/^[A-Z0-9_-]{2,32}$/.test(code)) return;
-    localStorage.setItem("sg1:referral_code", JSON.stringify({ code: code, at: Date.now() }));
-    s.delete("ref"); s.delete("code"); h.delete("ref");
-    if (plans) h.delete("code");
-    var search = s.toString(), route = h.toString();
-    history.replaceState(history.state, "", location.pathname + (search ? "?" + search : "") + hash[0] + (route ? "?" + route : ""));
-  } catch (e) {}
-})();</script>
 <script src="config.js"></script>
 <script src="core/clerk.js"></script>
 <script>(function () {
@@ -290,10 +276,15 @@
   var ATTR_KEYS = ["utm_source","utm_medium","utm_campaign","utm_content","utm_term","fbclid","gclid","ref","src","landing_path","referrer_host"];
   var ATTR_URL_KEYS = ["utm_source","utm_medium","utm_campaign","utm_content","utm_term","fbclid","gclid","ref","src"];
   var cleanAttr = function (v) { return typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 200) : ""; };
+  var ownAttrHost = function (h) { return !h || h === location.hostname.toLowerCase() || /(^|\.)stategov\.io\.?$/i.test(h); };
   var pickAttr = function (obj) {
     var out = {};
     if (!obj || typeof obj !== "object" || Array.isArray(obj)) return out;
-    for (var i = 0; i < ATTR_KEYS.length; i++) { var k = ATTR_KEYS[i], v = cleanAttr(obj[k]); if (v) out[k] = v; }
+    for (var i = 0; i < ATTR_KEYS.length; i++) {
+      var k = ATTR_KEYS[i], v = cleanAttr(obj[k]);
+      if (!v || (k === "referrer_host" && ownAttrHost(v.toLowerCase()))) continue;
+      out[k] = v;
+    }
     return out;
   };
   var readAttribution = function () {
@@ -308,7 +299,7 @@
       if (uv) { fromUrl[uk] = uv; anyUrl = true; }
     }
     if (anyUrl) {
-      try { if (document.referrer) { var rh = cleanAttr(new URL(document.referrer).hostname.toLowerCase()); if (rh && rh !== location.hostname.toLowerCase()) fromUrl.referrer_host = rh; } } catch (e) {}
+      try { if (document.referrer) { var rh = cleanAttr(new URL(document.referrer).hostname.toLowerCase()); if (!ownAttrHost(rh)) fromUrl.referrer_host = rh; } } catch (e) {}
     }
     var merged = {};
     for (var n = 0; n < ATTR_KEYS.length; n++) {
@@ -323,7 +314,21 @@
   };
   var hostedSignup = !TICKET && !window.ReactNativeWebView && !!(window.SG_CONFIG && window.SG_CONFIG.edition === "hosted");
   var attribution = hostedSignup ? readAttribution() : null;
-  var source = (q.get("src") || (attribution && attribution.src) || "").toLowerCase();
+  /* A partner link's code (?ref=CODE or ?code=CODE), kept on this device for 30 days: runs after
+     readAttribution() so ?ref= is captured in sg1:attr before the address drops it (same rule as index.html). */
+  try {
+    var refHash = location.hash.split("?"), refPlans = /^#\/(?:upgrade|plans)$/.test(refHash[0]);
+    var refS = new URLSearchParams(location.search), refH = new URLSearchParams(refHash.slice(1).join("?"));
+    var refCode = String(refS.get("ref") || refS.get("code") || refH.get("ref") || (refPlans && refH.get("code")) || "").toUpperCase();
+    if (/^[A-Z0-9_-]{2,32}$/.test(refCode)) {
+      localStorage.setItem("sg1:referral_code", JSON.stringify({ code: refCode, at: Date.now() }));
+      refS.delete("ref"); refS.delete("code"); refH.delete("ref");
+      if (refPlans) refH.delete("code");
+      var refSearch = refS.toString(), refRoute = refH.toString();
+      history.replaceState(history.state, "", location.pathname + (refSearch ? "?" + refSearch : "") + refHash[0] + (refRoute ? "?" + refRoute : ""));
+    }
+  } catch (e) {}
+  var source = ((attribution && attribution.src) || q.get("src") || "").toLowerCase();
   var campaign = /(?:^|-)(meta-reels-(?:03-transcript|02-amendment|06-free)|(?:li|fb|x)-4hr-video|facebook|linkedin|meta|google|instagram|x|newsletter|seo)$/.exec(source);
   var acquisition = hostedSignup ? (campaign ? campaign[1] : /^(?:card-)?seo-/.test(source) ? "seo" : "") : "";
   function withAcquisition(options) {

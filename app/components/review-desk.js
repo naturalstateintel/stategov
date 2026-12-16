@@ -435,8 +435,7 @@
   K.billLink = (session, id) => {
     const m = /^(\d{4})(R|F|S\d+)$/.exec(String(session || ""));
     if (!m || !BILL.test(String(id || ""))) return null;
-    const y = +m[1], bi = y % 2 ? y : y - 1;
-    return `https://www.arkleg.state.ar.us/Bills/Detail?ddBienniumSession=${bi}%2F${session}&id=${id}`;
+    return `https://www.arkleg.state.ar.us/Home/FTPDocument?path=${encodeURIComponent(`/Bills/${session}/Public/${id}.pdf`)}`;
   };
   K.sheet = (w) => {
     const groups = new Map();

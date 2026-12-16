@@ -41,10 +41,15 @@
     var KEYS = ["utm_source","utm_medium","utm_campaign","utm_content","utm_term","fbclid","gclid","ref","src","landing_path","referrer_host"];
     var URL_KEYS = ["utm_source","utm_medium","utm_campaign","utm_content","utm_term","fbclid","gclid","ref","src"];
     var clean = function (v) { return typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 200) : ""; };
+    var ownHost = function (h) { return !h || h === location.hostname.toLowerCase() || /(^|\.)stategov\.io\.?$/i.test(h); };
     var pick = function (obj) {
       var out = {};
       if (!obj || typeof obj !== "object" || Array.isArray(obj)) return out;
-      for (var i = 0; i < KEYS.length; i++) { var k = KEYS[i], v = clean(obj[k]); if (v) out[k] = v; }
+      for (var i = 0; i < KEYS.length; i++) {
+        var k = KEYS[i], v = clean(obj[k]);
+        if (!v || (k === "referrer_host" && ownHost(v.toLowerCase()))) continue;
+        out[k] = v;
+      }
       return out;
     };
     var fromCookie = {};
@@ -56,7 +61,7 @@
     for (var j = 0; j < URL_KEYS.length; j++) { var uk = URL_KEYS[j], uv = clean(q.get(uk)); if (uv) { fromUrl[uk] = uv; anyUrl = true; } }
     if (anyUrl) {
       var lp = clean(location.pathname); if (lp) fromUrl.landing_path = lp;
-      try { if (document.referrer) { var rh = clean(new URL(document.referrer).hostname.toLowerCase()); if (rh && rh !== location.hostname.toLowerCase()) fromUrl.referrer_host = rh; } } catch (e) {}
+      try { if (document.referrer) { var rh = clean(new URL(document.referrer).hostname.toLowerCase()); if (!ownHost(rh)) fromUrl.referrer_host = rh; } } catch (e) {}
     }
     var merged = {};
     for (var n = 0; n < KEYS.length; n++) {

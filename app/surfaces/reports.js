@@ -237,7 +237,7 @@
       (m.empty ? `<p class="rp-none" data-ui>${esc(m.empty)}${m.priOut ? " Pick another priority." : m.kind === "snapshot" ? " Pick an earlier day." : m.kind === "final" ? " Pick another session." : ""}</p>` : "") +
       (!m.empty && !m.inn.length && !m.fresh.some((r) => !r.left) ? `<p class="rp-none" data-ui>Every bill is left out. Tick a bill to put it back.</p>` : "") +
       `<footer class="rp-foot">` + m.notes.map((x) => `<p data-ui>${esc(x)}</p>`).join("") +
-      `<p data-src="derived:college-stages${m.groups.some((g) => g.n && (g.id === "ec" || g.id === "general")) ? " derived:bill-facts" : ""}">Sources: ${m.srcs.map(([a, x]) => `${esc(a)}: ${esc(x)}.`).join(" ")} Bill numbers link to each bill's page on arkleg.state.ar.us.</p>` +
+      `<p data-src="derived:college-stages${m.groups.some((g) => g.n && (g.id === "ec" || g.id === "general")) ? " derived:bill-facts" : ""}">Sources: ${m.srcs.map(([a, x]) => `${esc(a)}: ${esc(x)}.`).join(" ")} Bill numbers link to each bill's official PDF on arkleg.state.ar.us.</p>` +
       (b.footer ? `<p class="rp-fline"${tag(b.src)}>${esc(b.footer)}</p>` : "") + `</footer></article>`;
   };
 
@@ -544,9 +544,26 @@
           const url = line.trim();
           if (!/^https:\/\/(?:www\.)?arkleg\.state\.ar\.us\//i.test(url)) { body.push(esc(line)); continue; }
           const id = /^- ([A-Z]+\d+):/.exec(first)?.[1];
-          if (id && /^\/Bills\/Detail$/i.test(new URL(url).pathname) && new URL(url).searchParams.get("id") === id) {
-            heading = "- " + link(url, id) + esc(first.slice(id.length + 2));
-          } else body.push(link(url, "Legislature’s bill page"));
+          let href = url, matchBill = false;
+          try {
+            const u = new URL(url);
+            if (/^\/Bills\/Detail$/i.test(u.pathname) && id && u.searchParams.get("id") === id) {
+              const biSess = String(u.searchParams.get("ddBienniumSession") || "");
+              const sess = biSess.includes("/") ? biSess.split("/").pop().toUpperCase() : "";
+              if (/^\d{4}[A-Z][A-Z0-9]{0,3}$/.test(sess)) {
+                href = `https://www.arkleg.state.ar.us/Home/FTPDocument?path=${encodeURIComponent(`/Bills/${sess}/Public/${id}.pdf`)}`;
+              }
+              matchBill = true;
+            } else if (/^\/Home\/FTPDocument$/i.test(u.pathname) && id) {
+              const p = String(u.searchParams.get("path") || "");
+              if (new RegExp(`^/Bills/[^/]+/Public/${id}\.pdf$`, "i").test(p)) matchBill = true;
+            } else if (/^\/Acts\/FTPDocument$/i.test(u.pathname) && id) {
+              matchBill = true;
+            }
+          } catch (e) { /* keep fallback */ }
+          if (id && matchBill) {
+            heading = "- " + link(href, id) + esc(first.slice(id.length + 2));
+          } else body.push(link(href, "Official PDF on arkleg.state.ar.us"));
         }
         return `<p><strong>${heading}</strong>${body.length ? "\n" + body.join("\n") : ""}</p>`;
       }).join("");

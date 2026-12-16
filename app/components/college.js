@@ -148,7 +148,13 @@
     return PN.sponsorChips(sp, { max: o.max == null ? 3 : o.max, moreWord: more === 1 ? "co-sponsor" : "co-sponsors", moreHref: o.moreHref || C.route(key), cls: o.cls });
   };
   C.stage = (k) => { const b = C.bill(k), BB = B(); return b && BB ? db(() => BB.stage(b), null) : null; };
-  C.pdf = (k) => { const b = C.bill(k); return (b && b.pdf) || null; };
+  const directPdf = (u) => (typeof u === "string" && /^https:\/\/(?:www\.)?arkleg\.state\.ar\.us\//i.test(u) && !/\/Bills\/Detail/i.test(u) ? u : null);
+  C.billPdf = (k) => {
+    const key = C.key(k), [s, id] = key.split(":");
+    if (!/^\d{4}(?:R|F|S\d+)$/.test(s || "") || !/^[A-Z]{1,4}\d{1,5}$/.test(id || "")) return null;
+    return `https://www.arkleg.state.ar.us/Home/FTPDocument?path=${encodeURIComponent(`/Bills/${s}/Public/${id}.pdf`)}`;
+  };
+  C.pdf = (k) => { const b = C.bill(k); return directPdf(b && b.pdf) || C.billPdf(k); };
   /* W106H: a bill the platform hid stays stored on its list and is never drawn (SG.isHiddenBill) */
   const visible = (k) => { const b = C.bill(k); return !!b && !!b.filed && b.filed <= today() && !(SG.isHiddenBill && SG.isHiddenBill(k)); };
 
@@ -975,8 +981,8 @@
     const key = C.key(k), inf = C.info(key), st = C.stages(key);
     if (!st.act || !st.act.n) return null;
     if (inf && inf.act_pdf) return inf.act_pdf;
-    const s = key.split(":")[0];
-    return `https://arkleg.state.ar.us/Acts/FTPDocument?path=%2FACTS%2F${s}%2FPublic%2F&file=${st.act.n}.pdf&ddBienniumSession=2025%2F${s}`;
+    const s = key.split(":")[0], y = parseInt(s, 10) || 2025, bi = y % 2 ? y : y - 1;
+    return `https://www.arkleg.state.ar.us/Acts/FTPDocument?path=%2FACTS%2F${s}%2FPublic%2F&file=${st.act.n}.pdf&ddBienniumSession=${bi}%2F${s}`;
   };
 
   /* ---------- outside reviews and shares (Demo people; nothing is emailed) ---------- */
@@ -1300,11 +1306,11 @@
     a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   };
-  /* the rows a list export prints: number, where it stands, sponsor, title, the legislature’s bill page */
+  /* the rows a list export prints: number, where it stands, sponsor, title, the official bill or act PDF */
   C.exportRows = (keys) => keys.map((k) => {
     const b = C.bill(k), st = C.stage(k), sp = C.sponsor(k), v = C.version(k);
     return { id: b ? b.id : C.key(k), session: C.sessionShort(C.key(k).split(":")[0]), stage: st ? st.text : "", sponsor: sp ? sp.text : "",
-      title: C.title(k), url: (/^\d{4}(?:R|F|S\d+):[A-Z]+\d+$/.test(C.key(k)) && SG.lane.reports?.publicUrl(k)) || C.actPdf(k) || C.pdf(k) || "", amend: v ? v.n : 0 };
+      title: C.title(k), url: C.actPdf(k) || C.pdf(k) || "", amend: v ? v.n : 0 };
   });
   const ascii = (s) => String(s || "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[^\x20-\x7e]/g, " ");
   const wrap = (s, max) => {

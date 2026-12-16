@@ -1838,7 +1838,7 @@
         if (a > 0) a = flat.indexOf(" ", a) + 1;
         if (z < flat.length) z = flat.lastIndexOf(" ", z);
         const id = webPut(`bill-text-search:${key}`, { kind: "record", title: `${b.id} (${h.session_code}) bill text, as the StateGov platform's text search returns it`,
-          tool: "platform-api GET /api/search/semantic", url: b.pdf || `https://www.arkleg.state.ar.us/Bills/Detail?id=${encodeURIComponent(h.bill_id)}&ddBienniumSession=${encodeURIComponent(s.slice(0, 4))}%2F${encodeURIComponent(s)}`, pulled_at: pulled });
+          tool: "platform-api GET /api/search/semantic", url: b.pdf || `https://www.arkleg.state.ar.us/Home/FTPDocument?path=${encodeURIComponent(`/Bills/${s}/Public/${h.bill_id}.pdf`)}`, pulled_at: pulled });
         out.push({ key, b, src: id, web: true, cut: [a > 0, z < flat.length], lines: [{ at: null, parts: lineParts(flat.slice(a, z), res) }] });
         if (out.length >= limit) break;
       }

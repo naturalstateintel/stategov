@@ -102,65 +102,99 @@
     s.onerror = () => { hlsLib = null; rej(new Error("hls.js did not load")); };
     document.head.appendChild(s);
   }));
-  /* play the legislature's HLS stream in a <video>: hls.js whenever MSE is supported (Chrome, Edge, Firefox, desktop Safari),
-     native <video src> only when hls.js is unsupported (iOS Safari). Chromium/Edge 159+ returns "maybe" for canPlayType on HLS
-     but fails to demux SLIQ streams natively, so hls.js must run first. onFail runs once after bounded retries fail. */
+  /* True only for real Apple Safari / iOS WebKit with native HLS support.
+     Chromium/Edge 159+ include "Safari/537.36" in UA and report canPlayType === "maybe" while failing native SLIQ HLS,
+     so non-Safari engines must prefer hls.js. Meanwhile hls.js 1.5.20 detects ManagedMediaSource on iOS 17.1+ and MediaSource
+     on macOS Safari, which breaks AirPlay (disableRemotePlayback = true) and requires SLIQ CORS if hls.js runs first. */
+  const preferNativeHls = (video) => {
+    if (!video || !video.canPlayType || !video.canPlayType("application/vnd.apple.mpegurl")) return false;
+    const ua = (typeof navigator !== "undefined" && navigator.userAgent) || "";
+    const touch = (typeof navigator !== "undefined" && navigator.maxTouchPoints) || 0;
+    if (/iPad|iPhone|iPod/i.test(ua) || (/Macintosh/i.test(ua) && touch > 1 && !/Chrome|Chromium|Edg\/|Firefox|OPR\//i.test(ua))) return true;
+    return /AppleWebKit/i.test(ua) && /Safari/i.test(ua) &&
+      !/Chrome|Chromium|CriOS|Edg|EdgiOS|EdgA|FxiOS|Firefox|OPR|OPiOS|Android|HeadlessChrome/i.test(ua);
+  };
+  /* Play the legislature's HLS stream in a <video>:
+     - Apple Safari & iOS WebKit: native <video src> first (preserves AirPlay and avoids SLIQ CORS), falling back once to hls.js on error.
+     - Chrome, Edge 159+, Firefox, Android: hls.js first with bounded retries, falling back to native only if hls.js fails to load or is unsupported.
+     onFail runs once after all recovery paths fail. */
   const attach = (video, url, onFail) => {
     let hls = null, stopped = false, failed = false, retryTimer = null, nativeErr = null;
     const clearRetry = () => { if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; } };
+    const clearNativeErr = () => { if (nativeErr) { video.removeEventListener("error", nativeErr); nativeErr = null; } };
     const fail = () => {
       if (failed || stopped) return;
       failed = true;
       clearRetry();
+      clearNativeErr();
       if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
       onFail();
     };
-    const attachNative = () => {
-      if (stopped) return;
-      if (!video.canPlayType || !video.canPlayType("application/vnd.apple.mpegurl")) { fail(); return; }
-      nativeErr = () => fail();
+    const attachNative = (onNativeError) => {
+      if (stopped || failed) return;
+      if (!video.canPlayType || !video.canPlayType("application/vnd.apple.mpegurl")) { onNativeError(); return; }
+      clearNativeErr();
+      nativeErr = () => {
+        nativeErr = null;
+        if (stopped || failed) return;
+        onNativeError();
+      };
       video.addEventListener("error", nativeErr, { once: true });
       video.src = url;
-      video.play && video.play().catch(() => {});
+      if (video.play) video.play().catch(() => {});
     };
-    loadHls().then((Hls) => {
-      if (stopped) return;
-      if (!Hls || !Hls.isSupported()) { attachNative(); return; }
-      let netRetries = 0, mediaRetries = 0;
-      hls = new Hls({ liveDurationInfinity: true, backBufferLength: 60 });
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        if (!stopped && video.play) video.play().catch(() => {});
+    const attachHlsJs = (onUnsupported) => {
+      if (stopped || failed) return;
+      loadHls().then((Hls) => {
+        if (stopped || failed) return;
+        if (!Hls || !Hls.isSupported()) { onUnsupported(); return; }
+        let netRetries = 0, mediaRetries = 0;
+        hls = new Hls({ liveDurationInfinity: true, backBufferLength: 60 });
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          if (!stopped && !failed && video.play) video.play().catch(() => {});
+        });
+        hls.on(Hls.Events.FRAG_LOADED, () => { netRetries = 0; });
+        hls.on(Hls.Events.ERROR, (ev, d) => {
+          if (!d || !d.fatal || stopped || failed) return;
+          if (d.type === Hls.ErrorTypes.NETWORK_ERROR && netRetries < 1) {
+            netRetries += 1;
+            clearRetry();
+            const manifestErr = d.details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR || d.details === Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT;
+            retryTimer = setTimeout(() => {
+              if (stopped || failed || !hls) return;
+              if (manifestErr) hls.loadSource(url);
+              else hls.startLoad();
+            }, 1000 * netRetries);
+            return;
+          }
+          if (d.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries < 2) {
+            mediaRetries += 1;
+            try { hls.recoverMediaError(); return; } catch (e) { /* fall through to fail */ }
+          }
+          fail();
+        });
+        hls.loadSource(url);
+        hls.attachMedia(video);
+      }).catch(() => {
+        if (!stopped && !failed) onUnsupported();
       });
-      hls.on(Hls.Events.FRAG_LOADED, () => { netRetries = 0; });
-      hls.on(Hls.Events.ERROR, (ev, d) => {
-        if (!d || !d.fatal || stopped) return;
-        if (d.type === Hls.ErrorTypes.NETWORK_ERROR && netRetries < 1) {
-          netRetries += 1;
-          clearRetry();
-          const manifestErr = d.details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR || d.details === Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT;
-          retryTimer = setTimeout(() => {
-            if (stopped || !hls) return;
-            if (manifestErr) hls.loadSource(url);
-            else hls.startLoad();
-          }, 1000 * netRetries);
-          return;
-        }
-        if (d.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries < 2) {
-          mediaRetries += 1;
-          try { hls.recoverMediaError(); return; } catch (e) { /* fall through to fail */ }
-        }
-        fail();
+    };
+    if (preferNativeHls(video)) {
+      attachNative(() => {
+        video.removeAttribute("src");
+        if (video.load) video.load();
+        attachHlsJs(fail);
       });
-      hls.loadSource(url);
-      hls.attachMedia(video);
-    }).catch(() => attachNative());
+    } else {
+      attachHlsJs(() => attachNative(fail));
+    }
     return () => {
       stopped = true;
       clearRetry();
-      if (nativeErr) { video.removeEventListener("error", nativeErr); nativeErr = null; }
+      clearNativeErr();
       if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
       video.removeAttribute("src");
-      video.load && video.load();
+      if (video.load) video.load();
     };
   };
 
@@ -172,7 +206,8 @@
     const name = (SG.say && SG.say.text && SG.say.text("room", id)) || h0.short || h0.title;
     const feed = SG.onair && SG.onair.feed && SG.onair.feed();
     const stream = oa0.stream;
-    const pageUrl = stream && /^https:\/\//i.test(String(stream.page_url || "")) ? stream.page_url : null;
+    const safePageUrl = (s) => (s && /^https:\/\//i.test(String(s.page_url || "")) ? s.page_url : null);
+    const pageUrl = safePageUrl(stream);
     const player = stream?.hls_url && !["likely_ended", "ended"].includes(oa0.status)
       ? `<div class="onair-stage"><video class="onair-video" playsinline muted autoplay controls preload="none" aria-label="${esc(pending(oa0) ? name : `${name}, live`)}"${tag(oa0.src)}></video></div>`
       : "";
@@ -214,7 +249,9 @@
       }
       const v = stage.querySelector(".onair-video");
       if (!v) return;
-      stopStream = attach(v, stream.hls_url, () => {
+      let failedSync = false;
+      const stop = attach(v, stream.hls_url, () => {
+        failedSync = true;
         stopStream = null;
         const cur = root.querySelector(".onair-stage");
         if (!cur) return;
@@ -225,6 +262,7 @@
         const retryBtn = cur.querySelector('[data-onair="retry"]');
         if (retryBtn) retryBtn.addEventListener("click", () => mountStream(true), { once: true });
       });
+      if (!failedSync) stopStream = stop;
     };
     if (root.querySelector(".onair-video") && stream) mountStream(false);
     /* the transcript follows the newest line unless the reader has scrolled back */
@@ -251,7 +289,8 @@
       const h = db(() => SG.db.hearing(id), null);
       if (!h || !h.on_air || h.on_air.status !== oa0.status ||
           h.on_air.sliq_content_id !== oa0.sliq_content_id ||
-          h.on_air.stream?.hls_url !== stream?.hls_url || h.on_air.stream?.page_url !== pageUrl) {
+          (h.on_air.stream?.hls_url || null) !== (stream?.hls_url || null) ||
+          safePageUrl(h.on_air.stream) !== pageUrl) {
         SG.render();
         return;
       }

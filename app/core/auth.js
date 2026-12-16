@@ -238,7 +238,7 @@
       return false;
     }
     purge(id, true);
-    try { sessionStorage.removeItem("sg1:whip_denied"); } catch (e) { /* storage blocked */ }
+    try { sessionStorage.removeItem("sg1:whip_denied"); sessionStorage.removeItem("sg1:attr"); } catch (e) { /* storage blocked */ }
     const now = stored();
     if (now && now.id !== id) { reload(); return false; }
     SG.store.set(SEEN, false);
@@ -267,6 +267,7 @@
       await c.user.delete();
       gone = true;
       purge(id, true);
+      try { sessionStorage.removeItem("sg1:whip_denied"); sessionStorage.removeItem("sg1:attr"); } catch (e) { /* storage blocked */ }
       const kept = stored();
       if (!kept || kept.id === id) {
         for (const k of Object.keys(localStorage)) {
@@ -301,22 +302,29 @@
       let owner = null;
       try { owner = JSON.parse(localStorage.getItem(`sg1:u:${SG.account.id}:workspace_owner`) || "null"); } catch (e) { /* none */ }
       purge(SG.account.id, false, !/^org:/.test(String(owner || "")));
+      if (!c.user) { try { sessionStorage.removeItem("sg1:attr"); } catch (e) { /* storage blocked */ } }
     }
     if (A.remember(c.user || null)) { try { sessionStorage.removeItem("sg1:whip_denied"); } catch (e) { /* storage blocked */ } reload(); }
     else if (c.user && SG.account && c.user.id === SG.account.id) {
       if (profile(c.user).operator) { verified = true; A.loadDesk(); }
-      syncAttribution(c.user.id);
+      syncAttribution(c.user);
     }
   };
   /* First-touch campaign attribution sync (untrusted reporting hint only). Sends sg_attr / sg1:attr once per user
      to platform-api POST /me/attribution so OAuth signups never drop attribution; the server keeps first-touch immutable. */
   const ATTR_KEYS = ["utm_source","utm_medium","utm_campaign","utm_content","utm_term","fbclid","gclid","ref","src","landing_path","referrer_host"];
+  const ATTR_MAX_AGE = 24 * 60 * 60 * 1000;
+  const ownAttrHost = (h) => !h || h === String(location.hostname || "").toLowerCase() || /(^|\.)stategov\.io\.?$/i.test(h);
   const readStoredAttribution = () => {
     const clean = (v) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 200) : "");
     const pick = (obj) => {
       const out = {};
       if (!obj || typeof obj !== "object" || Array.isArray(obj)) return out;
-      for (const k of ATTR_KEYS) { const v = clean(obj[k]); if (v) out[k] = v; }
+      for (const k of ATTR_KEYS) {
+        const v = clean(obj[k]);
+        if (!v || (k === "referrer_host" && ownAttrHost(v.toLowerCase()))) continue;
+        out[k] = v;
+      }
       return out;
     };
     let fromCookie = {}, kept = {};
@@ -327,10 +335,17 @@
     return Object.keys(merged).length ? merged : null;
   };
   let attrSynced = false;
-  const syncAttribution = (uid) => {
+  const syncAttribution = (user) => {
+    const uid = user && user.id;
     if (attrSynced || !uid || CFG.edition !== "hosted" || !SG.platform || typeof SG.platform.post !== "function") return;
     const sentKey = `sg1:attr_sent:${uid}`;
     try { if (localStorage.getItem(sentKey)) { attrSynced = true; return; } } catch (e) {}
+    const createdMs = user.createdAt ? new Date(user.createdAt).getTime() : 0;
+    if (!createdMs || !Number.isFinite(createdMs) || Date.now() - createdMs > ATTR_MAX_AGE) {
+      attrSynced = true;
+      if (createdMs && Number.isFinite(createdMs)) { try { localStorage.setItem(sentKey, "1"); } catch (e) {} }
+      return;
+    }
     const attribution = readStoredAttribution();
     if (!attribution) return;
     attrSynced = true;
@@ -398,6 +413,7 @@
      choice is shared by every tab on the device (sg1:auth_org), so a tab never takes it from there: another tab may
      have switched since this one drew. A page whose account or organization is no longer the one signed in gets no
      token and reloads as the current one; its unsent edits stay under their own workspace on this device */
+  let switching = null, lastReloadCheck = 0;
   const token = async ({ activate = true } = {}) => {
     if (gone) return null;
     const c = await A.load();
@@ -413,7 +429,35 @@
       want = org && org.id;
     }
     if (activate && want && (!c.organization || c.organization.id !== want)) {
-      try { await c.setActive({ organization: want }); } catch (e) { /* the server answers firm_required */ }
+      if (!switching || switching.want !== want) {
+        const p = (async () => {
+          try {
+            await c.setActive({ organization: want });
+          } catch (e) {
+            /* if membership was revoked on the server, refresh Clerk once and reload into the remaining workspace */
+            if (a && !gone && !stale && c.user && typeof c.user.reload === "function" && Date.now() - lastReloadCheck > 15000) {
+              lastReloadCheck = Date.now();
+              try { await c.user.reload(); } catch (re) { /* offline or unavailable */ }
+              if (gone || stale || !c.user) return;
+              const now = orgOf(c.user);
+              if (c.user.id !== a.id || ((now && now.id) || "") !== (a.org || "")) {
+                const cur = stored();
+                if (c.user.id === a.id && cur && cur.id === a.id && (cur.org || "") === (a.org || "")) {
+                  if (chosen(c.user) === a.org) {
+                    try { localStorage.removeItem(CLERK.orgKey); } catch (ce) { /* storage blocked */ }
+                  }
+                  A.remember(c.user);
+                }
+                stale = true;
+                reload();
+              }
+            }
+          }
+        })().finally(() => { if (switching && switching.p === p) switching = null; });
+        switching = { want, p };
+      }
+      await switching.p;
+      if (activating || gone || stale || !c.session || !c.user) return null;
     }
     if (a && want && (!c.organization || c.organization.id !== want)) return null;
     if (a && (!c.user || c.user.id !== a.id)) return null;

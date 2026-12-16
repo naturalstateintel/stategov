@@ -2120,7 +2120,7 @@
     const list = [...ids(o.ids || []), ref].filter(Boolean);
     const rows = db(() => SG.db.sources(list), []) || [];
     const hit = rows.find((s) => s && s.url && /^https:\/\//.test(s.url));
-    return hit ? hit.url : "";
+    return hit ? (ui.directBillUrl ? ui.directBillUrl(hit.url) : hit.url) : "";
   };
   A.share = (ref, o = {}) => {
     const nat = SG.native;

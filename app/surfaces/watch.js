@@ -28,59 +28,93 @@
     s.onerror = () => { hlsLib = null; rej(new Error("hls.js did not load")); };
     document.head.appendChild(s);
   }));
+  /* True only for real Apple Safari / iOS WebKit with native HLS support.
+     Chromium/Edge 159+ include "Safari/537.36" in UA and report canPlayType === "maybe" while failing native SLIQ HLS,
+     so non-Safari engines must prefer hls.js. Meanwhile hls.js 1.5.20 detects ManagedMediaSource on iOS 17.1+ and MediaSource
+     on macOS Safari, which breaks AirPlay (disableRemotePlayback = true) and requires SLIQ CORS if hls.js runs first. */
+  const preferNativeHls = (video) => {
+    if (!video || !video.canPlayType || !video.canPlayType("application/vnd.apple.mpegurl")) return false;
+    const ua = (typeof navigator !== "undefined" && navigator.userAgent) || "";
+    const touch = (typeof navigator !== "undefined" && navigator.maxTouchPoints) || 0;
+    if (/iPad|iPhone|iPod/i.test(ua) || (/Macintosh/i.test(ua) && touch > 1 && !/Chrome|Chromium|Edg\/|Firefox|OPR\//i.test(ua))) return true;
+    return /AppleWebKit/i.test(ua) && /Safari/i.test(ua) &&
+      !/Chrome|Chromium|CriOS|Edg|EdgiOS|EdgA|FxiOS|Firefox|OPR|OPiOS|Android|HeadlessChrome/i.test(ua);
+  };
   const attachHls = (video, url, onFail, autoplay) => {
     let hls = null, stopped = false, failed = false, retryTimer = null, nativeErr = null;
+    const shouldPlay = () => (typeof autoplay === "function" ? !!autoplay() : !!autoplay);
     const clearRetry = () => { if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; } };
+    const clearNativeErr = () => { if (nativeErr) { video.removeEventListener("error", nativeErr); nativeErr = null; } };
     const fail = () => {
       if (failed || stopped) return;
       failed = true;
       clearRetry();
+      clearNativeErr();
       if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
       if (onFail) onFail();
     };
-    const attachNative = () => {
-      if (stopped) return;
-      if (!video.canPlayType || !video.canPlayType("application/vnd.apple.mpegurl")) { fail(); return; }
-      nativeErr = () => fail();
+    const attachNative = (onNativeError) => {
+      if (stopped || failed) return;
+      if (!video.canPlayType || !video.canPlayType("application/vnd.apple.mpegurl")) { onNativeError(); return; }
+      clearNativeErr();
+      nativeErr = () => {
+        nativeErr = null;
+        if (stopped || failed) return;
+        onNativeError();
+      };
       video.addEventListener("error", nativeErr, { once: true });
       video.src = url;
-      if (autoplay && video.play) video.play().catch(() => {});
+      if (shouldPlay() && video.play) video.play().catch(() => {});
     };
-    loadHls().then((Hls) => {
-      if (stopped) return;
-      if (!Hls || !Hls.isSupported()) { attachNative(); return; }
-      let netRetries = 0, mediaRetries = 0;
-      hls = new Hls({ liveDurationInfinity: true, backBufferLength: 60 });
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        if (autoplay && !stopped && video.play) video.play().catch(() => {});
+    const attachHlsJs = (onUnsupported) => {
+      if (stopped || failed) return;
+      loadHls().then((Hls) => {
+        if (stopped || failed) return;
+        if (!Hls || !Hls.isSupported()) { onUnsupported(); return; }
+        let netRetries = 0, mediaRetries = 0;
+        hls = new Hls({ liveDurationInfinity: true, backBufferLength: 60 });
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          if (shouldPlay() && !stopped && !failed && video.play) video.play().catch(() => {});
+        });
+        hls.on(Hls.Events.FRAG_LOADED, () => { netRetries = 0; });
+        hls.on(Hls.Events.ERROR, (ev, d) => {
+          if (!d || !d.fatal || stopped || failed) return;
+          if (d.type === Hls.ErrorTypes.NETWORK_ERROR && netRetries < 1) {
+            netRetries += 1;
+            clearRetry();
+            const manifestErr = d.details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR || d.details === Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT;
+            retryTimer = setTimeout(() => {
+              if (stopped || failed || !hls) return;
+              if (manifestErr) hls.loadSource(url);
+              else hls.startLoad();
+            }, 1000 * netRetries);
+            return;
+          }
+          if (d.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries < 2) {
+            mediaRetries += 1;
+            try { hls.recoverMediaError(); return; } catch (e) { /* fall through to fail */ }
+          }
+          fail();
+        });
+        hls.loadSource(url);
+        hls.attachMedia(video);
+      }, () => {
+        if (!stopped && !failed) onUnsupported();
       });
-      hls.on(Hls.Events.FRAG_LOADED, () => { netRetries = 0; });
-      hls.on(Hls.Events.ERROR, (ev, d) => {
-        if (!d || !d.fatal || stopped) return;
-        if (d.type === Hls.ErrorTypes.NETWORK_ERROR && netRetries < 1) {
-          netRetries += 1;
-          clearRetry();
-          const manifestErr = d.details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR || d.details === Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT;
-          retryTimer = setTimeout(() => {
-            if (stopped || !hls) return;
-            if (manifestErr) hls.loadSource(url);
-            else hls.startLoad();
-          }, 1000 * netRetries);
-          return;
-        }
-        if (d.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries < 2) {
-          mediaRetries += 1;
-          try { hls.recoverMediaError(); return; } catch (e) { /* fall through to fail */ }
-        }
-        fail();
+    };
+    if (preferNativeHls(video)) {
+      attachNative(() => {
+        video.removeAttribute("src");
+        if (video.load) video.load();
+        attachHlsJs(fail);
       });
-      hls.loadSource(url);
-      hls.attachMedia(video);
-    }, () => attachNative());
+    } else {
+      attachHlsJs(() => attachNative(fail));
+    }
     return () => {
       stopped = true;
       clearRetry();
-      if (nativeErr) { video.removeEventListener("error", nativeErr); nativeErr = null; }
+      clearNativeErr();
       if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
     };
   };
@@ -300,6 +334,7 @@
 
       const unscope = SG.shell.scopeSearch({ id: "said", label: "Search Watch" });
       let disposed = false, hearingsCleanup = null, observer = null, library = null, player = null, hlsCleanup = null, active = null;
+      let hlsFailedEl = null, wantPlay = false;
       let muted = phone, frame = 0, deskCtrl = null;
       let autoAdvance = SG.store.get("watch_auto_advance", true) !== false;
 
@@ -473,6 +508,8 @@
       const latestCard = (item) => latest && item === first;
 
       function release() {
+        hlsFailedEl = null;
+        wantPlay = false;
         if (hlsCleanup) { hlsCleanup(); hlsCleanup = null; }
         if (player) {
           const old = player;
@@ -514,6 +551,7 @@
         if (active === el && player) return;
         release();
         active = el;
+        wantPlay = !!autoplay;
         const item = byId.get(el.dataset.id);
         if (!item) return;
         const m = item.m;
@@ -527,7 +565,11 @@
           sound.setAttribute("aria-pressed", String(!muted));
           sound.disabled = !url;
         }
-        if (!url) { if (play) play.hidden = true; return; }
+        if (play) {
+          play.hidden = !url;
+          if (url) play.setAttribute("aria-label", "Play");
+        }
+        if (!url) return;
         const v = document.createElement("video");
         player = v;
         const sourceIds = ui.ids(fullVideo?.src || m?.video_src || item.src);
@@ -555,9 +597,9 @@
           el.classList.toggle("is-playing", !v.paused);
           if (play) play.setAttribute("aria-label", v.paused ? "Play" : "Pause");
         };
-        v.onplay = state;
+        v.onplay = () => { if (player === v) { wantPlay = true; state(); } };
         v.onplaying = () => { if (player === v) v.classList.add("is-ready"); };
-        v.onpause = state;
+        v.onpause = () => { if (player === v) { if (!v.error) wantPlay = false; state(); } };
         v.onvolumechange = () => { if (player === v) muted = v.muted; };
         const drill = el.querySelector("[data-full]");
         const hearingPath = drill?.getAttribute("href").split("?")[0];
@@ -595,22 +637,45 @@
             }
           };
         }
-        v.onerror = () => {
-          if (player === v) {
-            el.classList.remove("is-playing");
-            v.classList.remove("is-ready");
-            if (play) play.setAttribute("aria-label", "Retry playback");
-          }
-        };
+        if (!hlsUrl) {
+          v.onerror = () => {
+            if (player === v) {
+              el.classList.remove("is-playing");
+              v.classList.remove("is-ready");
+              if (play) play.setAttribute("aria-label", "Retry playback");
+            }
+          };
+        }
         el.querySelector(".wt-screen").insertBefore(v, play);
         if (hlsUrl) {
-          hlsCleanup = attachHls(v, hlsUrl, () => {
-            if (player === v) { el.classList.remove("is-playing"); if (play) play.setAttribute("aria-label", "Retry live stream"); }
-          }, autoplay);
+          const stopHls = attachHls(v, hlsUrl, () => {
+            if (player !== v) return;
+            release();
+            hlsFailedEl = el;
+            if (play) play.setAttribute("aria-label", "Retry live stream");
+          }, () => wantPlay && player === v);
+          if (player === v) hlsCleanup = stopHls;
+          else stopHls();
         } else {
           v.src = url;
+          if (autoplay) v.play().catch(() => {});
         }
-        if (autoplay) v.play().catch(() => {});
+      }
+
+      function togglePlay(el) {
+        if (!el) return;
+        if (active !== el || !player) {
+          activate(el, true);
+          return;
+        }
+        if (player.error) player.load();
+        if (player.paused) {
+          wantPlay = true;
+          player.play().catch(() => {});
+        } else {
+          wantPlay = false;
+          player.pause();
+        }
       }
 
       function extend(el) {
@@ -631,7 +696,7 @@
             else if (visible === change.target) visible = null;
           }
           if (!visible) { release(); return; }
-          activate(visible, !reduced());
+          if (visible !== hlsFailedEl) activate(visible, !reduced());
           extend(visible);
         }, { root: feed, threshold: [0, 0.55] });
         [...feed.children].forEach((el) => observer.observe(el));
@@ -688,34 +753,45 @@
       };
       document.addEventListener("visibilitychange", onVisibility);
 
-      /* Standard video keyboard shortcuts: Space / K (play/pause), J / L (-/+10s), Left / Right (-/+5s), M (mute) */
+      /* Standard video keyboard shortcuts: Space / K (play/pause), J / L (-/+10s), Left / Right (-/+5s), M (mute).
+         Captured before shell.js's global J/K row-stepper (matching clip.js). */
       const onKeydown = (e) => {
-        if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+        if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || (SG.oneKey && SG.oneKey(e))) return;
         const t = e.target;
         if (t && t.closest && t.closest("input, textarea, select, [contenteditable], dialog, [role='dialog']")) return;
-        if (document.querySelector("dialog[open], [aria-modal='true']")) return;
+        if (document.querySelector("dialog[open], [aria-modal='true'], .sg-layer:not([data-still])")) return;
         const cardEl = feed ? visible : main?.firstElementChild;
         if (!cardEl) return;
         const k = e.key;
         if (k === " " || k === "k" || k === "K") {
           if (k === " " && t && t.closest && t.closest("button, a, [role='tab']")) return;
           e.preventDefault();
-          activate(cardEl, false);
-          if (!player) return;
-          if (player.paused) player.play().catch(() => {}); else player.pause();
+          e.stopPropagation();
+          togglePlay(cardEl);
         } else if (k === "j" || k === "J" || k === "l" || k === "L") {
+          if (cardEl === hlsFailedEl) return;
           e.preventDefault();
+          e.stopPropagation();
           activate(cardEl, false);
           if (!player) return;
           player.currentTime = Math.max(0, player.currentTime + (k.toLowerCase() === "l" ? 10 : -10));
         } else if (k === "ArrowLeft" || k === "ArrowRight") {
           if (t && t.closest && t.closest("[role='tablist'], [role='slider']")) return;
+          if (cardEl === hlsFailedEl) return;
           e.preventDefault();
+          e.stopPropagation();
           activate(cardEl, false);
           if (!player) return;
           player.currentTime = Math.max(0, player.currentTime + (k === "ArrowRight" ? 5 : -5));
         } else if (k === "m" || k === "M") {
           e.preventDefault();
+          e.stopPropagation();
+          if (cardEl === hlsFailedEl) {
+            muted = !muted;
+            const b = cardEl.querySelector("[data-sound]");
+            if (b) { b.firstElementChild.outerHTML = ui.icon(muted ? "mute" : "sound"); b.setAttribute("aria-pressed", String(!muted)); }
+            return;
+          }
           activate(cardEl, false);
           if (!player) return;
           muted = !player.muted;
@@ -724,7 +800,7 @@
           if (b) { b.firstElementChild.outerHTML = ui.icon(muted ? "mute" : "sound"); b.setAttribute("aria-pressed", String(!muted)); }
         }
       };
-      document.addEventListener("keydown", onKeydown);
+      document.addEventListener("keydown", onKeydown, true);
 
       view.onclick = (e) => {
         const seekBtn = e.target.closest("[data-wt-seek]");
@@ -743,6 +819,12 @@
         const el = e.target.closest(".wt-card");
         if (!el) return;
         if (e.target.closest("[data-sound]")) {
+          if (el === hlsFailedEl) {
+            muted = !muted;
+            const b = el.querySelector("[data-sound]");
+            if (b) { b.firstElementChild.outerHTML = ui.icon(muted ? "mute" : "sound"); b.setAttribute("aria-pressed", String(!muted)); }
+            return;
+          }
           activate(el, false);
           if (!player) return;
           muted = !muted;
@@ -751,9 +833,7 @@
           b.firstElementChild.outerHTML = ui.icon(muted ? "mute" : "sound");
           b.setAttribute("aria-pressed", String(!muted));
         } else if (e.target.closest("[data-play]")) {
-          activate(el, false);
-          if (player?.error) player.load();
-          if (player?.paused) player.play().catch(() => {}); else player?.pause();
+          togglePlay(el);
         }
       };
 
@@ -786,7 +866,7 @@
           observer?.disconnect();
           view.removeEventListener("change", onChange);
           document.removeEventListener("visibilitychange", onVisibility);
-          document.removeEventListener("keydown", onKeydown);
+          document.removeEventListener("keydown", onKeydown, true);
           mq.removeEventListener("change", rerender);
           cancelAnimationFrame(frame);
           release();

@@ -308,8 +308,7 @@
   const billPage = (a) => {
     const m = /^(\d{4})[A-Z]\d?$/.exec(a.session_code || "");
     if (!a.bill_id || !m) return null;
-    const y = +m[1];
-    return `https://www.arkleg.state.ar.us/Bills/Detail?id=${encodeURIComponent(a.bill_id)}&ddBienniumSession=${encodeURIComponent(`${y % 2 ? y : y - 1}/${a.session_code}`)}`;
+    return `https://www.arkleg.state.ar.us/Home/FTPDocument?path=${encodeURIComponent(`/Bills/${a.session_code}/Public/${a.bill_id}.pdf`)}`;
   };
   /* the record itself: the posted document, the new version's PDF, or the bill's page at the legislature */
   const recordOf = (a) => {

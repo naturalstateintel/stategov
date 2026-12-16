@@ -74,7 +74,7 @@
     };
     if (!o.anonymous) {
       let t = null;
-      try { t = await SG.auth.token({ activate: !hydration }); } catch (e) { t = null; }
+      try { t = await SG.auth.token({ activate: !hydration || !!(SG.account && SG.account.org) }); } catch (e) { t = null; }
       if (owner() !== requestedBy) return done(409, null, "owner_changed");
       if (!t && SG.auth.stale && SG.auth.stale()) return done(409, null, "owner_changed"); /* kept: the tab reloads as the new owner */
       if (!t) return done(401, null, "unauthorized");

@@ -88,10 +88,10 @@
     if (!b || !(bb.shown ? db(() => bb.shown(b), false) : true)) return null;
     return db(() => bb.route(b), null);
   };
-  /* arkleg's own bill page: the biennium starts in the odd year ("2025/2026F") */
+  /* direct ArkLeg bill PDF (never the HTML Bills/Detail page) */
   F.billUrl = (key) => {
-    const [s, id] = String(key).split(":"), y = Number(String(s).slice(0, 4));
-    return `https://www.arkleg.state.ar.us/Bills/Detail?id=${encodeURIComponent(id)}&ddBienniumSession=${encodeURIComponent(`${y % 2 ? y : y - 1}/${s}`)}`;
+    const [s, id] = String(key).split(":");
+    return `https://www.arkleg.state.ar.us/Home/FTPDocument?path=${encodeURIComponent(`/Bills/${s}/Public/${id}.pdf`)}`;
   };
   /* "Thursday, March 13, 2025" */
   const fLong = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "long", month: "long", day: "numeric", year: "numeric" });

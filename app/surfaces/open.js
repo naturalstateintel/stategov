@@ -27,12 +27,11 @@
     const m = /^([A-Z]{2,4})0*(\d{1,5})$/.exec(String(raw || "").toUpperCase().replace(/\s+/g, ""));
     return m ? `${m[1]}${m[2]}` : null;
   };
-  /* the Legislature's own page for a bill (biennium = the odd year that opens it) */
+  /* the Legislature's official PDF for a bill (never the HTML Bills/Detail page) */
   const arkleg = (num, code) => {
     const m = SESSION.exec(code || "");
     if (!m) return null;
-    const y = +m[1], bi = y % 2 ? y : y - 1;
-    return `https://www.arkleg.state.ar.us/Bills/Detail?id=${encodeURIComponent(num)}&ddBienniumSession=${bi}%2F${code}`;
+    return `https://www.arkleg.state.ar.us/Home/FTPDocument?path=${encodeURIComponent(`/Bills/${code}/Public/${num}.pdf`)}`;
   };
   /* a name the way older links spelled it: lower case, no accents, titles, suffixes or punctuation, words joined by - */
   const nameSlug = (name) => String(name || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "")
@@ -75,8 +74,8 @@
         root.innerHTML = `<div class="bill">` + ui.empty({
           icon: "doc",
           title: num ? `${num} is not in StateGov yet` : "Bill not found",
-          body: num ? `StateGov does not have ${num}${where} in its record yet.${link ? " The Legislature's page has the bill and its text." : can("bills") ? " Find it in Bills." : ""}` : "This link does not name a bill. Find it in Bills.",
-          action: link ? { label: "Open the Legislature's page", href: link, icon: "doc" } : can("bills") ? { label: "Bills", href: "#/bills", icon: "doc" } : null,
+          body: num ? `StateGov does not have ${num}${where} in its record yet.${link ? " The Legislature's official PDF has the bill text." : can("bills") ? " Find it in Bills." : ""}` : "This link does not name a bill. Find it in Bills.",
+          action: link ? { label: "Open official PDF", href: link, icon: "doc" } : can("bills") ? { label: "Bills", href: "#/bills", icon: "doc" } : null,
         }) + `</div>`;
         if (SG.shell && typeof SG.shell.back === "function") SG.shell.back("#/bills");
         return { title: num || "Bill", tab: "bills" };

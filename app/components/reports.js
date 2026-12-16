@@ -717,12 +717,15 @@
       lead, text: [`${t.total} ${t.total === 1 ? "stance" : "stances"}`, ...parts].join(" · ") };
   };
 
-  /* ---------- links: a recipient has no login, so a report links the Legislature's public pages ---------- */
-  /* the bill's page on arkleg.state.ar.us. When StateGov has a public bill page, it goes here first. */
+  /* ---------- links: a recipient has no login, so a report links directly to the official ArkLeg PDF ---------- */
+  /* the official PDF on arkleg.state.ar.us (act PDF when enacted, else bill FTPDocument PDF; never Bills/Detail). */
   R.publicUrl = (k) => {
-    const [s, id] = C().key(k).split(":");
-    const y = parseInt(s, 10) || 2025, bi = y % 2 ? y : y - 1;
-    return `https://arkleg.state.ar.us/Bills/Detail?id=${encodeURIComponent(id)}&ddBienniumSession=${bi}%2F${encodeURIComponent(s)}`;
+    const c = C(), key = c.key(k);
+    const own = c.actPdf(key) || c.pdf(key);
+    if (own) return own;
+    const [s, id] = key.split(":");
+    if (!/^\d{4}(?:R|F|S\d+)$/.test(s || "") || !/^[A-Z]{1,4}\d{1,5}$/.test(id || "")) return "";
+    return `https://www.arkleg.state.ar.us/Home/FTPDocument?path=${encodeURIComponent(`/Bills/${s}/Public/${id}.pdf`)}`;
   };
 
   R.draftRoom = () => [];
@@ -1210,7 +1213,7 @@
     const plain = (t) => `<tr><td${P({ padding: "20px 0 4px" })}><p${P({ ...small, "font-size": "14px", "line-height": "21px", color: T.ink })}>${esc(t)}</p></td></tr>`;
     const foot = `<div${P({ margin: "28px 0 0" })}>${rule(T.rule)}</div>` +
       m.notes.map((n) => `<p${P({ ...small, "font-size": "12px", "line-height": "17px", color: T.ink3, margin: "12px 0 0" })}>${esc(n)}</p>`).join("") +
-      `<p${P({ ...small, "font-size": "12px", "line-height": "17px", color: T.ink3, margin: "12px 0 0" })}>Sources: ${m.srcs.map(([a, x]) => `${esc(a)}: ${esc(x)}.`).join(" ")} Bill numbers link to each bill's page on arkleg.state.ar.us.</p>` +
+      `<p${P({ ...small, "font-size": "12px", "line-height": "17px", color: T.ink3, margin: "12px 0 0" })}>Sources: ${m.srcs.map(([a, x]) => `${esc(a)}: ${esc(x)}.`).join(" ")} Bill numbers link to each bill's official PDF on arkleg.state.ar.us.</p>` +
       (b.footer ? `<p${P({ ...small, margin: "16px 0 0", color: T.ink2 })}>${esc(b.footer)}</p>` : "");
     const report = title + (stmt ? `<div${P({ margin: "24px 0 0" })}>${stmt}</div>` : "") +
       (tally ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0"${P({ margin: "18px 0 0" })}><tr>${tally}</tr></table>` : "") + facts +
@@ -1264,7 +1267,7 @@
       for (const x of m.drafts.rows) { line(""); line(`- ${[x.bill, x.title].filter(Boolean).join(": ")}${x.demo ? " (Demo)" : ""}`); line(`  ${R.draftLine(x)}`); }
     }
     line(""); m.notes.forEach((x) => line(x));
-    line(`Sources: ${m.srcs.map(([a, x]) => `${a}: ${x}.`).join(" ")} Bill numbers link to each bill's page on arkleg.state.ar.us.`);
+    line(`Sources: ${m.srcs.map(([a, x]) => `${a}: ${x}.`).join(" ")} Bill numbers link to each bill's official PDF on arkleg.state.ar.us.`);
     if (b.footer) { line(""); line(b.footer); }
     return L.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
   };
@@ -1302,7 +1305,7 @@
           const text = value?.full || value?.text || (id === "priority" ? "Not set" : id === "sponsor" ? "Not listed" : "");
           if (text) details.push(label + ": " + text);
         }
-        blocks.push({ id: r.id, url: r.pub || r.pdf, stage: details.join("  |  "), title: r.title });
+        blocks.push({ id: r.id, url: r.pdf || r.pub, stage: details.join("  |  "), title: r.title });
         for (const review of r.recommendations || []) section("Reviewer", review);
         if (r.summary) section("Summary", r.summary.text);
         for (const move of r.moves) section(R.date(move.d), move.text);

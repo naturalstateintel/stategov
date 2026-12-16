@@ -67,6 +67,22 @@
   /* ---------- the service's answer, as the page's own rows ---------- */
   /* only a web address, and never one that opens the app: the recipient has no login there */
   const web = (v) => { const s = str(v, 600); return /^https?:\/\/[^\s"'<>]+$/i.test(s) && !/#\//.test(s) ? s : ""; };
+  const billPdf = (v) => {
+    const s = web(v);
+    if (!s) return "";
+    try {
+      const u = new URL(s);
+      if (/^(?:www\.)?arkleg\.state\.ar\.us$/i.test(u.hostname) && /^\/Bills\/Detail$/i.test(u.pathname)) {
+        const id = String(u.searchParams.get("id") || "").trim().toUpperCase();
+        const biSess = String(u.searchParams.get("ddBienniumSession") || "").trim();
+        const sess = biSess.includes("/") ? biSess.split("/").pop().toUpperCase() : "";
+        if (/^[A-Z]{1,4}\d{1,5}$/.test(id) && /^\d{4}[A-Z][A-Z0-9]{0,3}$/.test(sess)) {
+          return `https://www.arkleg.state.ar.us/Home/FTPDocument?path=${encodeURIComponent(`/Bills/${sess}/Public/${id}.pdf`)}`;
+        }
+      }
+    } catch (e) { /* keep original url */ }
+    return s;
+  };
   const image = (v) => { const s = String(v == null ? "" : v).trim(); return /^https:\/\/[^\s"'<>]+$/i.test(s) || /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(s) ? s : ""; };
   const PRI = { top: "Top priority", high: "High priority", watch: "Watch" };
   const KIND = { weekly: "Weekly report", session: "Session report", hearing: "Hearing report" };
@@ -88,7 +104,7 @@
     return {
       id, session: str(x.session_label || x.session || x.session_code, 40), title: str(x.title || x.short_title, 600), status: str(x.status || x.now, 200),
       pri: word(PRI, x.priority), pos: word(POS, x.position), note: String(x.note || x.team_note || "").trim().slice(0, 2000),
-      href: web(x.arkleg_url) || web(x.official_url) || web(x.public_url) || web(x.url),
+      href: billPdf(x.arkleg_url) || billPdf(x.official_url) || billPdf(x.public_url) || billPdf(x.url),
       moves: arr(x.moves || x.actions).map(move).filter(Boolean).slice(0, 8),
       amends: arr(x.amendments).map(amend).filter(Boolean).slice(0, 8),
     };
@@ -183,16 +199,16 @@
     footer: "Office of Government Relations",
     moved: [
       { bill_id: "SB11", title: "To require notice of a mandatory fee increase at public institutions of higher education", status: "Recommended for passage as amended", priority: "top", position: "support",
-        note: "The amendment moves the notice window from 60 to 90 days, which is what the campuses asked for.", arkleg_url: "https://www.arkleg.state.ar.us/Bills/Detail?id=SB11&ddBienniumSession=2027%2F2027R",
+        note: "The amendment moves the notice window from 60 to 90 days, which is what the campuses asked for.", arkleg_url: "https://www.arkleg.state.ar.us/Home/FTPDocument?path=%2FBills%2F2027R%2FPublic%2FSB11.pdf",
         moves: [["2027-01-21", "Recommended for passage as amended by the committee"], ["2027-01-19", "Amendment 1 read and adopted"]],
         amendments: [{ name: "Senate Amendment 1", status: "Adopted", pdf_url: "https://www.arkleg.state.ar.us/Home/FTPDocument?path=%2FAMEND%2F2027R%2FPublic%2FSB11-S1.pdf" }] },
       { bill_id: "HB1042", title: "To amend the law on public records held by institutions of higher education", status: "On the Senate calendar", priority: "high", position: "monitor",
-        arkleg_url: "https://www.arkleg.state.ar.us/Bills/Detail?id=HB1042&ddBienniumSession=2027%2F2027R", moves: [["2027-01-20", "Read the third time and passed in the House"]] },
+        arkleg_url: "https://www.arkleg.state.ar.us/Home/FTPDocument?path=%2FBills%2F2027R%2FPublic%2FHB1042.pdf", moves: [["2027-01-20", "Read the third time and passed in the House"]] },
     ],
     quiet: [
-      { bill_id: "HB1007", title: "To create a workforce scholarship for adult learners", status: "In House Education", priority: "watch", arkleg_url: "https://www.arkleg.state.ar.us/Bills/Detail?id=HB1007&ddBienniumSession=2027%2F2027R" },
-      { bill_id: "SB23", title: "To change the membership of a board of trustees", status: "In Senate State Agencies", position: "oppose", arkleg_url: "https://www.arkleg.state.ar.us/Bills/Detail?id=SB23&ddBienniumSession=2027%2F2027R" },
-      { bill_id: "HB1060", title: "To set a standard for transfer credit between public institutions", status: "Filed", arkleg_url: "https://www.arkleg.state.ar.us/Bills/Detail?id=HB1060&ddBienniumSession=2027%2F2027R" },
+      { bill_id: "HB1007", title: "To create a workforce scholarship for adult learners", status: "In House Education", priority: "watch", arkleg_url: "https://www.arkleg.state.ar.us/Home/FTPDocument?path=%2FBills%2F2027R%2FPublic%2FHB1007.pdf" },
+      { bill_id: "SB23", title: "To change the membership of a board of trustees", status: "In Senate State Agencies", position: "oppose", arkleg_url: "https://www.arkleg.state.ar.us/Home/FTPDocument?path=%2FBills%2F2027R%2FPublic%2FSB23.pdf" },
+      { bill_id: "HB1060", title: "To set a standard for transfer credit between public institutions", status: "Filed", arkleg_url: "https://www.arkleg.state.ar.us/Home/FTPDocument?path=%2FBills%2F2027R%2FPublic%2FHB1060.pdf" },
     ],
   };
 

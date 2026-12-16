@@ -2267,17 +2267,34 @@
   const srcTitle = (t) => calmCaps(plainNames(String(t || "").replace(/^Speaker-ID moment:\s*/i, "")
     .replace(/\b(?:moment|bill|vote|hearing|person):[A-Za-z0-9_-]+(?::[A-Za-z0-9_-]+)*/g, (r) => db(() => SG.db.title(r), "") || "this item")
     .replace(/\b(20\d\d)-(\d\d)-(\d\d)\b/g, (m, y, mo, d) => (+mo >= 1 && +mo <= 12 ? `${MONTHS[+mo - 1]} ${+d}, ${y}` : m))));
+  const directBillUrl = (raw) => {
+    if (typeof raw !== "string" || !raw) return raw;
+    try {
+      const u = new URL(raw);
+      if (/^(?:www\.)?arkleg\.state\.ar\.us$/i.test(u.hostname) && /^\/Bills\/Detail$/i.test(u.pathname)) {
+        const id = String(u.searchParams.get("id") || "").trim().toUpperCase();
+        const biSess = String(u.searchParams.get("ddBienniumSession") || "").trim();
+        const sess = biSess.includes("/") ? biSess.split("/").pop().toUpperCase() : "";
+        if (/^[A-Z]{1,4}\d{1,5}$/.test(id) && /^\d{4}[A-Z][A-Z0-9]{0,3}$/.test(sess)) {
+          return `https://www.arkleg.state.ar.us/Home/FTPDocument?path=${encodeURIComponent(`/Bills/${sess}/Public/${id}.pdf`)}`;
+        }
+      }
+    } catch (e) { /* keep raw */ }
+    return raw;
+  };
+  ui.directBillUrl = directBillUrl;
   ui.sourcesList = (list) => {
     const rows = db(() => SG.db.sources(list), []).filter((s) => s && !s.missing && s.kind);
     if (!rows.length) return `<p class="sg-src-none" data-ui>No sources listed for this.</p>`;
     return `<div class="sg-src">${rows.map((s) => {
       const mark = s.kind === "generated" || s.kind === "demo" ? ` data-mark="${s.kind}"` : "";
-      const host = s.url ? publisherOf(s.url) : "";
+      const href = s.url ? directBillUrl(s.url) : "";
+      const host = href ? publisherOf(href) : "";
       /* a snapshot source shows its title only */
       const kw = kindWord(s);
-      const inner = `<span>${kw ? `<span class="sg-src-k${s.kind === "generated" ? " is-gen" : ""}"${mark}>${esc(kw)}</span>` : ""}<span class="sg-src-t">${esc(srcTitle(s.title) || "Untitled source")}</span>${host ? `<span class="sg-src-u">${esc(host)}</span>` : ""}</span>${s.url ? ui.icon("link") : ""}`;
-      return s.url
-        ? `<a class="sg-src-i" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" data-src="${esc(s.id)}">${inner}</a>`
+      const inner = `<span>${kw ? `<span class="sg-src-k${s.kind === "generated" ? " is-gen" : ""}"${mark}>${esc(kw)}</span>` : ""}<span class="sg-src-t">${esc(srcTitle(s.title) || "Untitled source")}</span>${host ? `<span class="sg-src-u">${esc(host)}</span>` : ""}</span>${href ? ui.icon("link") : ""}`;
+      return href
+        ? `<a class="sg-src-i" href="${esc(href)}" target="_blank" rel="noopener noreferrer" data-src="${esc(s.id)}">${inner}</a>`
         : `<div class="sg-src-i" data-src="${esc(s.id)}">${inner}</div>`;
     }).join("")}</div>`;
   };

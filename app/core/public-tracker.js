@@ -132,7 +132,7 @@
     const year = Number(b.session.slice(0, 4));
     const code = b.session.slice(4);
     const session = year + " " + (code === "R" ? "regular" : code === "F" ? "fiscal" : "special " + code.slice(1));
-    const query = "id=" + b.id + "&amp;ddBienniumSession=" + (year % 2 ? year : year - 1) + "%2F" + b.session;
+    const pdfUrl = "https://www.arkleg.state.ar.us/Home/FTPDocument?path=" + encodeURIComponent(`/Bills/${b.session}/Public/${b.id}.pdf`);
     const action = [...new Set([stage, latest?.text])].filter(text => text && text !== tag);
     const stageBadge = tag ? `<span class="stage">${tag}</span>` : "";
     const src = esc(b.src || "bill:" + b.session + ":" + b.id);
@@ -144,7 +144,7 @@
         <span class="action">${[stageBadge, time(latest?.at), ...action.map(esc)].filter(Boolean).join(" · ")}</span>
       </summary><div class="bill-detail">${b.summary ? `<h3>Bill summary</h3><p>${esc(b.summary)}</p>` : ""}
         ${actions.length ? `<h3>Action history</h3><ol>${actions.map(a => `<li>${time(a.at)} ${esc(a.text)}</li>`).join("")}</ol>` : ""}
-        <a class="official" href="https://www.arkleg.state.ar.us/Bills/Detail?${query}" target="_blank" rel="noopener">Arkansas Legislature bill record</a>
+        <a class="official" href="${esc(pdfUrl)}" target="_blank" rel="noopener">Official bill PDF</a>
       </div></details>${deskRows(b).map(o => window.SG.ui.editorialBadge(o, { src: b.src || "bill:" + b.session + ":" + b.id })).join("")}</article>`;
   }
 
