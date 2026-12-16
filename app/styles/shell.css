@@ -32,6 +32,20 @@
 .sg-col:focus { outline: none; }
 [data-rail-fold]:empty { display: none; }
 
+/* A pending invitation shares the reading column's gutters and scrolls away with it. */
+.sg-invites { display: grid; grid-column: 1 / -1; gap: var(--s-2); margin-bottom: var(--s-5); }
+.sg-invite {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-3) var(--s-4);
+  padding: var(--s-4); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--ring-strong);
+  font-size: var(--t-15); line-height: var(--lh-snug);
+}
+.sg-invite-copy { flex: 1 1 var(--rail-w); min-width: 0; overflow-wrap: anywhere; text-wrap: balance; }
+.sg-invite-copy strong { font-weight: var(--w-semi); }
+.sg-invite-list { margin-top: var(--s-1); color: var(--ink2); font-size: var(--t-14); }
+@container shell (min-width: 1280px) {
+  .sg-frame:has(> .sg-rail:not([hidden])) > .sg-invites { margin-bottom: 0; }
+}
+
 /* a section heading in the reading column: <h2 class="sg-sec">, B's section head (22 semibold, tight). In the rail and in
    a sheet it steps down to B's card head (17), the size of a panel's title */
 .sg-sec {

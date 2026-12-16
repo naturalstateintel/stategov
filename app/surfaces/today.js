@@ -105,7 +105,7 @@
     /* the room at the replay minute: the latest real floor frame at or before now (a result board only from the vote's time) */
     const now = SG.clock.now();
     const still = db(() => SG.db.roomStill(ch, now), null) || live.still || null;
-    return { live, bl, bill, billRef, ch, count, res, vote, quote: qm, frame: framed, since, next, threads, still, now };
+    return { live, bl, bill, billRef, ch, count, res, vote, quote: qm, frame: framed, since, next, threads, followCount: follows.length, still, now };
   };
   /* a speaker's own frame from the moment's recording (the clip opens on the chamber's title card, so its poster
      is no face): file, and the offset into the recording file. The frame is cited to that recording. */
@@ -1028,9 +1028,12 @@
     const n = L.shown(M).filter((x) => !S.has(x.ref)).length;
     const j = (k, label, c, on) => `<button class="td-jump-i" type="button" data-td-jump="${k}"${on ? ' aria-current="true"' : ""} data-ui>${esc(label)}${c ? `<span class="td-jump-n">${c}</span>` : ""}</button>`;
     /* W106F: What's new is a tab only when it has rows; the first tab shown is current */
-    const tabs = [L.groups(M).length ? ["since", "What’s new", n] : null, hasNext ? ["next", "Coming up"] : null, M.threads.length ? ["threads", "Following"] : null].filter(Boolean);
-    if (tabs.length < 2) return "";
-    return `<nav class="td-jump" aria-label="On this page">${tabs.map((t, i) => j(t[0], t[1], t[2], i === 0)).join("")}</nav>`;
+    const tabs = [L.groups(M).length ? ["since", "What’s new", n] : null, hasNext ? ["next", "Coming up"] : null, M.threads.length ? ["threads", "Following", M.followCount] : null].filter(Boolean);
+    // A reader who picked only people or committees has no bill thread to jump to.
+    const link = M.followCount && !M.threads.length
+      ? `<a class="td-jump-i" href="#/following" data-ui>Following <span class="td-jump-n">${M.followCount}</span></a>` : "";
+    if (tabs.length < 2 && !link) return "";
+    return `<nav class="td-jump" aria-label="On this page">${tabs.map((t, i) => j(t[0], t[1], t[2], i === 0)).join("")}${link}</nav>`;
   };
   /* the phone: one scrolling page (no deck), the Now card at the top, rows under it; Coming up and Local follow the bills */
   /* the college desk's Amendments card sits under Coming up (components/college.js) */
@@ -1928,6 +1931,11 @@
           patchDocket();
           const want = M2.threads.map((x) => x.f.ref).join(" ");
           const box = root.querySelector(".td-threads");
+          const jumpCount = root.querySelector('.td-jump :is([data-td-jump="threads"], [href="#/following"]) .td-jump-n');
+          if (!M2.threads.length && !!jumpCount !== !!M2.followCount) { paint(); return; }
+          if (jumpCount) jumpCount.textContent = M2.followCount;
+          const all = root.querySelector('[data-sec="threads"] a[href="#/following"]');
+          if (all) all.textContent = M2.followCount ? "All " + M2.followCount : "All";
           const have = box ? [...box.querySelectorAll(".td-th[data-ref]")].map((el) => el.dataset.ref).join(" ") : "";
           if (want === have) return;
           if (!box || !M2.threads.length) { paint(); return; }

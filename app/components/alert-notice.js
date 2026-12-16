@@ -23,9 +23,7 @@
   ];
 
   const DEFAULT_LEAD =
-    "Agendas, amendments, bill movement, hearings, watch lists, and team reviews now share one alert schedule in Settings. We kept your urgent updates on Right away so nothing slips through.";
-  const CUSTOM_QUIET_LEAD =
-    "Agendas, amendments, bill movement, hearings, watch lists, and team reviews now share one alert schedule in Settings. Review your schedule anytime to choose what arrives right away or in your brief.";
+    "Your alert preferences are now in Settings. Review which updates arrive right away and which go into your brief.";
 
   const DEFAULT_ROWS = [
     { key: "Right away", val: "Agendas, amendments, bill movement, hearings, watch list additions, team reviews", muted: false },
@@ -81,7 +79,7 @@
     try {
       return localStorage.getItem(k) != null;
     } catch (e) {
-      return false;
+      return true;
     }
   };
 
@@ -138,8 +136,8 @@
         const row = cells[key];
         if (!row) return "off";
         const chs = ["email", "sms", "push"];
-        if (chs.some((ch) => row[ch] && row[ch].cadence === "immediate")) return "immediate";
-        if (chs.some((ch) => row[ch] && row[ch].cadence === "digest")) return "digest";
+        if (chs.some((ch) => row[ch]?.deliverable && row[ch].cadence === "immediate")) return "immediate";
+        if (chs.some((ch) => row[ch]?.deliverable && row[ch].cadence === "digest")) return "digest";
         return "off";
       };
       const hasOutbound = CAT_ORDER.some((c) => outboundFor(c.key) !== "off");
@@ -159,14 +157,13 @@
         else off.push(c.label);
       }
 
-      const defaultOff = off.length === 2 && off[0] === "documents" && off[1] === "every new bill filed";
       const rows = [];
       if (imm.length) rows.push({ key: "Right away", val: capList(imm), muted: false });
       if (dig.length) rows.push({ key: digestTitle(C.model.schedule), val: capList(dig), muted: false });
-      if (off.length) rows.push({ key: defaultOff ? "Off by default" : "Off", val: capList(off), muted: true });
+      if (off.length) rows.push({ key: hasOutbound ? "No delivery" : "Off", val: capList(off), muted: true });
       if (!rows.length) return { lead: DEFAULT_LEAD, rows: DEFAULT_ROWS };
 
-      return { lead: imm.length ? DEFAULT_LEAD : CUSTOM_QUIET_LEAD, rows };
+      return { lead: hasOutbound ? "Your fastest active delivery for each type of update." : "Your in-app alerts. No email, text or push alerts are active.", rows };
     } catch (e) {
       return { lead: DEFAULT_LEAD, rows: DEFAULT_ROWS };
     }
@@ -279,40 +276,50 @@
     return rec;
   };
 
+  // A dismissal key alone says nothing about previous preferences. Only the
+  // server can distinguish an actual pre-rollout edit from inherited defaults.
+  let generation = 0;
+  const eligible = async (key) => {
+    if (!key || !SG.platform?.signedIn() || !SG.alertPolicy) return false;
+    const c = await SG.auth.load();
+    if (c.user?.id !== SG.account?.id || SG.auth.stale() || key !== storageKey()) return false;
+    // Avoid fetching settings for accounts created after this notice shipped.
+    const created = c.user.createdAt && new Date(c.user.createdAt).getTime();
+    if (!created || created >= Date.parse("2026-12-13T23:40:44Z")) return false;
+    const policy = await SG.alertPolicy.client("me").load();
+    return policy.mode === "live" && policy.state === "ok" && !policy.error && !policy.busy &&
+      policy.committed?.reviewPreviousAlerts === true && !SG.auth.stale();
+  };
+
   const maybeSchedule = (route) => {
+    const turn = ++generation;
+    cancelTimer();
     if (!isMainApp()) return;
     const rName = (route && route.name) || (document.body && document.body.dataset.route) || "";
     const q = (route && route.query) || {};
 
     if (rName === "settings" && q.section === "alerts") {
-      cancelTimer();
       if (SG.account && SG.account.id) markSeen();
       return;
     }
 
-    if (EXCLUDED_ROUTES[rName]) {
-      cancelTimer();
-      return;
-    }
+    if (EXCLUDED_ROUTES[rName]) return;
 
     if (autoTriggered || active) return;
 
     const preview = previewParam();
-    if (!preview) {
-      if (!SG.account || !SG.account.id) return;
-      if (isSeen()) return;
-    }
-
-    cancelTimer();
-    timer = setTimeout(() => {
+    const key = storageKey();
+    if (!preview && (rName !== "today" || !key || isSeen())) return;
+    timer = setTimeout(async () => {
       timer = null;
-      if (autoTriggered || active) return;
-      const curName = (document.body && document.body.dataset.route) || "";
-      if (EXCLUDED_ROUTES[curName]) return;
-      if (hasOpenLayer()) return;
+      if (autoTriggered || active || hasOpenLayer()) return;
       if (!preview) {
-        if (!SG.account || !SG.account.id || isSeen()) return;
+        try {
+          if (isSeen() || !await eligible(key)) return;
+        } catch (e) { return; } // Unknown, stale or offline stays quiet.
       }
+      if (turn !== generation || autoTriggered || active || hasOpenLayer() || document.hidden) return;
+      if (!preview && (key !== storageKey() || isSeen() || document.body.dataset.route !== "today")) return;
       autoTriggered = true;
       open({ preview });
     }, DELAY_MS);

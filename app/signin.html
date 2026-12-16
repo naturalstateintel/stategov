@@ -20,6 +20,8 @@
   /* a drafting frame: a hairline inset from the panel's edges, with the Capitol mark on its centre line */
   .si-show::before { content: ""; position: absolute; inset: var(--s-4); border: var(--line) solid var(--rule); border-radius: var(--r-hero); pointer-events: none; }
   .si-brand { position: relative; display: flex; align-items: center; gap: var(--s-3); font-size: var(--t-22); font-weight: var(--w-bold); letter-spacing: var(--track-tight); }
+  .si-brand { width: fit-content; min-height: var(--hit); color: inherit; text-decoration: none; }
+  .si-brand[href]:hover span { text-decoration: underline; text-underline-offset: var(--s-1); }
   .si-arch { position: relative; flex: 1; display: grid; place-items: center; min-height: 200px; padding: var(--s-4); }
   .si-arch svg { width: min(100%, 340px); max-height: 100%; height: auto; color: var(--ink3); }
   .si-facts { position: relative; display: flex; flex-direction: column; gap: var(--s-4); max-width: 440px; }
@@ -47,7 +49,22 @@
   @keyframes si-fwd { from { opacity: 0; transform: translateX(var(--s-5)); } }
   @keyframes si-rev { from { opacity: 0; transform: translateX(calc(-1 * var(--s-5))); } }
 
-  .si-mark { display: none; color: var(--ink); margin-bottom: var(--s-5); }
+  .si-mark { display: none; }
+  @media (min-width: 861px) {
+    .si-top:has([data-nav][hidden]) { display: none; }
+  }
+  .si[data-step="up"] .si-form { gap: var(--s-3); margin-top: var(--s-4); }
+  .si[data-step="up"] .si-h1 { font-size: clamp(var(--t-30), 3vw, 36px); }
+  .si[data-step="up"] .si-p { font-size: var(--t-15); }
+  .si-keep { white-space: nowrap; }
+  .si[data-step="up"] :is(.si-or, .si-foot) { margin-top: var(--s-3); }
+  .si-alias-summary { display: flex; align-items: center; gap: var(--s-2); min-height: var(--hit); width: 100%;
+    text-align: left; color: var(--ink2); font-size: var(--t-14); }
+  .si-alias-summary b { flex: 1; overflow-wrap: anywhere; color: var(--ink); font-weight: var(--w-semi); }
+  .si-alias-summary span:last-child, .si-alternate { text-decoration: underline; text-underline-offset: 3px; color: var(--ink); }
+  .si-alternate { min-height: var(--hit); font-size: var(--t-15); overflow-wrap: anywhere; }
+  .si-alias .si-err { margin-top: var(--s-2); }
+  .si-alias [hidden] { display: none; }
   .si-h1 { font-size: var(--t-40); line-height: var(--lh-display); letter-spacing: var(--track-big); font-weight: var(--w-bold); }
   .si-p { margin-top: var(--s-2h); font-size: var(--t-17); line-height: var(--lh-snug); color: var(--ink2); }
   .si-p b { font-weight: var(--w-semi); color: var(--ink); overflow-wrap: anywhere; }
@@ -164,7 +181,10 @@
     .si-col { flex: 1; max-width: 440px; margin: 0 auto; }
     .si-top { margin-bottom: var(--s-2); }
     .si-pane { flex: 1; }
-    .si-mark { display: block; }
+    .si-mark { display: flex; font-size: var(--t-17); gap: var(--s-2); }
+    .si-mark svg { width: var(--s-6); height: var(--s-6); }
+    .si-top:has([data-nav]:not([hidden])) .si-mark { margin-left: auto; }
+    .si[data-step="up"] .si-foot { padding-top: 0; }
     .si-h1 { font-size: 34px; }
     .si-foot { margin-top: auto; padding-top: var(--s-6); }
     .si-perk { align-items: flex-start; }
@@ -183,10 +203,10 @@
      the reader to the screen they asked for (?back=). -->
 <main class="si" data-step="">
   <section class="si-show" data-theme="dark" aria-label="StateGov">
-    <div class="si-brand">
+    <a class="si-brand" data-site-home aria-label="StateGov home">
       <svg width="34" height="34" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><defs><mask id="sg-fm" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><rect width="100" height="100" fill="white"/><circle cx="65.4" cy="20.1" r="9.0" fill="black"/></mask><clipPath id="sg-sc"><path d="M35.5 55 H64.5 V66 L50 77.5 L35.5 66 Z"/></clipPath></defs><g mask="url(#sg-fm)"><rect x="18.5" y="18.5" width="63" height="63" rx="10" transform="rotate(45 50 50)" fill="none" stroke="currentColor" stroke-width="5.2"/></g><path d="M65.4 13.7Q66.68 18.82 71.8 20.1Q66.68 21.38 65.4 26.5Q64.12 21.38 59 20.1Q64.12 18.82 65.4 13.7Z" style="fill:var(--mark-star)"/><g transform="translate(-0.06 -1.84) translate(50 50) scale(1.1) translate(-50 -50)" fill="currentColor"><rect x="49.3" y="25.5" width="1.5" height="11"/><path d="M50.8 25.5 H58 L56.2 28.2 L58 30.9 H50.8 Z"/><path d="M37.5 47.5 A12.5 12.5 0 0 1 62.5 47.5 Z"/><rect x="35" y="49.2" width="30" height="3.4" rx="1"/><g clip-path="url(#sg-sc)"><rect x="35.50" y="55" width="3.9" height="23" rx="1.2"/><rect x="41.77" y="55" width="3.9" height="23" rx="1.2"/><rect x="48.05" y="55" width="3.9" height="23" rx="1.2"/><rect x="54.33" y="55" width="3.9" height="23" rx="1.2"/><rect x="60.60" y="55" width="3.9" height="23" rx="1.2"/></g></g></svg>
       <span>StateGov</span>
-    </div>
+    </a>
     <div class="si-arch" aria-hidden="true">
       <svg viewBox="0 0 360 360" fill="none" focusable="false">
         <defs>
@@ -265,6 +285,15 @@
   /* an invitation link: Clerk sends the reader here (vercel.json sends the bare root here too) with a one-time ticket,
      and says whether the invited email already has an account (sign_in), needs one (sign_up) or is done (complete) */
   var TICKET = q.get("__clerk_ticket") || "", TSTATUS = q.get("__clerk_status") || "";
+  var welcomeToken = "";
+  if (/^#welcome=/.test(location.hash)) {
+    var fragment = location.hash.slice(9);
+    try {
+      history.replaceState(history.state, "", location.pathname + location.search);
+      if (!TICKET && !q.has("step") && !q.has("sso") && !q.has("up") && /^[a-f0-9]{32}\.[a-f0-9]{64}$/.test(fragment)) welcomeToken = fragment;
+    } catch (e) { /* no automatic exchange if the URL could not be cleared */ }
+    fragment = "";
+  }
   var app = !!window.ReactNativeWebView;
   var main = $(".si"), pane = $("[data-pane]"), nav = $("[data-nav]");
 
@@ -275,6 +304,7 @@
   var wallHost = String((window.SG_CONFIG && window.SG_CONFIG.authWallHost) || "").toLowerCase();
   var walled = !!(wallHost && location.hostname.replace(/\.$/, "").toLowerCase() === wallHost);
   try { if (localStorage.getItem("sg1:wall") === "1") walled = true; } catch (e) {}
+  var siteHome = CLERK.publicHome || (!walled ? home : "");
   var link = $("[data-back]"); link.href = back; link.hidden = walled;
   /* this page again, at a step (the round trip from Apple or Google comes back here) */
   var self = function (o) {
@@ -359,6 +389,11 @@
 
   /* ---------- icons ---------- */
   var MARK = '<svg width="44" height="44" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><defs><mask id="sg-fm2" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><rect width="100" height="100" fill="white"/><circle cx="65.4" cy="20.1" r="9.0" fill="black"/></mask><clipPath id="sg-sc2"><path d="M35.5 55 H64.5 V66 L50 77.5 L35.5 66 Z"/></clipPath></defs><g mask="url(#sg-fm2)"><rect x="18.5" y="18.5" width="63" height="63" rx="10" transform="rotate(45 50 50)" fill="none" stroke="currentColor" stroke-width="5.2"/></g><path d="M65.4 13.7Q66.68 18.82 71.8 20.1Q66.68 21.38 65.4 26.5Q64.12 21.38 59 20.1Q64.12 18.82 65.4 13.7Z" style="fill:var(--mark-star)"/><g transform="translate(-0.06 -1.84) translate(50 50) scale(1.1) translate(-50 -50)" fill="currentColor"><rect x="49.3" y="25.5" width="1.5" height="11"/><path d="M50.8 25.5 H58 L56.2 28.2 L58 30.9 H50.8 Z"/><path d="M37.5 47.5 A12.5 12.5 0 0 1 62.5 47.5 Z"/><rect x="35" y="49.2" width="30" height="3.4" rx="1"/><g clip-path="url(#sg-sc2)"><rect x="35.50" y="55" width="3.9" height="23" rx="1.2"/><rect x="41.77" y="55" width="3.9" height="23" rx="1.2"/><rect x="48.05" y="55" width="3.9" height="23" rx="1.2"/><rect x="54.33" y="55" width="3.9" height="23" rx="1.2"/><rect x="60.60" y="55" width="3.9" height="23" rx="1.2"/></g></g></svg>';
+  $(".si-top").insertAdjacentHTML("beforeend", '<a class="si-brand si-mark" data-site-home aria-label="StateGov home">' + MARK + "<span>StateGov</span></a>");
+  if (siteHome) document.querySelectorAll("[data-site-home]").forEach(function (a) {
+    a.href = siteHome;
+    a.referrerPolicy = "no-referrer";
+  });
   var STROKE = ' viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"';
   var EYE = '<svg' + STROKE + '><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>';
   var CHEV = '<svg' + STROKE + '><path d="M9 5l7 7-7 7"/></svg>';
@@ -478,16 +513,86 @@
   /* ---------- pieces ---------- */
   var S = { step: "", hist: [], ident: store(LAST) || "", up: {}, code: null, factors: [], busy: false, leaving: false, drawn: false, timer: 0, invite: !!TICKET, switching: false, fresh: q.get("fresh") === "1" };
   var head = function (h, p, o) {
-    return (o && o.mark ? '<div class="si-mark">' + MARK + "</div>" : "") + (o && o.before || "") + '<h1 class="si-h1" tabindex="-1">' + h + "</h1>" + (p ? '<p class="si-p">' + p + "</p>" : "");
+    return (o && o.before || "") + '<h1 class="si-h1" tabindex="-1">' + h + "</h1>" + (p ? '<p class="si-p">' + p + "</p>" : "");
   };
   /* one field: label, input, an optional show-password eye and hint */
   var field = function (o) {
-    return '<label class="si-f"><span class="si-f-l">' + o.label + '</span><span class="si-f-w" data-w="' + o.name + '">' +
-      '<input class="si-f-i" name="' + o.name + '" type="' + (o.type || "text") + '" autocomplete="' + o.ac + '" value="' + esc(o.value || "") + '"' +
-      (o.attrs || "") + ' spellcheck="false" aria-describedby="si-err">' +
+    return '<div class="si-f"><label class="si-f-l" for="si-' + o.name + '">' + o.label + '</label><span class="si-f-w" data-w="' + o.name + '">' +
+      '<input class="si-f-i" id="si-' + o.name + '" name="' + o.name + '" type="' + (o.type || "text") + '" autocomplete="' + o.ac + '" value="' + esc(o.value || "") + '"' +
+      (o.attrs || "") + ' spellcheck="false" aria-describedby="' + (o.hint ? "si-hint-" + o.name + " " : "") + (o.name === "username" ? "si-alias-error" : "si-err") + '">' +
       (o.eye ? '<button class="si-eye" type="button" data-eye aria-label="Show password" aria-pressed="false">' + EYE + "</button>" : "") +
-      "</span>" + (o.hint ? '<span class="si-f-h">' + o.hint + "</span>" : "") + "</label>";
+      "</span>" + (o.hint ? '<span class="si-f-h" id="si-hint-' + o.name + '">' + o.hint + "</span>" : "") + "</div>";
   };
+  /* Clerk requires a username even though the reader can always sign in by email.
+     Only show a fourth input when they want to edit or the suggestion needs help. */
+  function usernameBlock() {
+    return '<div class="si-alias">' +
+      '<button type="button" class="si-alias-summary" data-alias-edit aria-controls="si-alias-fields" aria-expanded="false">' +
+      '<span>Username</span><b data-alias-value></b><span>Edit</span></button>' +
+      '<div id="si-alias-fields" hidden>' + field({ label: "Choose a username", name: "username", ac: "username",
+        hint: "Use letters, numbers, hyphens or underscores. No spaces.", attrs: ' autocapitalize="none" autocorrect="off" placeholder="e.g. pat_reader"' }) +
+      '<p id="si-alias-error" role="alert" class="si-err" hidden></p><button class="si-alternate" type="button" hidden></button></div></div>';
+  }
+  function suggestedUsername(name, email) {
+    var clean = function (s) {
+      return String(s || "").normalize("NFKD").toLowerCase().replace(/[^a-z0-9_-]+/g, "").slice(0, 48);
+    };
+    var fromName = clean(name), fromMail = clean(String(email || "").split(/[@+]/)[0]);
+    var stem = fromName.length >= 4 ? fromName : fromMail || fromName;
+    return stem && stem.length < 4 ? stem + "_ar" : stem;
+  }
+  function editUsername(focus) {
+    var edit = $("[data-alias-edit]", pane);
+    if (!edit) return;
+    edit.hidden = true;
+    edit.setAttribute("aria-expanded", "true");
+    $("#si-alias-fields", pane).hidden = false;
+    if (focus) { var input = $("#si-username", pane); input.focus(); input.select(); }
+  }
+  function mountUsername() {
+    var input = $("#si-username", pane);
+    if (!input) return;
+    var edit = $("[data-alias-edit]", pane), value = $("[data-alias-value]", pane);
+    var name = $("#si-name", pane), email = $("#si-email", pane);
+    var extra = S.step === "more" ? clerk.client.signUp : {};
+    var knownName = [extra.firstName, extra.lastName].filter(Boolean).join(" ") || S.up.name;
+    function suggest() {
+      if (edit.hidden) return;
+      input.value = suggestedUsername(name ? name.value : knownName, email ? email.value : extra.emailAddress || S.up.email);
+      value.textContent = input.value || "Suggested from your name";
+    }
+    edit.addEventListener("click", function () { editUsername(true); });
+    [name, email].forEach(function (el) {
+      if (el) { el.addEventListener("input", suggest); el.addEventListener("change", suggest); }
+    });
+    var alt = $(".si-alternate", pane);
+    input.addEventListener("input", function () {
+      clear();
+      S.up.custom = true;
+      S.up.username = input.value;
+    });
+    alt.addEventListener("click", function () {
+      input.value = alt.dataset.suggestion;
+      input.dispatchEvent(new Event("input"));
+      input.focus();
+    });
+    suggest();
+    if (S.up.custom || (S.step === "more" && !input.value && !name && !email)) {
+      input.value = S.up.username || "";
+      editUsername(false);
+    }
+    /* Some password managers fill fields without dispatching input. */
+    input.form.addEventListener("submit", suggest);
+  }
+  function checkedUsername(raw) {
+    var name = raw.trim();
+    if (!name) throw plain("Enter a username, like pat_reader.", "username");
+    if (/^[a-zA-Z0-9_.-]+$/.test(name) && name.includes(".")) throw plain("Replace periods with underscores or remove them.", "username");
+    if (/\s/.test(name)) throw plain("Remove the spaces in your username.", "username");
+    if (!/^[a-zA-Z0-9_-]+$/.test(name)) throw plain("Remove spaces or replace punctuation with an underscore.", "username");
+    return name;
+  }
+
   var ERR = '<p class="si-err" id="si-err" role="alert" data-err hidden></p>';
   /* Clerk draws its bot check here when a new account needs one (most people never see it); it sits above the button */
   var CAPTCHA = '<div class="si-cap" id="clerk-captcha"></div>';
@@ -517,8 +622,8 @@
         var backHash = "";
         try { backHash = new URL(back, location.href).hash.split("?")[0]; } catch (e) {}
         var note = /^#\/reports\/(?!new$)[^\/]+$/.test(backHash) ? "Sign in to open this report." : "";
-        return head("Sign in", note, { mark: true }) +
-          '<form class="si-form" novalidate>' + field({ label: "Email or username", name: "ident", type: "email", ac: "username", value: S.ident, attrs: ' inputmode="email" autocapitalize="none" enterkeyhint="next"' }) +
+        return head("Sign in", note) +
+          '<form class="si-form" novalidate>' + field({ label: "Email or username", name: "ident", type: "text", ac: "username", value: S.ident, attrs: ' inputmode="email" autocapitalize="none" enterkeyhint="next"' }) +
           ERR + submitBtn("Continue", "Checking") + "</form>" + '<button type="button" class="si-create" data-to="up">Create an account</button>' + social();
       },
       submit: function (c, v) {
@@ -556,6 +661,7 @@
         }[k];
         return head(T[0], T[1]) + '<form class="si-form" novalidate>' + codeBox() + ERR + submitBtn("Continue", "Checking") + "</form>" +
           (k === "totp" ? "" : '<div class="si-links"><button class="si-link" type="button" data-act="resend" data-resend>Send a new code</button>' +
+            (k === "in" ? '<button class="si-link" type="button" data-act="change">Change email</button>' : "") +
             (k === "in" && has("password") ? '<button class="si-link" type="button" data-act="use-pw">Use my password</button>' : "") + "</div>");
       },
       mount: function () {
@@ -566,8 +672,19 @@
           var on = document.activeElement === inp;
           for (var i = 0; i < 6; i++) { cells[i].textContent = val[i] || ""; cells[i].toggleAttribute("data-on", on && i === Math.min(val.length, 5)); }
         };
+        // A formatted code would otherwise be truncated by maxlength before
+        // the input handler sees the final digit.
+        inp.addEventListener("paste", function (event) {
+          var text = event.clipboardData && event.clipboardData.getData("text/plain");
+          var digits = (text || "").replace(/[\s-]/g, "");
+          if (!/^\d{6}$/.test(digits)) return;
+          event.preventDefault();
+          inp.value = digits;
+          inp.dispatchEvent(new Event("input", { bubbles: true }));
+        });
         inp.addEventListener("input", function () {
-          box.removeAttribute("data-bad"); paint();
+          if (inp.hasAttribute("aria-invalid")) clear();
+          paint();
           if (inp.value.length === 6) { var f = inp.form; if (f.requestSubmit) f.requestSubmit(); else f.dispatchEvent(new Event("submit", { cancelable: true })); }
         });
         inp.addEventListener("focus", paint); inp.addEventListener("blur", paint);
@@ -604,27 +721,22 @@
         var offer = /^#\/upgrade\?/.test(new URL(back).hash) && new URLSearchParams(new URL(back).hash.split("?")[1]).get("stream");
         var plan = offer === "pro" ? "Pro" : offer === "enterprise" ? "Enterprise" : "";
         return head(plan ? "Create your account" : "Create your free account", plan ? "Continue to " + plan + " checkout." :
-          "Watch hearings live, follow bills and keep 2 watch lists. Free forever, no card.", { mark: true, before: '<div data-perk-top>' + perkTop() + "</div>" }) +
+          "Watch hearings live, follow bills and keep <span class=\"si-keep\">2 watch lists.</span> Free forever, no card.", { before: '<div data-perk-top>' + perkTop() + "</div>" }) +
           '<form class="si-form" novalidate>' +
           field({ label: "Full name", name: "name", ac: "name", value: u.name, attrs: ' autocapitalize="words" enterkeyhint="next"' }) +
-          field({ label: "Email", name: "email", type: "email", ac: "email", value: u.email || (S.ident.indexOf("@") > 0 ? S.ident : ""), attrs: ' inputmode="email" autocapitalize="none" enterkeyhint="next"' }) +
-          field({ label: "Username", name: "username", ac: "username", value: u.username, hint: "Letters, numbers, hyphens and underscores.", attrs: ' autocapitalize="none" enterkeyhint="next"' }) +
-          field({ label: "Password", name: "password", type: "password", ac: "new-password", eye: true, hint: "8 or more characters.", attrs: ' enterkeyhint="go"' }) +
+          field({ label: "Email", name: "email", type: "email", ac: "email", value: u.email || "", hint: "Use this email to sign in.", attrs: ' inputmode="email" autocapitalize="none" enterkeyhint="next"' }) +
+          field({ label: "Create a password", name: "password", type: "password", ac: "new-password", eye: true, hint: "8 or more characters.", attrs: ' enterkeyhint="go"' }) +
+          usernameBlock() +
           ERR + CAPTCHA + submitBtn("Create account", "Creating your account") + "</form>" + '<div data-perk-entry>' + perkEntry() + "</div>" +
           social() + foot("Have an account?", "Sign in", "in");
       },
-      mount: function () {
-        /* the username follows the email until the reader types their own */
-        var mail = $('[name="email"]', pane), user = $('[name="username"]', pane), own = !!user.value;
-        user.addEventListener("input", function () { own = !!user.value; });
-        mail.addEventListener("input", function () { if (!own) user.value = mail.value.split("@")[0].toLowerCase().replace(/[^a-z0-9_-]+/g, ""); });
-      },
+      mount: mountUsername,
       submit: function (c, v) {
         var name = v("name").trim().replace(/\s+/g, " "), email = v("email").trim(), username = v("username").trim(), pw = v("password");
-        S.up = { name: name, email: email, username: username };
+        S.up = { name: name, email: email, username: username, custom: S.up.custom };
         if (!name) throw plain("Enter your name.", "name");
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw plain("Enter a full email address, like name@firm.com.", "email");
-        if (!username) throw plain("Choose a username.", "username");
+        username = checkedUsername(username);
         if (!pw) throw plain("Choose a password.", "password");
         var w = name.split(" ");
         S.ident = email;
@@ -639,15 +751,19 @@
         var f = "";
         if (m.indexOf("first_name") >= 0 || m.indexOf("last_name") >= 0) f += field({ label: "Full name", name: "name", ac: "name", attrs: ' autocapitalize="words"' });
         if (m.indexOf("email_address") >= 0) f += field({ label: "Email", name: "email", type: "email", ac: "email", attrs: ' inputmode="email" autocapitalize="none"' });
-        if (m.indexOf("username") >= 0) f += field({ label: "Username", name: "username", ac: "username", hint: "Letters, numbers, hyphens and underscores.", attrs: ' autocapitalize="none"' });
+        if (m.indexOf("username") >= 0) f += usernameBlock();
         if (m.indexOf("password") >= 0) f += field({ label: "Password", name: "password", type: "password", ac: "new-password", eye: true, hint: "8 or more characters." });
-        return head("Finish your account") + '<form class="si-form" novalidate>' + f + ERR + CAPTCHA + submitBtn("Finish", "Finishing") + "</form>";
+        var onlyName = m.length === 1 && m[0] === "username";
+        return head(onlyName ? "Your StateGov username" : "Finish your account",
+          onlyName ? "You can still sign in with your email." : "") +
+          '<form class="si-form" novalidate>' + f + ERR + CAPTCHA + submitBtn("Continue", "Finishing") + "</form>";
       },
+      mount: mountUsername,
       submit: function (c, v) {
         var o = {}, n = v("name"), e = v("email"), u = v("username"), p = v("password");
         if (n != null) { var w = n.trim().replace(/\s+/g, " ").split(" "); if (!w[0]) throw plain("Enter your name.", "name"); o.firstName = w.length > 1 ? w.slice(0, -1).join(" ") : w[0]; if (w.length > 1) o.lastName = w[w.length - 1]; }
         if (e != null) { if (!e.trim()) throw plain("Enter your email.", "email"); o.emailAddress = e.trim(); S.ident = o.emailAddress; }
-        if (u != null) { if (!u.trim()) throw plain("Choose a username.", "username"); o.username = u.trim(); }
+        if (u != null) o.username = checkedUsername(u);
         if (p != null) { if (!p) throw plain("Choose a password.", "password"); o.password = p; }
         return c.client.signUp.update(o).then(afterUp);
       }
@@ -656,7 +772,7 @@
        (and, on the next step, anything else the account still needs) */
     join: {
       html: function () {
-        return head("Accept your invitation", "You were invited to work with your team in StateGov. Add your name to make your account.", { mark: true }) +
+        return head("Accept your invitation", "You were invited to work with your team in StateGov. Add your name to make your account.") +
           '<form class="si-form" novalidate>' + field({ label: "Full name", name: "name", ac: "name", value: S.up.name, attrs: ' autocapitalize="words" enterkeyhint="go"' }) +
           ERR + CAPTCHA + submitBtn("Continue", "Making your account") + "</form>";
       },
@@ -686,8 +802,17 @@
           }).join("") + "</ul>" + ERR;
       }
     },
+    other: {
+      html: function () {
+        var mail = clerk.user.primaryEmailAddress;
+        return head("Already signed in", "Continue as <b>" + esc((mail && mail.emailAddress) || clerk.user.fullName || "the current account") +
+          "</b> or open the welcome link in a private window for a different account.") +
+          '<form class="si-form" novalidate>' + ERR + submitBtn("Continue", "Opening") + "</form>";
+      },
+      submit: function (c) { return enter(c.user); }
+    },
     wait: {
-      html: function () { return head(S.invite ? "Accepting your invitation" : "Signing you in") + CAPTCHA; }
+      html: function () { return head(welcomeToken ? "Opening StateGov" : S.invite ? "Accepting your invitation" : "Signing you in") + CAPTCHA; }
     }
   };
 
@@ -696,7 +821,7 @@
   function finish(id) {
     S.leaving = true;
     /* the way the reader signed in, kept for this device once the session is real (afterIn reads it) */
-    return clerk.setActive({ session: id }).then(function () { if (S.via) store(VIA, S.via); enter(clerk.user); });
+    return clerk.setActive({ session: id }).then(function () { if (S.via) store(VIA, S.via); return enter(clerk.user); });
   }
   /* signed in: settle the organization, then keep the account and go where the reader was headed.
      An invitation activates the organization it was for (the newest membership). Otherwise the choice kept on this
@@ -720,9 +845,10 @@
   }
   /* a brand-new account with no organization and nowhere particular to go starts on the Free plan's welcome */
   var specific = function () {
-    try { var h = new URL(back).hash.replace(/^#/, "").split("?")[0]; return !!h && h !== "/" && h !== "/today"; } catch (e) { return true; }
+    try { var dest = new URL(back); if (dest.searchParams.has("go") || dest.searchParams.has("welcome")) return true; var h = dest.hash.replace(/^#/, "").split("?")[0]; return !!h && h !== "/" && h !== "/today"; } catch (e) { return true; }
   };
   var fresh = function (u) {
+    if (u && store("sg1:setup_done:" + u.id)) return false;
     if (S.fresh) return true;
     var at = u && u.createdAt ? new Date(u.createdAt).getTime() : 0;
     return !!at && Date.now() - at < 10 * 60 * 1000;
@@ -732,7 +858,7 @@
   };
   function leave(u) {
     S.leaving = true;
-    if (u && keep(u)) { location.replace(landing(u)); return; }
+    if (u && keep(u)) { rememberChallenge(null); location.replace(landing(u)); return; }
     S.leaving = false;
     throw plain("This browser will not keep you signed in. Turn off private browsing, or allow site data for this site, then reload.");
   }
@@ -778,7 +904,7 @@
     return p.then(function () {
       var again = S.step === "code" && S.code && S.code.kind === kind;
       S.code = { kind: kind, f: f, to: (f && f.safeIdentifier) || S.ident, sent: Date.now() };
-      if (again) { tick(); say("We sent a new code."); return; }
+      if (again) { if (S.welcome && kind === "in") rememberChallenge(si.id); tick(); say("We sent a new code."); return; }
       go("code");
     });
   }
@@ -787,7 +913,8 @@
   var FIELD = { identifier: "ident", password: "password", code: "code", email_address: "email", username: "username", first_name: "name", last_name: "name" };
   function why(e) {
     if (e && e.plain) return { text: e.message, field: e.param };
-    var x = (e && e.errors && e.errors[0]) || {}, code = x.code || "", param = x.meta && x.meta.paramName;
+    var x = (e && e.errors && e.errors[0]) || {}, code = x.code || "", param = x.meta && (x.meta.paramName || x.meta.param_name);
+    if (/^form_username_/.test(code)) param = "username";
     var M = {
       form_identifier_not_found: "No StateGov account uses that email or username.",
       form_password_incorrect: "That password is not right. Try again, or email yourself a code.",
@@ -810,12 +937,27 @@
   }
   function clear() {
     var box = $("[data-err]", pane); if (box) { box.hidden = true; box.textContent = ""; box.className = "si-err"; }
+    var aliasError = $("#si-alias-error", pane), alt = $(".si-alternate", pane);
+    if (aliasError) { aliasError.hidden = true; aliasError.textContent = ""; }
+    if (alt) alt.hidden = true;
     pane.querySelectorAll("[data-bad]").forEach(function (n) { n.removeAttribute("data-bad"); });
     pane.querySelectorAll("[aria-invalid]").forEach(function (n) { n.removeAttribute("aria-invalid"); });
   }
   function show(e) {
     var w = why(e), box = $("[data-err]", pane);
     if (!box) { go(S.hist.length ? S.step : "in", { replace: true }); box = $("[data-err]", pane); }
+    if (w.field === "username" && $("#si-username", pane)) {
+      editUsername(false);
+      box = $("#si-alias-error", pane);
+      var alias = $("#si-username", pane), alt = $(".si-alternate", pane);
+      var stem = suggestedUsername(alias.value, S.up.email);
+      if (stem) {
+        alt.dataset.suggestion = stem !== alias.value.toLowerCase() ? stem :
+          stem.slice(0, 40) + "_" + (100 + Math.floor(Math.random() * 900));
+        alt.textContent = "Try " + alt.dataset.suggestion;
+        alt.hidden = false;
+      }
+    }
     if (box) { box.textContent = w.text; box.hidden = false; }
     var inp = w.field && $('[name="' + w.field + '"]', pane);
     if (inp) {
@@ -842,7 +984,7 @@
     if (STEPS[step].mount) STEPS[step].mount();
     /* the first field takes focus after the reader acts, never on arrival (the keyboard would cover the page) */
     if (S.drawn && !o.quiet) {
-      var first = pane.querySelector(".si-f-i, .si-code-i");
+      var first = Array.from(pane.querySelectorAll(".si-f-i, .si-code-i")).find(function (el) { return !el.closest("[hidden]"); });
       var target = first && !first.value ? first : pane.querySelector('.si-f-i[type="password"]') || $(".si-h1", pane);
       if (target) try { target.focus({ preventScroll: true }); } catch (x) { target.focus(); }
     }
@@ -877,6 +1019,7 @@
       if (btn && btn.isConnected && !S.leaving) { btn.disabled = false; btn.removeAttribute("aria-busy"); if (label) label.textContent = before; }
     };
     return ready.then(fn).then(done, function (e) {
+      S.leaving = false;
       done();
       var code = e && e.errors && e.errors[0] && e.errors[0].code;
       if (code === "session_exists" && clerk && clerk.user) return Promise.resolve().then(function () { return enter(clerk.user); }).catch(show);
@@ -920,7 +1063,7 @@
       return;
     }
     var to = t.getAttribute("data-to");
-    if (to) { if (!S.busy) { if (to === "up") { var i = $('[name="ident"]', pane); if (i && i.value.indexOf("@") > 0) S.up.email = S.up.email || i.value.trim(); } go(to, { root: true }); } return; }
+    if (to) { if (!S.busy) { if (to === "up") { var i = $('[name="ident"]', pane); if (i && i.value.indexOf("@") > 0) S.up.email = i.value.trim(); } go(to, { root: true }); } return; }
     var sso = t.getAttribute("data-sso");
     if (sso) {
       work(t, function (c) {
@@ -940,8 +1083,14 @@
       return;
     }
     var act = t.getAttribute("data-act");
-    if (act === "change") { go("in", { root: true }); return; }
-    if (act === "use-pw") { if (!S.busy) go("pw", { replace: true }); return; }
+    if (act === "change" || act === "use-pw") {
+      if (S.busy) return;
+      S.welcome = false;
+      rememberChallenge(null);
+      if (act === "change") go("in", { root: true });
+      else go("pw", { replace: true });
+      return;
+    }
     if (act === "mail-code") { work(t, function () { return send("in", factor("email_code")); }); return; }
     if (act === "reset") { work(t, function () { S.via = null; return send("reset", factor("reset_password_email_code")); }); return; }
     if (act === "resend") { work(null, function () { return send(S.code.kind, S.code.f); }); return; }
@@ -972,11 +1121,95 @@
     post("ready", { route: "" });
   }
 
+  /* Welcome links identify one delivered message, never a session. Don't
+     redeem during prerender or when a mail client only fetches the page. */
+  function whenVisible() {
+    return new Promise(function (resolve) {
+      function check() {
+        if (document.prerendering || document.visibilityState !== "visible") return;
+        document.removeEventListener("visibilitychange", check);
+        document.removeEventListener("prerenderingchange", check);
+        resolve();
+      }
+      document.addEventListener("visibilitychange", check);
+      document.addEventListener("prerenderingchange", check);
+      check();
+    });
+  }
+  async function openWelcome(c) {
+    await whenVisible();
+    var api = String((window.SG_CONFIG || {}).platformApi || "").replace(/\/+$/, "");
+    var recipient, active = c.user && c.user.id;
+    try {
+      if (!api || !welcomeToken) throw new Error();
+      var response = await fetch(api + "/onboarding/welcome", {
+        method: "POST", credentials: "omit", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: welcomeToken, active_user: active || null }),
+        signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined
+      });
+      if (response.ok) recipient = await response.json();
+    } catch (e) { /* Ordinary sign-in stays available. */ }
+    welcomeToken = "";
+    if (c.user) {
+      if (recipient && recipient.matches && active === c.user.id) return enter(c.user);
+      go("other", { root: true });
+      return;
+    }
+    if (!recipient || !recipient.email) {
+      go("in", { root: true });
+      say("This welcome link is unavailable. Sign in with your email.");
+      return;
+    }
+    S.ident = recipient.email;
+    S.via = null;
+    try {
+      var r = await c.client.signIn.create({ identifier: S.ident });
+      if (r.status === "needs_first_factor") {
+        S.factors = r.supportedFirstFactors || [];
+        if (has("email_code")) {
+          await send("in", factor("email_code"));
+          // A reload can resume this same challenge without sending another code.
+          S.welcome = true;
+          rememberChallenge(c.client.signIn.id);
+          return;
+        }
+      }
+      return await afterIn(r);
+    } catch (e) {
+      go("in", { root: true });
+      show(e);
+    }
+  }
+  var CHALLENGE = "sg1:welcome_challenge";
+  function rememberChallenge(id) {
+    try {
+      if (id) sessionStorage.setItem(CHALLENGE, JSON.stringify({ id: id, sent: S.code.sent }));
+      else sessionStorage.removeItem(CHALLENGE);
+    } catch (e) { /* restricted storage */ }
+  }
+  function resumeChallenge(c) {
+    var kept;
+    try { kept = JSON.parse(sessionStorage.getItem(CHALLENGE)); } catch (e) { return; }
+    var si = c.client && c.client.signIn;
+    if (!kept || !si || !si.id || si.id !== kept.id || si.status !== "needs_first_factor" ||
+        !si.identifier || !Number.isFinite(kept.sent) || kept.sent > Date.now() ||
+        Date.now() - kept.sent > 10 * 60 * 1000) { rememberChallenge(null); return; }
+    S.factors = si.supportedFirstFactors || [];
+    var f = factor("email_code");
+    if (!f) return;
+    S.welcome = true;
+    S.ident = si.identifier;
+    S.code = { kind: "in", f: f, to: f.safeIdentifier || S.ident, sent: kept.sent };
+    go("code", { root: true });
+  }
+
   /* ---------- arrival ---------- */
   var step = q.get("step");
   perkCheck();
-  if (q.get("sso") || step === "done" || (TICKET && TSTATUS !== "sign_up")) go("wait"); else if (TICKET) go("join"); else go(q.get("up") ? "up" : "in");
+  if (welcomeToken || q.get("sso") || step === "done" || (TICKET && TSTATUS !== "sign_up")) go("wait"); else if (TICKET) go("join"); else go(q.get("up") ? "up" : "in");
   ready.then(function (c) {
+    if (welcomeToken) return openWelcome(c);
     /* an invitation. Someone already signed in on this browser is signed out first (the ticket belongs to the invited
        email), and the page starts again with the same link */
     if (TICKET && TSTATUS !== "complete") {
@@ -1012,7 +1245,8 @@
       S.ident = c.client.signIn.identifier || S.ident;
       return Promise.resolve(afterIn(c.client.signIn)).catch(show);
     }
-  }).catch(function (e) { if (!S.busy) show(e); });
+    if (!TICKET && !step && !q.has("up") && !q.has("back") && !S.busy && S.step === "in") resumeChallenge(c);
+  }).catch(function (e) { if (S.step === "wait") go("in", { root: true }); if (!S.busy) show(e); });
 })();</script>
 </body>
 </html>

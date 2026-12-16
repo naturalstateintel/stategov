@@ -64,18 +64,53 @@
   W.person = () => (W.isOrg() ? `u:${me.user_id}` : "me");
   W.tenant = () => (W.isOrg() ? me.workspace : null);
 
-  let readyP = null;
-  W.ready = () => readyP || (readyP = (async () => {
-    if (!signedIn()) return null;
-    const r = await P().get("/me");
-    /* the entitlements GET /me carries (core/features.js): a change redraws the places and the page */
-    const feat = (x) => { if (SG.features && typeof SG.features.syncFromMe === "function") SG.features.syncFromMe(x); };
-    if (r.ok && r.body && r.body.user_id) { me = r.body; SG.store.set(ME, me); feat(me); }
-    else if (r.status === 404 || r.status === 401) { me = null; SG.store.set(ME, null); feat(null); } /* no workspace routes, or signed out */
-    /* offline: the last answer stands */
+  // Pending offers belong only to the signed-in reader, never the cached workspace.
+  let pending = [];
+  W.pendingInvites = () => pending;
+  W.updateInvites = (offers) => {
+    const next = offers.filter(x => x?.org_id && x.org_name && x.role === "team_leader");
+    if (canon(pending) === canon(next)) return;
+    pending = next;
+    SG.emit("invitations");
+  };
+  let readyP = null, claiming = null;
+  const acceptMe = (next) => {
+    me = next && { ...next };
+    if (me) delete me.pending_invites;
+    SG.store.set(ME, me);
+    SG.features?.syncFromMe?.(me);
     SG.emit("workspace", { what: "me" });
+  };
+  // Only after explicit acceptance. Finish personal writes before changing session scope.
+  W.claim = (claim) => {
+    if (claiming) return claiming;
+    claiming = (async () => {
+      await W.started();
+      await SG.sync?.push();
+      if (!(await SG.auth.activateClaim(claim))) return null;
+      const r = await P().get("/me", { timeout: 10000 });
+      if (!r.ok || r.body?.user_id !== SG.account?.id || r.body?.org?.id !== claim.org_id) {
+        acceptMe(null);
+        return { ok: false, status: r.status, body: null, code: "workspace_unavailable" };
+      }
+      members = { state: "idle", list: [] };
+      acceptMe(r.body);
+      await W.pull();
+      await SG.sync?.pull();
+      return r;
+    })().finally(() => { claiming = null; });
+    return claiming;
+  };
+  W.ready = async () => {
+    if (!signedIn()) return null;
+    await (readyP ||= (async () => {
+      const r = await P().get("/me");
+      if (r.ok && r.body?.user_id && r.body !== me) acceptMe(r.body);
+      else if (r.status === 404 || r.status === 401) acceptMe(null);
+      else if (!r.ok) SG.emit("workspace", { what: "me" }); /* offline: the last answer stands */
+    })());
     return me;
-  })());
+  };
 
   /* the organization's members, for routing amendment alerts to a colleague (Clerk's list, through the service) */
   let members = { state: "idle", list: [] };
@@ -469,6 +504,8 @@
     const a = await accountCopy();
     foldAccount(a);
     if (!SG.store.get(PREMOVE, null)) SG.store.set(PREMOVE, { at: Date.now(), data: Object.fromEntries(CACHED.map((k) => [k, SG.store.get(k, null)])) });
+    // A Team Leader cannot import personal records into the organization.
+    if (me.tier === "team_leader" && !W.canWrite()) { s.moved = true; s.movedNote = "viewer"; return true; }
     const body = await importBody();
     const r = await P().post("/org/workspace/import", body);
     if (r.ok) {
@@ -606,8 +643,8 @@
   W.start = async () => {
     if (!signedIn()) return null;
     await W.ready();
-    if (!W.isOrg()) { leave(); return me; }
-    await W.pull();
+    if (!W.isOrg()) leave();
+    else await W.pull();
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - lastPull > 60e3) W.pull(); });
     window.addEventListener("online", () => W.pull());
     return me;

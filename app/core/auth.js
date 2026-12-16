@@ -68,7 +68,15 @@
   /* the organization the reader works in. A reader in more than one picks it on the sign-in page (signin.html), and
      the choice is kept on this device per account (sg1:auth_org). One membership needs no choice. No choice kept yet:
      the organization Clerk has active, then the first membership */
-  const memberships = (u) => ((u && u.organizationMemberships) || []).filter((m) => m && m.organization && m.organization.id);
+  let claimedMembership = null;
+  const memberships = (u) => {
+    const ms = (u?.organizationMemberships || []).filter(m => m?.organization?.id);
+    // Clerk may update its active organization before the embedded membership list catches up.
+    const claim = claimedMembership;
+    if (claim && u?.id === claim.user && window.Clerk.organization?.id === claim.organization.id &&
+        !ms.some(m => m.organization.id === claim.organization.id)) ms.push(claim);
+    return ms;
+  };
   const chosen = (u) => {
     try { const c = JSON.parse(localStorage.getItem(CLERK.orgKey) || "null"); return c && u && c.u === u.id ? c.o : null; } catch (e) { return null; }
   };
@@ -202,18 +210,44 @@
     Promise.all([SG.workspace && SG.workspace.flush, SG.sync && SG.sync.push].filter((f) => typeof f === "function").map((f) => Promise.resolve().then(f).catch(() => null))),
     new Promise((r) => setTimeout(r, 4000)),
   ]);
-  A.signOut = async ({ back } = {}) => {
+  let signingOut = null;
+  A.signOut = (opts = {}) => {
+    if (signingOut) return signingOut;
+    const { button } = opts;
+    button?.setAttribute("aria-busy", "true");
+    signingOut = endSession(opts).finally(() => {
+      signingOut = null;
+      button?.removeAttribute("aria-busy");
+    });
+    return signingOut;
+  };
+  async function endSession({ back, button }) {
     const id = SG.account && SG.account.id;
-    SG.store.set(SEEN, false);
     await flush();
-    gone = true; /* nothing more is written for this account, here or in another tab */
-    try { const c = await A.load(); await (back ? c.signOut(() => {}) : c.signOut()); } catch (e) { /* gone */ }
+    if (stale || gone) return false;
+    if (id && stored()?.id !== id) { stale = true; reload(); return false; }
+    gone = true;
+    try {
+      const c = await A.load();
+      if ((c.user && c.user.id !== id) || (id && stored()?.id !== id)) { stale = true; reload(); return false; }
+      /* Suppress the SDK's default redirect until the account copy has been cleared. */
+      await c.signOut(() => {});
+    } catch (e) {
+      gone = false;
+      SG.ui?.toast?.("Sign-out failed. Check your connection and try again.", { near: button });
+      return false;
+    }
     purge(id, true);
     try { sessionStorage.removeItem("sg1:whip_denied"); } catch (e) { /* storage blocked */ }
+    const now = stored();
+    if (now && now.id !== id) { reload(); return false; }
+    SG.store.set(SEEN, false);
     const changed = A.remember(null);
     if (back) location.replace("signin.html?back=" + encodeURIComponent(back));
+    else if (CLERK.publicHome) location.replace(CLERK.publicHome);
     else if (changed || SG.account) reload();
-  };
+    return true;
+  }
   /* Clerk's user.deleted webhook purges personal server records on installations without /me/account. */
   let deleting = false;
   A.deleteAccount = async () => {
@@ -260,6 +294,7 @@
     if (!A.available() || (!SG.account && !SG.store.get(SEEN, false))) return;
     let c;
     try { c = await A.load(); } catch (e) { return; }
+    if (gone || stale) return;
     SG.store.set(SEEN, !!c.user); /* backed out of sign-in, or the session ended: stop loading it on open */
     if (SG.account && (!c.user || c.user.id !== SG.account.id)) {
       /* the organization's copy goes only when it is one; a personal account's own lists stay for its next sign-in */
@@ -288,14 +323,48 @@
     return true;
   };
   A.sync();
+  /* Only a personal session may accept a newly granted membership in place. Reserve the
+     attempt before reloading Clerk so concurrent responses and repeated signals cannot loop. */
+  let activating = false;
+  const attempted = new Set();
+  A.activateClaim = async (claim) => {
+    const account = SG.account, org = claim?.org_id;
+    if (!account?.id || account.org || !org || activating || A.stale()) return false;
+    const c = await A.load();
+    const current = () => !A.stale() && SG.account === account && c.user?.id === account.id && !account.org;
+    if (!current() || !c.session || c.organization || activating) return false;
+    const key = "sg1:claim:" + JSON.stringify([account.id, c.session.id, org]);
+    if (attempted.has(key)) return false;
+    attempted.add(key);
+    try {
+      if (sessionStorage.getItem(key)) return false;
+      sessionStorage.setItem(key, "1");
+    } catch (e) { /* the in-memory guard still applies */ }
+    activating = true;
+    try {
+      await c.user.reload?.();
+      if (!current()) return false;
+      if (!memberships(c.user).some(m => m.organization.id === org)) await c.user.getOrganizationMemberships?.();
+      if (!current() || c.organization && c.organization.id !== org) return false;
+      await c.setActive({ organization: org });
+      if (!current() || c.organization?.id !== org) return false;
+      claimedMembership = { user: account.id, organization: c.organization };
+      try { localStorage.setItem(CLERK.orgKey, JSON.stringify({ u: account.id, o: org })); } catch (e) { /* storage blocked */ }
+      SG.account = profile(c.user);
+      A.remember(c.user);
+      if (window.__DATA__?.team?.firm) window.__DATA__.team.firm.name = SG.account.firm;
+      return true;
+    } catch (e) { return false; }
+    finally { activating = false; }
+  };
   /* the session token, for the account and organization this page was drawn for and no other. The organization
      choice is shared by every tab on the device (sg1:auth_org), so a tab never takes it from there: another tab may
      have switched since this one drew. A page whose account or organization is no longer the one signed in gets no
      token and reloads as the current one; its unsent edits stay under their own workspace on this device */
-  const token = async () => {
+  const token = async ({ activate = true } = {}) => {
     if (gone) return null;
     const c = await A.load();
-    if (!c.session || !c.user) return null;
+    if (activating || gone || stale || !c.session || !c.user) return null;
     const a = SG.account;
     let want;
     if (a) {
@@ -306,7 +375,7 @@
       const org = orgOf(c.user); /* the sample page, signed in a moment ago: A.enter reloads it as the account */
       want = org && org.id;
     }
-    if (want && (!c.organization || c.organization.id !== want)) {
+    if (activate && want && (!c.organization || c.organization.id !== want)) {
       try { await c.setActive({ organization: want }); } catch (e) { /* the server answers firm_required */ }
     }
     if (a && want && (!c.organization || c.organization.id !== want)) return null;

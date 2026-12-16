@@ -1072,8 +1072,7 @@
     const acct = SG.account;
     const authOn = !!(SG.auth && SG.auth.available());
     /* Sign out shows only with a session to end, and not in the phone apps */
-    const session = db(() => !!(SG.auth && typeof SG.auth.signedIn === "function" && SG.auth.signedIn()), false);
-    const canOut = !app && session;
+    const canOut = !app && authOn && !!acct?.id;
 
     /* who is signed in: the reader's own account, or the sample account (Demo). Sign in, Switch organization and Sign out sit on the card */
     const orgName = acct ? (db(() => SG.workspace.orgName(), "") || acct.firm || "No firm on this account") : "";
@@ -2714,7 +2713,7 @@
         const k = b.getAttribute("data-ob");
         e.preventDefault();
         if (k === "signin") { SG.auth.enter().catch(() => {}); return; } /* the page reloads as the reader */
-        if (k === "signout") { SG.auth.signOut(); return; } /* and back to the sample account */
+        if (k === "signout") { SG.auth.signOut({ button: b }); return; }
         if (k === "delete-account" && canDelete()) { deleteDialog(b); return; }
         if (k === "account") return;
         if (k === "org") { SG.auth.switchOrg(); return; }

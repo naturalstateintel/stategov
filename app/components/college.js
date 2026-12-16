@@ -3056,6 +3056,89 @@
       `${ui.button("Delete list", { kind: "fill", icon: "x", attrs: `data-cd="list-del-go" data-list="${esc(id)}"` })}</div>`;
     return sheet(html, "Delete watch list", from, { focus: '[data-cd="sheet-close"]' });
   };
+  /* Invite state belongs to this visit, never to the shared alert addresses. */
+  const invites = new Map();
+  let inviteToast;
+  const notifyInvite = (message, icon) => {
+    inviteToast?.close();
+    inviteToast = ui.toast(message, { icon });
+  };
+  const inviteKey = (id, email) => JSON.stringify([SG.account?.org, id, email]);
+  const inviteText = {
+    already_member: "Already on team",
+    invited: "Invite sent", already_invited: "Invite pending",
+    seat_limit_reached: "Seat limit reached", paid_org_required: "Paid plan required to invite",
+    restricted_user: "Removed from team", unverified_email: "Email not verified",
+    role_conflict: "Role managed in Team",
+  };
+  const canInvite = (l) => C.canLead(l) && SG.canAdmin() && SG.account?.org && SG.account.org === SG.workspace.me()?.org?.id;
+  const leadStatus = (l, m) => {
+    const status = invites.get(inviteKey(l.id, m.email));
+    if ((m.uid && status !== "already_member") || (C.assigned(l) && m.email === myEmail())) return "";
+    return ui.chip(status === "sending" ? "Sending" : inviteText[status] || "Not on team", { attrs: "data-lead-status" });
+  };
+  const inviteButton = (l, m) => {
+    if (m.uid || !canInvite(l) || ["sending", "invited", "already_invited"].includes(invites.get(inviteKey(l.id, m.email)))) return "";
+    return ui.button("Send invite", { kind: "quiet", size: "s", aria: "Send invite to " + m.email,
+      attrs: `data-cd="invite-lead" data-list="${esc(l.id)}" data-email="${esc(m.email)}"` });
+  };
+  // Order cancellation after any provision already sent for this address.
+  const leadWrites = new Map();
+  const writeLead = (key, send) => {
+    const request = (leadWrites.get(key) || Promise.resolve()).then(send).catch(() => null);
+    leadWrites.set(key, request);
+    return request.finally(() => { if (leadWrites.get(key) === request) leadWrites.delete(key); });
+  };
+  const removeLead = (id, email) => {
+    const key = inviteKey(id, email), account = SG.account;
+    invites.delete(key);
+    writeLead(key, () => {
+      if (account !== SG.account || SG.auth.stale() || !canInvite(C.list(id))) return;
+      return SG.platform.del(`/org/lists/${encodeURIComponent(id)}/leads/${encodeURIComponent(email)}`, { timeout: 15000 });
+    });
+  };
+  const inviteLead = async (id, email, savedMessage) => {
+    const key = inviteKey(id, email), account = SG.account;
+    const current = () => {
+      const l = C.list(id);
+      return account === SG.account && !SG.auth.stale() && canInvite(l) && l.leads.some(x => x.email === email && !x.uid);
+    };
+    if (!current() || invites.get(key) === "sending") return;
+    invites.set(key, "sending");
+    const repaint = () => SG.emit("college", { what: "invite", id });
+    repaint();
+    try {
+      const saved = await SG.sync.saveTeamList(id);
+      if (!current()) return;
+      if (!saved) { notifyInvite("Invite unavailable", "again"); return; }
+      const r = await writeLead(key, () => current() && SG.platform.post(
+        `/org/lists/${encodeURIComponent(id)}/leads/provision`, { email }, { timeout: 15000 }));
+      if (!current()) return;
+      if (!r) { notifyInvite("Invite unavailable", "again"); return; }
+      const guard = r.body?.status || r.body?.error || r.body?.detail?.status || r.body?.detail?.error || r.code;
+      if (["seat_limit_reached", "paid_org_required", "restricted_user", "unverified_email", "role_conflict"].includes(guard)) {
+        invites.set(key, guard);
+        notifyInvite(inviteText[guard], "lock");
+        return;
+      }
+      const result = r.ok && r.body;
+      if (!result || result.email?.toLowerCase() !== email || result.list_id !== id) {
+        if (savedMessage && (r.status === 404 || (r.ok && !result?.status))) notifyInvite(savedMessage, "check");
+        else notifyInvite("Invite unavailable", "again");
+        return;
+      }
+      const { status, user_id, name } = result;
+      if (!Object.hasOwn(inviteText, status)) { notifyInvite("Invite unavailable", "again"); return; }
+      invites.set(key, status);
+      if (status === "already_member" && user_id) {
+        C.setLeads(id, C.list(id).leads.map(x => x.email === email ? { ...x, uid: user_id, name: name || x.name } : x));
+      }
+      notifyInvite(inviteText[status], "check");
+    } finally {
+      if (invites.get(key) === "sending") invites.delete(key);
+      repaint();
+    }
+  };
   /* W98C (issue 90): a Team list's leads, in its Edit sheet. Each member is a tick box; anyone else goes in by email.
      picked: the emails ticked so far, kept when the members arrive after the sheet opened */
   const leadRows = (l, picked) => {
@@ -3063,9 +3146,9 @@
     const known = me.concat(orgMates());
     const on = picked || new Set(l.leads.map((x) => x.email));
     const outside = l.leads.filter((x) => !known.some((m) => m.email === x.email));
-    const row = (m) => `<label class="cd-lead"><input type="checkbox" data-cd-lead value="${esc(m.email)}" data-name="${esc(m.name || "")}"${m.uid ? ` data-uid="${esc(m.uid)}"` : ""}${on.has(m.email) ? " checked" : ""}>` +
+    const row = (m) => `<div class="cd-lead-row"><label class="cd-lead"><input type="checkbox" data-cd-lead value="${esc(m.email)}" data-name="${esc(m.name || "")}"${m.uid ? ` data-uid="${esc(m.uid)}"` : ""}${on.has(m.email) ? " checked" : ""}>` +
       `<span class="cd-lead-t"><span class="cd-lead-n" data-src="setting:college">${esc(m.name || m.email)}${m.me ? ` <span class="cd-lead-you" data-ui>You</span>` : ""}</span>` +
-      (m.name && m.name !== m.email ? `<span class="cd-lead-e" data-src="setting:college">${esc(m.email)}</span>` : "") + `</span></label>`;
+      (m.name && m.name !== m.email ? `<span class="cd-lead-e" data-src="setting:college">${esc(m.email)}</span>` : "") + leadStatus(l, m) + `</span></label>` + inviteButton(l, m) + `</div>`;
     return known.concat(outside).map(row).join("");
   };
   const leadsField = (l) => (!C.canLead(l) ? "" : `<fieldset class="cd-fl cd-leads" data-cd-leads><legend class="cd-h3" title="Emailed when a bill is added to this list" data-ui>Team Leaders</legend>` +
@@ -3078,19 +3161,33 @@
     const typed = String((sheetEl.querySelector("[data-cd-lead-add]") || {}).value || "").split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
     const bad = typed.find((x) => !LEAD_EMAIL.test(x));
     if (bad) return { error: `${bad} is not an email address.` };
-    typed.forEach((email) => { if (!people.some((x) => x.email === email)) { const m = orgMates().find((x) => x.email === email); people.push({ email, name: m ? m.name : "", uid: m ? m.uid : "" }); } });
+    for (const email of typed) {
+      if (people.some(x => x.email === email)) continue;
+      const m = email === myEmail() ? { uid: myUid(), name: SG.account.name } : orgMates().find(x => x.email === email);
+      people.push({ email, name: m?.name || "", uid: m?.uid || "" });
+    }
     if (people.length > 20) return { error: "Choose up to 20 Team Leaders." };
     return { people };
   };
-  /* "Pat Reader and Sam Field", "Pat Reader and 2 more" */
-  C.leadNames = (l) => { const xs = ((l && l.leads) || []).map((x) => x.name || x.email); return xs.length <= 2 ? xs.join(" and ") : `${xs[0]} and ${xs.length - 1} more`; };
+  C.leadSummary = (l) => {
+    const lead = m => `<span class="cdl-leads-n" data-src="setting:college">${esc(m.name || m.email)}</span>` + leadStatus(l, m) + inviteButton(l, m);
+    return l.leads.length <= 2 ? l.leads.map(lead).join(" and ") : lead(l.leads[0]) + `<span data-src="setting:college">and ${l.leads.length - 1} more</span>`;
+  };
   C.openEditList = (id, from, o = {}) => {
     const l = C.list(id);
     if (!l || !l.mine) return null;
+    inviteToast?.close();
     const html = listForm(l) + leadsField(l) +
       `<div class="cd-sh-acts cd-sh-acts--foot">${ui.button("Delete list", { kind: "quiet", size: "s", icon: "x", attrs: `data-cd="list-del" data-list="${esc(id)}"` })}` +
       `${ui.button("Save", { kind: "fill", icon: "check", attrs: `data-cd="edit-list-go" data-list="${esc(id)}"` })}</div>`;
-    const rec = sheet(html, "Edit watch list", from, { focus: o.leads && C.canLead(l) ? "[data-cd-lead], [data-cd-lead-add]" : "[data-cd-goals]" });
+    const refreshRows = () => {
+      const box = rec?.panel?.isConnected && rec.panel.querySelector("[data-cd-leads-l]");
+      if (!box) return;
+      const picked = new Set([...box.querySelectorAll("[data-cd-lead]:checked")].map(x => x.value));
+      box.innerHTML = leadRows(C.list(id) || l, picked);
+    };
+    const off = SG.on("college", p => { if (p?.what === "invite" && p.id === id) refreshRows(); });
+    const rec = sheet(html, "Edit watch list", from, { onClose: off, focus: o.leads && C.canLead(l) ? "[data-cd-lead], [data-cd-lead-add]" : "[data-cd-goals]" });
     /* a refused address clears as soon as it is edited */
     const typed = rec && rec.panel ? rec.panel.querySelector("[data-cd-lead-add]") : null;
     if (typed) typed.addEventListener("input", () => { const err = rec.panel.querySelector("[data-cd-leads-err]"); err.hidden = true; err.textContent = ""; typed.removeAttribute("aria-invalid"); });
@@ -3098,9 +3195,7 @@
     if (C.canLead(l) && SG.workspace && SG.workspace.loadMembers) {
       const had = orgMates().length;
       Promise.resolve(SG.workspace.loadMembers()).catch(() => null).then(() => {
-        const box = rec && rec.panel && rec.panel.isConnected ? rec.panel.querySelector("[data-cd-leads-l]") : null;
-        if (!box || orgMates().length === had) return;
-        box.innerHTML = leadRows(C.list(id) || l, new Set([...box.querySelectorAll("[data-cd-lead]:checked")].map((x) => x.value)));
+        if (orgMates().length !== had) refreshRows();
       });
     }
     return rec;
@@ -3292,6 +3387,7 @@
       }
       case "edit-list": { e.preventDefault(); if (top && t.closest(".cd-lmenu")) ui.closeLayer(top, true); C.openEditList(t.getAttribute("data-list"), t); break; }
       case "edit-leads": { e.preventDefault(); if (top && t.closest(".cd-lmenu")) ui.closeLayer(top, true); C.openEditList(t.getAttribute("data-list"), t, { leads: true }); break; }
+      case "invite-lead": e.preventDefault(); inviteLead(t.dataset.list, t.dataset.email); break;
       case "edit-list-go": {
         const name = fromSheet(t, "[data-cd-name]"), goals = fromSheet(t, "[data-cd-goals]");
         const lid = t.getAttribute("data-list"), box = fromSheet(t, "[data-cd-leads]");
@@ -3302,12 +3398,25 @@
           add.setAttribute("aria-invalid", "true"); add.focus();
           break;
         }
-        const was = picked ? JSON.stringify((C.list(lid) || { leads: [] }).leads.map((x) => x.email)) : "";
+        const previous = picked ? C.list(lid)?.leads || [] : [];
+        const was = previous.map(x => x.email);
         C.updateList(lid, { name: name ? name.value : null, goals: goals ? goals.value : null });
         if (picked) C.setLeads(lid, picked.people);
         if (top) ui.closeLayer(top);
         const now = picked ? C.list(lid) : null;
-        toast(now && JSON.stringify(now.leads.map((x) => x.email)) !== was ? (now.leads.length ? `Saved · ${now.leads.length} ${now.leads.length === 1 ? "Team Leader" : "Team Leaders"}` : "Saved · no Team Leaders") : "Saved", t);
+        if (canInvite(now)) for (const lead of previous) {
+          if (now.leads.some(x => x.email === lead.email)) continue;
+          if (lead.uid) invites.delete(inviteKey(lid, lead.email));
+          else removeLead(lid, lead.email);
+        }
+        const added = now?.leads.filter(x => !x.uid && !was.includes(x.email)) || [];
+        const changed = now && JSON.stringify(now.leads.map(x => x.email)) !== JSON.stringify(was);
+        const saved = !changed ? "Saved" : !now.leads.length ? "Saved · no Team Leaders"
+          : `Saved · ${now.leads.length} ${now.leads.length === 1 ? "Team Leader" : "Team Leaders"}`;
+        if (added.length && canInvite(now)) {
+          for (const x of added) inviteLead(lid, x.email, saved);
+        } else if (added.length) notifyInvite("Not on team", "team");
+        else toast(saved, t);
         break;
       }
       /* a list's menu and what it opens; Delete asks first, then offers Undo */

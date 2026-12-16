@@ -254,6 +254,8 @@
       kind, mode: "live", cells, readiness: readinessOf(consent), consent, inOrg,
       schedule: { ...schedOnly(ds), source: dsrc, locked: !!ds.locked || dsrc === "org_locked" || dsrc === "admin_locked", orgLock: dsrc === "org_locked", memberLock: dsrc === "admin_locked" },
       canManageOrg: !!x.can_manage_org, revision: Number(x.revision) || 0,
+      reviewPreviousAlerts: kind === "me" && x.user_id === SG.account?.id &&
+        x.tenant_key === (SG.account?.org ? "org:" + SG.account.org : null) && x.review_previous_alerts === true,
     };
   };
   /* GET /org/alert-policy: the org defaults and their lock flags */

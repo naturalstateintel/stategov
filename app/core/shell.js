@@ -1454,7 +1454,8 @@
     enterKey = key;
     const mo = SG.lane && SG.lane.motion;
     if (!fresh || !view || !mo || typeof mo.arrive !== "function") return;
-    if ((hand && !hand.in) || view.querySelector(".sg-deck, .bill-rd-host")) { mo.arrive(null); return; }
+    const sh = appShell();
+    if ((hand && !hand.in) || view.querySelector(".sg-deck, .bill-rd-host") || (sh && sh.querySelector(':scope > .bill-rd-host[data-full="1"]'))) { mo.arrive(null); return; }
     mo.arrive([view, rail]);
   };
 
@@ -1546,6 +1547,81 @@
   /* a watch list made, renamed, deleted, re-sorted or a bill added: the sidebar's lists block follows at once */
   SG.on("college", (p) => { if (p && (p.what === "lists" || p.what === "sort")) refreshSideNow(); });
 
+  /* The offer sits in the page flow, outside the route's replaceable view and all layers. */
+  let answering = null;
+  const inviteErrors = {
+    seat_limit_reached: "This team has no seats available. Ask the admin to add a seat.",
+    paid_org_required: "This team needs a paid plan to add members.",
+    restricted_user: "You no longer have access to this team. Contact the team admin.",
+    unverified_email: "Verify your email address before joining.",
+    no_pending_invite: "This invitation is no longer available.",
+  };
+  const answerInvite = async (offer, action) => {
+    const account = SG.account, w = SG.workspace;
+    if (answering || !account || account.org || SG.auth.stale() || !w.pendingInvites().includes(offer)) return;
+    const join = action === "accept";
+    answering = { offer, action };
+    paintInvites();
+    let accepted = false;
+    try {
+      const r = await SG.platform.post(`/me/pending-invites/${encodeURIComponent(offer.org_id)}/${action}`, {}, { timeout: 15000 });
+      if (account !== SG.account || SG.auth.stale()) return;
+      const body = r.body;
+      if (!r.ok || body?.status !== (join ? "accepted" : "declined") || body.org_id !== offer.org_id) {
+        const code = body?.status || body?.error || (typeof body?.detail === "string" ? body.detail : body?.detail?.status || body?.detail?.error) || r.code;
+        ui.toast(inviteErrors[code] || "Could not confirm your response. Try again.", { icon: "again" });
+        return;
+      }
+      w.updateInvites(w.pendingInvites().filter(x => x.org_id !== offer.org_id));
+      if (!join) { ui.toast("Invitation declined"); return; }
+      accepted = true;
+      const { org_id, org_name, role, lists } = body;
+      const scoped = await w.claim({ org_id, org_name, role, lists });
+      if (!scoped?.ok || !shell.portal()) throw new Error("workspace_unavailable");
+      const target = lists?.length === 1 ? `#/list/${encodeURIComponent(lists[0])}` : "#/lists";
+      history.replaceState(history.state, "", target);
+      SG.render();
+      ui.toast("Connected to " + (org_name || offer.org_name));
+    } catch (e) {
+      ui.toast(accepted ? "Invitation accepted. Reload to open the team." : "Could not confirm your response. Try again.", { icon: "again" });
+    } finally {
+      answering = null;
+      paintInvites();
+      if (document.activeElement === document.body) {
+        const index = w.pendingInvites().findIndex(x => x.org_id === offer.org_id);
+        document.querySelectorAll(".sg-invite")[index]?.querySelector(`[data-invite="${action}"]`)?.focus({ preventScroll: true });
+      }
+    }
+  };
+  const paintInvites = () => {
+    const view = document.getElementById("view");
+    if (!mounted || !view) return;
+    $(".sg-invites")?.remove();
+    if (!SG.account || SG.account.org || document.body.dataset.chrome || document.body.hasAttribute("data-doc-route")) return;
+    const offers = SG.workspace?.pendingInvites?.();
+    if (!offers?.length) return;
+    const group = SG.h('<div class="sg-invites"></div>');
+    for (const offer of offers) {
+      const lists = offer.lists || [];
+      const context = lists.length === 1 ? lists[0].name : lists.length ? `${lists.length} watch lists` : "";
+      const busy = answering?.offer.org_id === offer.org_id;
+      const card = SG.h(`<section class="sg-invite" aria-label="Team invitation" aria-busy="${busy}">` +
+        `<div class="sg-invite-copy" data-src="setting:college"><div><strong>${esc(offer.org_name)}</strong> invited you as Team Leader</div>` +
+        (context ? `<div class="sg-invite-list">${esc(context)}</div>` : "") + `</div><div class="pg-acts">` +
+        ui.button(busy && answering.action === "accept" ? "Joining..." : "Join team", { kind: "fill", attrs: 'data-invite="accept"' }) +
+        ui.button(busy && answering.action === "decline" ? "Declining..." : "Decline", { kind: "quiet", attrs: 'data-invite="decline"' }) +
+        `</div></section>`);
+      for (const button of card.querySelectorAll("[data-invite]")) {
+        button.disabled = !!answering;
+        button.addEventListener("click", () => answerInvite(offer, button.dataset.invite));
+      }
+      group.append(card);
+    }
+    view.before(group);
+  };
+  SG.on("invitations", paintInvites);
+  SG.on("route", paintInvites);
+
   /* ---------- W106O: the portal keeps up ----------
      body[data-portal] says the portal is on (shell.css); the brand opens the portal's home. Who the reader is (GET /me),
      their lists and the desk's markup all arrive after the first paint, so the three places draw again when any of
@@ -1561,7 +1637,7 @@
   const portalSync = () => {
     const on = shell.portal(), key = `${on}|${portalSig()}`;
     if (key !== portalKey) { portalKey = key; if (mounted && (on || document.body.hasAttribute("data-portal"))) shell.refreshNav(); else syncPortal(); }
-    if (!on || !mounted) return;
+    if (!on || !mounted || answering) return;
     /* Today is not a team leader's page, and the Watch lists page they were sent to before their one list came in gives
        way to that list */
     const r = SG.parse ? SG.parse() : null, home = shell.portalHome();
@@ -1573,7 +1649,7 @@
     SG.render();
   };
   /* core/sg.js asks before it draws Today: the portal's home instead, for a team leader */
-  shell.portalLand = () => { const to = shell.portalHome(); if (to) portalAt = to; return to; };
+  shell.portalLand = () => { const to = answering ? null : shell.portalHome(); if (to) portalAt = to; return to; };
   SG.on("workspace", (p) => { if (p && (p.what === "me" || p.what === "left")) portalSync(); });
   SG.on("college", (p) => { if (shell.portal() || portalKey) portalSync(p); });
   SG.on("desk", () => { if (shell.portal()) portalSync(); });
@@ -2297,7 +2373,7 @@
         case "you": e.preventDefault(); shell.openYou(actEl); return;
         case "side-toggle": e.preventDefault(); shell.side(); return;
         case "signin": e.preventDefault(); if (SG.auth) { actEl.setAttribute("aria-busy", "true"); SG.auth.enter().catch(() => {}).then(() => actEl.removeAttribute("aria-busy")); } return;
-        case "signout": e.preventDefault(); if (SG.auth) SG.auth.signOut(); return;
+        case "signout": e.preventDefault(); if (SG.auth) SG.auth.signOut({ button: actEl }); return;
         case "menu": e.preventDefault(); shell.openMenu(actEl); return;
         /* the Menu sheet's More row opens and closes the rest of the places in place */
         case "menu-more": {

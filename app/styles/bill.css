@@ -757,6 +757,8 @@ a.bill-hr:hover { background: var(--hover); }
   background: var(--ground); color: var(--ink); padding-top: var(--safe-t);
 }
 .bill-rd-host > .doc { flex: 1 1 auto; height: auto; min-height: 0; }
+/* While the full-screen bill reader covers the shell, hide the underlying bill column so it cannot bleed through or flash on entry/exit. */
+.sg-shell:has(> .bill-rd-host[data-full="1"]) > .sg-app > .sg-col { visibility: hidden; }
 @container doc (width < 700px) { .bill-rd-wl { display: none; } }
 .bill-rd-wait { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); max-width: 44ch; margin: var(--s-7) auto; text-align: center; }
 .bill-rd-wait-i { width: var(--icon); height: var(--icon); color: var(--ink3); }

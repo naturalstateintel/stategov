@@ -65,6 +65,8 @@
      o.timeout (ms) gives up on a slow answer, which resolves as offline */
   P.call = async (method, path, body, o = {}) => {
     const requestedBy = owner();
+    const hydration = !o.anonymous && method === "GET" && (path === "/me" || path === "/org/workspace/me");
+    const pending = hydration && SG.workspace?.pendingInvites?.();
     if (!P.base()) return done(0, null, "unconfigured");
     const headers = {
       ...(o.headers && typeof o.headers === "object" ? o.headers : {}),
@@ -72,7 +74,8 @@
     };
     if (!o.anonymous) {
       let t = null;
-      try { t = await SG.auth.token(); } catch (e) { t = null; }
+      try { t = await SG.auth.token({ activate: !hydration }); } catch (e) { t = null; }
+      if (owner() !== requestedBy) return done(409, null, "owner_changed");
       if (!t && SG.auth.stale && SG.auth.stale()) return done(409, null, "owner_changed"); /* kept: the tab reloads as the new owner */
       if (!t) return done(401, null, "unauthorized");
       headers.authorization = `Bearer ${t}`;
@@ -90,6 +93,14 @@
     }
     let j = null;
     try { j = await r.json(); } catch (e) { /* no body */ }
+    if (hydration) {
+      if (requestedBy !== owner()) return done(409, null, "owner_changed");
+      // An older read must not bring back an invitation just answered in this tab.
+      if (path === "/me" && r.ok && SG.account && (!j?.user_id || j.user_id === SG.account.id) &&
+          Array.isArray(j?.pending_invites) && pending === SG.workspace?.pendingInvites?.()) {
+        SG.workspace?.updateInvites?.(j.pending_invites);
+      }
+    }
     const denied = denial(r.status, j, path, o.anonymous ? null : requestedBy);
     if (denied) return denied;
     const code = (j && (j.code || (j.detail && j.detail.code) || (typeof j.detail === "string" ? j.detail : null))) || null;

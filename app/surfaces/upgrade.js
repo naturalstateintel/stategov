@@ -165,7 +165,7 @@
     const needsPlan = id === "enterprise" && tier === "enterprise" && !F().info().plan;
     if (id === "free" || (!needsPlan && (id === tier || tier === "enterprise"))) return "";
     const enterprise = id === "enterprise";
-    const toggle = enterprise ? ui.seg(terms, terms[0].value, { name: "billing-term", aria: "Enterprise billing term", wide: true }) : "";
+    const toggle = enterprise ? ui.seg(terms, terms[0].value, { name: "billing-term", aria: "Enterprise billing term", wide: true, cls: "sg-seg--contrast" }) : "";
     const name = enterprise && !SG.account.org ? `<label class="up-workspace"><span class="sg-form-l" data-ui>Workspace name</span><input class="sg-input" name="org_name" maxlength="80" autocomplete="organization" placeholder="Your firm or organization" data-ui></label>` : "";
     return `<form class="up-checkout" data-up-checkout="${id}">${toggle}${name}` +
       ui.button(ctaLabel(id, terms[0].value, false), { kind, attrs, type: "submit" }) +
@@ -460,7 +460,7 @@
     }
     if (state === "wrong-account") bindCheckout(page);
     const swap = page.querySelector("[data-welcome-switch]");
-    if (swap) swap.onclick = () => SG.auth.signOut({ back: welcomeBack });
+    if (swap) swap.onclick = () => SG.auth.signOut({ back: welcomeBack, button: swap });
     if (state === "active") {
       page.onchange = e => {
         const key = e.target.dataset.stepKey;

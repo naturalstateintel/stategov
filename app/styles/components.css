@@ -864,6 +864,7 @@ kbd { white-space: nowrap; }
   transition: background-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-spring);
 }
 .sg-seg > button:hover { color: var(--ink); }
+.sg-seg--contrast > button { color: var(--ink); }
 .sg-seg > button:active:enabled { transform: scale(var(--press-tactile)); }
 .sg-seg > button[aria-pressed="true"],
 .sg-seg > button[aria-selected="true"] { background: var(--raised); color: var(--ink); box-shadow: var(--shadow-thumb); }
@@ -1277,6 +1278,11 @@ details.sg-acc-item[open] > .sg-acc-panel > .sg-acc-inner > .sg-acc-body {
 .sg-select > .sg-i { position: absolute; right: var(--s-2); width: var(--icon-sm); height: var(--icon-sm); color: var(--ink3); pointer-events: none; }
 .sg-select > select:disabled { color: var(--ink3); cursor: default; }
 .sg-select--ghost > select { background: none; box-shadow: none; }
+/* Fit the visible choice instead of reserving room for the longest option.
+   Callers keep data-label in step with the native select. */
+.sg-select--fit { min-height: var(--hit); font-size: var(--t-16); font-weight: var(--w-semi); }
+.sg-select--fit::before { content: attr(data-label); visibility: hidden; white-space: nowrap; padding-inline: var(--s-2h) calc(var(--s-4) + var(--icon-sm)); }
+.sg-select--fit > select { position: absolute; inset: 0; height: 100%; max-width: 100%; font-size: inherit; font-weight: inherit; }
 .sg-select--ghost > select:focus-visible { background: var(--raised); box-shadow: var(--edge-input); }
 @media (hover: hover) {
   .sg-select > select:hover { box-shadow: var(--edge-input), var(--ring-strong); }

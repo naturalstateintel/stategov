@@ -22,7 +22,13 @@
   const subOf = (f) => {
     if (f.type !== "bill") return "";
     const b = db(() => SG.db.bill(f.ref), null);
-    if (!b || !b.title_plain) return "";
+    if (!b || !b.title_plain) {
+      const catalog = SG.lane.bills;
+      const entry = catalog?.get(f.ref);
+      if (!entry || !entry.title || SG.hidesSession(entry.session) || SG.isHiddenBill(f.ref)) return "";
+      const byline = [entry.sponsor, catalog.sessionWords(catalog.session(entry.session), entry.session)].filter(Boolean).join(" · ");
+      return `<span class="flw-sub"${tag(entry.src)}><span>${esc(catalog.title(entry))}</span><small class="flw-sub2">${esc(byline)}</small></span>`;
+    }
     /* B redesign: the sponsor on a small second line */
     const ls = b.lead_sponsor, sp = (ls && (ls.display_name || ls.name)) || "";
     return `<span class="flw-sub"><span${tag(b.src || f.ref)}>${esc(b.title_plain)}</span>${sp ? `<small class="flw-sub2"${tag(ls.src)}>${esc(sp)}</small>` : ""}</span>`;
@@ -47,18 +53,26 @@
       (r.days.length ? ui.bars(r.days, { aria: r.aria }) : "") +
       `${open ? ui.icon("chev", "flw-chev") : ""}</${el}>`;
   };
-  /* each group: its head (title, count, and the day initials over the bars column), then the rows in one raised list */
+  const month = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" });
+  const activity = days => {
+    if (!days.length) return "";
+    const months = [...new Set(days.map(d => month.format(new Date(d.date))))].join(" to ");
+    return `<span class="flw-activity" data-src="derived:clock-calibration">Activity · ${esc(months)}</span>` +
+      `<span class="sg-side-days flw-days" style="--n:${days.length}" aria-hidden="true" data-src="derived:clock-calibration">` +
+      days.map(d => `<b title="${esc(d.date)}"${d.date === SG.time.ymd(SG.clock.now()) ? ' class="is-today"' : ""}>${Number(d.date.slice(-2))}</b>`).join("") + "</span>";
+  };
+  /* The same activity bars as the sidebar, labelled with the day of month. */
   const group = (g, m) => !g.rows.length ? "" :
     `<section class="flw-sec" data-flw-sec="${esc(g.key)}" aria-labelledby="flw-${esc(g.key)}"><div class="flw-sec-h"><h2 class="sg-sec" id="flw-${esc(g.key)}" tabindex="-1" data-ui>${esc(g.label)}</h2>` +
     `<span class="flw-sec-n"${tag(g.rows.map((r) => r.f.src))}>${g.rows.length}</span>` +
-    `${SG.shell.dayHeads(m.days, "sg-side-days flw-days")}<span class="flw-chev-sp" aria-hidden="true"></span></div>` +
+    `${activity(m.days)}<span class="flw-chev-sp" aria-hidden="true"></span></div>` +
     `<div class="flw-list sg-list">${g.rows.map(row).join("")}</div></section>`;
   const page = (m) => {
     const n = m.list.length;
     const head = `<header class="flw-head">` +
       (n ? `<p class="pg-kick"><span class="pg-kick-n"${tag(m.list.map((f) => f.src))}>${n} followed</span></p>` : "") +
       `<h1 class="pg-title" data-ui>Following</h1>` +
-      `<div class="flw-acts">${can("bills") ? ui.button("Find bills to follow", { kind: "primary", size: "s", icon: "plus", href: "#/bills" }) : ""}${ui.button("Alert levels", { kind: "secondary", size: "s", icon: "bell", href: "#/settings" })}</div></header>`;
+      `<div class="flw-acts">${ui.button(n ? "Edit follows" : "Find people and bills", { kind: "primary", size: "s", href: "#/onboarding?from=following" })}${ui.button("Alert settings", { kind: "secondary", size: "s", icon: "bell", href: "#/settings?section=alerts" })}</div></header>`;
     if (!n) {
       return `<div class="flw flw--empty">${head}<div class="flw-empty sg-list">${ui.empty({ icon: "bell", title: "Nothing followed yet", body: "Choose a bill or committee to follow." })}</div></div>`;
     }
@@ -83,7 +97,7 @@
       return `<li class="sg-prop-row flw-prop"><span class="sg-prop-k" data-ui>${esc(g.label)}</span><span class="sg-prop-v" data-ui>${esc(ls.length === 1 ? LEVEL[ls[0]] || ls[0] : "Mixed")}</span></li>`;
     }).join("");
     /* W32C: the alert level of each kind as flat key and value rows (sg-prop-list), as a record's side panel reads */
-    const alerts = `<div class="flw-card"><div class="flw-card-h"><h2 class="flw-card-t" data-ui>Alerts</h2><a href="#/settings" data-ui>Change</a></div><ul class="sg-prop-list flw-props">${lv}</ul></div>`;
+    const alerts = `<div class="flw-card"><div class="flw-card-h"><h2 class="flw-card-t" data-ui>Alerts</h2><a href="#/settings?section=alerts" data-ui>Change</a></div><ul class="sg-prop-list flw-props">${lv}</ul></div>`;
     return `<div class="flw-rail">${next ? `<div class="flw-card">${next}</div>` : ""}${alerts}</div>`;
   };
 

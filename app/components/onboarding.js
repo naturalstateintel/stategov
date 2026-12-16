@@ -28,21 +28,21 @@
   const SEATS = [
     { id: "lobbyist", label: "Lobbyist or firm", crowd: "lobbyists and firms", line: "Watch lists and team counts",
       noun: "Watch lists", tab: "Team", count: true, report: true, local: "add",
-      still: "39c14be1-10", picks: ["bills", "committees", "council"] },
+      still: "39c14be1-10" },
     { id: "legislator", label: "Legislator or staff", crowd: "legislators and staff", line: "Bills, committees and district",
       noun: "Watch lists", tab: "Office", tabNote: "Office, for you and your staff", count: true, report: false, local: "district",
-      still: "02a12e02-70", crop: ".27", pos: "50% 0%", picks: ["bills", "committees", "people", "council"] },
+      still: "02a12e02-70", crop: ".27", pos: "50% 0%" },
     /* a university system, an association or an advocate: the organization's watch lists (the college desk) */
     { id: "organization", label: "University or organization", crowd: "universities and organizations", line: "Watch lists, amendments and campus reviews",
       noun: "Watch lists", tab: "Team", count: true, report: true, local: "add",
-      still: "5e590d32-40", crop: ".27", picks: ["lists", "campus", "council"] },
+      still: "5e590d32-40", crop: ".27" },
     { id: "reporter", label: "Reporter or resident", crowd: "reporters and residents", line: "Bill updates and hearings",
       noun: "Following", tab: "Saved", count: false, report: false, local: "zip",
-      still: "c82dcf93-40", crop: "0", picks: ["bills", "people"] },
+      still: "c82dcf93-40", crop: "0" },
     /* one person on their own: an advocate, a grassroots volunteer, a citizen following a few bills (the Free plan) */
     { id: "solo", label: "Just me", crowd: "grassroots and solo readers", line: "Grassroots or solo",
       noun: "Watch lists", tab: "Saved", count: false, report: false, local: "zip",
-      still: "0938d74b-40", crop: "0", picks: ["bills", "people"] },
+      still: "0938d74b-40", crop: "0" },
   ];
   const LOCAL = { add: "Off until you add a place", district: "Your district's town", zip: "Your zip" };
   const PLACE_ASK = {
@@ -93,7 +93,7 @@
   lane.current = () => {
     const st = SG.store.get(KEY, null);
     const seat = (st && lane.seatOf(st.id)) || lane.seatOf("lobbyist");
-    const place = st && st.place !== undefined ? st.place : lane.town();
+    const place = st && st.place !== undefined ? st.place : SG.account ? null : lane.town();
     return { ...seat, place, stored: !!st };
   };
   lane.prefs = () => {
@@ -143,24 +143,6 @@
     if (!nx || !nx.code || !BC || typeof BC.all !== "function" || typeof BC.ref !== "function") return [];
     return (db(() => BC.all(), []) || []).filter((b) => b && b.session === nx.code && b.id)
       .sort((a, b) => String(a.chamber).localeCompare(String(b.chamber)) || (a.number || 0) - (b.number || 0));
-  };
-  /* one follow on or off: a catalog bill from another session keeps its watch in the bills lane's own store */
-  lane.followOne = (s, on) => {
-    /* a watch list is followed through its alerts: checked keeps the list's alerts on, unchecked turns them off */
-    if (s && s.list) {
-      const C = SG.lane && SG.lane.college;
-      if (!C || !C.alerts || !C.setAlerts) return;
-      const off = db(() => C.alerts(s.list).mode === "off", false);
-      if (on && off) db(() => C.setAlerts(s.list, { mode: "stages" }), null);
-      else if (!on && !off) db(() => C.setAlerts(s.list, { mode: "off" }), null);
-      return;
-    }
-    const BC = SG.lane && SG.lane.bills;
-    if (s && s.catalog && BC && BC.tags && BC.toggleFollow) {
-      const t = db(() => BC.tags(s.catalog), null);
-      if (t && t.own) { if (!!t.follow !== !!on) db(() => BC.toggleFollow(s.catalog), null); return; }
-    }
-    if (s && s.ref) db(() => SG.db.follow(s.ref, on ? s.level : "Off"), null);
   };
   /* a university's watch lists as follows (P0-1): the lists with bills, the busiest first; each row says how many bills it
      holds and how many amendments landed on them in 30 days, with the list's stage bar from the Lists page */
@@ -296,33 +278,83 @@
       const ids = theirs.map((x) => x.id);
       const list = ids.length > 1 ? `${ids.slice(0, -1).join(", ")} and ${ids[ids.length - 1]}` : ids[0];
       add({ ref: p.id, group: "People", tags: ["people"], level: "Major", name: p.display_name,
-        title: p.display_name, titleSrc: [p.id, p.src], line: `Sponsor in the ${b.chamber === "H" ? "House" : "Senate"}, ${list}`, lineSrc: ui.ids(p.src, theirs.map((x) => x.src)), person: p });
+        title: p.display_name, titleSrc: [p.id, p.src], line: `Sponsors ${list}`, lineSrc: ui.ids(p.src, theirs.map((x) => x.src)), person: p });
     });
     (quiet ? [] : bills).forEach((b) => {
       const p = b.lead_sponsor;
       if (p && p.id) add({ ref: p.id, group: "People", tags: ["people"], level: "Major", name: p.display_name,
-        title: p.display_name, titleSrc: [p.id, p.src], line: `Sponsor in the ${/^S/i.test(String(b.label || "")) ? "Senate" : "House"}, ${b.label}`, lineSrc: p.src, person: p });
+        title: p.display_name, titleSrc: [p.id, p.src], line: `Sponsors ${b.label}`, lineSrc: ui.ids(p.src, b.src), person: p });
     });
     return out;
   };
-  /* the refs a seat starts with checked */
-  lane.picksFor = (seat) => {
-    const want = new Set((seat && seat.picks) || []);
-    return lane.suggestions(seat).filter((s) => s.tags.some((t) => want.has(t))).map((s) => s.ref);
+  /* Keep the dated suggestions at the front, then let a reader search the
+     same public records as the directory and bill catalog. A role never
+     grants access, subscribes anyone or changes a shared list's alerts. */
+  lane.choices = () => {
+    const choices = new Map();
+    const add = (row) => {
+      if (!row.ref || choices.has(row.ref) || SG.isHiddenBill(row.ref)) return;
+      choices.set(row.ref, row);
+    };
+    const bills = SG.lane.bills;
+    for (const s of lane.suggestions()) {
+      if (s.group === "Bills" && can("bills") && !SG.hidesSession(s.ref.split(":")[1])) add(s);
+      if (s.group === "People" && can("people") || s.group === "Committees" && can("committees")) add(s);
+    }
+    if (can("bills") && bills) {
+      const sessions = new Map();
+      for (const b of bills.searchable()) {
+        if (!sessions.has(b.session)) sessions.set(b.session, bills.sessionWords(bills.session(b.session), b.session));
+        const line = [sessions.get(b.session), b.sponsor, b.stage].filter(Boolean).join(" · ");
+        add({ ref: bills.ref(b), group: "Bills", level: "All", name: b.id, label: b.id,
+          title: b.title || "", titleSrc: b.src, line, lineSrc: b.src, catalog: b });
+      }
+    }
+    if (can("committees")) {
+      for (const c of SG.db.committees()) {
+        add({ ref: c.id, group: "Committees", level: "Major", name: c.short || c.name,
+          titleSrc: c.src, line: c.chamber_name, lineSrc: c.src, keywords: c.name });
+      }
+    }
+    if (can("people")) {
+      for (const p of SG.db.people({})) {
+        add({ ref: p.id, group: "People", level: "Major", name: p.display_name || p.name,
+          titleSrc: p.src, line: p.district_label, lineSrc: p.src, person: p });
+      }
+    }
+    return choices;
   };
 
-  /* ---------- writes ---------- */
-  /* o.seat: a seat id. o.picks: refs to follow (others in the list go Off), or omit to leave follows.
-     o.place: a place, null for none, or omit to keep the current one. */
+  // Read the synced map once. Building bill detail models for every archived
+  // session on each keystroke would make managing a small list expensive.
+  lane.followedRefs = () => {
+    const refs = new Set(SG.db.follows().map(f => f.ref));
+    for (const [ref, tags] of Object.entries(SG.store.get("bills_tags", {}) || {})) {
+      if (tags?.watch) refs.add(ref);
+    }
+    return refs;
+  };
+  lane.followed = (s) => {
+    if (s.catalog) return SG.lane.bills.tags(s.catalog).follow;
+    return ["All", "Major"].includes(SG.db.followLevel(s.ref));
+  };
+  lane.followOne = (s, on) => {
+    if (lane.followed(s) === on) return;
+    // Older catalog-only watches live in bills_tags. Clear that bit on
+    // explicit removal. New follows use the same synced map as the sidebar.
+    if (!on && s.catalog && SG.lane.bills.tags(s.catalog).own) {
+      SG.lane.bills.toggleFollow(s.catalog);
+      return;
+    }
+    SG.db.follow(s.ref, on ? s.level : "Off");
+  };
+
+  /* Only the requested role and optional place. Follows are independent. */
   lane.apply = (o = {}) => {
     const seat = lane.seatOf(o.seat) || lane.current();
     const cur = lane.current();
     const place = o.place === undefined ? cur.place : o.place;
     SG.store.set(KEY, { id: seat.id, place: place ? { name: place.name, zip: place.zip, county: place.county, src: place.src } : null });
-    if (Array.isArray(o.picks)) {
-      const on = new Set(o.picks);
-      lane.suggestions(seat).forEach((s) => lane.followOne(s, on.has(s.ref)));
-    }
     if (o.place !== undefined) {
       (db(() => SG.db.local.bodies(), []) || []).forEach((b) => {
         if (!place) db(() => SG.db.follow(b.ref, "Off"), null);

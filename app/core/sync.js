@@ -58,7 +58,9 @@
   const GROUP_RE = /^[A-Za-z0-9_.:-]{1,100}$/;
   const CARRIED_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const isCarried = (id) => typeof id === "string" && CARRIED_RE.test(id);
-  const isList = (id) => typeof id === "string" && (/^(my|priv|list)-/.test(id) || CARRIED_RE.test(id)) && GROUP_RE.test(id);
+  // Assigned Team lists can have a short service id. Only the server can mark one assigned.
+  const isList = (id, assigned = S.assigned(id)) => typeof id === "string" && GROUP_RE.test(id) &&
+    (/^(my|priv|list)-/.test(id) || CARRIED_RE.test(id) || (assigned && /^[A-Za-z0-9_]/.test(id) && !id.startsWith("sg1-") && !(id in Object.prototype)));
   /* S.family({name, event, test(id), read() -> {groupId: doc}, write({groupId: doc}), label(id, doc), emit()}) */
   const fams = [];
   const famOf = (id) => fams.find((f) => f.test(id)) || null;
@@ -252,9 +254,9 @@
     if (!org()) return { r, dates: r.body.session_starts, groups: r.body.groups };
     const o = await P().get("/follows?scope=org");
     if (!o.ok || !o.body || !Array.isArray(o.body.groups)) return { r: o };
-    const team = o.body.groups.filter((g) => g && isList(g.id)).map((g) => ({ ...g, scope: "team" }));
+    const team = o.body.groups.filter((g) => g && isList(g.id, g.assigned === true)).map((g) => ({ ...g, scope: "team" }));
     const tids = new Set(team.map((g) => g.id));
-    const mine = r.body.groups.filter((g) => g && isList(g.id) && !tids.has(g.id)).map((g) => ({ ...g, scope: "private" }));
+    const mine = r.body.groups.filter((g) => g && isList(g.id, false) && !tids.has(g.id)).map((g) => ({ ...g, scope: "private" }));
     return { r: o, dates: r.body.session_starts, groups: [...team, ...mine, ...r.body.groups.filter((g) => g && (g.id === FOLLOW || g.id === MAJOR))] };
   };
 
@@ -518,6 +520,14 @@
   const soon = () => { if (!on() || applying) return; clearTimeout(timer); timer = setTimeout(() => queue(push), 700); };
   S.pull = () => { lastPull = Date.now(); return queue(pull); };
   S.push = () => queue(push);
+  /* A lead grant needs the exact Team list on the server. A queued push alone can also mean
+     offline, refused, or a list that changed again while the write was in flight. */
+  S.saveTeamList = async (id) => {
+    if (!ready) await SG.workspace.started();
+    await S.push();
+    const l = lists().find(x => x.id === id);
+    return on() && ready && org() && !!l && !isPriv(l) && state().docs[id] === canon(listDoc(l));
+  };
   /* a private list into the organization's Team lists: written first, so the account copy is this one; the private
      list leaves the reader's account in the same call. -> {ok, id (the Team list's), status} */
   S.promote = (id) => queue(async () => {

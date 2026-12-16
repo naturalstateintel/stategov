@@ -32,15 +32,15 @@
   }
 })();
 
-/* AI policy belongs to the active workspace. Sign-in and organization changes reload the page. */
+/* AI policy belongs to the active workspace, including a newly claimed membership. */
 (function () {
   "use strict";
   const SG = window.SG;
   const account = SG.account;
-  const org = account && account.org;
-  const key = org ? "workspace_ai_policy@" + org : "ai_policy";
+  let org = account?.org;
+  const policyKey = () => org ? "workspace_ai_policy@" + org : "ai_policy";
   const fields = { hideSummaries: "ai_summaries_enabled", blockConnectors: "ai_connectors_enabled" };
-  const cached = () => SG.store.get(key, {}) || {};
+  const cached = () => SG.store.get(policyKey(), {}) || {};
   let policy = cached();
   let refreshAfterSave = false;
   let deviceOnly = !org, saving = false, revision = 0;
@@ -76,7 +76,7 @@
     if (request !== revision) return;
     const routeMissing = response.status === 404 && ["http_404", "Not Found"].includes(response.code);
     deviceOnly = !inline && routeMissing;
-    if ((response.ok && readFields(response.body)) || (fromMe && inline)) SG.store.set(key, policy);
+    if ((response.ok && readFields(response.body)) || (fromMe && inline)) SG.store.set(policyKey(), policy);
     apply();
   };
   const canEdit = () => !saving && (!org || membership()?.can_admin === true);
@@ -90,7 +90,7 @@
       ++revision;
       if (deviceOnly) {
         policy = { ...cached(), [name]: value };
-        SG.store.set(key, policy);
+        SG.store.set(policyKey(), policy);
         apply();
         return true;
       }
@@ -100,7 +100,7 @@
         const response = await SG.platform.patch("/org/settings", { [fields[name]]: !value }, { timeout: 5000 });
         if (!response.ok || response.body?.[fields[name]] !== !value) return false;
         readFields(response.body);
-        SG.store.set(key, policy);
+        SG.store.set(policyKey(), policy);
         return true;
       } finally {
         saving = false;
@@ -114,6 +114,11 @@
   apply();
   SG.on("workspace", (event) => {
     if (event?.what !== "me") return;
+    if (!org && account?.id === SG.account?.id && SG.account?.org) {
+      org = SG.account.org;
+      deviceOnly = false;
+      policy = cached();
+    }
     const me = membership();
     // An offline /me read reuses the cached object. Keep a newer settings response.
     const fresh = !!me && me !== previousMe;
@@ -121,13 +126,11 @@
     hydrate(fresh);
     apply();
   });
-  if (org) {
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) hydrate(); });
-    window.addEventListener("online", () => hydrate());
-  }
-  const storageKey = "sg1:" + (account ? "u:" + account.id + ":" : "") + key;
+  document.addEventListener("visibilitychange", () => { if (org && !document.hidden) hydrate(); });
+  window.addEventListener("online", () => { if (org) hydrate(); });
+  const prefix = "sg1:" + (account ? "u:" + account.id + ":" : "");
   window.addEventListener("storage", (e) => {
-    if (e.key !== storageKey && e.key !== null) return;
+    if (e.key !== prefix + policyKey() && e.key !== null) return;
     if (!deviceOnly && org) { hydrate(); return; }
     policy = cached();
     apply();

@@ -1355,7 +1355,7 @@
        and Esc return there; Done marking up saves, says how many of that list's bills are left, and returns there too.
        With no list behind it the reader closes to the bill page as before. */
     const origin = () => (typeof o.origin === "function" ? db(() => o.origin(), null) : null);
-    const toList = (l) => { close(true); SG.go(`#/list/${l.id}`); };
+    const toList = (l) => { SG.go(`#/list/${l.id}`); };
     const leave = () => { const l = origin(); if (l) toList(l); else close(); };
     const DONE_BEAT = 450;
     const doneFlow = (el, want) => {
@@ -1702,7 +1702,9 @@
         rd.poll = setInterval(() => {
           if (rd.el && document.visibilityState === "visible" && !typing() && SG.workspace && SG.workspace.isOrg && SG.workspace.isOrg()) SG.workspace.pull();
         }, 30e3);
-        ui.anim && ui.anim(rd.el, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { dur: "dur-2", ease: "ease-out" });
+        if (!x.instant && !modal()) {
+          ui.anim && ui.anim(rd.el, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { dur: "dur-2", ease: "ease-out" });
+        }
       } else setFull(rd.full);
       syncModal();
       rd.sh.bar.setTool("full", { on: rd.full });
@@ -1711,14 +1713,16 @@
       /* a link to a printed line or a section opens Comments there (the phone keeps the text in view instead) */
       const deep = !!(x.jump || x.section);
       /* W106M: Mark up (a Mark up button, ?markup=1) always lands on Line text with Comments open, its composer ready */
-      if (x.mk && rd.view === "pdf") setRdView("text");
-      if (x.mk && !(deep && phone())) {
-        rd.sh.panel.open(rd.marks ? "comments" : "review");
-        if (x.markup && rd.marks && !phone() && !deep) requestAnimationFrame(() => { const ta = rd.sh && rd.sh.panel.el.querySelector("[data-mk-compose] textarea"); if (ta) { try { ta.focus({ preventScroll: true }); } catch (y) { /* gone */ } } });
+      if (!x.reloaded) {
+        if (x.mk && rd.view === "pdf") setRdView("text");
+        if (x.mk && !(deep && phone())) {
+          rd.sh.panel.open(rd.marks ? "comments" : "review");
+          if (x.markup && rd.marks && !phone() && !deep) requestAnimationFrame(() => { const ta = rd.sh && rd.sh.panel.el.querySelector("[data-mk-compose] textarea"); if (ta) { try { ta.focus({ preventScroll: true }); } catch (y) { /* gone */ } } });
+        }
       }
       if (x.thread && rd.marks) rd.marks.focus(x.thread, { jump: true });
       else if (x.jump) jumpTo(x.jump, { deep: true });
-      if (!x.mk && !x.thread) {
+      if (!x.reloaded && !x.mk && !x.thread) {
         const back = rd.sh.el.querySelector(".doc-back");
         if (back) back.focus({ preventScroll: true });
       }

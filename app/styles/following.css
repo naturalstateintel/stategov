@@ -13,7 +13,11 @@
 .flw-sec-h { display: flex; align-items: flex-end; gap: var(--s-2h); padding: 0 var(--s-4) 0 0; margin: 0 0 var(--s-3); }
 .flw-sec-h > .sg-sec { margin: 0; }
 .flw-sec-n { flex: 1; min-width: 0; font-size: var(--t-13); line-height: var(--lh-snug); color: var(--ink3); padding-bottom: var(--s-0); font-variant-numeric: tabular-nums; }
-/* the sidebar's own day initials (.sg-side-days), at the page's bar width, over the bars column */
+.flw-activity { font-size: var(--t-13); line-height: 1; color: var(--ink2); }
+@container shell (max-width: 390px) {
+  .flw-sec-h { column-gap: var(--s-1h); }
+  .flw-sec-h:has(.flw-days > b:nth-child(4)) .flw-activity { display: none; }
+}
 .flw-days { grid-template-columns: repeat(var(--n, 5), var(--daybar-w)); margin-bottom: var(--s-0); }
 .flw-chev-sp { flex: none; width: var(--icon-sm); }
 

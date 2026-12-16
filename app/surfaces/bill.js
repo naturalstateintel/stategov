@@ -718,6 +718,38 @@
         const seq = ++openSeq;
         lastFailedKey = null;
         const hadText = BB.hasText(fb);
+        const wantVer0 = o.ver && o.ver !== "1" ? o.ver : "latest";
+        const isLive0 = !BB.isBundled(fb);
+        const liveVer0 = hadText && isLive0 ? BB.resolveLiveVersion(fb, wantVer0) : null;
+        if (o.instant && hadText && !reader.el() && (!isLive0 || liveVer0)) {
+          const targetVer0 = liveVer0 ? liveVer0.doc_id : wantVer0;
+          const alreadyLoaded = isLive0 ? textOf(targetVer0) : !!((window.__BILLTEXT__ || {})[fb.key]);
+          reader.open(targetVer0, from, o);
+          lastReaderVer = reader.key();
+          findBound = false;
+          attachReaderFind(reader);
+          if (alreadyLoaded) {
+            setTextVer(st.txVer);
+            return;
+          }
+          BB.loadText(fb, targetVer0).then((ok) => {
+            if (gone || !art.isConnected || seq !== openSeq) return;
+            if (!ok) {
+              deepHold = false;
+              if (reader.el() && !reader.el().querySelector(".doc-ln")) reader.close();
+              if (isLive0 && !BB.resolveLiveVersion(fb, targetVer0)) catRefresh();
+              if (ui.toast) ui.toast("The text did not load. Try again, or open the PDF.");
+              return;
+            }
+            if (reader.el()) {
+              reader.open(targetVer0, from, { ...o, reloaded: true });
+              lastReaderVer = reader.key();
+              if (typeof refreshFind === "function") refreshFind();
+            }
+            setTextVer(st.txVer);
+          });
+          return;
+        }
         const ready = hadText ? Promise.resolve(true) : BB.probeLiveVersions(fb);
         ready.then((has) => {
           if (gone || !art.isConnected || seq !== openSeq) return;
@@ -1019,9 +1051,9 @@
       art.addEventListener("change", onVerChange);
       /* ?text=filed|act opens the reader on load (deep links, screenshots); &diff=1 shows changes, &full=1 full screen, &markup=1 expands Markup */
       /* ?read=1&line= or &section= (a reviewer's comment on #/feedback) opens Comments at that place too */
-      if (q.text || q.read === "1") openReader(q.text, null, { diff: q.diff === "1", full: q.full === "1", mk: q.markup === "1" || !!(lineQ(q) || secQ(q)), jump: lineQ(q), section: secQ(q) });
+      if (q.text || q.read === "1") openReader(q.text, null, { diff: q.diff === "1", full: q.full === "1", mk: q.markup === "1" || !!(lineQ(q) || secQ(q)), jump: lineQ(q), section: secQ(q), instant: true });
       /* W106M: ?markup=1 on its own is Mark up: the reader on Line text with Comments ready, wherever the text is there */
-      else if (q.markup === "1" && (cat ? db(() => BB.hasText(fb), false) : L.versions(st.m).length > 0)) openReader(null, null, { mk: true, markup: true, full: q.full !== "0" });
+      else if (q.markup === "1" && (cat ? db(() => BB.hasText(fb), false) : L.versions(st.m).length > 0)) openReader(null, null, { mk: true, markup: true, full: q.full !== "0", instant: true });
 
       /* ?tab= (or ?markup=1 without text): bring that section into view once the shell has restored the scroll */
       if ((q.tab || (q.markup === "1" && !q.text && q.read !== "1")) && !st.vote && curTab !== "overview") {

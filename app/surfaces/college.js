@@ -1221,7 +1221,7 @@
     /* W98C: a Team list's leads, the people emailed when a bill is added to it; an editor changes them in the Edit sheet */
     const leadEdit = c.canLead(l) ? `data-cd="edit-leads" data-list="${lid}" aria-haspopup="dialog"` : "";
     const leads = !(c.scoped() && mine && l.scope === "team") ? ""
-      : l.leads.length ? `<span class="cdl-leads"><span class="cdl-leads-k" data-ui>${l.leads.length === 1 ? "Team Leader" : "Team Leaders"}</span><span class="cdl-leads-n" data-src="setting:college">${esc(c.leadNames(l))}</span>` +
+      : l.leads.length ? `<span class="cdl-leads"><span class="cdl-leads-k" data-ui>${l.leads.length === 1 ? "Team Leader" : "Team Leaders"}</span>${c.leadSummary(l)}` +
         (leadEdit ? ui.button("Edit", { kind: "quiet", size: "s", attrs: `${leadEdit} aria-label="Edit the Team Leaders of ${esc(l.name)}"` }) : "") + `</span>`
         : leadEdit ? `<span class="cdl-leads">${ui.button("Add Team Leaders", { kind: "quiet", size: "s", icon: "team", attrs: leadEdit })}</span>` : "";
     /* synced recovery banner: lastRemoved rides on the list document so Add back survives reload and syncs across browsers */
