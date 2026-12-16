@@ -704,6 +704,8 @@ body[data-route="report-edit"][data-chrome="focus"] .sg-top-t { display: none; }
 }
 
 .rp-home .rp-edition { width: 100%; min-width: 0; margin-inline: auto; max-width: var(--rp-w); white-space: pre-wrap; overflow-wrap: anywhere; }
+@media screen { .rp-print-bill { display: none; } }
+@media print { .rp-edition a, .rp-print-bill, .rp .rp-unch-a { text-decoration: underline; } }
 .rp-edition .rp-logo { margin-bottom: var(--s-4); }
 .rp-edition p:first-of-type { font-family: var(--rp-serif); font-size: var(--t-17); }
 .rp-edition p { margin: 0 0 var(--s-4); line-height: 1.55; break-inside: avoid; }

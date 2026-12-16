@@ -1300,11 +1300,11 @@
     a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   };
-  /* the rows a list export prints: number, where it stands, sponsor, title, the official PDF */
+  /* the rows a list export prints: number, where it stands, sponsor, title, the legislature’s bill page */
   C.exportRows = (keys) => keys.map((k) => {
     const b = C.bill(k), st = C.stage(k), sp = C.sponsor(k), v = C.version(k);
     return { id: b ? b.id : C.key(k), session: C.sessionShort(C.key(k).split(":")[0]), stage: st ? st.text : "", sponsor: sp ? sp.text : "",
-      title: C.title(k), url: C.actPdf(k) || C.pdf(k) || "", amend: v ? v.n : 0 };
+      title: C.title(k), url: (/^\d{4}(?:R|F|S\d+):[A-Z]+\d+$/.test(C.key(k)) && SG.lane.reports?.publicUrl(k)) || C.actPdf(k) || C.pdf(k) || "", amend: v ? v.n : 0 };
   });
   const ascii = (s) => String(s || "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[^\x20-\x7e]/g, " ");
   const wrap = (s, max) => {
@@ -1329,9 +1329,13 @@
       const need = 14 + lines.length * 11 + 10;
       if (y - need < M) flush();
       const head = `${r.id}`;
+      const hw = Math.min(62, head.length * 6.6);
+      if (r.url) ops.push("q 0.06 0.26 0.46 rg 0.06 0.26 0.46 RG");
       text(M, y, 11, "F2", head);
-      const hw = head.length * 6.6;
-      if (r.url) annots.push({ rect: [M - 1, y - 3, M + hw, y + 11], url: r.url });
+      if (r.url) {
+        ops.push(`0.6 w ${M} ${y - 1.5} m ${M + hw} ${y - 1.5} l S Q`);
+        annots.push({ rect: [M - 1, y - 3, M + hw, y + 11], url: r.url });
+      }
       text(M + 64, y, 9, "F1", [r.session, r.stage, r.sponsor, r.amend ? `${r.amend} ${r.amend === 1 ? "amendment" : "amendments"}` : ""].filter(Boolean).join("  |  "));
       y -= 13;
       for (const l of lines) { text(M + 64, y, 9, "F1", l); y -= 11; }

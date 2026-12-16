@@ -536,9 +536,19 @@
       const mark = /^data:image\/(png|webp|jpeg);base64,/.test(logo) ? `<img class="rp-logo" src="${esc(logo)}" alt="">` : "";
       paper.innerHTML = mark + text.split(/\n\n+/).map((p) => {
         const [first, ...lines] = p.split("\n");
-        const body = lines.map((line) => /^https:\/\/www\.arkleg\.state\.ar\.us\//i.test(line.trim())
-          ? `<a href="${esc(line.trim())}" target="_blank" rel="noopener">Legislature’s bill page</a>` : esc(line));
-        return `<p><strong>${esc(first)}</strong>${body.length ? "\n" + body.join("\n") : ""}</p>`;
+        // A dated copy stores plain text. Keep its original session when a bill number recurs.
+        const link = (url, label) => `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(label)}</a>`;
+        const body = [];
+        let heading = esc(first);
+        for (const line of lines) {
+          const url = line.trim();
+          if (!/^https:\/\/(?:www\.)?arkleg\.state\.ar\.us\//i.test(url)) { body.push(esc(line)); continue; }
+          const id = /^- ([A-Z]+\d+):/.exec(first)?.[1];
+          if (id && /^\/Bills\/Detail$/i.test(new URL(url).pathname) && new URL(url).searchParams.get("id") === id) {
+            heading = "- " + link(url, id) + esc(first.slice(id.length + 2));
+          } else body.push(link(url, "Legislature’s bill page"));
+        }
+        return `<p><strong>${heading}</strong>${body.length ? "\n" + body.join("\n") : ""}</p>`;
       }).join("");
     }).catch(() => { paper.textContent = "This saved copy could not be opened."; })
       .finally(() => paper.removeAttribute("aria-busy"));
@@ -610,7 +620,7 @@
           }
           const url = desk.billLink(session, id);
           lines.push([timestamp, id, session, action].join(" · "), label || "", url || "", "");
-          return `<li><time datetime="${esc(a.at)}">${esc(timestamp)}</time><div><a href="#/bill/${esc(a.key)}">${esc(id)}</a> · ${esc(session)}
+          return `<li><time datetime="${esc(a.at)}">${esc(timestamp)}</time><div><a href="#/bill/${esc(a.key)}"${url ? ' class="rp-noprint"' : ""}>${esc(id)}</a>${url ? `<a class="rp-print-bill" href="${esc(url)}">${esc(id)}</a>` : ""} · ${esc(session)}
             <strong>${esc(action)}</strong>${label ? esc(label) : ""}</div></li>`;
         }).join("");
         report = { meeting: true, title: title + " · " + when, date: when, count: keys.size, text: lines.join("\n").trim() };

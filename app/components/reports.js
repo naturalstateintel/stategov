@@ -1302,7 +1302,7 @@
           const text = value?.full || value?.text || (id === "priority" ? "Not set" : id === "sponsor" ? "Not listed" : "");
           if (text) details.push(label + ": " + text);
         }
-        blocks.push({ id: r.id, url: r.pdf || r.pub, stage: details.join("  |  "), title: r.title });
+        blocks.push({ id: r.id, url: r.pub || r.pdf, stage: details.join("  |  "), title: r.title });
         for (const review of r.recommendations || []) section("Reviewer", review);
         if (r.summary) section("Summary", r.summary.text);
         for (const move of r.moves) section(R.date(move.d), move.text);

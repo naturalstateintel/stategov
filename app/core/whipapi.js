@@ -43,32 +43,37 @@
   /* whose data the memory holds: the account and its organization */
   const owner = () => (SG.account ? `${SG.account.id}|${SG.account.org || ""}` : "");
 
-  /* ---------- state, in memory only; 403 refusal cached per owner for this tab session ---------- */
+  /* ---------- state, in memory only; short per-owner cooldown, then recheck access on the next Count read ---------- */
   /* state: idle (not asked), loading, on (the firm's counts are here), off (no Whip for this reader), unreachable */
-  const DENY_KEY = "sg1:whip_denied";
+  const DENY_KEY = "sg1:whip_denied", DENY_MS = 60000;
   const denyTag = () => { const o = owner(); return o ? `${o}|${W.base()}` : ""; };
-  const isDenied = () => {
-    const tag = denyTag();
-    if (!tag) return false;
-    try { const m = JSON.parse(sessionStorage.getItem(DENY_KEY) || "null"); return !!(m && typeof m === "object" && m[tag] === 1); } catch (e) { return false; }
+  const deniedUntil = () => {
+    try {
+      const until = JSON.parse(sessionStorage.getItem(DENY_KEY) || "null")?.[denyTag()];
+      const now = Date.now();
+      return Number.isFinite(until) && until > now && until <= now + DENY_MS ? until : 0;
+    } catch (e) { return 0; }
   };
-  const markDenied = () => {
+  const markDenied = (until) => {
     const tag = denyTag();
     if (!tag) return;
     try {
       const m = JSON.parse(sessionStorage.getItem(DENY_KEY) || "null");
       const next = m && typeof m === "object" && !Array.isArray(m) ? m : {};
-      next[tag] = 1;
+      next[tag] = until;
       sessionStorage.setItem(DENY_KEY, JSON.stringify(next));
     } catch (e) { /* storage blocked */ }
   };
-  W.clearDenial = () => { try { sessionStorage.removeItem(DENY_KEY); } catch (e) { /* storage blocked */ } };
+  W.clearDenial = () => {
+    try { sessionStorage.removeItem(DENY_KEY); } catch (e) { /* storage blocked */ }
+    if (S?.denial) S = null;
+  };
   let S = null;
   const fresh = () => {
-    const denied = isDenied();
+    const denied = deniedUntil();
     return { owner: owner(), state: denied ? "off" : "idle", denial: denied, me: null, members: [], session: null, trackers: [], detail: new Map(), notes: new Map(), queue: [], at: 0 };
   };
-  const st = () => { if (!S || S.owner !== owner()) S = fresh(); return S; };
+  const st = () => { if (!S || S.owner !== owner() || (S.denial && S.denial <= Date.now())) S = fresh(); return S; };
   W.state = () => st().state;
   W.active = () => st().state === "on";
   /* asked and not yet answered: a count page waits rather than showing the device's own count */
@@ -113,13 +118,14 @@
   const refused = (r) => {
     if (!(r.status === 401 || (r.status === 403 && r.body && ["not_available", "feature_not_entitled"].includes(r.body.error)))) return false;
     if (r === NA) return true;
-    if (r.status === 403) markDenied();
+    const denial = r.status === 403 ? Date.now() + DENY_MS : 0;
+    if (denial) markDenied(denial);
     if (st().state === "off" && !st().trackers.length) {
-      if (r.status === 403) st().denial = true;
+      if (denial) st().denial = denial;
       return true;
     }
     /* a new state: work still in flight for the old one sees it is stale and is dropped */
-    S = { ...fresh(), state: "off", denial: r.status === 403 };
+    S = { ...fresh(), state: "off", denial };
     const p = window.__PROV__ || {};
     Object.keys(p).forEach((k) => { if (k.startsWith("whip:")) delete p[k]; });
     emit("off");
@@ -152,7 +158,7 @@
       if (!me.ok) {
         if (refused(me)) return false;
         if (me.status === 401 || me.status === 403) {
-          if (me.status === 403) { s.denial = true; markDenied(); }
+          if (me.status === 403) { s.denial = Date.now() + DENY_MS; markDenied(s.denial); }
           s.state = "off"; emit("off"); return false;
         }
         s.state = s.me ? "on" : "unreachable"; emit("unreachable"); return false;
