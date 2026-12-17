@@ -1,0 +1,21 @@
+{
+  "date": "2026-12-16",
+  "title": "Direct ArkLeg bill links, full watch lists and smoother live video",
+  "kind": "Fix",
+  "summary": "Bill numbers in reports and exports link directly to official ArkLeg PDFs, long watch lists no longer clip, and live hearing video recovers more reliably on Safari and iOS.",
+  "items": [
+    {
+      "lead": "Direct links to official ArkLeg bill PDFs.",
+      "text": "Bill numbers across reports, Word downloads, emailed reports and app pages now link straight to the official ArkLeg bill PDF so anyone reading a report can open the filed text in one click."
+    },
+    {
+      "lead": "Full watch lists and Count recovery.",
+      "text": "Long watch lists now display every bill without clipping at the bottom. Count also recovers automatically if a stale session check temporarily blocked access."
+    },
+    {
+      "lead": "More reliable live video on Watch.",
+      "text": "Live committee streams on Watch now retry cleanly if a stream stalls and use native playback on Safari, iPhone and iPad."
+    }
+  ],
+  "shots": {}
+}

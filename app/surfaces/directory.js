@@ -167,6 +167,7 @@
     if (seat) role = `<span class="dir-ro-r is-lead"${tag(seat.src)}>${esc(ROLE[seat.role] || "Member")}</span>`;
     else if (lead.length) role = `<span class="dir-ro-r is-lead"${tag(lead[0].src)}>${esc(`${GAVEL[lead[0].role]} ${lead[0].c.short}`)}</span>`;
     else if (n) role = `<span class="dir-ro-r"${tag(r.seats[0].src)}>${esc(r.seats[0].c.short)}</span>`;
+    else if (p.roster_status === "elect" && p.role_title) role = `<span class="dir-ro-r"${tag(p.src)}>${esc(p.role_title)}</span>`;
     const party = r.party ? `<abbr class="people-party" title="${esc(r.party.name)}"${tag(r.party.src)}>${r.party.letter}</abbr>` : "";
     const sen = Number.isInteger(p.seniority) && p.seniority > 0 ? p.seniority : null;
     const senBadge = v.sort === "seniority" && sen != null
@@ -189,7 +190,7 @@
       `<span class="dir-ro-act">${act}</span>${ui.icon("chev-r", "dir-ro-chev")}</a></li>`;
   };
   const vacantRow = (x) => `<li class="dir-ro dir-ro--vac"${tag(x.src)}><span class="dir-fol" aria-hidden="true"></span><div class="dir-ro-a"><span class="sg-portrait sg-portrait--m sg-portrait--sq dir-face" aria-hidden="true"></span>` +
-    `<span class="dir-ro-who"><span class="dir-ro-n"${tag(x.src)}>Vacant seat</span><span class="dir-ro-s"><span${tag(x.src)}>${esc(x.district_label || "")}</span></span></span></div></li>`;
+    `<span class="dir-ro-who"><span class="dir-ro-n"${tag(x.src)}>${esc(x.label || "Vacant seat")}</span><span class="dir-ro-s"><span${tag(x.src)}>${esc(x.district_label || "")}</span></span></span></div></li>`;
   /* who the view keeps: the roster, the committee it is narrowed to and the members that pass every filter */
   const peopleHits = (v) => {
     const all = roster();
