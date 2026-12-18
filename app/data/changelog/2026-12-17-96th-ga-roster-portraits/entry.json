@@ -1,0 +1,47 @@
+{
+  "date": "2026-12-17",
+  "title": "Incoming 2027 (96th GA) legislator roster and portraits",
+  "kind": "Feature",
+  "summary": "People now shows the incoming 2027 (96th General Assembly) roster along with portraits for every incoming legislator.",
+  "hero": "roster-2027",
+  "items": [
+    {
+      "lead": "Incoming 96th General Assembly roster.",
+      "text": "The People directory, legislator profiles and committee rosters now reflect the incoming 2027 (96th General Assembly) legislators, so your team can look up members ahead of the regular session.",
+      "shots": [
+        "roster-2027"
+      ]
+    },
+    {
+      "lead": "Complete legislator portraits.",
+      "text": "Added portraits for the remaining 30 incoming 2027 legislators across People, legislator cards, and Count."
+    }
+  ],
+  "shots": {
+    "roster-2027": {
+      "alt": "People directory showing the incoming 2027 (96th General Assembly) legislator roster with portraits",
+      "width": 1440,
+      "height": 960,
+      "route": "#/people?sort=name",
+      "steps": [
+        {
+          "theme": "light"
+        },
+        {
+          "waitFor": "[data-dir-s=\"sort\"]"
+        },
+        {
+          "wait": 600
+        },
+        {
+          "blur": true
+        }
+      ],
+      "clip": [
+        "main"
+      ],
+      "pad": 20,
+      "maxH": 760
+    }
+  }
+}
