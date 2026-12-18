@@ -32,22 +32,7 @@
         row.title = caption;
       }
     }
-    return byListOnce(model);
-  };
-  /* W106J: grouped by watch list, the sections read A to Z (case aside), and Show each bill once (v.once) keeps a bill
-     on two or more lists in its first section only; its row still says "Also on" the others, so nothing hides */
-  const byList = (m) => m && m.v && m.v.group === "scope" && !R().GROUPS(m.v.kind).some((g) => g.value === "sections");
-  const byListOnce = (m) => {
-    if (!byList(m) || !Array.isArray(m.groups)) return m;
-    m.groups = m.groups.slice().sort((a, b) => R().alpha(a.name, b.name));
-    if (m.v.once !== true) return m;
-    const seen = new Set();
-    m.groups = m.groups.map((g) => {
-      const rows = g.rows.filter((r) => (seen.has(r.key) ? false : (seen.add(r.key), true)));
-      return rows.length === g.rows.length ? g : { ...g, rows, n: rows.filter((r) => !r.left).length };
-    }).filter((g) => g.rows.length || g.none);
-    m.once = true;
-    return m;
+    return model;
   };
   // The email template identifies bills by their public record links. Keep that source
   // on caption paragraphs in the iframe, copied email and downloadable HTML.
@@ -162,16 +147,16 @@
     const impEd = !weekly || !o.edit ? "" : editingImpact === r.k
       ? `<div class="rp-noted rp-noprint"><label class="rp-vh" for="rp-i-${esc(r.id)}" data-ui>Impact of ${esc(r.id)}</label><textarea id="rp-i-${esc(r.id)}" class="sg-textarea rp-nta" rows="3" maxlength="${R().NOTE_MAX}" data-rp-impact="${esc(r.k)}" placeholder="How this bill affects your institutions" data-ui>${esc(r.impact)}</textarea>` +
         ui.button("Done", { kind: "secondary", size: "s", attrs: `data-rp="impact-done" data-key="${esc(r.k)}"` }) + `</div>`
-      : ui.button(r.impact ? "Edit impact" : "Add impact", { kind: "quiet", size: "s", cls: "rp-noprint rp-addn", attrs: `data-rp="impact" data-key="${esc(r.k)}" aria-label="${esc(r.impact ? "Edit the impact of " : "Add the impact of ")}${esc(r.id)}"` });
+      : ui.button(r.impact ? "Edit impact" : "Add impact", { kind: "quiet", size: "s", cls: "rp-noprint rp-addn", attrs: `data-rp="impact" data-key="${esc(r.k)}" aria-label="${esc(r.impact ? "Edit impact for " : "Add impact for ")}${esc(r.id)}"` });
     /* a new filing: the lists it is already on (a quiet line), why it may matter, and a way onto a list */
     const fresh = Array.isArray(r.lists);
-    const onLists = fresh && !m.scope && r.lists.length ? `<p class="rp-on"${tag(r.lists.map((l) => l.src))}>Already on ${esc(r.lists.map((l) => l.name).join(", "))}</p>` : "";
+    const onLists = fresh && !o.g?.listName && !m.scope && r.lists.length ? `<p class="rp-on"${tag(r.lists.map((l) => l.src))}>Already on ${esc(r.lists.map((l) => l.name).join(", "))}</p>` : "";
     const rel = fresh && r.rel && r.rel.length && !r.lists.length ? `<p class="rp-rel rp-noprint"${tag(r.rel.map((x) => x.list.src))}>Title matches ${esc(r.rel[0].words.join(" and "))} in the goals of ${esc(r.rel.map((x) => x.list.name).slice(0, 2).join(" and "))}</p>` : "";
     const addable = fresh && !m.scope && !m.some && o.edit ? (C().lists() || []).filter((l) => !r.lists.some((x) => x.id === l.id)) : [];
     const add = addable.length ? `<label class="rp-addl rp-noprint"><span class="rp-vh" data-ui>Add ${esc(r.id)} to a list</span><span class="bl-sel rp-sel rp-sel--s"><select data-rp-add="${esc(r.key)}" data-ui><option value="">Add to a list</option>` +
       addable.map((l) => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("") + `</select>${ui.icon("chev", "bl-sel-i")}</span></label>` : "";
     /* W106F: grouped by watch list, a bill in more than one section names the other lists, so the counts add up */
-    const others = o.g && m.onLists && m.onLists.has(r.key) ? m.onLists.get(r.key).filter((x) => x !== o.g.name) : [];
+    const others = o.g && m.onLists && m.onLists.has(r.key) ? m.onLists.get(r.key).filter((x) => x !== o.g.listName) : [];
     const also = others.length ? `<p class="rp-also" data-rp-also data-ui>Also on ${esc(others.join(", "))}</p>` : "";
     const moves = r.moves.length ? `<ul class="rp-moves">${r.moves.map((x) => `<li${tag(x.src)}><span class="rp-md">${esc(C().short(x.d))}</span><span>${esc(x.text)}</span></li>`).join("")}</ul>` : "";
     const inc = o.edit ? `<label class="rp-inc-hit rp-noprint"><input class="rp-inc" type="checkbox" data-rp-inc="${esc(r.key)}"${r.left ? "" : " checked"} aria-label="Include ${esc(r.id)} in the report"></label>` : "";
@@ -187,8 +172,7 @@
       (R().moving(m.kind) ? moves : "") + (bf && !r.left ? briefProof(r) : "") + (r.left ? "" : also + onLists + rel + impact + note + `<div class="rp-rowx rp-noprint">${impEd}${fresh && !r.note ? "" : ed}${add}</div>`) + `</td>`;
   };
   /* the brief's unchanged bills: one line, which opens on screen to the bills it counts */
-  const stillHtml = (m, o) => {
-    const x = m.brief;
+  const stillHtml = (x, o) => {
     if (!x || !x.n) return "";
     const list = x.rows.filter((r) => !r.left).map((r) => `<li><a class="rp-unch-a" href="${esc(r.app)}" data-pub="${esc(r.pub)}"${tag(r.src)}>${esc(r.id)}</a></li>`).join("");
     if (!o.edit) return `<p class="rp-unch-p"${tag(x.src)}>${esc(x.text)}.</p>`;
@@ -221,7 +205,7 @@
     const th = (c) => `<th scope="col" class="rp-c--${c.id}" data-ui>${esc(c.id === "status" && R().moving(m.kind) ? "Where it stands" : c.label)}</th>`;
     const headRow = (g) => `<tr>${g.pre.map(th).join("")}<th scope="col" class="rp-c--bill" data-ui>${m.kind === "final" && g.pre.length ? "Bill and title" : "Bill"}</th>${g.cols.map(th).join("")}</tr>`;
     /* on screen a bill the reader left out stays, greyed, so it can go back in; on paper and in mail it is gone */
-    const groups = m.groups.filter((g) => o.edit || g.n || g.none).map((g) => `<section class="rp-grp${g.name ? "" : " rp-grp--one"}${g.n || g.none ? "" : " rp-noprint"}"${g.id ? ` data-sec="${esc(g.id)}"` : ""}>` +
+    const groups = m.groups.filter((g) => o.edit || g.n || g.none).map((g) => g.unchanged ? stillHtml(g.unchanged, o) : `<section class="rp-grp${g.name ? "" : " rp-grp--one"}${g.n || g.none ? "" : " rp-noprint"}"${g.id ? ` data-sec="${esc(g.id)}"` : ""}>` +
       (g.name ? `<h3 class="rp-gh"${g.src ? tag(g.src) : " data-ui"}><span>${esc(g.name)}</span><span class="rp-gn">${g.n}</span>${g.n < g.rows.length && o.edit ? `<span class="rp-gl rp-noprint">${g.rows.length - g.n} left out</span>` : ""}</h3>` : "") +
       (g.intro ? `<p class="rp-gi" data-ui>${esc(g.intro)}</p>` : "") +
       (g.none ? `<p class="rp-gi rp-gnone" data-ui>${esc(g.none)}</p>` : "") +
@@ -233,7 +217,7 @@
       `<p class="rp-kick" data-ui>${esc(m.kicker)}</p><h2 class="rp-title" data-ui>${esc(m.title)}</h2>` +
       `<p class="rp-sub">${m.sub.map((x, i) => `<span${i === 0 && (m.scope || m.some) && m.kind !== "list" ? scopeTag(m) : " data-ui"}>${esc(x)}</span>`).join(`<span class="rp-dot" aria-hidden="true">·</span>`)}</p>` +
       stmtHtml(m) + tally + facts +
-      (m.notice ? `<p class="rp-notice" data-ui>${esc(m.notice)}</p>` : "") + groups + stillHtml(m, o) + draftsHtml(m) +
+      (m.notice ? `<p class="rp-notice" data-ui>${esc(m.notice)}</p>` : "") + groups + stillHtml(m.brief, o) + draftsHtml(m) +
       (m.empty ? `<p class="rp-none" data-ui>${esc(m.empty)}${m.priOut ? " Pick another priority." : m.kind === "snapshot" ? " Pick an earlier day." : m.kind === "final" ? " Pick another session." : ""}</p>` : "") +
       (!m.empty && !m.inn.length && !m.fresh.some((r) => !r.left) ? `<p class="rp-none" data-ui>Every bill is left out. Tick a bill to put it back.</p>` : "") +
       `<footer class="rp-foot">` + m.notes.map((x) => `<p data-ui>${esc(x)}</p>`).join("") +
@@ -324,14 +308,20 @@
   const panel = (m, brandHref, o = {}) => {
     const r = R(), v = m.v, b = m.brand;
     const cols = r.colsFor(v.kind).map((x) => `<label class="rp-ck"><input type="checkbox" data-rp-col="${esc(x.id)}"${v.colsOn.includes(x.id) ? " checked" : ""}><span data-ui>${esc(x.label)}</span></label>`).join("");
-    const count = (id) => { if (id === "still" && m.brief) return m.brief.n; if (id === "drafts") return m.draftsAll || 0; const g = m.groups.find((x) => x.id === id); return g ? g.n : 0; };
+    const count = (id) => {
+      if (id === "still" && m.brief) return m.brief.n;
+      if (id === "drafts") return m.draftsAll || 0;
+      const rows = m.groups.filter((g) => g.id === id).flatMap((g) => g.unchanged?.rows || g.rows);
+      return new Set(rows.filter((r) => !r.left).map((r) => r.key)).size;
+    };
     const S = r.SECTIONS(v.kind).filter((x) => x.id !== "drafts");
     const secs = S.map((x) => `<label class="rp-ck"><input type="checkbox" data-rp-sec="${esc(x.id)}"${r.secOn(v, x.id) ? " checked" : ""}><span data-ui>${esc(x.label)}${x.id !== "facts" && r.secOn(v, x.id) ? `<span class="rp-ckn">${count(x.id)}</span>` : ""}</span></label>`).join("");
     return `<aside class="rp-set rp-noprint" id="rp-shape" aria-label="Shape the report">` +
       (o.sheet ? `<h3 class="rp-set-t rp-set-t--sheet" data-ui>Shape</h3>` : `<div class="rp-set-h"><h2 class="rp-set-t" data-ui>Shape</h2>${ui.button("Hide", { kind: "quiet", size: "s", attrs: 'data-rp="panel" aria-controls="rp-shape"' })}</div>`) +
       noteScopeSel(m) +
       (r.GROUPS(v.kind).length > 1 ? sel("Group by", r.GROUPS(v.kind), v.group, 'data-rp-sel="group"') : "") +
-      (byList(m) && m.multi ? `<div class="rp-cks rp-once"><label class="rp-ck"><input type="checkbox" data-rp-once${v.once === true ? " checked" : ""}><span data-ui>Show each bill once</span></label></div>` : "") +
+      (v.group === "scope" ? sel("List order", C().SORT_MODES, v.listOrder, 'data-rp-sel="listOrder"') : "") +
+      (v.group === "scope" && m.multi ? `<div class="rp-cks rp-once"><label class="rp-ck"><input type="checkbox" data-rp-once${v.once === true ? " checked" : ""}><span data-ui>Show each bill once</span></label></div>` : "") +
       (r.PRI_FILTER ? sel("Priority", r.PRI_FILTER, v.pri || "all", 'data-rp-sel="pri"') + sel("Sort by", r.SORTS, v.sort || "default", 'data-rp-sel="sort"') : "") +
       (secs ? `<fieldset class="rp-fs"><legend class="rp-lab" data-ui>Sections</legend><div class="rp-cks">${secs}</div></fieldset>` : "") +
       (v.kind === "weekly" && r.secOn(v, "new") && m.canRel ? `<fieldset class="rp-fs"><legend class="rp-lab" data-ui>Newly filed</legend>` +
@@ -443,7 +433,7 @@
     if (m.facts.length) { L.push("", "## Session facts", ""); m.facts.forEach((f) => L.push(`- ${mdEsc(f.label)}: ${mdEsc(f.text)}`)); }
     if (m.notice) L.push("", mdEsc(m.notice));
     for (const g of m.groups.filter((x) => x.n || x.none)) {
-      L.push("", `## ${mdEsc(g.name || m.title)}`, "");
+      L.push("", `## ${mdEsc(g.unchanged?.text || g.name || m.title)}`, "");
       if (g.none && !g.n) L.push(mdEsc(g.none));
       for (const r of g.rows.filter((x) => !x.left)) {
         const id = /^https:\/\//.test(r.pub || "") ? `[${mdEsc(r.id)}](${r.pub})` : mdEsc(r.id);

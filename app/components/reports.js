@@ -22,7 +22,7 @@
    Kept on this device (SG.store, documented in docs/DATA-CONTRACT.md), and on the reader's account when signed in
    (SG.sync family "reports": group sg1-report-brand, and one group sg1-rpt-<id> per saved report):
      report_brand    {name, logo, logoUrl, accent, header, footer, statement, at}   the organization's report branding
-     saved_reports   [{id, created, at, kind, scope, scopes, session, since, group, cols, summary, statement, notes, impact, newRel, send}]
+     saved_reports   [{id, created, at, kind, scope, scopes, session, since, group, listOrder, once, cols, summary, statement, notes, impact, newRel, send}]
                      scope is "all", "every" or one watch list's id; scopes, when set, is two or more list ids (scope "all")
                      every report the reader built, saved as they work; notes are {billKey: text}, one report's own.
                      impact is {billKey: text} too: the weekly report's "Impact" line under a bill. newRel: the weekly
@@ -296,7 +296,7 @@
   /* W105D: every kind shows the sponsor unless the reader turns it off. A brief and an end of session report had it off,
      so a report built from those starts read as if no bill had a sponsor */
   const DEF_COLS = { brief: ["status", "sponsor"], snapshot: ["status", "sponsor"], weekly: ["status", "sponsor"], final: ["sponsor"], list: ["status", "sponsor"] };
-  R.GROUPS = (kind) => (kind === "final" || kind === "weekly" || kind === "brief" ? [{ value: "sections", label: "Sections" }]
+  R.GROUPS = (kind) => (kind === "final" || kind === "weekly" || kind === "brief" ? [{ value: "sections", label: "Sections" }, { value: "scope", label: R.words().one }]
     : [{ value: "none", label: "No groups" }, ...(kind !== "snapshot" ? [{ value: "outcome", label: "Outcome" }] : []),
       { value: "scope", label: R.words().one }, { value: "position", label: "Our position" }, { value: "priority", label: "Priority" }]);
   /* priority (SG-86): which bills a report holds, and their order. A new report sorts by priority; a saved one keeps its own */
@@ -341,7 +341,7 @@
   /* ---------- a report: a draft until the reader changes it, then saved ---------- */
   const SAVED = "saved_reports";
   const ID_RE = /^rpt-[a-z0-9]{1,40}$/;
-  const KEEP = ["name", "committee", "member", "edition", "id", "created", "at", "kind", "scope", "scopes", "session", "since", "group", "cols", "summary", "statement", "notes", "noteScope", "impact", "newRel", "secs", "drop", "send", "look", "pri", "sort"];
+  const KEEP = ["name", "committee", "member", "edition", "id", "created", "at", "kind", "scope", "scopes", "session", "since", "group", "listOrder", "once", "cols", "summary", "statement", "notes", "noteScope", "impact", "newRel", "secs", "drop", "send", "look", "pri", "sort"];
   const DEF = { kind: "final", scope: "all", scopes: [], session: "", since: "", group: "", cols: {}, summary: false, statement: null, notes: {}, impact: {}, newRel: false, secs: {}, drop: [], look: "", pri: "all", sort: "default" };
   const pack = (r) => KEEP.reduce((o, k) => { if (r[k] !== undefined) o[k] = r[k]; return o; }, {});
   const savedRaw = () => { const v = SG.store.get(SAVED, []); return Array.isArray(v) ? v.filter((r) => r && ID_RE.test(r.id || "")) : []; };
@@ -493,6 +493,7 @@
     }
     /* a weekly report covers the whole list; an end-of-session report one session */
     if (!v.session || (v.session === "all" && v.kind === "final")) v.session = v.kind === "weekly" || v.kind === "brief" ? "all" : R.current();
+    if (!C().SORT_MODES.some((mode) => mode.value === v.listOrder)) v.listOrder = "az";
     if (!v.group || !R.GROUPS(v.kind).some((g) => g.value === v.group)) v.group = R.GROUPS(v.kind)[0].value === "sections" ? "sections" : v.kind === "final" ? "outcome" : "none";
     const allowed = R.colsFor(v.kind).map((c) => c.id);
     v.cols = v.cols && typeof v.cols === "object" ? v.cols : {};
@@ -852,6 +853,7 @@
     const desk = SG.lane.desk;
     const committeeLists = v.committee && !R.pick(v) && v.scope !== "every"
       ? scopes.filter((s) => c.list(s.id)?.scope !== "private").map((s) => s.id) : null;
+    const reportLists = new Set(committeeLists || R.pick(v) || scopes.map((s) => s.id));
     const all = v.committee && (v.lost || !desk?.live()) ? [] : R.keysOf(committeeLists || v);
     const keys = session === "all" ? all : all.filter((k) => sessOf(k) === session);
     const scopeName = R.scopeName(v);
@@ -955,7 +957,7 @@
           : R.filings(v.since, session);
         /* newest filing first, then by number */
         fresh = keysNew.map((k) => ({ ...row(k), filed: (c.bill(k) || {}).filed || "",
-          lists: scopedIds ? c.listsOf(k).filter((l) => scopedIds.has(l.id)) : c.listsOf(k),
+          lists: c.listsOf(k).filter((l) => reportLists.has(l.id)),
           rel: canRel ? R.relevance(k, memo) : [] }))
           .sort((x, y) => (x.filed < y.filed ? 1 : x.filed > y.filed ? -1 : byId(x, y)));
         if (v.pri !== "all") fresh = fresh.filter((r) => R.priKeep(v.pri, r));
@@ -1005,21 +1007,61 @@
     } else {
       const cols = extra;
       if (v.group === "outcome") groups = OUT_GROUPS.map((g) => ({ name: g.name, tone: g.id, rows: rows.filter((r) => r.out.group === g.id) }));
-      else if (v.group === "scope") groups = (scope ? [scope] : some || scopes).map((s) => ({ name: s.name, src: s.src, rows: rows.filter((r) => s.keys.includes(c.key(r.k))) }));
       else if (v.group === "priority") groups = [{ v: "top", name: "Top priority" }, { v: "high", name: "High priority" }, { v: "watch", name: "Watch" }, { v: "", name: "No priority" }].map((p) => ({ name: p.name, rows: rows.filter((r) => r.cells.priority.v === p.v) }));
       else if (v.group === "position") groups = [...B().ACTIONS.filter((a) => a !== "No action"), "No position set"].map((p) => ({ name: p, rows: rows.filter((r) => r.cells.position.text === p) }));
       else groups = [{ name: "", rows }];
       groups.forEach((g) => { g.n = g.rows.filter((r) => !r.left).length; g.pre = []; g.intro = ""; g.cols = g.tone === "law" ? cols.filter((x) => x.id !== "status") : cols; });
     }
-    /* W106F: grouped by watch list, a bill on two lists sits in both sections. onLists names every section a bill is
-       in (a row says "Also on" the others) and multi counts the bills in more than one, once each */
+    // Group the enabled sections, keeping their columns and bill order. Count each bill
+    // once per section even when it belongs to several lists.
     const onLists = new Map();
-    if (v.group === "scope" && !R.GROUPS(v.kind).some((g) => g.value === "sections")) {
-      groups.forEach((g) => g.rows.forEach((r) => { const l = onLists.get(r.key) || []; l.push(g.name); onLists.set(r.key, l); }));
-      for (const [k, l] of onLists) if (l.length < 2) onLists.delete(k);
+    if (v.group === "scope") {
+      if (brief) groups.push(sec("still", `Unchanged since ${R.date(v.since)}`, brief.rows, []));
+      const ordered = c.sortedLists(v.listOrder).filter((l) => reportLists.has(l.id));
+      const membership = new Map();
+      for (const list of ordered) {
+        for (const key of new Set([...list.keys, ...(list.past || [])])) {
+          if (!membership.has(key)) membership.set(key, []);
+          membership.get(key).push(list);
+        }
+      }
+      // Weekly filings and Every bill can include bills outside the selected lists.
+      const other = { name: "Not on a watch list" };
+      const buckets = new Map([...ordered, other].map((list) => [list, new Map()]));
+      const seen = new Set();
+      for (const section of groups) {
+        for (const row of section.rows) {
+          const lists = membership.get(row.key) || [other];
+          if (lists.length > 1) onLists.set(row.key, lists.map((l) => l.name));
+          if (v.once === true && seen.has(row.key)) continue;
+          seen.add(row.key);
+          for (const list of lists) {
+            const bucket = buckets.get(list);
+            if (!bucket.has(section)) bucket.set(section, {
+              ...section, listName: list.name, name: [list.name, section.name].filter(Boolean).join(" · "),
+              src: ids(list.src, section.src), rows: [], n: 0, intro: "",
+            });
+            const group = bucket.get(section);
+            group.rows.push(row);
+            if (!row.left) group.n++;
+            if (v.once === true) break;
+          }
+        }
+      }
+      if (seen.size) groups = [...buckets.values()].flatMap((bucket) => [...bucket.values()]);
+    }
+    // A brief shares counts for unchanged bills, never their notes or review details.
+    // Keep the bill links available only in the editor's expandable summary.
+    const unchanged = brief;
+    if (brief && v.group === "scope") {
+      for (const g of groups.filter((g) => g.id === "still")) {
+        g.unchanged = { rows: g.rows, n: g.n, src: g.src, text: g.name + " (" + g.n + ")" };
+        g.rows = [];
+      }
+      brief = null;
     }
     const multi = inn.filter((r) => onLists.has(r.key)).length;
-    groups = groups.filter((g) => g.rows.length || g.none);
+    groups = groups.filter((g) => g.rows.length || g.none || g.unchanged?.n);
     if (v.kind === "brief" && !rows.length) groups = [];
 
     const law = inn.filter((r) => r.out.group === "law");
@@ -1083,7 +1125,7 @@
     if (!inn.length && !fresh.some((r) => !r.left)) { notes.length = 0; srcs.length = 1; if (drafts) srcs.push(["Draft room", draftWords(drafts)]); }
 
     // A bill can appear in several sections. Count it once, including the brief's unchanged bills.
-    const displayed = new Map(groups.flatMap(g => g.rows).concat(brief?.rows || []).map(r => [r.key, r]));
+    const displayed = new Map(groups.flatMap(g => g.rows).concat(unchanged?.rows || []).map(r => [r.key, r]));
     const left = [...displayed.values()].filter(r => r.left).length;
     return { v, s: v, kind: v.kind, brief, drafts, draftsAll: draftsAll.length, lastSent: v.kind === "brief" ? R.lastSent(R.sentKey(v)) : null, session, sessName, sessions, scope, scopes, some, scopeName, scopeSummary: R.scopeSummary(v), isEvery, keys, rows, inn, groups, fresh, freshAll, canRel, facts: factRows, tally, cols, kicker, title, sub, statement: stmt, brand, srcs, notes, notice, empty, priOut, words: w,
       included: displayed.size - left, left, onLists, multi,
@@ -1296,7 +1338,7 @@
     if (m.notice || m.empty) section(m.kicker, m.notice || m.empty);
     const standard = R.COLS.filter(c => (!m.v?.committee || c.id !== "position") && ["session", "status", "sponsor", "priority", "position"].includes(c.id));
     for (const g of m.groups.filter(g => g.n || g.none)) {
-      if (g.name) section(g.name, g.none || g.intro);
+      if (g.name) section(g.unchanged?.text || g.name, g.none || g.intro);
       const fields = new Map([...standard, ...g.pre, ...g.cols].map(c => [c.id, c.label]));
       for (const r of g.rows.filter(r => !r.left)) {
         const details = [];
