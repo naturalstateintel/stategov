@@ -437,7 +437,9 @@
     if (state === "active") {
       const personalTracker = SG.whip?.active() && SG.whip.scope() === "user" && SG.whip.list().length;
       if (personalTracker || SG.lane.count?.ownCounts().length) markDone("count");
-      body = '<ol class="up-steps">' + steps.map(([key, label, links]) =>
+      const start = !keptReturn() && SG.can("watch_lists") && !SG.lane.college.mineCount()
+        ? btn("Build a watch list", { href: "#/onboarding?guided=1", kind: "primary" }) : "";
+      body = start + '<ol class="up-steps">' + steps.map(([key, label, links]) =>
         `<li class="up-card"><label class="up-step" data-ui><input type="checkbox" data-step-key="${key}" ${progress()[key] ? "checked" : ""}>${label}</label><div class="up-hero-acts">` +
         links.map(([name, href]) => btn(name, { href })).join("") + "</div></li>").join("") + "</ol>" +
         (backCta("fill") || btn("Open StateGov", { href: "#/today" }));
@@ -488,7 +490,8 @@
       const q = route.query || {};
       /* the screen this one was opened from (the router's last hash, before it moves on); a reload or a return from
          checkout has none and keeps what was kept */
-      if (!q.checkout && !q.welcome) remember(SG._current);
+      const fromStart = q.src === "watch_start" && /^#\/onboarding\?/.test(SG._current || "") && keptReturn();
+      if (!q.checkout && !q.welcome && !fromStart) remember(SG._current);
       if (q.welcome === "pro" || (q.checkout === "success" && q.plan === "pro")) return welcome(root, q);
       const src = /^[a-z0-9_-]{1,40}$/i.test(q.src || "") ? q.src : "";
       const from = fromOf(q.from);

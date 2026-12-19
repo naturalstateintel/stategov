@@ -1048,13 +1048,14 @@
     if (!l.mine) return "";
     const id = esc(l.id), w8 = c.canEditList(l);
     const chips = l.keywords.map((w) => {
-      const hits = c.keywordHits(w);
-      return `<span class="cd-kw"><a class="cd-kw-a" href="#/bills?q=${encodeURIComponent(w)}" title="${esc(`Bills that use ${w}`)}"${tag(hits.slice(0, 30).map(c.ref), "setting:college")}><span class="cd-kw-t">${esc(w)}</span><span class="cd-kw-n">${hits.length}</span></a>` +
+      // The local bill search covers Arkansas only.
+      const hits = l.keywordJurisdiction ? null : c.keywordHits(w);
+      return `<span class="cd-kw">` + (hits ? `<a class="cd-kw-a" href="#/bills?q=${encodeURIComponent(w)}" title="${esc(`Bills that use ${w}`)}"${tag(hits.slice(0, 30).map(c.ref), "setting:college")}><span class="cd-kw-t">${esc(w)}</span><span class="cd-kw-n">${hits.length}</span></a>` : `<span class="cd-kw-a"><span class="cd-kw-t">${esc(w)}</span></span>`) +
         (w8 ? `<button type="button" class="cd-kw-x" data-cd="kw-del" data-list="${id}" data-term="${esc(w)}" aria-label="${esc(`Remove keyword ${w}`)}" title="Remove keyword" data-ui>${ui.icon("x")}</button>` : "") + `</span>`;
     }).join("");
     if (!w8 && !chips) return "";
     const full = l.keywords.length >= 20 || !w8;
-    return panel("cd-rp-kw", "Keywords", "",
+    return panel("cd-rp-kw", l.keywordJurisdiction ? "Keywords · " + l.keywordJurisdiction : "Keywords", "",
       (chips ? `<div class="cd-kws">${chips}</div>` : "") +
       (full ? "" : `<form class="cd-kw-add" data-cd-kw-form data-list="${id}" autocomplete="off"><label class="cd-kw-f"><span class="cd-vh" data-ui>Add keyword</span>${ui.icon("plus", "cd-kw-fi")}` +
         `<input type="text" class="cd-kw-in" name="kw" maxlength="80" placeholder="Add keyword" enterkeyhint="done" spellcheck="false" data-ui></label>` +
@@ -1181,6 +1182,64 @@
     });
   };
   if (C()) C().openPublicTracker = (idOrList, from) => openPublicTracker(typeof idOrList === "string" ? C().list(idOrList) : idOrList, from);
+  // A replacement also writes alert filters. Compare the names, even when
+  // both versions cover the same number of campuses.
+  const conflictAlerts = (c, saved, draft) => {
+    const coverage = a => {
+      const off = a.mode === "off" || (a.mode === "stages" && !a.stages.length);
+      const campuses = off ? [] : a.campuses.slice().sort();
+      return { ...a, mode: off ? "off" : a.mode, campuses, excluded: campuses.length ? (a.excluded || []).slice().sort() : [] };
+    };
+    const account = coverage(saved), local = coverage(draft);
+    const changed = ["campuses", "excluded"].some(key => JSON.stringify(account[key]) !== JSON.stringify(local[key]));
+    const names = (items, other) => items.map(name => {
+      const label = `<bdi>${esc(name)}</bdi>`;
+      return other.includes(name) ? label : `<strong>${label}</strong>`;
+    }).join(" · ");
+    const side = (here, there) => {
+      if (!changed || here.mode === "off") return { mode: esc(c.describeAlerts(here)), details: "" };
+      const mode = esc(c.describeAlerts({ ...here, campuses: [] }));
+      if (!here.campuses.length) return { mode, details: "<br>No campus filter" };
+      const campuses = "Campuses · " + names(here.campuses, there.campuses);
+      const excluded = here.excluded.length ? "Excludes · " + names(here.excluded, there.excluded) : "No exclusions";
+      return { mode, details: `<br>${campuses}<br>${excluded}` };
+    };
+    return { saved: side(account, local), draft: side(local, account) };
+  };
+  // Replacement writes all follows. Include the terms and exceptions in the
+  // comparison, since a topic can keep its label while its meaning changes.
+  const followKey = i => JSON.stringify([
+    i.type, i.label, i.jurisdiction || "AR", i.legislator, i.committee_id, i.meeting_id,
+    i.session_code, i.bill, (i.terms || []).slice().sort(), (i.exclude_terms || []).slice().sort(),
+  ]);
+  const conflictFollow = i => {
+    const value = text => `<bdi>${esc(text)}</bdi>`;
+    const place = i.type === "topic" || (i.jurisdiction && i.jurisdiction !== "AR")
+      ? value(i.jurisdiction || "AR") + " · " : "";
+    if (i.type === "topic") {
+      const terms = (i.terms || []).map(value).join(", ");
+      const exceptions = (i.exclude_terms || []).map(value).join(", ");
+      return place + [value(i.label || "Topic"), terms, exceptions && "Excludes " + exceptions].filter(Boolean).join(" · ");
+    }
+    const ref = SG.sync.carriedRef?.(i);
+    const name = ref && db(() => SG.db.title(ref), null);
+    const key = i.legislator || i.committee_id || i.meeting_id || [i.session_code, i.bill].filter(Boolean).join(":");
+    const labels = [...new Set([i.label, name || key].filter(Boolean))];
+    return place + [ALSO_KIND[i.type] || "Follow", ...labels.map(value)].join(" · ");
+  };
+  const conflictSide = (title, here, there) => {
+    const otherBills = new Set(there.bills);
+    const bills = here.bills.filter(key => !otherBills.has(key)).map(esc);
+    const otherTopics = new Set(there.topics.map(followKey));
+    const follows = here.topics.filter(i => !otherTopics.has(followKey(i))).map(conflictFollow);
+    const more = (items, kind, separator) => items.length > 3
+      ? `<details><summary>${n(items.length - 3, "more " + kind)}</summary>${items.slice(3).join(separator)}</details>` : "";
+    const details = [here.name, here.goals, bills.slice(0, 3).join(", ")].filter(Boolean).map(text => " · " + text).join("");
+    return `<section><strong>${title}</strong> · ${n(here.bills.length, "bill")} · ${here.alerts.mode}${details}${here.alerts.details}
+      ${more(bills, "bill", ", ")}
+      ${follows.length ? "<br>Only here · " + follows.slice(0, 3).join("<br>Only here · ") : ""}
+      ${more(follows, "follow", "<br>")}</section>`;
+  };
   const listPage = (id) => {
     const c = C(), l = c.list(id);
     if (!l) return { html: `<div class="bl">${ui.empty({ icon: "list", title: "No such watch list", action: { label: "Watch lists", href: "#/lists", icon: "back" } })}</div>`, rail: "" };
@@ -1216,7 +1275,8 @@
     const kicker = `<span class="pg-kick-n" data-ui>${c.scoped() && mine ? (priv ? "Private list" : "Team list") : "Watch list"}</span><span class="pg-kick-i"${tag(lsrc)}>${n(l.keys.length, "bill")}</span>` +
       (sessWord ? `<span class="pg-kick-i"${tag(lsrc)}>${esc(sessWord)}</span>` : "");
     const rule = mine ? "" : l.rule_text ? `<span class="cdl-rule"${tag(l.src)}>${esc(l.rule_text)}</span>` : "";
-    const since = l.keys.length ? `<span class="cd-since"><span class="cd-since-t"${changed.length ? "" : ' data-src="setting:college"'}>${changed.length ? `<b data-ui>${n(changed.length, "bill")} changed</b> <span data-ui>since</span> ` : `<span data-ui>Last viewed</span> `}<span data-src="setting:college">${esc(SG.time.when(seenAt))}</span></span>` +
+    // The app's fallback change window isn't a visit by this reader.
+    const since = l.keys.length && (changed.length || (SG.store.get("list_seen", {}) || {})[id] === seenAt) ? `<span class="cd-since"><span class="cd-since-t"${changed.length ? "" : ' data-src="setting:college"'}>${changed.length ? `<b data-ui>${n(changed.length, "bill")} changed</b> <span data-ui>since</span> ` : `<span data-ui>Last viewed</span> `}<span data-src="setting:college">${esc(SG.time.when(seenAt))}</span></span>` +
       (changed.length ? ui.button("Mark as seen", { kind: "quiet", size: "s", icon: "check", attrs: `data-cd="seen" data-list="${lid}"` }) : "") + `</span>` : "";
     /* W98C: a Team list's leads, the people emailed when a bill is added to it; an editor changes them in the Edit sheet */
     const leadEdit = c.canLead(l) ? `data-cd="edit-leads" data-list="${lid}" aria-haspopup="dialog"` : "";
@@ -1255,7 +1315,7 @@
       : receipt + `<div class="cdl-empty-w">${ui.empty({ icon: "list", title: l.past.length ? "No bills from this session yet" : "No bills on this list yet" })}` +
         (w ? `<div class="cdl-empty-act">${ui.button("Add bills", { kind: "fill", size: "s", icon: "plus", attrs: `data-cd="add-bills" data-list="${lid}" aria-haspopup="dialog"` })}</div>` : "") + `</div>`) + past;
     const allO = bfActive ? outcome(c, shownKeys) : so;
-    const billsAside = shownKeys.length ? `<span${tag(lsrc)}>${n(shownKeys.length, "bill")} · ${allO.act.length} law</span>` : "";
+    const billsAside = shownKeys.length ? `<span${tag(lsrc)}>${n(shownKeys.length, "bill")}${allO.act.length ? ` · ${n(allO.act.length, "law")}` : ""}</span>` : "";
     const bills = sec("cdl-bills", "Bills", billsAside, billsBody) + (mine ? alsoSec(l) : "");
     const amShow = am.slice(0, 5);
     const amends = am.length && can("amendments") ? sec("cdl-amends", "Amendments", `<a class="cdl-aside-a" href="#/bills/amendments?list=${encodeURIComponent(id)}&range=all"${tag(am.slice(0, 40).map((a) => a.src))}>All ${am.length}</a>`,
@@ -1266,10 +1326,30 @@
     /* a sample list's rule sits under its title, so the rail's "What this list is for" is your own list's goals */
     const rail = standPanel(c, l) + (mine ? forPanel(c, l) + kwPanel(c, l) : "") + alertsPanel(c, l);
     const body = bills + amends + sugg;
+    const sync = mine && SG.sync?.listStatus?.(id);
+    const pending = sync?.pending && !sync.conflict
+      ? '<span data-cdl-pending role="status">Tracking unconfirmed. Sync will retry.</span>' : "";
+    const titleChanged = sync?.accountName && sync.accountName !== l.name;
+    const goalsChanged = sync?.accountGoals && JSON.stringify(sync.accountGoals) !== JSON.stringify(l.goals);
+    const coverage = sync?.accountAlerts && conflictAlerts(c, sync.accountAlerts, c.alerts(id));
+    const version = (name, goals, bills, topics = [], alerts) => ({
+      name: titleChanged && esc(name),
+      goals: goalsChanged && (goals?.length ? goals.map(esc).join(" · ") : "No goals"),
+      bills, topics, alerts,
+    });
+    const saved = coverage && version(sync.accountName, sync.accountGoals, sync.accountBills, sync.accountTopics, coverage.saved);
+    const draft = coverage && version(l.name, l.goals, l.keys.concat(l.past), sync.draftTopics, coverage.draft);
+    const conflict = sync?.conflict ? `<div class="cd-removal cdl-conflict" data-cdl-conflict data-ui role="status">
+      <strong>This list changed on another device</strong>
+      ${coverage ? conflictSide("Saved list", saved, draft) + conflictSide("Your draft", draft, saved) :
+      "<span>You’re viewing your unsaved edits.</span>"}
+      <div>${ui.button("Use saved list", { kind:"secondary", size:"s", attrs:'data-cdl-resolve="account"' })}
+      ${w ? ui.button("Replace with my edits", { kind:"secondary", size:"s", attrs:'data-cdl-resolve="local"' }) : ""}</div>
+    </div>` : "";
     return {
-      html: ui.page({ title: l.name, titleSrc: l.src, titleAttrs: "data-nav-title", flag: mine ? null : "demo", kicker, facts: [rule, since, leads],
+      html: ui.page({ title: l.name, titleSrc: l.src, titleAttrs: "data-nav-title", flag: mine ? null : "demo", kicker, facts: [pending, rule, since, leads],
         actions: acts.join(""), cls: "bl cd cd-b cd-one cdl", attrs: "data-mark-scope",
-        body: (jumps.length > 1 ? jumpBar(jumps) : "") + body + `<div class="cd-rail-in">${rail}</div>` }),
+        body: conflict + (jumps.length > 1 ? jumpBar(jumps) : "") + body + `<div class="cd-rail-in">${rail}</div>` }),
       rail,
     };
   };
@@ -1338,6 +1418,11 @@
       const TAB_SEC = { bills: "cdl-bills", amendments: "cdl-amends", suggested: "cdl-sugg" };
       if (id && q.tab && TAB_SEC[q.tab] && q.tab !== "bills") setTimeout(() => { const s = root.querySelector(`#${TAB_SEC[q.tab]}`); if (s) s.scrollIntoView({ block: "start" }); }, 400);
       const onClick = (e) => {
+        const resolution = e.target.closest("[data-cdl-resolve]");
+        if (id && resolution) {
+          SG.sync.resolveList(id, resolution.dataset.cdlResolve);
+          return;
+        }
         const importer = e.target.closest("[data-import-bills]");
         if (importer) { if (C().capGate && C().capGate(importer)) return; ui.openBillImport(importer); return; }
         const ag = e.target && e.target.closest ? e.target.closest("[data-cdl-agenda], [data-cdl-bclear]") : null;
@@ -1404,6 +1489,11 @@
          shows on its row at once */
       const quiet = () => { const a = document.activeElement; if (!(a && root.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) paintAll(); };
       const offMu = [SG.on("desk", quiet), SG.on("marks", quiet), SG.on("feedback", quiet)];
+      if (id) offMu.push(SG.on("sync", () => {
+        const status = SG.sync?.listStatus?.(id);
+        if (!!root.querySelector("[data-cdl-pending], [data-cdl-conflict]") !== !!status?.pending ||
+            !!root.querySelector("[data-cdl-conflict]") !== !!status?.conflict) quiet();
+      }));
       const l = id ? C().list(id) : null;
       if (l && SG.shell && SG.shell.title) SG.shell.title(l.name, l.src);
       return { title: l ? l.name : "Watch lists", tab: "lists", cleanup() { clearTimeout(bfTimer); off(); offMu.forEach((x) => { try { x(); } catch (e) { /* gone */ } }); unjump(); root.removeEventListener("click", onClick); root.removeEventListener("input", onInput); root.removeEventListener("change", onBfChange); } };

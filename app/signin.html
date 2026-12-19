@@ -11,27 +11,22 @@
 <link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="styles/tokens.css">
 <link rel="stylesheet" href="styles/base.css">
+<link rel="stylesheet" href="styles/stationery.css">
 <style>
   html, body { height: 100%; }
   body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font); }
   .si { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 49fr) minmax(0, 51fr); }
-  /* the left half is always the dark room, in either theme (data-theme on the section) */
-  .si-show { position: sticky; top: 0; align-self: start; height: 100dvh; min-height: 560px; background: var(--ground); color: var(--ink); padding: var(--s-7); display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-5); overflow: hidden; border-right: var(--line) solid var(--rule); }
-  /* a drafting frame: a hairline inset from the panel's edges, with the Capitol mark on its centre line */
-  .si-show::before { content: ""; position: absolute; inset: var(--s-4); border: var(--line) solid var(--rule); border-radius: var(--r-hero); pointer-events: none; }
-  .si-brand { position: relative; display: flex; align-items: center; gap: var(--s-3); font-size: var(--t-22); font-weight: var(--w-bold); letter-spacing: var(--track-tight); }
+  .si-show { position: sticky; top: 0; align-self: start; height: 100dvh; min-height: 552px; padding: var(--s-7); color: var(--ink); border-right: var(--line) solid var(--rule); }
+  .si-show .si-brand { position: absolute; top: var(--s-2); left: var(--s-5); }
+  .si-show .sg-letter { width: min(94%, 580px); }
+  .si-art { display: contents; }
+  .si-show-perk { position: absolute; bottom: var(--s-7); left: var(--s-7); right: var(--s-7); max-width: 400px; }
+  .si-brand { position: relative; display: flex; align-items: center; gap: var(--s-3); font-size: var(--t-17); font-weight: var(--w-semi); letter-spacing: var(--track-tight); }
   .si-brand { width: fit-content; min-height: var(--hit); color: inherit; text-decoration: none; }
   .si-brand[href]:hover span { text-decoration: underline; text-underline-offset: var(--s-1); }
-  .si-arch { position: relative; flex: 1; display: grid; place-items: center; min-height: 200px; padding: var(--s-4); }
-  .si-arch svg { width: min(100%, 340px); max-height: 100%; height: auto; color: var(--ink3); }
-  .si-facts { position: relative; display: flex; flex-direction: column; gap: var(--s-4); max-width: 440px; }
-  .si-ga { margin: 0; font-size: var(--t-26); font-weight: var(--w-semi); line-height: var(--lh-snug); letter-spacing: var(--track-tight); color: var(--ink); text-wrap: balance; }
-  .si-ga::before { content: ""; display: block; width: var(--s-6); height: var(--line-strong); margin-bottom: var(--s-4); background: var(--ink); }
-  .si-pillars { display: flex; flex-direction: column; gap: var(--s-2h); margin: 0; padding: 0; list-style: none; }
-  .si-pillars li { display: flex; align-items: center; gap: var(--s-3); font-size: var(--t-15); line-height: var(--lh-snug); color: var(--ink2); }
   .si-tile { display: grid; place-items: center; flex: none; width: var(--s-6); height: var(--s-6); border-radius: var(--r-row); background: var(--raised); box-shadow: var(--ring); color: var(--ink); }
   .si-tile svg { width: var(--icon-sm); height: var(--icon-sm); }
-  .si-show-perk { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--ring-strong); }
+  .si-show-perk:not([hidden]) { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--ring-strong); }
   .si-show-perk .si-tile { background: var(--ink); color: var(--ground); box-shadow: none; }
   .si-show-perk p { display: flex; flex-direction: column; gap: var(--s-0); margin: 0; min-width: 0; font-size: var(--t-15); line-height: var(--lh-snug); color: var(--ink); }
   .si-show-perk p span + span { font-size: var(--t-14); color: var(--ink2); }
@@ -54,7 +49,6 @@
     .si-top:has([data-nav][hidden]) { display: none; }
   }
   .si[data-step="up"] .si-form { gap: var(--s-3); margin-top: var(--s-4); }
-  .si[data-step="up"] .si-h1 { font-size: clamp(var(--t-30), 3vw, 36px); }
   .si[data-step="up"] .si-p { font-size: var(--t-15); }
   .si-keep { white-space: nowrap; }
   .si[data-step="up"] :is(.si-or, .si-foot) { margin-top: var(--s-3); }
@@ -65,7 +59,7 @@
   .si-alternate { min-height: var(--hit); font-size: var(--t-15); overflow-wrap: anywhere; }
   .si-alias .si-err { margin-top: var(--s-2); }
   .si-alias [hidden] { display: none; }
-  .si-h1 { font-size: var(--t-40); line-height: var(--lh-display); letter-spacing: var(--track-big); font-weight: var(--w-bold); }
+  .si-h1 { font-family: var(--display-font); font-size: var(--t-40); line-height: var(--lh-head); letter-spacing: var(--display-track); font-weight: var(--display-weight); color: var(--ink); text-wrap: balance; }
   .si-p { margin-top: var(--s-2h); font-size: var(--t-17); line-height: var(--lh-snug); color: var(--ink2); }
   .si-p b { font-weight: var(--w-semi); color: var(--ink); overflow-wrap: anywhere; }
 
@@ -185,7 +179,7 @@
     .si-mark svg { width: var(--s-6); height: var(--s-6); }
     .si-top:has([data-nav]:not([hidden])) .si-mark { margin-left: auto; }
     .si[data-step="up"] .si-foot { padding-top: 0; }
-    .si-h1 { font-size: 34px; }
+    .si-h1 { font-size: var(--t-30); }
     .si-foot { margin-top: auto; padding-top: var(--s-6); }
     .si-perk { align-items: flex-start; }
     .si-perk-x, .si-pc-t { min-height: var(--hit); }
@@ -202,53 +196,13 @@
      back to this page (?sso=1). This page keeps the account (sg1:auth_me, the same shape core/auth.js writes) and sends
      the reader to the screen they asked for (?back=). -->
 <main class="si" data-step="">
-  <section class="si-show" data-theme="dark" aria-label="StateGov">
+  <section class="si-show sg-letter-scene" aria-label="StateGov">
     <a class="si-brand" data-site-home aria-label="StateGov home">
       <svg width="34" height="34" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><defs><mask id="sg-fm" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><rect width="100" height="100" fill="white"/><circle cx="65.4" cy="20.1" r="9.0" fill="black"/></mask><clipPath id="sg-sc"><path d="M35.5 55 H64.5 V66 L50 77.5 L35.5 66 Z"/></clipPath></defs><g mask="url(#sg-fm)"><rect x="18.5" y="18.5" width="63" height="63" rx="10" transform="rotate(45 50 50)" fill="none" stroke="currentColor" stroke-width="5.2"/></g><path d="M65.4 13.7Q66.68 18.82 71.8 20.1Q66.68 21.38 65.4 26.5Q64.12 21.38 59 20.1Q64.12 18.82 65.4 13.7Z" style="fill:var(--mark-star)"/><g transform="translate(-0.06 -1.84) translate(50 50) scale(1.1) translate(-50 -50)" fill="currentColor"><rect x="49.3" y="25.5" width="1.5" height="11"/><path d="M50.8 25.5 H58 L56.2 28.2 L58 30.9 H50.8 Z"/><path d="M37.5 47.5 A12.5 12.5 0 0 1 62.5 47.5 Z"/><rect x="35" y="49.2" width="30" height="3.4" rx="1"/><g clip-path="url(#sg-sc)"><rect x="35.50" y="55" width="3.9" height="23" rx="1.2"/><rect x="41.77" y="55" width="3.9" height="23" rx="1.2"/><rect x="48.05" y="55" width="3.9" height="23" rx="1.2"/><rect x="54.33" y="55" width="3.9" height="23" rx="1.2"/><rect x="60.60" y="55" width="3.9" height="23" rx="1.2"/></g></g></svg>
       <span>StateGov</span>
     </a>
-    <div class="si-arch" aria-hidden="true">
-      <svg viewBox="0 0 360 360" fill="none" focusable="false">
-        <defs>
-          <mask id="sg-em" maskUnits="userSpaceOnUse" x="0" y="0" width="360" height="360">
-            <rect width="360" height="360" fill="white"/>
-            <circle cx="235.4" cy="72.4" r="26" fill="black"/>
-          </mask>
-          <clipPath id="sg-ec"><path d="M128 198 H232 V238 L180 279 L128 238 Z"/></clipPath>
-        </defs>
-        <g stroke="var(--rule)" stroke-width="1" fill="none">
-          <circle cx="180" cy="180" r="176"/>
-          <path d="M4 274H356M4 268V280M356 268V280"/>
-        </g>
-        <g mask="url(#sg-em)">
-          <rect x="66.6" y="66.6" width="226.8" height="226.8" rx="32" transform="rotate(45 180 180)" stroke="var(--rule-strong)" stroke-width="2"/>
-          <rect x="86" y="86" width="188" height="188" rx="24" transform="rotate(45 180 180)" stroke="var(--rule)" stroke-width="1"/>
-        </g>
-        <path d="M235.4 50 Q239.8 68 257.8 72.4 Q239.8 76.8 235.4 94.8 Q231 76.8 213 72.4 Q231 68 235.4 50 Z" fill="var(--mark-star)"/>
-        <g transform="translate(0 -6)" fill="currentColor" opacity="0.28">
-          <rect x="177.5" y="92" width="5" height="38"/>
-          <path d="M182.5 92 H208 L201.5 101.5 L208 111 H182.5 Z"/>
-          <path d="M135 171 A45 45 0 0 1 225 171 Z"/>
-          <rect x="126" y="177" width="108" height="12" rx="3"/>
-          <g clip-path="url(#sg-ec)">
-            <rect x="128" y="198" width="14" height="82" rx="4"/>
-            <rect x="150.5" y="198" width="14" height="82" rx="4"/>
-            <rect x="173" y="198" width="14" height="82" rx="4"/>
-            <rect x="195.5" y="198" width="14" height="82" rx="4"/>
-            <rect x="218" y="198" width="14" height="82" rx="4"/>
-          </g>
-        </g>
-      </svg>
-    </div>
-    <div class="si-facts">
-      <p class="si-ga">96th Arkansas General Assembly</p>
-      <ul class="si-pillars">
-        <li><span class="si-tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="6" width="13" height="12" rx="3"/><path d="M16 10l5-3v10l-5-3"/></svg></span><span>Live committee and floor video</span></li>
-        <li><span class="si-tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg></span><span>Every bill, amendment, and vote</span></li>
-        <li><span class="si-tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 16v-5a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 004 0"/></svg></span><span>Alerts and watch lists</span></li>
-      </ul>
-      <div class="si-show-perk" data-perk-show hidden></div>
-    </div>
+    <div class="si-art"></div>
+    <div class="si-show-perk" data-perk-show hidden></div>
   </section>
   <section class="si-in">
     <div class="si-col">
@@ -261,6 +215,7 @@
 <noscript><p style="padding: var(--s-5)">Sign-in needs JavaScript. Turn it on, then reload the page.</p></noscript>
 <script src="config.js"></script>
 <script src="core/clerk.js"></script>
+<script src="components/stationery.js"></script>
 <script>(function () {
   "use strict";
   /* which Clerk instance: one setting for the whole app (core/clerk.js) */
@@ -443,6 +398,7 @@
 
   /* ---------- icons ---------- */
   var MARK = '<svg width="44" height="44" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><defs><mask id="sg-fm2" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><rect width="100" height="100" fill="white"/><circle cx="65.4" cy="20.1" r="9.0" fill="black"/></mask><clipPath id="sg-sc2"><path d="M35.5 55 H64.5 V66 L50 77.5 L35.5 66 Z"/></clipPath></defs><g mask="url(#sg-fm2)"><rect x="18.5" y="18.5" width="63" height="63" rx="10" transform="rotate(45 50 50)" fill="none" stroke="currentColor" stroke-width="5.2"/></g><path d="M65.4 13.7Q66.68 18.82 71.8 20.1Q66.68 21.38 65.4 26.5Q64.12 21.38 59 20.1Q64.12 18.82 65.4 13.7Z" style="fill:var(--mark-star)"/><g transform="translate(-0.06 -1.84) translate(50 50) scale(1.1) translate(-50 -50)" fill="currentColor"><rect x="49.3" y="25.5" width="1.5" height="11"/><path d="M50.8 25.5 H58 L56.2 28.2 L58 30.9 H50.8 Z"/><path d="M37.5 47.5 A12.5 12.5 0 0 1 62.5 47.5 Z"/><rect x="35" y="49.2" width="30" height="3.4" rx="1"/><g clip-path="url(#sg-sc2)"><rect x="35.50" y="55" width="3.9" height="23" rx="1.2"/><rect x="41.77" y="55" width="3.9" height="23" rx="1.2"/><rect x="48.05" y="55" width="3.9" height="23" rx="1.2"/><rect x="54.33" y="55" width="3.9" height="23" rx="1.2"/><rect x="60.60" y="55" width="3.9" height="23" rx="1.2"/></g></g></svg>';
+  var addressLetter = window.StateGovLetter($(".si-art"), MARK.replace(/sg-(fm|sc)2/g, "sg-$1-letter"));
   $(".si-top").insertAdjacentHTML("beforeend", '<a class="si-brand si-mark" data-site-home aria-label="StateGov home">' + MARK + "<span>StateGov</span></a>");
   if (siteHome) document.querySelectorAll("[data-site-home]").forEach(function (a) {
     a.href = siteHome;
@@ -608,6 +564,12 @@
     if (!input) return;
     var edit = $("[data-alias-edit]", pane), value = $("[data-alias-value]", pane);
     var name = $("#si-name", pane), email = $("#si-email", pane);
+    if (name) {
+      var address = function () { addressLetter(name.value); };
+      name.addEventListener("input", address);
+      name.addEventListener("change", address);
+      address();
+    }
     var extra = S.step === "more" ? clerk.client.signUp : {};
     var knownName = [extra.firstName, extra.lastName].filter(Boolean).join(" ") || S.up.name;
     function suggest() {
@@ -651,11 +613,12 @@
   /* Clerk draws its bot check here when a new account needs one (most people never see it); it sits above the button */
   var CAPTCHA = '<div class="si-cap" id="clerk-captcha"></div>';
   var submitBtn = function (label, busy) { return '<button class="si-go" type="submit" data-busy="' + esc(busy || label) + '"><span>' + label + "</span></button>"; };
-  var social = function () {
+  var social = function (first) {
     if (app) return ""; /* inside the phone apps, Google refuses an embedded page and a browser sheet cannot hand the session back */
-    return '<div class="si-or">or</div><div class="si-soc">' + SOCIAL.map(function (s) {
+    var providers = '<div class="si-soc">' + SOCIAL.map(function (s) {
       return '<button class="si-sb" type="button" data-sso="' + s[0] + '">' + s[2] + "<span>" + s[1] + "</span></button>";
     }).join("") + "</div>";
+    return first ? providers + '<div class="si-or">or use email</div>' : '<div class="si-or">or</div>' + providers;
   };
   var foot = function (text, label, to) { return '<p class="si-foot">' + text + ' <button type="button" data-to="' + to + '">' + label + "</button></p>"; };
   var who = function () {
@@ -775,14 +738,14 @@
         var offer = /^#\/upgrade\?/.test(new URL(back).hash) && new URLSearchParams(new URL(back).hash.split("?")[1]).get("stream");
         var plan = offer === "pro" ? "Pro" : offer === "enterprise" ? "Enterprise" : "";
         return head(plan ? "Create your account" : "Create your free account", plan ? "Continue to " + plan + " checkout." :
-          "Watch hearings live, follow bills and keep <span class=\"si-keep\">2 watch lists.</span> Free forever, no card.", { before: '<div data-perk-top>' + perkTop() + "</div>" }) +
+          "Follow bills and keep <span class=\"si-keep\">2 watch lists.</span> Free forever, no card.", { before: '<div data-perk-top>' + perkTop() + "</div>" }) + social(true) +
           '<form class="si-form" novalidate>' +
           field({ label: "Full name", name: "name", ac: "name", value: u.name, attrs: ' autocapitalize="words" enterkeyhint="next"' }) +
           field({ label: "Email", name: "email", type: "email", ac: "email", value: u.email || "", hint: "Use this email to sign in.", attrs: ' inputmode="email" autocapitalize="none" enterkeyhint="next"' }) +
           field({ label: "Create a password", name: "password", type: "password", ac: "new-password", eye: true, hint: "8 or more characters.", attrs: ' enterkeyhint="go"' }) +
           usernameBlock() +
           ERR + CAPTCHA + submitBtn("Create account", "Creating your account") + "</form>" + '<div data-perk-entry>' + perkEntry() + "</div>" +
-          social() + foot("Have an account?", "Sign in", "in");
+          foot("Have an account?", "Sign in", "in");
       },
       mount: mountUsername,
       submit: function (c, v) {
@@ -897,7 +860,7 @@
       .catch(function () { /* the account is still signed in; the server answers firm_required where it matters */ })
       .then(function () { return leave(clerk.user || u); });
   }
-  /* a brand-new account with no organization and nowhere particular to go starts on the Free plan's welcome */
+  /* Finish activation and honor destinations before offering individual or workspace setup. */
   var specific = function () {
     try { var dest = new URL(back); if (dest.searchParams.has("go") || dest.searchParams.has("welcome")) return true; var h = dest.hash.replace(/^#/, "").split("?")[0]; return !!h && h !== "/" && h !== "/today"; } catch (e) { return true; }
   };
@@ -908,7 +871,8 @@
     return !!at && Date.now() - at < 10 * 60 * 1000;
   };
   var landing = function (u) {
-    return !S.invite && fresh(u) && !memberships(u).length && !specific() ? home + "#/onboarding?welcome=free" : back;
+    if (specific() || !fresh(u) || (S.invite && !S.fresh)) return back;
+    return home + "#/onboarding?welcome=" + (memberships(u).length ? "workspace" : "free");
   };
   function leave(u) {
     S.leaving = true;
@@ -1030,6 +994,7 @@
     if (o.root) S.hist = [];
     else if (!o.replace && !o.rev && S.step && S.step !== step && S.step !== "wait") S.hist.push(S.step);
     var was = S.step;
+    if (step === "in") addressLetter("");
     S.step = step; main.setAttribute("data-step", step);
     pane.innerHTML = STEPS[step].html();
     pane.classList.remove("si-fwd", "si-rev");

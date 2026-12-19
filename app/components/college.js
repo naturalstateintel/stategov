@@ -299,10 +299,14 @@
   const clean = (s, max) => String(s == null ? "" : s).replace(/\s+/g, " ").trim().slice(0, max);
   /* SG-87 keywords: words or phrases the platform matches new filings against (a topic follow, core/sync.js); commas
      or new lines split them, at most 20 of 80 characters, each once whatever its case */
-  const keywordsOf = (text) => {
+  const keywordsOf = (text, saved = []) => {
+    // Reusing a saved phrase (including when editing a different chip)
+    // must not apply the new-entry limit to legacy subscriptions.
+    const existing = new Set(Array.isArray(saved) ? saved : []);
     const out = [], seen = new Set();
     for (const t of (Array.isArray(text) ? text : String(text || "").split(/[,\n;]+/))) {
-      const k = clean(t, 80);
+      const term = String(t ?? "").trim();
+      const k = existing.has(term) ? term : clean(term, 80);
       if (k && !seen.has(k.toLowerCase())) { seen.add(k.toLowerCase()); out.push(k); }
     }
     return out.slice(0, 20);
@@ -347,7 +351,7 @@
       const shown = [...new Set((l.bills || []).map(C.key))].filter(visible), keys = shown.filter((k) => !hid(k));
       /* a list carried over from the earlier app (core/sync.js) also holds follows that are not bills: its keep */
       const also = l.carried && Array.isArray(l.keep) ? l.keep.filter((i) => i && i.type !== "bill") : [];
-      return { id: l.id, name: clean(l.name, 80) || "Untitled list", goals: goalsOf(l.goals), keys, past: shown.filter(hid), added: keys, dismissed: l.dismissed || [], mute: l.mute || [], keywords: keywordsOf(l.keywords || []), leads: leadsOf(l.leads), notes: notesOf(l.notes), at: l.at || null, mine: true, lastRemoved: l.lastRemoved || null, carried: !!l.carried, also, scope: scoped ? (l.scope === "private" ? "private" : "team") : null, src: "setting:college" };
+      return { id: l.id, name: clean(l.name, 80) || "Untitled list", goals: goalsOf(l.goals), keys, past: shown.filter(hid), added: keys, dismissed: l.dismissed || [], mute: l.mute || [], keywords: keywordsOf(l.keywords || [], l.keywords), keywordJurisdiction: l.keywordJurisdiction, leads: leadsOf(l.leads), notes: notesOf(l.notes), at: l.at || null, mine: true, lastRemoved: l.lastRemoved || null, carried: !!l.carried, also, scope: scoped ? (SG.sync?.isTeamList(l) ? "team" : "private") : null, src: "setting:college" };
     });
     return own.concat((C.samples() ? D().lists || [] : []).map((l) => {
       const e = ed[l.id] || {};
@@ -462,12 +466,26 @@
   C.createList = (o = {}) => {
     if (C.capGate(o.from)) return null;
     const all = mineRaw();
-    /* in an organization: Team unless asked for Private, and always Private for a viewer */
-    const scope = !C.scoped() ? null : o.scope === "private" || !SG.canWrite() ? "private" : "team";
-    const id = `${scope === "private" ? "priv" : "my"}-${Date.now().toString(36)}`;
-    const first = o.key && C.bill(o.key) ? [C.key(o.key)] : [];
-    all.unshift({ id, name: clean(o.name, 80) || "Untitled list", goals: goalsOf(o.goals), bills: first, dismissed: [], mute: [], at: Date.now(), ...(scope && { scope }) });
+    const batch = Array.isArray(o.keys);
+    /* Keep a reviewed private choice even before this reader joins a team.
+       An unsynced device list without a scope would otherwise move to the team. */
+    const scope = !C.scoped() ? (batch ? "private" : null) : o.scope === "private" || !SG.canWrite() ? "private" : "team";
+    const suffix = batch ? `start-${o.creationKey}` : Date.now().toString(36);
+    const baseId = `${scope === "private" ? "priv" : "my"}-${suffix}`;
+    const id = batch ? SG.sync.newDraftId(baseId) : baseId;
+    const first = batch ? [...new Set(o.keys.map(C.key))] : o.key && C.bill(o.key) ? [C.key(o.key)] : [];
+    if (batch && (!/^[a-f0-9]{64}$/.test(o.creationKey) || all.some(l => l.id === id) || first.some(k => !C.bill(k)))) return null;
+    /* A reviewed list is one edit. Stage its alert choice before the first lists event. */
+    const previous = batch && (SG.store.get("list_alerts", {}) || {});
+    if (batch) {
+      const setting = o.alerts === true ? ALERT_DEF : { mode: "off", stages: [], campuses: [] };
+      SG.store.set("list_alerts", { ...previous, [id]: setting });
+      if (SG.store.get("list_alerts", {})?.[id]?.mode !== setting.mode) return null;
+    }
+    all.unshift({ id, name: clean(o.name, 80) || "Untitled list", goals: goalsOf(o.goals), bills: first, dismissed: [], mute: [], at: Date.now(), ...(scope && { scope }),
+      ...(scope === "team" && { teamOwner: SG.workspace.tenant() }) });
     mineSave(all, first[0]);
+    if (batch && !C.isMine(id)) { SG.store.set("list_alerts", previous); return null; }
     return id;
   };
   C.updateList = (id, patch = {}) => {
@@ -492,9 +510,16 @@
   C.setKeywords = (id, text) => {
     const all = mineRaw(), l = all.find((x) => x.id === id);
     if (!l) return false;
-    const next = keywordsOf(text);
-    if (JSON.stringify(next) === JSON.stringify(keywordsOf(l.keywords || []))) return true;
-    if (next.length) l.keywords = next; else delete l.keywords;
+    const current = keywordsOf(l.keywords || [], l.keywords);
+    if (text === current.join(", ")) return true;
+    const next = keywordsOf(text, current);
+    if (JSON.stringify(next) === JSON.stringify(current)) return true;
+    if (next.length) l.keywords = next;
+    else {
+      delete l.keywords;
+      delete l.keywordJurisdiction;
+      delete l.keywordExclusions;
+    }
     mineSave(all);
     return true;
   };
@@ -525,7 +550,11 @@
     if (!r || mineRaw().some((l) => l.id === id)) return false;
     if (r.alerts) { const la = SG.store.get("list_alerts", {}) || {}; la[id] = r.alerts; SG.store.set("list_alerts", la); }
     SG.store.set(REMOVED, removedAll().filter((x) => x !== r && !(x.list.id === id && x.ws === r.ws)));
-    mineSave([r.list, ...mineRaw()].sort((a, b) => (b.at || 0) - (a.at || 0)));
+    const restored = { ...r.list };
+    delete restored.confirmed;
+    delete restored.submitted;
+    if (r.undoToken) restored.undoToken = r.undoToken;
+    mineSave([restored, ...mineRaw()].sort((a, b) => (b.at || 0) - (a.at || 0)));
     return true;
   };
   /* Not relevant: the bill leaves this list's suggestions for good (Show hidden brings them back) */
@@ -721,11 +750,16 @@
       rd.named.forEach((k) => hit(k, -1, `Named in goal ${gi + 1}`, gi, 0));
       const terms = rd.terms.filter((x) => !x.off);
       if (!terms.length) return;
+      // A missing subject still qualifies the goal. "Funding for rural hospitals"
+      // must not suggest a county tax bill just because it mentions "funding".
+      const specific = terms.some(x => !generic(x)) || rd.miss.some(label =>
+        !/^(protect|monitor|support|oppose|preserve|prioritize|legislation|proposals?)$/.test(label) &&
+        !generic({ label, t: stem(label) }));
       const got = [];
       I.rows.forEach((r) => {
         let s = 0;
         const m = terms.filter((x) => (x.bi ? r.bi : r.set).has(x.t));
-        if (m.length && m.every(generic) && terms.some((x) => !generic(x))) return;
+        if (specific && m.every(generic)) return;
         m.forEach((x) => { s += x.wt; });
         /* a resolution (a day of recognition) rarely moves policy: it ranks below a bill with the same words */
         if (s > 0 && !rd.named.includes(r.key)) {
@@ -796,10 +830,11 @@
   const ALERT_DEF = { mode: "stages", stages: ["amend", "votes", "final"], campuses: [] };
   C.alerts = (id) => { const all = SG.store.get("list_alerts", {}) || {}; return { ...ALERT_DEF, ...(all[id] || {}) }; };
   C.setAlerts = (id, v) => { const all = SG.store.get("list_alerts", {}) || {}; all[id] = { ...C.alerts(id), ...v }; SG.store.set("list_alerts", all); SG.emit("college", { what: "alerts", id }); };
-  C.alertText = (id) => {
-    const a = C.alerts(id);
+  C.alertText = (id) => C.describeAlerts(C.alerts(id), false);
+  C.describeAlerts = (a, fullLabel = true) => {
     if (a.mode === "off") return "Alerts off";
-    const words = C.ALERT_STAGES.filter((x) => a.stages.includes(x.value)).map((x) => x.word);
+    const stages = C.ALERT_STAGES.filter((x) => a.stages.includes(x.value));
+    const words = stages.map(x => fullLabel && stages.length === 1 ? x.label : x.word);
     const list = words.length ? words.join(", ") : "No stages";
     const base = a.mode === "all" ? "Every update" : list[0].toUpperCase() + list.slice(1);
     return a.campuses.length ? `${base}, ${a.campuses.length === 1 ? a.campuses[0] : `${a.campuses.length} campus names`}` : base;
@@ -2767,7 +2802,7 @@
         `<div class="cd-camp" role="group" aria-label="Campus names">${C.campuses().map((n) => ui.chip(n, { on: a.campuses.includes(n), attrs: `role="button" tabindex="0" data-cd="al-camp" data-list="${esc(id)}" data-val="${esc(n)}" aria-pressed="${a.campuses.includes(n)}"`, src: null })).join("")}</div>` +
         (a.campuses.length ? `<p class="cd-al-hit"${tag(hits.map(C.ref).slice(0, 30), l.src)}>${hits.length} of ${l.keys.length} bills on this list name ${a.campuses.length === 1 ? esc(a.campuses[0]) : "one of these"}.</p>` : "");
       /* your own list: the keywords new filings are matched against (SG-87), saved when the field is left */
-      const kw = l.mine ? `<label class="cd-fl cd-al-kw"><span class="cd-h3" data-ui>Keywords</span>` +
+      const kw = l.mine ? `<label class="cd-fl cd-al-kw"><span class="cd-h3" data-ui>Keywords${l.keywordJurisdiction ? " · " + esc(l.keywordJurisdiction) : ""}</span>` +
         `<input class="sg-input" type="text" data-cd-keywords data-list="${esc(id)}" value="${esc((C.list(id) || l).keywords.join(", "))}" placeholder="broadband, rural hospitals" maxlength="1200" autocomplete="off" spellcheck="false" data-src="setting:college"></label>` : "";
       return `<p class="cd-sh-lede"${tag(l.src)}>${esc(l.name)}</p>` +
         ui.seg([{ value: "all", label: "Every update" }, { value: "stages", label: "Some stages" }, { value: "off", label: "Off" }], a.mode, { name: "cd-al-mode", aria: "Alert level", wide: true, attrs: `data-cd="al-mode" data-list="${esc(id)}"` }) +
@@ -3564,8 +3599,8 @@
     const before = l.keywords.length;
     C.addKeyword(id, words.join(","));
     const added = (C.list(id) || l).keywords.length - before;
-    const hits = C.keywordHits(words[0]).length;
-    toast(added ? `Added ${words.length === 1 ? words[0] : `${words.length} keywords`}${words.length === 1 ? `, ${hits} ${hits === 1 ? "bill matches" : "bills match"}` : ""}` : "Already a keyword", f);
+    const hits = l.keywordJurisdiction ? null : C.keywordHits(words[0]).length;
+    toast(added ? `Added ${words.length === 1 ? words[0] : `${words.length} keywords`}${words.length === 1 && hits !== null ? `, ${hits} ${hits === 1 ? "bill matches" : "bills match"}` : ""}` : "Already a keyword", f);
     requestAnimationFrame(() => { const n = [...document.querySelectorAll(`[data-cd-kw-form][data-list="${CSS.escape(id)}"] input`)].find((x) => x.offsetParent); if (n) { n.value = ""; try { n.focus({ preventScroll: true }); } catch (x) { /* gone */ } } });
   });
   /* the Send to field drops its error border when the reader goes back into it, so it never shows the error border and

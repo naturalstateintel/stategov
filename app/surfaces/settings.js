@@ -873,6 +873,7 @@
   };
   /* in an organization (core/workspace.js): a plain line when something did not save, or what a viewer can do */
   const wsLine = () => {
+    if (db(() => SG.sync.status().code, "") === "deleted") return "The watch list was deleted. Your changes weren’t saved.";
     const W = SG.workspace;
     if (!W || !W.isOrg()) return "";
     const s = W.status(), sy = db(() => SG.sync.status().state, "");
@@ -1106,7 +1107,7 @@
       ((db(() => SG.db.local.bodies(), []) || []).length
         ? SR({ icon: "rooms", label: "Local", value: s.place ? s.place.name : "Off", valueSrc: s.place ? s.place.src : null, href: `#/onboarding?step=place&seat=${encodeURIComponent(s.id)}` })
         : "") +
-      SR({ icon: "again", label: "Run setup again", href: "#/onboarding" }) + `</div>`);
+      SR({ icon: "again", label: "Run setup again", href: "#/onboarding?guided=1" }) + `</div>`);
 
     /* Team: the sample account's teammates (Demo), then the seat links to share */
     const showMates = !!(s.count && mates.length);

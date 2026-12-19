@@ -474,7 +474,7 @@ body[data-chrome="none"] .sg-phead, body[data-chrome="none"] .sg-cap, body[data-
   /* OWN-O44: set-up has no nav bar, so the status bar keeps the bar's scroll edge alone: status-bar tall at rest, it
      softens what scrolls under the clock and battery and grows with the fold as a page's bar does. Nothing in it. */
   body[data-chrome="none"] .sg-phead { display: flex; height: var(--safe-t); padding: 0; pointer-events: none; }
-  body[data-chrome="none"] .sg-phead > * { display: none; }
+  body[data-chrome="none"] .sg-phead > * { display: none; visibility: hidden; }
   /* at rest nothing is under it, so it shows only once the page scrolls (--fold, 0 to 1 over the first 24) */
   body[data-chrome="none"] .sg-phead::before { opacity: var(--fold); }
   body[data-chrome="none"] .sg-frame { padding-top: calc(var(--safe-t) + var(--s-4)); padding-bottom: calc(var(--safe-b) + var(--s-5)); }

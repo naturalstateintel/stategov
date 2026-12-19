@@ -17,6 +17,9 @@
       const L = SG.lane.onboarding, q = route.query || {};
       const welcome = q.welcome === "free";
       const manage = q.from === "following";
+      if ((welcome || q.welcome === "workspace" || q.guided === "1") && !manage && !q.seat && !q.step && SG.account?.id) {
+        return SG.watchStart.render(route, root);
+      }
       const role = L.seatOf(q.seat) || (welcome && !L.current().stored ? L.seatOf("solo") : L.current());
       const can = (key) => !SG.can || SG.can(key);
       const choices = L.choices();

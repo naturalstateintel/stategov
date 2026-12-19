@@ -146,6 +146,8 @@
       name: "alert-marks", event: "alert-marks", scope: "user",
       test: (id) => id === GROUP,
       read: () => ({ [GROUP]: { v: 1, m: all() } }),
+      // Reading a watch list does not open an alert.
+      isEmpty: (doc) => Object.keys(doc.m).length === 0,
       write: (map) => {
         const d = map[GROUP];
         const theirs = clean(d && d.v === 1 ? d.m : {});

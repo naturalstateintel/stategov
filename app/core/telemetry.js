@@ -3,7 +3,7 @@
   "use strict";
   const W = window, D = document, SG = W.SG;
   if (!SG) return;
-  const ST = new Set("today bills hearings watch calendar amendments people committees reports count team settings search upgrade study".split(" "));
+  const ST = new Set("today bills hearings watch calendar amendments people committees reports count team settings search upgrade study onboarding".split(" "));
   const PM = { bill: 1, hearing: 1, person: 1, legislator: "person", committee: 1, count: 1 };
   const AT = "track:trk act:act tab:nav sec:sec filter:flt sort:srt view:vw switch:sw".split(" ").map((x) => x.split(":"));
   const SEC = new Set("you what who still facts moments since up lists last docket day week prefile picks threads".split(" "));
@@ -67,7 +67,7 @@
     if (rf) return;
     rf = requestAnimationFrame(() => {
       rf = 0;
-      if (!rt || !active()) return;
+      if (!rt || rt === "#/onboarding" || !active()) return;
       const s = D.querySelector("[data-scroll-root]"), d = D.documentElement;
       const p = s && s.scrollHeight > s.clientHeight + 20 ? (s.scrollTop + s.clientHeight) / s.scrollHeight * 100 : d.scrollHeight > innerHeight + 20 ? (scrollY + innerHeight) / d.scrollHeight * 100 : 0;
       for (const m of [25, 50, 75, 100]) if (p >= m && !sc.has(m)) { sc.add(m); add({ type: "scroll", route: rt, scroll_pct: m }); }
@@ -80,7 +80,8 @@
     if (p !== hp) { rt = nx; hp = p; dw = 0; va = D.hidden ? 0 : Date.now(); sc = new Set(); ck = []; add({ type: "page_view", route: rt }); }
   });
   on(D, "click", (e) => {
-    if (!active()) return;
+    // Setup contains private client and policy choices. Measure visits and time only.
+    if (!active() || rt === "#/onboarding" || normalizeRoute() === "#/onboarding") return;
     const hit = componentTarget(e.target);
     if (!hit && !e.target?.closest?.(CT)) return;
     const r = hit?.el?.getBoundingClientRect?.(), ok = r?.width > 0 && r?.height > 0;

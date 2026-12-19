@@ -1,0 +1,51 @@
+/* Keep the letter in view through account creation and verification. */
+.sg-letter-scene {
+  isolation: isolate; display: grid; place-items: center; position: relative; overflow: hidden;
+  background: var(--side);
+}
+.sg-letter { width: min(77%, 560px); container-type: inline-size; position: relative; color: var(--ink); }
+.sg-stationery {
+  position: relative; width: 100%; aspect-ratio: 1.69; transform: rotate(-6deg);
+  background: linear-gradient(145deg, var(--raised), var(--ground) 72%, var(--side));
+  box-shadow: var(--ring-strong), var(--shadow-float), 0 36px 54px -26px var(--veil); border-radius: 3px;
+}
+.sg-letter-sign {
+  position: absolute; display: flex; gap: 1cqw; align-items: center; font-size: 3.4cqw;
+  letter-spacing: var(--track-tight); top: 9%; left: 5%;
+}
+.sg-letter-sign svg { width: 5.7cqw; height: 5.7cqw; }
+.sg-letter-for { position: absolute; left: 12%; right: 12%; top: 54%; text-align: center; }
+.sg-letter-for span {
+  font-family: var(--display-font); font-weight: var(--display-weight); font-size: 6.2cqw; line-height: 1.08; letter-spacing: var(--display-track);
+  display: block; text-overflow: ellipsis; white-space: nowrap; overflow: hidden;
+}
+.sg-letter-rule {
+  position: absolute; width: 60%; height: 1px; bottom: 25%; left: 20%;
+  background: color-mix(in oklab, var(--ink) 24%, transparent);
+}
+.sg-postage { width: 22%; position: absolute; top: 6%; right: 4%; transform: rotate(3deg); container-type: inline-size; }
+.sg-stamp {
+  background: var(--raised); padding: 7cqw; aspect-ratio: .88;
+  display: flex; flex-direction: column; text-align: center;
+  mask: linear-gradient(currentColor, currentColor) center / calc(100% - 6cqw) calc(100% - 6cqw) no-repeat,
+    radial-gradient(circle at center, transparent 2cqw, currentColor 2.4cqw) -4cqw -4cqw / 8cqw 8cqw;
+}
+.sg-stamp div { filter: grayscale(1); background: var(--side) url(../media/capitol-print.webp) center / cover; flex: 1; }
+.sg-stamp span, .sg-stamp small { background: var(--ink); color: var(--raised); }
+.sg-stamp span { font-family: var(--display-font); font-weight: var(--display-weight); font-size: 13cqw; line-height: 1.25; }
+.sg-stamp small { text-transform: uppercase; letter-spacing: .18em; font-size: 5.6cqw; padding: 3cqw 0; font-weight: var(--w-semi); }
+.sg-cancel {
+  position: absolute; top: 23%; right: 35%; width: 175%; max-width: none; height: auto;
+  transform: rotate(12deg); color: var(--mark-star); opacity: .92;
+}
+.sg-cancel text { font-size: var(--t-14); letter-spacing: .15em; font-weight: var(--w-bold); }
+.sg-cancel .sg-cancel-date { font-size: var(--t-11); letter-spacing: .01em; font-weight: var(--w-bold); }
+@media (prefers-reduced-motion: no-preference) {
+  .sg-letter { animation: sg-deliver var(--dur-lamps) var(--ease-spring) both; }
+  .sg-cancel { animation: sg-postmark var(--dur-3) var(--ease-out) var(--dur-3) both; }
+}
+@keyframes sg-deliver { from { opacity: 0; transform: translateY(12%) rotate(5deg); } }
+@keyframes sg-postmark {
+  from { opacity: 0; transform: scale(1.35) rotate(5deg); }
+  65% { opacity: 1; transform: scale(.97) rotate(12deg); }
+}
